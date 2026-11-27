@@ -1,0 +1,116 @@
+import type { SVGProps } from 'react';
+
+type Props = SVGProps<SVGSVGElement> & { tam?: number };
+
+function Base({ tam = 20, children, ...resto }: Props) {
+  return (
+    <svg
+      width={tam}
+      height={tam}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      {...resto}
+    >
+      {children}
+    </svg>
+  );
+}
+
+export const IconoInicio = (p: Props) => (
+  <Base {...p}>
+    <path d="M3 11l9-7 9 7" />
+    <path d="M5 10v10h14V10" />
+  </Base>
+);
+
+export const IconoEmpresa = (p: Props) => (
+  <Base {...p}>
+    <rect x="5" y="3" width="14" height="18" rx="1.5" />
+    <path d="M9 7h2M13 7h2M9 11h2M13 11h2M9 15h2M13 15h2" />
+  </Base>
+);
+
+export const IconoSucursal = (p: Props) => (
+  <Base {...p}>
+    <path d="M3 9h18l-1.5-5h-15z" />
+    <path d="M5 9v11h14V9" />
+    <path d="M10 20v-5h4v5" />
+  </Base>
+);
+
+export const IconoUsuarios = (p: Props) => (
+  <Base {...p}>
+    <circle cx="9" cy="8" r="3.5" />
+    <path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+    <path d="M16 4.5a3.5 3.5 0 0 1 0 7" />
+    <path d="M18 14a6.5 6.5 0 0 1 3.5 6" />
+  </Base>
+);
+
+export const IconoEscudo = (p: Props) => (
+  <Base {...p}>
+    <path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z" />
+    <path d="M9 12l2 2 4-4" />
+  </Base>
+);
+
+export const IconoHistorial = (p: Props) => (
+  <Base {...p}>
+    <path d="M8 6h13M8 12h13M8 18h13" />
+    <circle cx="4" cy="6" r="1" />
+    <circle cx="4" cy="12" r="1" />
+    <circle cx="4" cy="18" r="1" />
+  </Base>
+);
+
+export const IconoMenu = (p: Props) => (
+  <Base {...p}>
+    <path d="M4 6h16M4 12h16M4 18h16" />
+  </Base>
+);
+
+export const IconoMas = (p: Props) => (
+  <Base {...p}>
+    <path d="M12 5v14M5 12h14" />
+  </Base>
+);
+
+export const IconoCheck = (p: Props) => (
+  <Base {...p}>
+    <path d="M5 12.5l4.5 4.5L19 7.5" />
+  </Base>
+);
+
+export const IconoCarro = (p: Props) => (
+  <Base {...p}>
+    <path d="M3 4h2l2.4 11h10.2L20 7H6.2" />
+    <circle cx="9" cy="19" r="1.5" />
+    <circle cx="17" cy="19" r="1.5" />
+  </Base>
+);
+
+export const IconoBotella = (p: Props) => (
+  <Base {...p}>
+    <path d="M10 2h4v4l1.5 2.5V21a1 1 0 0 1-1 1h-5a1 1 0 0 1-1-1V8.5L10 6z" />
+    <path d="M8.5 13h7" />
+  </Base>
+);
+
+export const IconoTuerca = (p: Props) => (
+  <Base {...p}>
+    <path d="M12 2.5l8.2 4.75v9.5L12 21.5l-8.2-4.75v-9.5z" />
+    <circle cx="12" cy="12" r="3.2" />
+  </Base>
+);
+
+export const IconoPlato = (p: Props) => (
+  <Base {...p}>
+    <circle cx="14" cy="12" r="6.5" />
+    <path d="M4 3.5v6M6.5 3.5v6M4 9.5a1.25 1.25 0 0 0 2.5 0M5.25 10.5v10" />
+  </Base>
+);

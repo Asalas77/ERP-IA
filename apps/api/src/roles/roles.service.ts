@@ -1,0 +1,97 @@
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { z } from 'zod';
+import { AuditoriaService } from '../auditoria/auditoria.service';
+import { DbService } from '../comun/db.service';
+import { Sesion } from '../comun/decoradores';
+import { dentroDeAlcance, exigirAlcance } from '../permisos/alcance';
+import { esPermiso, Permiso, permisosEfectivos } from '../permisos/catalogo';
+import { buscarRol, evaluar } from './roles.consultas';
+
+const PermisosSchema = z
+  .array(z.string())
+  .max(100)
+  .transform((lista, ctx) => {
+    const desconocidos = lista.filter((p) => !esPermiso(p));
+    if (desconocidos.length) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Permisos desconocidos: ${desconocidos.join(', ')}` });
+      return z.NEVER;
+    }
+    return [...new Set(lista)] as Permiso[];
+  });
+
+export const RolSchema = z.object({ nombre: z.string().trim().min(2).max(60), permisos: PermisosSchema });
+export const ActualizarRolSchema = z.object({
+  nombre: z.string().trim().min(2).max(60).optional(),
+  permisos: PermisosSchema.optional(),
+});
+
+@Injectable()
+export class RolesService {
+  constructor(
+    private readonly db: DbService,
+    private readonly auditoria: AuditoriaService,
+  ) {}
+
+  async listar(s: Sesion) {
+    const filas = await this.db.tx(s.tenantId, (q) =>
+      q<{ id: string; nombre: string; es_dueno: boolean; predeterminado: boolean; permisos: string[]; usuarios: number }>(
+        `SELECT r.id, r.nombre, r.es_dueno, r.predeterminado, r.permisos,
+                (SELECT count(*)::int FROM membresias m WHERE m.tenant_id = r.tenant_id AND m.rol_id = r.id AND m.activa) AS usuarios
+           FROM roles r
+          ORDER BY r.es_dueno DESC, r.predeterminado DESC, r.nombre`,
+      ),
+    );
+    return filas.map((r) => ({
+      id: r.id,
+      nombre: r.nombre,
+      esDueno: r.es_dueno,
+      predeterminado: r.predeterminado,
+      permisos: permisosEfectivos({ esDueno: r.es_dueno, permisos: r.permisos }),
+      usuarios: r.usuarios,
+      editable: !r.es_dueno && dentroDeAlcance(s, { esDueno: r.es_dueno, permisos: r.permisos }),
+    }));
+  }
+
+  crear(s: Sesion, datos: z.infer<typeof RolSchema>) {
+    exigirAlcance(s, { esDueno: false, permisos: datos.permisos }, 'crear ese rol');
+    return this.db.tx(s.tenantId, async (q) => {
+      const [rol] = await q<{ id: string }>(
+        `INSERT INTO roles (tenant_id, nombre, permisos) VALUES ($1,$2,$3) RETURNING id`,
+        [s.tenantId, datos.nombre, datos.permisos],
+      );
+      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'rol', entidadId: rol.id, accion: 'crear', cambios: datos, ip: s.ip });
+      return { id: rol.id };
+    });
+  }
+
+  actualizar(s: Sesion, id: string, datos: z.infer<typeof ActualizarRolSchema>) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const rol = await buscarRol(q, id);
+      if (rol.es_dueno) throw new BadRequestException('El rol Dueño no se modifica');
+      exigirAlcance(s, evaluar(rol), 'modificar ese rol');
+      if (datos.permisos) exigirAlcance(s, { esDueno: false, permisos: datos.permisos }, 'dar esos permisos');
+      await q(`UPDATE roles SET nombre = COALESCE($2, nombre), permisos = COALESCE($3, permisos) WHERE id = $1`, [
+        id,
+        datos.nombre ?? null,
+        datos.permisos ?? null,
+      ]);
+      const cambios = this.auditoria.diferencias({ nombre: rol.nombre, permisos: rol.permisos }, datos);
+      if (Object.keys(cambios).length) {
+        await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'rol', entidadId: id, accion: 'editar', cambios, ip: s.ip });
+      }
+      return { ok: true };
+    });
+  }
+
+  eliminar(s: Sesion, id: string) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const rol = await buscarRol(q, id);
+      if (rol.es_dueno) throw new BadRequestException('El rol Dueño no se elimina');
+      exigirAlcance(s, evaluar(rol), 'eliminar ese rol');
+      const [{ n }] = await q<{ n: number }>(`SELECT count(*)::int AS n FROM membresias WHERE tenant_id = $1 AND rol_id = $2`, [s.tenantId, id]);
+      if (n > 0) throw new ConflictException('El rol tiene usuarios asignados: cámbialos de rol antes de eliminarlo');
+      await q(`DELETE FROM roles WHERE id = $1`, [id]);
+      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'rol', entidadId: id, accion: 'eliminar', cambios: { nombre: rol.nombre }, ip: s.ip });
+    });
+  }
+}

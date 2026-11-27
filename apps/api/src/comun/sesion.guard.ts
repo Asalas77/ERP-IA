@@ -1,0 +1,56 @@
+import { CanActivate, ExecutionContext, ForbiddenException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { JwtService } from '@nestjs/jwt';
+import { Permiso, tienePermiso } from '../permisos/catalogo';
+import { DbService } from './db.service';
+import { META_PERMISOS, META_PUBLICO, META_SOLO_SESION, Sesion } from './decoradores';
+import { cargarSesion } from './sesion';
+
+export interface PayloadToken {
+  sub: string;
+  tid: string;
+  tv: number;
+}
+
+/**
+ * Guard global. Cerrado por defecto: toda ruta debe declarar @Publico, @SoloSesion o @Requiere(...); si no declara
+ * nada, se rechaza siempre. La membresía y el rol se leen en cada petición, así un cambio de permisos aplica de inmediato.
+ */
+@Injectable()
+export class SesionGuard implements CanActivate {
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly jwt: JwtService,
+    private readonly db: DbService,
+  ) {}
+
+  async canActivate(ctx: ExecutionContext): Promise<boolean> {
+    const destinos = [ctx.getHandler(), ctx.getClass()];
+    if (this.reflector.getAllAndOverride<boolean>(META_PUBLICO, destinos)) return true;
+    const requeridos = this.reflector.getAllAndOverride<Permiso[] | undefined>(META_PERMISOS, destinos);
+    const soloSesion = this.reflector.getAllAndOverride<boolean | undefined>(META_SOLO_SESION, destinos);
+    if (!requeridos && !soloSesion) throw new ForbiddenException('Esta ruta no declara sus permisos');
+
+    const req = ctx.switchToHttp().getRequest();
+    const encabezado: string = req.headers.authorization ?? '';
+    const token = encabezado.startsWith('Bearer ') ? encabezado.slice(7) : '';
+    if (!token) throw new UnauthorizedException('Falta el token de sesión');
+
+    let payload: PayloadToken;
+    try {
+      payload = await this.jwt.verifyAsync<PayloadToken>(token, { secret: process.env.JWT_ACCESS_SECRET });
+    } catch {
+      throw new UnauthorizedException('La sesión expiró o no es válida');
+    }
+
+    const sesion = await cargarSesion(this.db, payload.sub, payload.tid);
+    if (!sesion || sesion.versionToken !== payload.tv) throw new UnauthorizedException('La sesión ya no es válida');
+    const { versionToken: _version, ...datos } = sesion;
+    const actual: Sesion = { ...datos, ip: req.ip };
+    req.sesion = actual;
+
+    const faltan = (requeridos ?? []).filter((p) => !tienePermiso(actual, p));
+    if (faltan.length) throw new ForbiddenException(`No tienes permiso para esto (${faltan.join(', ')})`);
+    return true;
+  }
+}

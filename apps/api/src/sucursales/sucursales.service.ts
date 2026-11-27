@@ -1,0 +1,134 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { z } from 'zod';
+import { AuditoriaService } from '../auditoria/auditoria.service';
+import { DbService } from '../comun/db.service';
+import { Sesion } from '../comun/decoradores';
+import { MODOS_POS } from '../empresas/rubros';
+
+const textoOpcional = (max: number) =>
+  z.string().trim().max(max).nullish().transform((v) => (v ? v : null));
+
+// Largos máximos de dirección y comuna que acepta el SII.
+export const SucursalSchema = z.object({
+  nombre: z.string().trim().min(2).max(60),
+  direccion: textoOpcional(70),
+  comuna: textoOpcional(20),
+  codigoSii: z.number().int().positive().nullish().transform((v) => v ?? null),
+});
+export const ActualizarSucursalSchema = z.object({
+  nombre: z.string().trim().min(2).max(60).optional(),
+  direccion: textoOpcional(70).optional(),
+  comuna: textoOpcional(20).optional(),
+  codigoSii: z.number().int().positive().nullable().optional(),
+  activa: z.boolean().optional(),
+});
+export const CajaSchema = z.object({ nombre: z.string().trim().min(1).max(40), modoPos: z.enum(MODOS_POS) });
+export const ActualizarCajaSchema = z.object({
+  nombre: z.string().trim().min(1).max(40).optional(),
+  modoPos: z.enum(MODOS_POS).optional(),
+  activa: z.boolean().optional(),
+});
+
+interface FilaSucursal {
+  id: string;
+  nombre: string;
+  direccion: string | null;
+  comuna: string | null;
+  codigo_sii: number | null;
+  activa: boolean;
+}
+interface FilaCaja {
+  id: string;
+  sucursal_id: string;
+  nombre: string;
+  modo_pos: string;
+  activa: boolean;
+}
+
+const aSucursal = (f: FilaSucursal) => ({
+  id: f.id, nombre: f.nombre, direccion: f.direccion, comuna: f.comuna, codigoSii: f.codigo_sii, activa: f.activa,
+});
+const aCaja = (f: FilaCaja) => ({ id: f.id, sucursalId: f.sucursal_id, nombre: f.nombre, modoPos: f.modo_pos, activa: f.activa });
+
+/** Construye un UPDATE solo con los campos presentes. Las columnas vienen del código, nunca del cliente. */
+function setParcial(columnas: Record<string, unknown>) {
+  const presentes = Object.entries(columnas).filter(([, v]) => v !== undefined);
+  return {
+    sql: presentes.map(([c], i) => `${c} = $${i + 2}`).join(', '),
+    valores: presentes.map(([, v]) => v),
+  };
+}
+
+@Injectable()
+export class SucursalesService {
+  constructor(
+    private readonly db: DbService,
+    private readonly auditoria: AuditoriaService,
+  ) {}
+
+  /** Sucursales con sus cajas. */
+  listar(s: Sesion) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const sucursales = await q<FilaSucursal>(`SELECT * FROM sucursales ORDER BY activa DESC, creado_en`);
+      const cajas = await q<FilaCaja>(`SELECT * FROM cajas ORDER BY activa DESC, nombre`);
+      return sucursales.map((suc) => ({
+        ...aSucursal(suc),
+        cajas: cajas.filter((c) => c.sucursal_id === suc.id).map(aCaja),
+      }));
+    });
+  }
+
+  crear(s: Sesion, datos: z.infer<typeof SucursalSchema>) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const [fila] = await q<FilaSucursal>(
+        `INSERT INTO sucursales (tenant_id, nombre, direccion, comuna, codigo_sii) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+        [s.tenantId, datos.nombre, datos.direccion, datos.comuna, datos.codigoSii],
+      );
+      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'sucursal', entidadId: fila.id, accion: 'crear', cambios: datos, ip: s.ip });
+      return { ...aSucursal(fila), cajas: [] };
+    });
+  }
+
+  actualizar(s: Sesion, id: string, datos: z.infer<typeof ActualizarSucursalSchema>) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const [antes] = await q<FilaSucursal>(`SELECT * FROM sucursales WHERE id = $1 FOR UPDATE`, [id]);
+      if (!antes) throw new NotFoundException('La sucursal no existe');
+      const { sql, valores } = setParcial({
+        nombre: datos.nombre, direccion: datos.direccion, comuna: datos.comuna, codigo_sii: datos.codigoSii, activa: datos.activa,
+      });
+      const [despues] = sql ? await q<FilaSucursal>(`UPDATE sucursales SET ${sql} WHERE id = $1 RETURNING *`, [id, ...valores]) : [antes];
+      const cambios = this.auditoria.diferencias(aSucursal(antes), datos);
+      if (Object.keys(cambios).length) {
+        await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'sucursal', entidadId: id, accion: 'editar', cambios, ip: s.ip });
+      }
+      return aSucursal(despues);
+    });
+  }
+
+  crearCaja(s: Sesion, sucursalId: string, datos: z.infer<typeof CajaSchema>) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const [sucursal] = await q(`SELECT 1 FROM sucursales WHERE id = $1`, [sucursalId]);
+      if (!sucursal) throw new NotFoundException('La sucursal no existe');
+      const [fila] = await q<FilaCaja>(
+        `INSERT INTO cajas (tenant_id, sucursal_id, nombre, modo_pos) VALUES ($1,$2,$3,$4) RETURNING *`,
+        [s.tenantId, sucursalId, datos.nombre, datos.modoPos],
+      );
+      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'caja', entidadId: fila.id, accion: 'crear', cambios: { ...datos, sucursalId }, ip: s.ip });
+      return aCaja(fila);
+    });
+  }
+
+  actualizarCaja(s: Sesion, id: string, datos: z.infer<typeof ActualizarCajaSchema>) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const [antes] = await q<FilaCaja>(`SELECT * FROM cajas WHERE id = $1 FOR UPDATE`, [id]);
+      if (!antes) throw new NotFoundException('La caja no existe');
+      const { sql, valores } = setParcial({ nombre: datos.nombre, modo_pos: datos.modoPos, activa: datos.activa });
+      const [despues] = sql ? await q<FilaCaja>(`UPDATE cajas SET ${sql} WHERE id = $1 RETURNING *`, [id, ...valores]) : [antes];
+      const cambios = this.auditoria.diferencias(aCaja(antes), datos);
+      if (Object.keys(cambios).length) {
+        await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'caja', entidadId: id, accion: 'editar', cambios, ip: s.ip });
+      }
+      return aCaja(despues);
+    });
+  }
+}

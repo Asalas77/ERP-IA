@@ -1,0 +1,37 @@
+import { parsearRut } from '@erpia/dominio';
+import { z } from 'zod';
+import { RUBROS } from './rubros';
+
+/** Texto opcional: vacío o ausente queda como null. */
+const textoOpcional = (max: number) =>
+  z.string().trim().max(max).nullish().transform((v) => (v ? v : null));
+
+export const RutSchema = z
+  .string()
+  .trim()
+  .transform((valor, ctx) => {
+    const rut = parsearRut(valor);
+    if (!rut) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'RUT inválido: revisa el dígito verificador' });
+      return z.NEVER;
+    }
+    return rut;
+  });
+
+// Los largos máximos son los que acepta API_SII (y el SII) para el emisor.
+export const NuevaEmpresaSchema = z.object({
+  rut: RutSchema,
+  razonSocial: z.string().trim().min(2).max(100),
+  nombreFantasia: textoOpcional(100),
+  giro: textoOpcional(80),
+  rubro: z.enum(RUBROS),
+});
+export type NuevaEmpresa = z.infer<typeof NuevaEmpresaSchema>;
+
+export const ActualizarEmpresaSchema = z.object({
+  razonSocial: z.string().trim().min(2).max(100).optional(),
+  nombreFantasia: textoOpcional(100).optional(),
+  giro: textoOpcional(80).optional(),
+  rubro: z.enum(RUBROS).optional(),
+});
+export type ActualizarEmpresa = z.infer<typeof ActualizarEmpresaSchema>;

@@ -1,0 +1,91 @@
+import { useInfiniteQuery } from '@tanstack/react-query';
+import { api, mensajeError } from '../../api';
+import { Aviso } from '../../componentes/Campos';
+import { fechaHora } from '../../formato';
+import type { EntradaAuditoria } from '../../tipos';
+
+const ACCIONES: Record<string, string> = {
+  crear: 'Creó',
+  editar: 'Editó',
+  eliminar: 'Eliminó',
+  invitar: 'Sumó a',
+  editar_acceso: 'Cambió el acceso de',
+  iniciar_sesion: 'Inició sesión',
+  cerrar_sesiones: 'Cerró todas sus sesiones',
+};
+const ENTIDADES: Record<string, string> = { empresa: 'la empresa', usuario: 'un usuario', rol: 'un rol', sucursal: 'una sucursal', caja: 'una caja' };
+
+function descripcion(e: EntradaAuditoria): string {
+  if (e.accion === 'iniciar_sesion' || e.accion === 'cerrar_sesiones') return ACCIONES[e.accion];
+  return `${ACCIONES[e.accion] ?? e.accion} ${ENTIDADES[e.entidad] ?? e.entidad}`;
+}
+
+const valor = (v: unknown) => (v === null || v === undefined || v === '' ? '—' : Array.isArray(v) ? v.join(', ') : String(v));
+
+/** Resumen legible de los cambios: "giro: — → Comercio" o "rubro: minimarket". */
+function detalle(cambios: Record<string, unknown>): string {
+  return Object.entries(cambios)
+    .map(([campo, v]) => {
+      if (v && typeof v === 'object' && 'antes' in v && 'despues' in v) {
+        const d = v as { antes: unknown; despues: unknown };
+        return `${campo}: ${valor(d.antes)} → ${valor(d.despues)}`;
+      }
+      return `${campo}: ${valor(v)}`;
+    })
+    .join(' · ');
+}
+
+interface Pagina {
+  datos: EntradaAuditoria[];
+  siguiente: string | null;
+}
+
+export default function ConfigAuditoria() {
+  const consulta = useInfiniteQuery({
+    queryKey: ['auditoria'],
+    queryFn: async ({ pageParam }) =>
+      (await api.get<Pagina>('/auditoria', { params: { limite: 50, ...(pageParam ? { antesDe: pageParam } : {}) } })).data,
+    initialPageParam: null as string | null,
+    getNextPageParam: (ultima) => ultima.siguiente,
+  });
+  const entradas = consulta.data?.pages.flatMap((p) => p.datos) ?? [];
+
+  return (
+    <div className="pagina">
+      <header className="pagina-encabezado">
+        <h1>Auditoría</h1>
+        <p className="tenue">Quién hizo qué, cuándo y desde dónde. Estos registros no se pueden editar ni borrar.</p>
+      </header>
+      {consulta.error && <Aviso tipo="error">{mensajeError(consulta.error)}</Aviso>}
+      <section className="tarjeta sin-relleno">
+        <table className="tabla">
+          <thead>
+            <tr>
+              <th>Cuándo</th>
+              <th>Quién</th>
+              <th>Qué pasó</th>
+              <th className="solo-escritorio">Detalle</th>
+            </tr>
+          </thead>
+          <tbody>
+            {entradas.map((e) => (
+              <tr key={e.id}>
+                <td className="tenue sin-salto">{fechaHora(e.creadoEn)}</td>
+                <td>{e.actor?.nombre ?? 'Sistema'}</td>
+                <td>{descripcion(e)}</td>
+                <td className="solo-escritorio tenue chico" title={e.ip ? `Desde ${e.ip}` : undefined}>{detalle(e.cambios)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+      {consulta.hasNextPage && (
+        <div className="acciones">
+          <button className="boton secundario" disabled={consulta.isFetchingNextPage} onClick={() => consulta.fetchNextPage()}>
+            {consulta.isFetchingNextPage ? 'Cargando…' : 'Ver más'}
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

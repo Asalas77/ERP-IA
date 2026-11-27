@@ -1,0 +1,97 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { api } from '../api';
+import { useAuth } from '../auth';
+import { Aviso } from '../componentes/Campos';
+import { IconoCheck } from '../componentes/Iconos';
+import { nombreRubro, plural, primerNombre, rutVisible } from '../formato';
+import type { Miembro, Sucursal } from '../tipos';
+
+interface Paso {
+  titulo: string;
+  detalle: string;
+  hecho: boolean;
+  enlace?: string;
+  proximamente?: boolean;
+}
+
+export default function Inicio() {
+  const { yo, puede } = useAuth();
+  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const puedeEquipo = puede('usuarios.gestionar');
+  const miembros = useQuery({
+    queryKey: ['usuarios'],
+    queryFn: async () => (await api.get<Miembro[]>('/usuarios')).data,
+    enabled: puedeEquipo,
+  });
+  if (!yo) return null;
+  const { empresa } = yo;
+
+  const nSucursales = sucursales.data?.filter((s) => s.activa).length ?? 0;
+  const nCajas = sucursales.data?.flatMap((s) => s.cajas).filter((c) => c.activa).length ?? 0;
+  const nPersonas = miembros.data?.filter((m) => m.activa).length ?? 0;
+
+  const pasos: Paso[] = [
+    { titulo: 'Crear la empresa', detalle: `${rutVisible(empresa.rut)} · ${nombreRubro(empresa.rubro)}`, hecho: true },
+    {
+      titulo: 'Revisar sucursales y cajas',
+      detalle: sucursales.data ? `${plural(nSucursales, 'sucursal', 'sucursales')} y ${plural(nCajas, 'caja')}` : 'Cargando…',
+      hecho: nCajas > 0,
+      enlace: '/configuracion/sucursales',
+    },
+    ...(puedeEquipo
+      ? [{
+          titulo: 'Sumar a tu equipo',
+          detalle: nPersonas > 1 ? `${plural(nPersonas, 'persona')} con acceso` : 'Invita a tus cajeros y encargados',
+          hecho: nPersonas > 1,
+          enlace: '/configuracion/usuarios',
+        }]
+      : []),
+    { titulo: 'Conectar la facturación electrónica', detalle: 'Certificado digital y folios del SII', hecho: false, proximamente: true },
+    { titulo: 'Cargar tus productos', detalle: 'Desde Excel o con la foto de una lista de precios', hecho: false, proximamente: true },
+  ];
+  const hechos = pasos.filter((p) => p.hecho).length;
+
+  return (
+    <div className="pagina">
+      <header className="pagina-encabezado">
+        <h1>Hola, {primerNombre(yo.usuario.nombre)}</h1>
+        <p className="tenue">
+          {empresa.nombreFantasia || empresa.razonSocial} · {nombreRubro(empresa.rubro)} · tu rol: {yo.rol.nombre}
+        </p>
+      </header>
+
+      {empresa.ambienteSii === 'certificacion' && (
+        <Aviso tipo="practica">
+          <strong>Modo práctica.</strong> Tu empresa está en puesta en marcha: puedes configurar y practicar, pero los documentos todavía no tienen validez tributaria.
+        </Aviso>
+      )}
+
+      <section className="tarjeta">
+        <div className="tarjeta-encabezado">
+          <h2>Puesta en marcha</h2>
+          <span className="tenue">{hechos} de {pasos.length} listos</span>
+        </div>
+        <div className="progreso" role="progressbar" aria-valuemin={0} aria-valuemax={pasos.length} aria-valuenow={hechos}>
+          <span style={{ width: `${(hechos / pasos.length) * 100}%` }} />
+        </div>
+        <ol className="pasos">
+          {pasos.map((p) => (
+            <li key={p.titulo} className={p.hecho ? 'hecho' : p.proximamente ? 'pronto' : ''}>
+              <span className="paso-marca" aria-hidden="true">{p.hecho ? <IconoCheck tam={16} /> : null}</span>
+              <div className="paso-texto">
+                <strong>{p.titulo}</strong>
+                <small>{p.detalle}</small>
+              </div>
+              {p.proximamente ? (
+                <span className="insignia neutra">Próximamente</span>
+              ) : p.enlace ? (
+                <Link to={p.enlace} className="boton secundario chico">{p.hecho ? 'Revisar' : 'Empezar'}</Link>
+              ) : null}
+            </li>
+          ))}
+        </ol>
+      </section>
+    </div>
+  );
+}

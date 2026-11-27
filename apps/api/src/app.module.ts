@@ -1,0 +1,49 @@
+import './comun/zod-es';
+import { Module } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { JwtModule } from '@nestjs/jwt';
+import { AuditoriaController } from './auditoria/auditoria.controller';
+import { AuditoriaService } from './auditoria/auditoria.service';
+import { AuthController } from './auth/auth.controller';
+import { AuthService } from './auth/auth.service';
+import { TokensService } from './auth/tokens.service';
+import { crearDb, DbService } from './comun/db.service';
+import { SaludController } from './comun/salud.controller';
+import { SesionGuard } from './comun/sesion.guard';
+import { EmpresasController } from './empresas/empresas.controller';
+import { EmpresasService } from './empresas/empresas.service';
+import { RolesController } from './roles/roles.controller';
+import { RolesService } from './roles/roles.service';
+import { SucursalesController } from './sucursales/sucursales.controller';
+import { SucursalesService } from './sucursales/sucursales.service';
+import { TrabajosService } from './trabajos/trabajos.service';
+import { TrabajosWorker } from './trabajos/trabajos.worker';
+import { UsuariosController } from './usuarios/usuarios.controller';
+import { UsuariosService } from './usuarios/usuarios.service';
+
+@Module({
+  imports: [JwtModule.register({})],
+  controllers: [
+    SaludController,
+    AuthController,
+    EmpresasController,
+    UsuariosController,
+    RolesController,
+    SucursalesController,
+    AuditoriaController,
+  ],
+  providers: [
+    { provide: DbService, useFactory: crearDb },
+    AuditoriaService,
+    TokensService,
+    AuthService,
+    EmpresasService,
+    UsuariosService,
+    RolesService,
+    SucursalesService,
+    TrabajosService,
+    TrabajosWorker,
+    { provide: APP_GUARD, useClass: SesionGuard },
+  ],
+})
+export class AppModule {}

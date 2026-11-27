@@ -1,0 +1,88 @@
+import { createContext, ReactNode, useContext, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { api, Tokens, tokens } from './api';
+import type { Rubro, Yo } from './tipos';
+
+export interface DatosEmpresa {
+  rut: string;
+  razonSocial: string;
+  nombreFantasia?: string;
+  giro?: string;
+  rubro: Rubro;
+}
+
+export interface DatosRegistro {
+  empresa: DatosEmpresa;
+  usuario: { nombre: string; email: string; password: string };
+}
+
+interface ContextoAuth {
+  yo: Yo | undefined;
+  cargando: boolean;
+  iniciarSesion(email: string, password: string): Promise<void>;
+  registrar(datos: DatosRegistro): Promise<void>;
+  crearEmpresa(datos: DatosEmpresa): Promise<void>;
+  cambiarEmpresa(tenantId: string): Promise<void>;
+  cerrarSesion(): void;
+  cerrarTodasLasSesiones(): Promise<void>;
+  /** El dueño recibe todos los permisos desde la API, así que basta con revisar la lista. */
+  puede(permiso: string): boolean;
+}
+
+const Contexto = createContext<ContextoAuth>(null!);
+
+export function ProveedorAuth({ children }: { children: ReactNode }) {
+  const qc = useQueryClient();
+  // Contador de sesión: al cambiar, se descartan los datos de la sesión anterior y se vuelve a pedir /auth/yo.
+  const [sesion, setSesion] = useState(tokens.acceso ? 1 : 0);
+  const pedirYo = async () => (await api.get<Yo>('/auth/yo')).data;
+  const { data: yo, isLoading } = useQuery({
+    queryKey: ['yo', sesion],
+    queryFn: pedirYo,
+    enabled: sesion > 0,
+    retry: false,
+    staleTime: 60_000,
+  });
+
+  const nuevaSesion = async (t: Tokens) => {
+    tokens.guardar(t);
+    qc.removeQueries();
+    const siguiente = sesion + 1;
+    await qc.fetchQuery({ queryKey: ['yo', siguiente], queryFn: pedirYo });
+    setSesion(siguiente);
+  };
+
+  const valor: ContextoAuth = {
+    yo,
+    cargando: sesion > 0 && isLoading,
+    async iniciarSesion(email, password) {
+      await nuevaSesion((await api.post<Tokens>('/auth/login', { email, password })).data);
+    },
+    async registrar(datos) {
+      await nuevaSesion((await api.post<Tokens>('/auth/registro', datos)).data);
+    },
+    async crearEmpresa(datos) {
+      await nuevaSesion((await api.post<Tokens>('/empresas', datos)).data);
+    },
+    async cambiarEmpresa(tenantId) {
+      await nuevaSesion((await api.post<Tokens>('/auth/cambiar-empresa', { tenantId })).data);
+    },
+    cerrarSesion() {
+      tokens.borrar();
+      qc.clear();
+      window.location.assign('/login');
+    },
+    async cerrarTodasLasSesiones() {
+      await api.post('/auth/cerrar-sesiones');
+      tokens.borrar();
+      qc.clear();
+      window.location.assign('/login');
+    },
+    puede(permiso) {
+      return Boolean(yo?.rol.permisos.includes(permiso));
+    },
+  };
+  return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
+}
+
+export const useAuth = () => useContext(Contexto);

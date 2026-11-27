@@ -1,0 +1,130 @@
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
+import { useAuth } from '../auth';
+import { nombreRubro } from '../formato';
+import {
+  IconoEmpresa,
+  IconoEscudo,
+  IconoHistorial,
+  IconoInicio,
+  IconoMas,
+  IconoMenu,
+  IconoSucursal,
+  IconoUsuarios,
+} from './Iconos';
+
+interface ItemMenu {
+  a: string;
+  texto: string;
+  icono: ReactNode;
+  /** Si se indica, el ítem solo aparece para quien tiene ese permiso. */
+  permiso?: string;
+}
+
+const MENU: { grupo?: string; items: ItemMenu[] }[] = [
+  { items: [{ a: '/', texto: 'Inicio', icono: <IconoInicio /> }] },
+  {
+    grupo: 'Configuración',
+    items: [
+      { a: '/configuracion/empresa', texto: 'Empresa', icono: <IconoEmpresa /> },
+      { a: '/configuracion/sucursales', texto: 'Sucursales y cajas', icono: <IconoSucursal /> },
+      { a: '/configuracion/usuarios', texto: 'Usuarios', icono: <IconoUsuarios />, permiso: 'usuarios.gestionar' },
+      { a: '/configuracion/roles', texto: 'Roles y permisos', icono: <IconoEscudo />, permiso: 'usuarios.gestionar' },
+      { a: '/configuracion/auditoria', texto: 'Auditoría', icono: <IconoHistorial />, permiso: 'auditoria.ver' },
+    ],
+  },
+];
+
+export default function Layout() {
+  const { yo, puede, cambiarEmpresa, cerrarSesion, cerrarTodasLasSesiones } = useAuth();
+  const [menuAbierto, setMenuAbierto] = useState(false);
+  const ubicacion = useLocation();
+  useEffect(() => setMenuAbierto(false), [ubicacion.pathname]);
+  if (!yo) return null;
+
+  const empresa = yo.empresa;
+  const enPractica = empresa.ambienteSii === 'certificacion';
+
+  return (
+    <div className={`marco${menuAbierto ? ' menu-abierto' : ''}`}>
+      <aside className="lateral" aria-label="Menú principal">
+        <Link to="/" className="marca">
+          <span className="marca-logo" aria-hidden="true">E</span>
+          <span>ERP-IA</span>
+        </Link>
+        <nav>
+          {MENU.map((g, i) => {
+            const visibles = g.items.filter((it) => !it.permiso || puede(it.permiso));
+            if (!visibles.length) return null;
+            return (
+              <div key={g.grupo ?? i} className="menu-grupo">
+                {g.grupo && <div className="menu-titulo">{g.grupo}</div>}
+                {visibles.map((it) => (
+                  <NavLink key={it.a} to={it.a} end={it.a === '/'} className="menu-item">
+                    {it.icono}
+                    <span>{it.texto}</span>
+                  </NavLink>
+                ))}
+              </div>
+            );
+          })}
+        </nav>
+        <div className="lateral-pie">
+          <div className="lateral-empresa" title={empresa.razonSocial}>
+            <strong>{empresa.nombreFantasia || empresa.razonSocial}</strong>
+            <small>{nombreRubro(empresa.rubro)}</small>
+          </div>
+        </div>
+      </aside>
+
+      <div className="principal">
+        <header className="barra">
+          <button className="boton fantasma solo-movil" onClick={() => setMenuAbierto((v) => !v)} aria-label="Abrir el menú" aria-expanded={menuAbierto}>
+            <IconoMenu />
+          </button>
+          {yo.empresas.length > 1 ? (
+            <label className="selector-empresa">
+              <span className="visualmente-oculto">Empresa</span>
+              <select value={empresa.id} onChange={(e) => cambiarEmpresa(e.target.value)}>
+                {yo.empresas.map((e) => (
+                  <option key={e.id} value={e.id}>
+                    {e.nombreFantasia || e.razonSocial}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <span className="barra-empresa">{empresa.nombreFantasia || empresa.razonSocial}</span>
+          )}
+          <Link to="/nueva-empresa" className="boton fantasma chico" title="Crear otra empresa">
+            <IconoMas tam={16} />
+            <span className="solo-escritorio">Nueva empresa</span>
+          </Link>
+          {enPractica && (
+            <span className="insignia practica" title="La empresa está en puesta en marcha: los documentos no tienen validez tributaria">
+              Modo práctica
+            </span>
+          )}
+          <div className="espaciador" />
+          <details className="menu-usuario">
+            <summary>
+              <span className="avatar" aria-hidden="true">{yo.usuario.nombre.slice(0, 1).toUpperCase()}</span>
+              <span className="solo-escritorio">
+                {yo.usuario.nombre} <span className="tenue">· {yo.rol.nombre}</span>
+              </span>
+            </summary>
+            <div className="menu-usuario-panel">
+              <div className="tenue chico">{yo.usuario.email}</div>
+              <button className="boton secundario" onClick={cerrarSesion}>Cerrar sesión</button>
+              <button className="boton fantasma" onClick={() => cerrarTodasLasSesiones()}>Cerrar sesión en todos los dispositivos</button>
+            </div>
+          </details>
+        </header>
+        <main className="contenido">
+          <Outlet />
+        </main>
+      </div>
+      {menuAbierto && <button className="velo" aria-label="Cerrar el menú" onClick={() => setMenuAbierto(false)} />}
+    </div>
+  );
+}

@@ -1,0 +1,62 @@
+/**
+ * Catálogo de permisos atómicos. Es el único lugar donde se definen: el código revisa permisos, nunca nombres de roles.
+ * Los permisos de módulos que aún no existen (ventas, caja, inventario) ya están aquí para que los roles nazcan completos.
+ */
+export const CATALOGO_PERMISOS = [
+  { clave: 'ventas.crear', grupo: 'Ventas', descripcion: 'Vender y cotizar' },
+  { clave: 'ventas.anular', grupo: 'Ventas', descripcion: 'Anular ventas' },
+  { clave: 'descuentos.aplicar', grupo: 'Ventas', descripcion: 'Aplicar descuentos hasta su tope' },
+  { clave: 'descuentos.sobre_tope', grupo: 'Ventas', descripcion: 'Aplicar descuentos sobre el tope' },
+  { clave: 'devoluciones.crear', grupo: 'Ventas', descripcion: 'Hacer devoluciones con nota de crédito' },
+  { clave: 'caja.abrir', grupo: 'Caja', descripcion: 'Abrir su turno de caja' },
+  { clave: 'caja.cerrar', grupo: 'Caja', descripcion: 'Cerrar su turno de caja' },
+  { clave: 'caja.retirar', grupo: 'Caja', descripcion: 'Hacer retiros de caja' },
+  { clave: 'productos.editar', grupo: 'Inventario', descripcion: 'Crear y editar productos' },
+  { clave: 'precios.editar', grupo: 'Inventario', descripcion: 'Cambiar precios' },
+  { clave: 'stock.ajustar', grupo: 'Inventario', descripcion: 'Ingresar mercadería y ajustar stock' },
+  { clave: 'clientes.editar', grupo: 'Clientes', descripcion: 'Crear y editar clientes' },
+  { clave: 'documentos.leer', grupo: 'Documentos y reportes', descripcion: 'Ver boletas, facturas y notas de crédito' },
+  { clave: 'reportes.ver', grupo: 'Documentos y reportes', descripcion: 'Ver reportes y cierres de caja' },
+  { clave: 'configuracion.editar', grupo: 'Administración', descripcion: 'Editar la empresa, sus sucursales y cajas' },
+  { clave: 'usuarios.gestionar', grupo: 'Administración', descripcion: 'Administrar usuarios y roles' },
+  { clave: 'auditoria.ver', grupo: 'Administración', descripcion: 'Ver el registro de auditoría' },
+] as const;
+
+export type Permiso = (typeof CATALOGO_PERMISOS)[number]['clave'];
+
+export const TODOS_LOS_PERMISOS: Permiso[] = CATALOGO_PERMISOS.map((p) => p.clave);
+const VALIDOS = new Set<string>(TODOS_LOS_PERMISOS);
+
+export function esPermiso(valor: string): valor is Permiso {
+  return VALIDOS.has(valor);
+}
+
+export interface Autorizacion {
+  esDueno: boolean;
+  permisos: readonly string[];
+}
+
+export function tienePermiso(a: Autorizacion, permiso: Permiso): boolean {
+  return a.esDueno || a.permisos.includes(permiso);
+}
+
+/** Lo que de verdad puede hacer: el dueño tiene todos los permisos. */
+export function permisosEfectivos(a: Autorizacion): Permiso[] {
+  return a.esDueno ? [...TODOS_LOS_PERMISOS] : a.permisos.filter(esPermiso);
+}
+
+/** Roles con que nace cada empresa. Se pueden editar, salvo Dueño. */
+export const ROLES_PREDETERMINADOS: { nombre: string; esDueno: boolean; permisos: Permiso[] }[] = [
+  { nombre: 'Dueño', esDueno: true, permisos: [] },
+  {
+    nombre: 'Encargado',
+    esDueno: false,
+    permisos: [
+      'ventas.crear', 'ventas.anular', 'descuentos.aplicar', 'descuentos.sobre_tope', 'devoluciones.crear',
+      'caja.abrir', 'caja.cerrar', 'caja.retirar', 'stock.ajustar', 'clientes.editar', 'documentos.leer', 'reportes.ver',
+    ],
+  },
+  { nombre: 'Cajero', esDueno: false, permisos: ['ventas.crear', 'descuentos.aplicar', 'caja.abrir', 'caja.cerrar', 'clientes.editar'] },
+  { nombre: 'Bodega', esDueno: false, permisos: ['productos.editar', 'stock.ajustar'] },
+  { nombre: 'Contador', esDueno: false, permisos: ['documentos.leer', 'reportes.ver'] },
+];

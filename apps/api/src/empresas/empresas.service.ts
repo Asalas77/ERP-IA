@@ -1,0 +1,135 @@
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { normalizarRut } from '@erpia/dominio';
+import { AuditoriaService } from '../auditoria/auditoria.service';
+import { DbService, Transaccion } from '../comun/db.service';
+import { Sesion } from '../comun/decoradores';
+import { ROLES_PREDETERMINADOS } from '../permisos/catalogo';
+import { ActualizarEmpresa, NuevaEmpresa } from './empresas.esquemas';
+import { MODO_POS_POR_RUBRO } from './rubros';
+
+interface FilaEmpresa {
+  id: string;
+  rut: number;
+  dv: string;
+  razon_social: string;
+  nombre_fantasia: string | null;
+  giro: string | null;
+  rubro: string;
+  ambiente_sii: string;
+  estado: string;
+  creado_en: Date;
+}
+
+function aRespuesta(f: FilaEmpresa) {
+  return {
+    id: f.id,
+    rut: normalizarRut({ cuerpo: f.rut, dv: f.dv }),
+    razonSocial: f.razon_social,
+    nombreFantasia: f.nombre_fantasia,
+    giro: f.giro,
+    rubro: f.rubro,
+    ambienteSii: f.ambiente_sii,
+    estado: f.estado,
+    creadoEn: f.creado_en,
+  };
+}
+
+@Injectable()
+export class EmpresasService {
+  constructor(
+    private readonly db: DbService,
+    private readonly auditoria: AuditoriaService,
+  ) {}
+
+  /**
+   * Crea la empresa con sus roles, la casa matriz y la primera caja (en el modo de venta de su rubro), y deja al
+   * usuario como dueño. Debe ir dentro de una transacción: o queda todo, o nada.
+   */
+  async crearEnTransaccion(t: Transaccion, datos: NuevaEmpresa, duenoId: string, ip?: string): Promise<string> {
+    const [repetida] = await t.q(`SELECT 1 FROM tenants WHERE rut = $1`, [datos.rut.cuerpo]);
+    if (repetida) throw new ConflictException('Ya hay una empresa registrada con ese RUT');
+
+    const [empresa] = await t.q<{ id: string }>(
+      `INSERT INTO tenants (rut, dv, razon_social, nombre_fantasia, giro, rubro) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+      [datos.rut.cuerpo, datos.rut.dv, datos.razonSocial, datos.nombreFantasia, datos.giro, datos.rubro],
+    );
+    await t.fijarTenant(empresa.id);
+
+    let rolDuenoId = '';
+    for (const rol of ROLES_PREDETERMINADOS) {
+      const [fila] = await t.q<{ id: string }>(
+        `INSERT INTO roles (tenant_id, nombre, es_dueno, predeterminado, permisos) VALUES ($1,$2,$3,true,$4) RETURNING id`,
+        [empresa.id, rol.nombre, rol.esDueno, rol.permisos],
+      );
+      if (rol.esDueno) rolDuenoId = fila.id;
+    }
+    await t.q(`INSERT INTO membresias (usuario_id, tenant_id, rol_id) VALUES ($1,$2,$3)`, [duenoId, empresa.id, rolDuenoId]);
+
+    const [sucursal] = await t.q<{ id: string }>(
+      `INSERT INTO sucursales (tenant_id, nombre) VALUES ($1, 'Casa matriz') RETURNING id`,
+      [empresa.id],
+    );
+    await t.q(`INSERT INTO cajas (tenant_id, sucursal_id, nombre, modo_pos) VALUES ($1,$2,'Caja 1',$3)`, [
+      empresa.id,
+      sucursal.id,
+      MODO_POS_POR_RUBRO[datos.rubro],
+    ]);
+
+    await this.auditoria.registrar(t.q, {
+      tenantId: empresa.id,
+      actorId: duenoId,
+      entidad: 'empresa',
+      entidadId: empresa.id,
+      accion: 'crear',
+      cambios: { rut: normalizarRut(datos.rut), razonSocial: datos.razonSocial, rubro: datos.rubro },
+      ip,
+    });
+    return empresa.id;
+  }
+
+  /** Otra empresa para un usuario que ya tiene cuenta (por ejemplo, un segundo RUT del mismo dueño). */
+  crearAdicional(s: Sesion, datos: NuevaEmpresa): Promise<string> {
+    return this.db.transaccion((t) => this.crearEnTransaccion(t, datos, s.usuarioId, s.ip));
+  }
+
+  async obtener(tenantId: string) {
+    // tenants no tiene RLS: el filtro por id sale siempre de la sesión, nunca del cliente.
+    const [fila] = await this.db.query<FilaEmpresa>(`SELECT * FROM tenants WHERE id = $1`, [tenantId]);
+    if (!fila) throw new NotFoundException('La empresa no existe');
+    return aRespuesta(fila);
+  }
+
+  async actualizar(s: Sesion, datos: ActualizarEmpresa) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const [antes] = await q<FilaEmpresa>(`SELECT * FROM tenants WHERE id = $1 FOR UPDATE`, [s.tenantId]);
+      if (!antes) throw new NotFoundException('La empresa no existe');
+      const [despues] = await q<FilaEmpresa>(
+        `UPDATE tenants SET
+            razon_social = COALESCE($2, razon_social),
+            nombre_fantasia = CASE WHEN $3::boolean THEN $4 ELSE nombre_fantasia END,
+            giro = CASE WHEN $5::boolean THEN $6 ELSE giro END,
+            rubro = COALESCE($7, rubro)
+          WHERE id = $1 RETURNING *`,
+        [
+          s.tenantId,
+          datos.razonSocial ?? null,
+          datos.nombreFantasia !== undefined,
+          datos.nombreFantasia ?? null,
+          datos.giro !== undefined,
+          datos.giro ?? null,
+          datos.rubro ?? null,
+        ],
+      );
+      const cambios = this.auditoria.diferencias(aRespuesta(antes), {
+        razonSocial: datos.razonSocial,
+        nombreFantasia: datos.nombreFantasia,
+        giro: datos.giro,
+        rubro: datos.rubro,
+      });
+      if (Object.keys(cambios).length) {
+        await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'empresa', entidadId: s.tenantId, accion: 'editar', cambios, ip: s.ip });
+      }
+      return aRespuesta(despues);
+    });
+  }
+}

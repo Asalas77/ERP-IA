@@ -1,0 +1,14 @@
+# PostgreSQL para desarrollo. La API también funciona sin esto, con PostgreSQL embebido (ver README).
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: erpia
+      POSTGRES_USER: erpia_owner
+      POSTGRES_PASSWORD: erpia_owner
+    ports: ["5434:5432"]
+    volumes:
+      - ./infra/db/00-roles.sql:/docker-entrypoint-initdb.d/00-roles.sql:ro
+      - dbdata:/var/lib/postgresql/data
+volumes:
+  dbdata:

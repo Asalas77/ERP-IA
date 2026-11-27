@@ -1,0 +1,26 @@
+{
+  "name": "erp-ia",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "postinstall": "npm run build -w @erpia/dominio",
+    "dev:api": "npm run build -w @erpia/dominio && npm run start:dev -w @erpia/api",
+    "dev:web": "npm run dev -w @erpia/web",
+    "build": "npm run build -w @erpia/dominio && npm run build -w @erpia/api && npm run build -w @erpia/web",
+    "migrate": "npm run migrate -w @erpia/api",
+    "seed:demo": "node apps/api/scripts/seed-demo.mjs",
+    "db:up": "docker compose up -d db",
+    "lint": "eslint .",
+    "typecheck": "npm run build -w @erpia/dominio && npm run typecheck -w @erpia/api && npm run typecheck -w @erpia/web",
+    "test": "npm run build -w @erpia/dominio && npm test -w @erpia/dominio && npm test -w @erpia/api"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0"
+  }
+}
