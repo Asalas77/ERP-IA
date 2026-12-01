@@ -420,3 +420,9 @@ input.grande {
     display: none;
   }
 }
+
+.entrada-corta {
+  width: 120px !important;
+  height: 34px !important;
+  text-align: right;
+}

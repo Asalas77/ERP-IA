@@ -42,3 +42,21 @@ export function cantidad(n: number, unidad: string): string {
   const [uno, varios] = ABREVIATURAS[unidad] ?? [unidad, unidad];
   return `${n.toLocaleString('es-CL', { maximumFractionDigits: 3 })} ${n === 1 ? uno : varios}`;
 }
+
+export const NOMBRES_DTE: Record<number, string> = {
+  33: 'Factura', 34: 'Factura exenta', 39: 'Boleta', 41: 'Boleta exenta', 56: 'Nota de débito', 61: 'Nota de crédito',
+};
+
+/** "Boleta N° 123" o "Boleta (sin folio)". */
+export const nombreDocumento = (tipoDte: number, folio: number | null) => `${NOMBRES_DTE[tipoDte] ?? `DTE ${tipoDte}`} ${folio ? `N° ${folio}` : '(sin folio)'}`;
+
+export const ESTADOS_DOCUMENTO: Record<string, { texto: string; tono: 'exito' | 'neutra' | 'practica' | 'peligro' }> = {
+  por_emitir: { texto: 'Por emitir', tono: 'practica' },
+  emitido: { texto: 'Emitido', tono: 'neutra' },
+  encolado: { texto: 'En cola', tono: 'neutra' },
+  enviado: { texto: 'Enviado al SII', tono: 'neutra' },
+  aceptado: { texto: 'Aceptado', tono: 'exito' },
+  aceptado_con_reparos: { texto: 'Aceptado con reparos', tono: 'practica' },
+  rechazado: { texto: 'Rechazado', tono: 'peligro' },
+  anulado: { texto: 'Anulado', tono: 'neutra' },
+};

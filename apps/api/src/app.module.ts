@@ -11,6 +11,11 @@ import { ProductosService } from './catalogo/productos.service';
 import { StockController } from './stock/stock.controller';
 import { StockService } from './stock/stock.service';
 import { CajaController } from './caja/caja.controller';
+import { DevolucionesService } from './caja/devoluciones.service';
+import { ClientesController, ClientesService } from './clientes/clientes';
+import { ApiSiiCliente } from './facturacion/api-sii.cliente';
+import { FacturacionController } from './facturacion/facturacion.controller';
+import { FacturacionService } from './facturacion/facturacion.service';
 import { TurnosService } from './caja/turnos.service';
 import { VentasService } from './caja/ventas.service';
 import { AuthController } from './auth/auth.controller';
@@ -44,6 +49,8 @@ import { UsuariosService } from './usuarios/usuarios.service';
     ProductosController,
     StockController,
     CajaController,
+    ClientesController,
+    FacturacionController,
   ],
   providers: [
     { provide: DbService, useFactory: crearDb },
@@ -62,6 +69,10 @@ import { UsuariosService } from './usuarios/usuarios.service';
     StockService,
     TurnosService,
     VentasService,
+    DevolucionesService,
+    ClientesService,
+    ApiSiiCliente,
+    FacturacionService,
     { provide: APP_GUARD, useClass: SesionGuard },
   ],
 })

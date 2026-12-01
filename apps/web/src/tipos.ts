@@ -10,6 +10,7 @@ export interface Empresa {
   rubro: Rubro;
   ambienteSii: 'certificacion' | 'produccion';
   estado: 'puesta_en_marcha' | 'activa' | 'suspendida';
+  facturacionActiva: boolean;
   creadoEn: string;
 }
 
@@ -137,4 +138,44 @@ export interface AlertaStock {
   unidad: Unidad;
   stockMinimo: number;
   stock: number;
+}
+
+export interface Cliente {
+  id: string;
+  rut: string;
+  razonSocial: string;
+  giro: string | null;
+  direccion: string | null;
+  comuna: string | null;
+  ciudad: string | null;
+  email: string | null;
+  telefono: string | null;
+  /** Tiene giro, dirección y comuna: se le puede facturar. */
+  facturable: boolean;
+}
+
+export interface Documento {
+  id: string;
+  tipoDte: number;
+  folio: number | null;
+  fechaEmision: string | null;
+  montoTotal: number;
+  estado: string;
+  estadoSii: string | null;
+  glosaSii: string | null;
+  ventaId: string | null;
+  ventaNumero: number | null;
+  devolucionId: string | null;
+  intentos: number;
+  ultimoError: string | null;
+  creadoEn: string;
+  cliente?: string | null;
+}
+
+export interface DocumentoResumen {
+  id: string;
+  tipoDte: number;
+  folio: number | null;
+  estado: string;
+  error: string | null;
 }

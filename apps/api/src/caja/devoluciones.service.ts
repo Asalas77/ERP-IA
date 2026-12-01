@@ -1,0 +1,149 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { calcularTotales, redondearEfectivo, unidadAdmiteDecimales } from '@erpia/dominio';
+import { z } from 'zod';
+import { AuditoriaService } from '../auditoria/auditoria.service';
+import { DbService } from '../comun/db.service';
+import { Sesion } from '../comun/decoradores';
+import { FacturacionService } from '../facturacion/facturacion.service';
+import { registrarMovimiento } from '../stock/movimientos';
+import { VentasService } from './ventas.service';
+
+export const DevolucionSchema = z.object({
+  /** UUID del POS: reintentar no duplica la devolución ni la nota de crédito. */
+  id: z.string().uuid(),
+  lineas: z.array(z.object({ linea: z.number().int().min(1), cantidad: z.number().positive().max(1_000_000) })).min(1).max(300),
+  motivo: z.string().trim().min(3).max(90),
+  reingresaStock: z.boolean().default(true),
+  medio: z.enum(['efectivo', 'debito', 'credito', 'transferencia']).default('efectivo'),
+  /** Caja de donde sale el efectivo; debe tener un turno abierto. */
+  cajaId: z.string().uuid().optional(),
+  /** Cliente de la nota de crédito, si la venta no tenía uno (boletas). */
+  clienteId: z.string().uuid().optional(),
+});
+
+/**
+ * Devolución de productos de una venta. Con facturación electrónica genera una nota de crédito (61) que referencia la
+ * boleta o factura: anula el documento (código 1) si se devuelve todo de una vez, o corrige montos (código 3).
+ * El monto devuelto es el total de la nota de crédito, que usa precios netos como toda nota de crédito; por eso puede
+ * diferir en un peso de lo que costaban esos productos en la boleta.
+ */
+@Injectable()
+export class DevolucionesService {
+  constructor(
+    private readonly db: DbService,
+    private readonly facturacion: FacturacionService,
+    private readonly ventas: VentasService,
+    private readonly auditoria: AuditoriaService,
+  ) {}
+
+  async registrar(s: Sesion, ventaId: string, d: z.infer<typeof DevolucionSchema>) {
+    const documentoId = await this.db.tx(s.tenantId, async (q): Promise<string | null> => {
+      const [repetida] = await q(`SELECT 1 FROM devoluciones WHERE id = $1`, [d.id]);
+      if (repetida) return null;
+
+      const [venta] = await q<Record<string, any>>(`SELECT * FROM ventas WHERE id = $1 FOR UPDATE`, [ventaId]);
+      if (!venta) throw new NotFoundException('La venta no existe');
+      if (venta.estado !== 'pagada') throw new ConflictException('La venta está anulada');
+
+      const vendidas = await q<Record<string, any>>(
+        `SELECT l.*, p.tipo, p.unidad FROM venta_lineas l JOIN productos p ON p.id = l.producto_id WHERE l.venta_id = $1 ORDER BY l.linea`,
+        [ventaId],
+      );
+      const previas = await q<{ linea: number; cantidad: string }>(
+        `SELECT dl.linea, sum(dl.cantidad) AS cantidad FROM devolucion_lineas dl JOIN devoluciones dv ON dv.id = dl.devolucion_id
+          WHERE dv.venta_id = $1 GROUP BY dl.linea`,
+        [ventaId],
+      );
+      const yaDevuelto = (linea: number) => Number(previas.find((p) => Number(p.linea) === linea)?.cantidad ?? 0);
+      const lineas = d.lineas.map((l) => {
+        const v = vendidas.find((x) => Number(x.linea) === l.linea);
+        if (!v) throw new BadRequestException(`La venta no tiene la línea ${l.linea}`);
+        const disponible = Number(v.cantidad) - yaDevuelto(l.linea);
+        if (l.cantidad > disponible + 1e-9) throw new BadRequestException(`De ${v.descripcion} se pueden devolver como máximo ${disponible}`);
+        if (!unidadAdmiteDecimales(v.unidad) && !Number.isInteger(l.cantidad)) throw new BadRequestException(`${v.descripcion} se devuelve por unidades`);
+        return { ...l, venta: v };
+      });
+      if (new Set(lineas.map((l) => l.linea)).size !== lineas.length) throw new BadRequestException('Hay líneas repetidas');
+
+      const [original] = await q<Record<string, any>>(`SELECT * FROM documentos WHERE venta_id = $1`, [ventaId]);
+      if (original && !original.folio) {
+        throw new ConflictException('El documento de la venta todavía no tiene folio: espera que se emita para hacer la nota de crédito');
+      }
+      const clienteId = venta.cliente_id ?? d.clienteId ?? null;
+      if (original && !clienteId) {
+        throw new BadRequestException('Para la nota de crédito de una boleta, indica el RUT y el nombre del cliente');
+      }
+
+      const modo = original ? 'factura' : venta.tipo_documento;
+      const totales = calcularTotales(
+        lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: Number(l.venta.precio_unitario), descuentoPorcentaje: Number(l.venta.descuento_porcentaje), exento: l.venta.exento })),
+        modo,
+      );
+      const todoDeUnaVez = !previas.length && vendidas.every((v) => lineas.some((l) => l.linea === Number(v.linea) && Math.abs(l.cantidad - Number(v.cantidad)) < 1e-9));
+      const codigoReferencia = todoDeUnaVez ? 1 : 3;
+
+      let turnoId: string | null = null;
+      if (d.medio === 'efectivo') {
+        if (!d.cajaId) throw new BadRequestException('Indica la caja de donde sale el efectivo');
+        const [turno] = await q<{ id: string }>(`SELECT id FROM turnos_caja WHERE caja_id = $1 AND estado = 'abierto'`, [d.cajaId]);
+        if (!turno) throw new ConflictException('La caja no tiene un turno abierto para devolver el efectivo');
+        turnoId = turno.id;
+      }
+
+      await q(
+        `INSERT INTO devoluciones (id, tenant_id, venta_id, cliente_id, codigo_referencia, motivo, total, reingresa_stock, medio, turno_id, usuario_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+        [d.id, s.tenantId, ventaId, clienteId, codigoReferencia, d.motivo, totales.total, d.reingresaStock, d.medio, turnoId, s.usuarioId],
+      );
+      for (const [i, l] of lineas.entries()) {
+        await q(`INSERT INTO devolucion_lineas (tenant_id, devolucion_id, linea, cantidad, total) VALUES ($1,$2,$3,$4,$5)`, [
+          s.tenantId, d.id, l.linea, l.cantidad, modo === 'factura' ? totales.lineas[i].neto : totales.lineas[i].total,
+        ]);
+        if (d.reingresaStock && l.venta.tipo !== 'servicio') {
+          await registrarMovimiento(q, {
+            tenantId: s.tenantId, productoId: l.venta.producto_id, sucursalId: venta.sucursal_id, tipo: 'devolucion', cantidad: l.cantidad,
+            motivo: `Devolución venta ${venta.numero}`, usuarioId: s.usuarioId, origen: { tipo: 'devolucion', id: d.id },
+          });
+        }
+      }
+      if (turnoId) {
+        // El efectivo devuelto sale de la caja, redondeado a $10 como todo pago en efectivo.
+        await q(`INSERT INTO movimientos_caja (tenant_id, turno_id, tipo, monto, motivo, usuario_id) VALUES ($1,$2,'retiro',$3,$4,$5)`, [
+          s.tenantId, turnoId, redondearEfectivo(totales.total), `Devolución venta ${venta.numero}`, s.usuarioId,
+        ]);
+      }
+      await this.auditoria.registrar(q, {
+        tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'venta', entidadId: ventaId, accion: 'devolver',
+        cambios: { devolucionId: d.id, total: totales.total, codigoReferencia, motivo: d.motivo }, ip: s.ip,
+      });
+      if (!original) return null;
+      return this.facturacion.prepararDocumento(q, s.tenantId, { devolucionId: d.id, tipoDte: 61, total: totales.total, referenciaId: original.id });
+    });
+    if (documentoId) await this.facturacion.emitirSiSePuede(s.tenantId, documentoId);
+    return this.obtener(s, d.id);
+  }
+
+  async obtener(s: Sesion, id: string) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const [d] = await q<Record<string, any>>(`SELECT * FROM devoluciones WHERE id = $1`, [id]);
+      if (!d) throw new NotFoundException('La devolución no existe');
+      const [doc] = await q<Record<string, any>>(`SELECT id, tipo_dte, folio, estado, ultimo_error FROM documentos WHERE devolucion_id = $1`, [id]);
+      return {
+        id: d.id,
+        ventaId: d.venta_id,
+        total: Number(d.total),
+        efectivoDevuelto: d.medio === 'efectivo' ? redondearEfectivo(Number(d.total)) : null,
+        medio: d.medio,
+        codigoReferencia: d.codigo_referencia,
+        documento: doc ? { id: doc.id, tipoDte: Number(doc.tipo_dte), folio: doc.folio === null ? null : Number(doc.folio), estado: doc.estado, error: doc.ultimo_error } : null,
+      };
+    });
+  }
+
+  /** Venta por número, con lo ya devuelto por línea, para armar la devolución. */
+  async ventaPorNumero(s: Sesion, numero: number) {
+    const [v] = await this.db.tx(s.tenantId, (q) => q<{ id: string }>(`SELECT id FROM ventas WHERE numero = $1`, [numero]));
+    if (!v) throw new NotFoundException(`No existe la venta N° ${numero}`);
+    return this.ventas.obtener(s, v.id);
+  }
+}

@@ -2,15 +2,17 @@ import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 're
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { calcularTotales, formatearPesos, leerEtiquetaBalanza, parsearCantidad, unidadAdmiteDecimales } from '@erpia/dominio';
-import { api, mensajeError } from '../../api';
+import { abrirPdf, api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
-import { cantidad as textoCantidad } from '../../formato';
-import type { Categoria, Producto, Sucursal } from '../../tipos';
+import { nombreDocumento, cantidad as textoCantidad } from '../../formato';
+import type { Categoria, Cliente, Producto, Sucursal } from '../../tipos';
 import { AbrirTurno, CerrarTurno, MovimientoCaja } from './Caja';
 import { useCatalogoPos } from './catalogo';
 import Cobro from './Cobro';
 import Comprobante from './Comprobante';
+import Devolucion from './Devolucion';
 import Modal from './Modal';
+import SelectorCliente from './SelectorCliente';
 import type { EstadoCaja, LineaCarrito, PagoCarrito, VentaEnEspera, VentaRegistrada } from './tipos';
 
 const CLAVE_CAJA = 'erpia.caja';
@@ -81,7 +83,7 @@ export default function Pos() {
 }
 
 type Pendiente = { producto: Producto; cantidad: number; paso: 'alcohol' | 'envase' };
-type Dialogo = null | 'cobro' | 'cantidad' | 'descuento' | 'espera' | 'movimiento' | 'cerrar' | 'exito';
+type Dialogo = null | 'cobro' | 'cantidad' | 'descuento' | 'espera' | 'movimiento' | 'cerrar' | 'exito' | 'cliente' | 'devolucion';
 
 function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alCambiarCaja(): void; alRefrescar(): void }) {
   const { yo, puede } = useAuth();
@@ -98,6 +100,8 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
   const [pendiente, setPendiente] = useState<Pendiente | null>(null);
   const [edadVerificada, setEdadVerificada] = useState(false);
   const [categoria, setCategoria] = useState('');
+  const [tipoDocumento, setTipoDocumento] = useState<'boleta' | 'factura'>('boleta');
+  const [cliente, setCliente] = useState<Cliente | null>(null);
   // El id de la venta se genera una vez: si el envío falla y se reintenta, la API no la duplica.
   const [ventaId, setVentaId] = useState(() => crypto.randomUUID());
   const [enviando, setEnviando] = useState(false);
@@ -107,8 +111,12 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
 
   const turno = estado.turno!;
   const totales = useMemo(
-    () => calcularTotales(lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: l.producto.precio, descuentoPorcentaje: l.descuentoPorcentaje, exento: l.producto.exento }))),
-    [lineas],
+    () =>
+      calcularTotales(
+        lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: l.producto.precio, descuentoPorcentaje: l.descuentoPorcentaje, exento: l.producto.exento })),
+        tipoDocumento,
+      ),
+    [lineas, tipoDocumento],
   );
   const resultados = texto.trim().length >= 2 ? catalogo.buscar(texto) : [];
   const grilla = useMemo(
@@ -211,12 +219,16 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         cajaId: estado.caja.id,
         lineas: lineas.map((l) => ({ productoId: l.producto.id, cantidad: l.cantidad, descuentoPorcentaje: l.descuentoPorcentaje })),
         pagos,
+        tipoDocumento,
+        ...(cliente ? { clienteId: cliente.id } : {}),
       });
       setUltima(data);
       setLineas([]);
       setSeleccion(-1);
       setEdadVerificada(false);
       setVentaId(crypto.randomUUID());
+      setTipoDocumento('boleta');
+      setCliente(null);
       setDialogo('exito');
       alRefrescar();
     } catch (err) {
@@ -236,6 +248,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         F6: () => seleccion >= 0 && puede('descuentos.aplicar') && setDialogo('descuento'),
         F8: dejarEnEspera,
         F9: () => enEspera.length && setDialogo('espera'),
+        F10: () => (tipoDocumento === 'factura' ? (setTipoDocumento('boleta'), setCliente(null)) : setDialogo('cliente')),
         F12: () => lineas.length && (setErrorCobro(''), setDialogo('cobro')),
         Delete: () => seleccion >= 0 && quitar(seleccion),
         ArrowUp: () => setSeleccion((s) => Math.max(s - 1, 0)),
@@ -264,6 +277,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         </div>
         {yo?.empresa.ambienteSii === 'certificacion' && <span className="insignia practica">Modo práctica</span>}
         <div className="espaciador" />
+        {puede('devoluciones.crear') && <button className="boton fantasma chico" onClick={() => setDialogo('devolucion')}>Devolución</button>}
         <button className="boton fantasma chico" onClick={() => setDialogo('movimiento')}>Ingreso / retiro</button>
         {puede('caja.cerrar') && <button className="boton fantasma chico" onClick={() => setDialogo('cerrar')}>Cerrar turno</button>}
         <button className="boton fantasma chico" onClick={alCambiarCaja}>Cambiar caja</button>
@@ -332,6 +346,19 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
 
         <aside className="pos-lateral">
           <div className="pos-totales">
+            {yo?.empresa.facturacionActiva && (
+              <div className="segmentos" role="radiogroup" aria-label="Documento">
+                <button type="button" role="radio" aria-checked={tipoDocumento === 'boleta'} className={tipoDocumento === 'boleta' ? 'activo' : ''} onClick={() => { setTipoDocumento('boleta'); setCliente(null); }}>
+                  Boleta
+                </button>
+                <button type="button" role="radio" aria-checked={tipoDocumento === 'factura'} className={tipoDocumento === 'factura' ? 'activo' : ''} onClick={() => setDialogo('cliente')}>
+                  Factura <span className="tenue">F10</span>
+                </button>
+              </div>
+            )}
+            {tipoDocumento === 'factura' && cliente && (
+              <div className="fila chico"><span>{cliente.razonSocial}</span><button className="boton fantasma chico" onClick={() => setDialogo('cliente')}>Cambiar</button></div>
+            )}
             {totales.descuento > 0 && <div className="fila"><span>Descuentos</span><span>-{formatearPesos(totales.descuento)}</span></div>}
             <div className="fila tenue"><span>Neto</span><span>{formatearPesos(totales.neto)}</span></div>
             <div className="fila tenue"><span>IVA</span><span>{formatearPesos(totales.iva)}</span></div>
@@ -364,6 +391,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         {puede('descuentos.aplicar') && <span><kbd>F6</kbd> Descuento</span>}
         <span><kbd>F8</kbd> En espera</span>
         <span><kbd>F9</kbd> Recuperar{enEspera.length ? ` (${enEspera.length})` : ''}</span>
+        {yo?.empresa.facturacionActiva && <span><kbd>F10</kbd> Factura</span>}
         <span><kbd>F12</kbd> Cobrar</span>
         <span><kbd>Supr</kbd> Quitar línea</span>
       </footer>
@@ -447,14 +475,36 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
               <span>Vuelto</span>
               <strong>{formatearPesos(ultima.pagos.reduce((t, p) => t + (p.vuelto ?? 0), 0))}</strong>
             </div>
-            <p className="tenue chico">Total {formatearPesos(ultima.totales.total)}{ultima.redondeo ? ` · redondeo ${formatearPesos(ultima.redondeo)}` : ''}. Comprobante interno: las boletas llegan con la facturación electrónica.</p>
+            <p className="tenue chico">
+              Total {formatearPesos(ultima.totales.total)}{ultima.redondeo ? ` · redondeo ${formatearPesos(ultima.redondeo)}` : ''}.{' '}
+              {ultima.documento
+                ? ultima.documento.folio
+                  ? `${nombreDocumento(ultima.documento.tipoDte, ultima.documento.folio)} emitida.`
+                  : 'El documento quedó por emitir: API_SII no respondió y se reintentará solo.'
+                : 'Comprobante interno: la empresa todavía no emite documentos electrónicos.'}
+            </p>
             <div className="acciones">
-              <button className="boton secundario" onClick={() => window.print()}>Imprimir comprobante</button>
+              {ultima.documento?.folio ? (
+                <button className="boton secundario" onClick={() => abrirPdf(ultima.documento!.id)}>Imprimir {ultima.documento.tipoDte === 33 ? 'factura' : 'boleta'}</button>
+              ) : (
+                <button className="boton secundario" onClick={() => window.print()}>Imprimir comprobante</button>
+              )}
               <button className="boton primario" onClick={() => { setDialogo(null); enfocar(); }}>Nueva venta</button>
             </div>
           </div>
           <Comprobante venta={ultima} empresa={nombreEmpresa} />
         </Modal>
+      )}
+      {dialogo === 'cliente' && (
+        <SelectorCliente
+          titulo="Cliente de la factura"
+          paraFacturar
+          alElegir={(c) => { setCliente(c); setTipoDocumento('factura'); setDialogo(null); enfocar(); }}
+          alCerrar={() => { setDialogo(null); enfocar(); }}
+        />
+      )}
+      {dialogo === 'devolucion' && (
+        <Devolucion cajaId={estado.caja.id} alCerrar={() => { setDialogo(null); enfocar(); }} alTerminar={() => { setDialogo(null); alRefrescar(); enfocar(); }} />
       )}
       {dialogo === 'movimiento' && <MovimientoCaja turnoId={turno.id} alCerrar={() => setDialogo(null)} alTerminar={() => { setDialogo(null); avisar('Movimiento de caja registrado'); alRefrescar(); }} />}
       {dialogo === 'cerrar' && <CerrarTurno turnoId={turno.id} alCerrar={() => setDialogo(null)} alTerminar={() => { setDialogo(null); alRefrescar(); }} />}

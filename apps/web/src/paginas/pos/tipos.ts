@@ -37,6 +37,7 @@ export interface EstadoCaja {
 
 export interface VentaRegistrada {
   id: string;
+  documento: { id: string; tipoDte: number; folio: number | null; estado: string; error: string | null } | null;
   numero: number;
   creadaEn: string;
   caja: string;

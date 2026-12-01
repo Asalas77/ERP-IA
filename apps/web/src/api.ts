@@ -76,3 +76,26 @@ export function erroresDeCampos(e: unknown): Record<string, string> {
   const errores = (e as AxiosError<CuerpoError>)?.response?.data?.errores ?? {};
   return Object.fromEntries(Object.entries(errores).map(([campo, mensajes]) => [campo, mensajes.join(', ')]));
 }
+
+/** Abre el PDF de un documento (boleta, factura, nota de crédito) pasando por la API: la key de API_SII nunca llega al navegador. */
+export async function abrirPdf(documentoId: string) {
+  const ventana = window.open('', '_blank');
+  const res = await api.get(`/documentos/${documentoId}/pdf`, { responseType: 'blob' }).catch((e) => {
+    ventana?.close();
+    throw e;
+  });
+  const url = URL.createObjectURL(res.data);
+  if (ventana) ventana.location.href = url;
+  else window.location.assign(url);
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Contenido de un archivo en base64, para enviarlo en JSON. */
+export function aBase64(archivo: File): Promise<string> {
+  return new Promise((ok, mal) => {
+    const lector = new FileReader();
+    lector.onload = () => ok(String(lector.result).split(',')[1] ?? '');
+    lector.onerror = () => mal(lector.error);
+    lector.readAsDataURL(archivo);
+  });
+}

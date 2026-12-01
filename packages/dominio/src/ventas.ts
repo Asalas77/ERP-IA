@@ -27,7 +27,11 @@ export interface LineaVenta {
 }
 
 export interface TotalesVenta {
-  lineas: { bruto: number; descuento: number; total: number }[];
+  /**
+   * bruto y total con IVA incluido. En una factura, `neto` es el monto neto de la línea (lo que va al SII) y `total`
+   * sigue siendo el monto con IVA de la góndola, solo como referencia.
+   */
+  lineas: { bruto: number; descuento: number; total: number; neto: number }[];
   descuento: number;
   /** Suma de las líneas afectas (con IVA incluido). */
   afecto: number;
@@ -37,7 +41,20 @@ export interface TotalesVenta {
   total: number;
 }
 
-export function calcularTotales(lineas: LineaVenta[]): TotalesVenta {
+/** IVA de un neto: round(neto * 19 %), mitades hacia arriba, con aritmética entera (como API_SII). */
+export function calcularIva(neto: number): number {
+  return Math.floor((neto * TASA_IVA + 50) / 100);
+}
+
+export type ModoDocumento = 'boleta' | 'factura';
+
+/**
+ * Totales de una venta. En boleta, el IVA se separa del total (precios con IVA). En factura, cada línea pasa a neto
+ * y el IVA se calcula sobre la suma de los netos, como hace el SII: por eso el total de una factura puede diferir
+ * en uno o dos pesos del de una boleta con los mismos productos.
+ */
+export function calcularTotales(lineas: LineaVenta[], modo: ModoDocumento = 'boleta'): TotalesVenta {
+  if (modo === 'factura') return calcularTotalesFactura(lineas);
   const detalle = lineas.map((l) => {
     if (!(l.cantidad > 0)) throw new RangeError('La cantidad debe ser mayor que cero');
     if (!(l.precioUnitario >= 0)) throw new RangeError('El precio no puede ser negativo');
@@ -45,7 +62,8 @@ export function calcularTotales(lineas: LineaVenta[]): TotalesVenta {
     if (pct < 0 || pct > 100) throw new RangeError('El descuento debe estar entre 0 y 100 %');
     const bruto = redondear(l.cantidad * l.precioUnitario);
     const descuento = pct > 0 ? redondear((bruto * pct) / 100) : 0;
-    return { bruto, descuento, total: bruto - descuento };
+    const total = bruto - descuento;
+    return { bruto, descuento, total, neto: l.exento ? total : netoDesdeBruto(total) };
   });
   let afecto = 0;
   let exento = 0;
@@ -63,6 +81,26 @@ export function calcularTotales(lineas: LineaVenta[]): TotalesVenta {
     iva: afecto - neto,
     total: afecto + exento,
   };
+}
+
+function calcularTotalesFactura(lineas: LineaVenta[]): TotalesVenta {
+  const boleta = calcularTotales(lineas, 'boleta');
+  let neto = 0;
+  let exento = 0;
+  boleta.lineas.forEach((d, i) => {
+    if (lineas[i].exento) exento += d.neto;
+    else neto += d.neto;
+  });
+  const iva = calcularIva(neto);
+  return { ...boleta, afecto: neto + iva, exento, neto, iva, total: neto + exento + iva };
+}
+
+/**
+ * Precio unitario neto de una línea de factura, con 6 decimales, tal que API_SII (que redondea cantidad x precio)
+ * reproduzca exactamente el neto de la línea.
+ */
+export function precioUnitarioNeto(netoLinea: number, cantidad: number): number {
+  return Number((netoLinea / cantidad).toFixed(6));
 }
 
 export const MEDIOS_PAGO = [

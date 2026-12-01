@@ -148,6 +148,13 @@ export class TurnosService {
   cerrar(s: Sesion, turnoId: string, d: z.infer<typeof CerrarTurnoSchema>) {
     return this.db.tx(s.tenantId, async (q) => {
       const turno = await this.turnoAbierto(q, turnoId);
+      const [{ sinFolio }] = await q<{ sinFolio: number }>(
+        `SELECT count(*)::int AS "sinFolio" FROM documentos d JOIN ventas v ON v.id = d.venta_id WHERE v.turno_id = $1 AND d.estado = 'por_emitir'`,
+        [turnoId],
+      );
+      if (sinFolio > 0) {
+        throw new ConflictException(`Hay ${sinFolio} documento(s) del turno sin folio. Reintenta la emisión en Documentos antes de cerrar.`);
+      }
       const { esperado } = await calcularEsperado(q, turno);
       const diferencia = MEDIOS.reduce((t, m) => t + d.declarado[m] - esperado[m], 0);
       await q(

@@ -1,6 +1,8 @@
-import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
+import { z } from 'zod';
 import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
+import { DevolucionesService, DevolucionSchema } from './devoluciones.service';
 import { AbrirTurnoSchema, CerrarTurnoSchema, MovimientoCajaSchema, TurnosService } from './turnos.service';
 import { VentaSchema, VentasService } from './ventas.service';
 
@@ -9,7 +11,20 @@ export class CajaController {
   constructor(
     private readonly turnos: TurnosService,
     private readonly ventas: VentasService,
+    private readonly devoluciones: DevolucionesService,
   ) {}
+
+  @Requiere('devoluciones.crear')
+  @Get('ventas')
+  ventaPorNumero(@SesionActual() s: Sesion, @Query('numero') numero: unknown) {
+    return this.devoluciones.ventaPorNumero(s, z.coerce.number().int().positive().parse(numero));
+  }
+
+  @Requiere('devoluciones.crear')
+  @Post('ventas/:id/devoluciones')
+  devolver(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.devoluciones.registrar(s, parsearId(id), DevolucionSchema.parse(cuerpo));
+  }
 
   @Requiere('ventas.crear')
   @Get('cajas/:id/turno')

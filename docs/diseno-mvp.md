@@ -357,7 +357,7 @@ En la fase 2 llega el asistente de consultas ("¿cuánto vendí ayer?"). Usará 
 
 En paralelo a los hitos 0 a 2, API_SII debe completar su certificación ante el SII (brecha 1).
 
-**Avance:** hito 0 hecho el 2026-11-26; hitos 1 y 2 hechos el 2026-12-01. En el hito 2, las ventas en espera se guardan en el equipo del POS (no en el servidor) y el PIN de autorización del encargado queda pendiente: por ahora, un descuento sobre el tope lo aplica alguien con ese permiso desde su sesión. En el hito 1, la importación de 5.000 productos toma unos 4 segundos y una prueba automática verifica que el stock de cada producto es la suma de su kardex.
+**Avance:** hito 0 hecho el 2026-11-26; hitos 1, 2 y 3 hechos el 2026-12-01. El hito 3 se probó contra una API_SII simulada y con una prueba de contrato contra el esquema real de API_SII; falta que el SII acepte en certificación un turno de boletas y una nota de crédito, con el certificado y los CAF reales. Una nota de crédito sobre una boleta exige cliente, porque API_SII no acepta el RUT genérico en una NC, y puede diferir en un peso del total de la boleta porque se calcula con precios netos. En el hito 2, las ventas en espera se guardan en el equipo del POS (no en el servidor) y el PIN de autorización del encargado queda pendiente: por ahora, un descuento sobre el tope lo aplica alguien con ese permiso desde su sesión. En el hito 1, la importación de 5.000 productos toma unos 4 segundos y una prueba automática verifica que el stock de cada producto es la suma de su kardex.
 
 ## 12. Riesgos
 

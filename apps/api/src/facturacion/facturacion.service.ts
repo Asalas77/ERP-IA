@@ -1,0 +1,440 @@
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { normalizarRut } from '@erpia/dominio';
+import { z } from 'zod';
+import { AuditoriaService } from '../auditoria/auditoria.service';
+import { DbService, Q } from '../comun/db.service';
+import { Sesion } from '../comun/decoradores';
+import { TrabajosService } from '../trabajos/trabajos.service';
+import { TrabajosWorker } from '../trabajos/trabajos.worker';
+import { ApiSiiCliente, DocumentoApiSii, ErrorApiSii, ItemEstadoApiSii } from './api-sii.cliente';
+import { cuerpoNotaCredito, cuerpoVenta, LineaDocumento, Receptor } from './mapeo';
+import { cifrar, descifrar } from './secretos';
+
+export const DatosTributariosSchema = z.object({
+  direccion: z.string().trim().min(3).max(70),
+  comuna: z.string().trim().min(2).max(20),
+  ciudad: z.string().trim().min(2).max(20),
+  actecos: z.array(z.number().int().min(1).max(999999)).min(1).max(6),
+  correoIntercambio: z.string().trim().email().max(80).nullish().transform((v) => v || null),
+  resolucionNumero: z.number().int().min(0).nullish().transform((v) => v ?? null),
+  resolucionFecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa el formato AAAA-MM-DD').nullish().transform((v) => v || null),
+});
+export const CertificadoSchema = z.object({
+  archivoBase64: z.string().min(10).max(200_000),
+  password: z.string().min(1).max(200),
+});
+/** El CAF viaja como archivo (sus bytes exactos): es un XML firmado por el SII y no debe recodificarse. */
+export const CafSchema = z.object({ archivoBase64: z.string().min(50).max(200_000) });
+
+/** Permisos de la key de cada empresa en API_SII: lo justo para operar, sin administrar otras empresas. */
+const PERMISOS_KEY_EMPRESA = [
+  'empresas.leer', 'empresas.editar', 'certificados.gestionar', 'cafs.gestionar', 'folios.leer',
+  'documentos.emitir', 'documentos.leer', 'envios.crear', 'envios.leer',
+];
+const ESTADOS_EN_CURSO = ['emitido', 'encolado', 'enviado'];
+
+interface FilaTenant {
+  id: string;
+  rut: number;
+  dv: string;
+  razon_social: string;
+  giro: string | null;
+  direccion: string | null;
+  comuna: string | null;
+  ciudad: string | null;
+  actecos: number[];
+  correo_intercambio: string | null;
+  resolucion_numero: number | null;
+  resolucion_fecha: Date | string | null;
+  ambiente_sii: string;
+  api_sii_key_cifrada: string | null;
+  facturacion_activa: boolean;
+}
+
+const fechaIso = (f: Date | string | null) => (f === null ? null : f instanceof Date ? f.toISOString().slice(0, 10) : String(f).slice(0, 10));
+
+@Injectable()
+export class FacturacionService {
+  private readonly log = new Logger('Facturacion');
+
+  constructor(
+    private readonly db: DbService,
+    private readonly apiSii: ApiSiiCliente,
+    private readonly auditoria: AuditoriaService,
+    private readonly trabajos: TrabajosService,
+    worker: TrabajosWorker,
+  ) {
+    worker.registrarExterno('dte.emitir', async ({ tenantId, payload }) => {
+      await this.emitir(tenantId, payload.documentoId);
+    });
+    worker.registrarExterno('dte.seguimiento', ({ tenantId }) => this.seguimiento(tenantId));
+  }
+
+  // ---------- Configuración de la empresa ----------
+
+  async estado(s: Sesion) {
+    const t = await this.tenant(s.tenantId);
+    let folios: unknown = null;
+    let errorFolios: string | null = null;
+    if (t.facturacion_activa) {
+      try {
+        folios = await this.folios(s);
+      } catch (e) {
+        errorFolios = (e as Error).message;
+      }
+    }
+    return {
+      activa: t.facturacion_activa,
+      ambienteSii: t.ambiente_sii,
+      emisor: {
+        rut: normalizarRut({ cuerpo: t.rut, dv: t.dv }), razonSocial: t.razon_social, giro: t.giro, direccion: t.direccion, comuna: t.comuna,
+        ciudad: t.ciudad, actecos: t.actecos, correoIntercambio: t.correo_intercambio, resolucionNumero: t.resolucion_numero, resolucionFecha: fechaIso(t.resolucion_fecha),
+      },
+      folios,
+      errorFolios,
+    };
+  }
+
+  guardarDatos(s: Sesion, d: z.infer<typeof DatosTributariosSchema>) {
+    return this.db.tx(s.tenantId, async (q) => {
+      await q(
+        `UPDATE tenants SET direccion = $2, comuna = $3, ciudad = $4, actecos = $5, correo_intercambio = $6, resolucion_numero = $7, resolucion_fecha = $8 WHERE id = $1`,
+        [s.tenantId, d.direccion, d.comuna, d.ciudad, d.actecos, d.correoIntercambio, d.resolucionNumero, d.resolucionFecha],
+      );
+      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'empresa', entidadId: s.tenantId, accion: 'editar_datos_tributarios', cambios: d, ip: s.ip });
+      return { ok: true };
+    });
+  }
+
+  /**
+   * Crea (o actualiza) la empresa en API_SII con la key de plataforma y obtiene una key limitada a su RUT, que se
+   * guarda cifrada. Desde aquí la empresa emite con su propia key.
+   */
+  async conectar(s: Sesion) {
+    const t = await this.tenant(s.tenantId);
+    const faltan = [
+      !t.giro && 'giro',
+      !t.direccion && 'dirección',
+      !t.comuna && 'comuna',
+      !t.ciudad && 'ciudad',
+      !t.actecos.length && 'actividad económica',
+    ].filter(Boolean);
+    if (faltan.length) throw new BadRequestException(`Completa los datos tributarios: falta ${faltan.join(', ')}`);
+    const rut = normalizarRut({ cuerpo: t.rut, dv: t.dv });
+    const datos = {
+      razonSocial: t.razon_social, giro: t.giro!.slice(0, 80), actecos: t.actecos, direccion: t.direccion!, comuna: t.comuna!, ciudad: t.ciudad!,
+      ...(t.correo_intercambio ? { correoIntercambio: t.correo_intercambio } : {}),
+      ...(t.resolucion_numero !== null ? { nroResolucionSii: t.resolucion_numero } : {}),
+      ...(t.resolucion_fecha ? { fechaResolucionSii: fechaIso(t.resolucion_fecha) } : {}),
+      ambienteSii: t.ambiente_sii,
+    };
+    const plataforma = this.apiSii.keyPlataforma;
+    try {
+      await this.apiSii.pedir('POST', '/empresas', { key: plataforma, cuerpo: { rut, ...datos } });
+    } catch (e) {
+      if (!(e instanceof ErrorApiSii) || e.estado !== 409) throw this.traducir(e);
+      await this.apiSii.pedir('PATCH', `/empresas/${rut}`, { key: plataforma, cuerpo: datos }).catch((err) => {
+        throw this.traducir(err);
+      });
+    }
+    const { clave } = await this.apiSii
+      .pedir<{ clave: string }>('POST', '/api-keys', {
+        key: plataforma,
+        cuerpo: { nombre: `ERP-IA ${rut}`, permisos: PERMISOS_KEY_EMPRESA, empresas: [rut] },
+      })
+      .catch((e) => {
+        throw this.traducir(e);
+      });
+    await this.db.tx(s.tenantId, async (q) => {
+      await q(`UPDATE tenants SET api_sii_key_cifrada = $2, facturacion_activa = true WHERE id = $1`, [s.tenantId, cifrar(clave, s.tenantId)]);
+      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'empresa', entidadId: s.tenantId, accion: 'conectar_facturacion', cambios: { rut }, ip: s.ip });
+    });
+    return { ok: true };
+  }
+
+  async subirCertificado(s: Sesion, d: z.infer<typeof CertificadoSchema>) {
+    const { key, rut } = await this.credencial(s.tenantId);
+    const formulario = new FormData();
+    formulario.append('archivo', new Blob([Buffer.from(d.archivoBase64, 'base64')]), 'certificado.pfx');
+    formulario.append('password', d.password);
+    const r = await this.apiSii.pedir<{ nombreFirmante: string; validoHasta: string }>('POST', `/empresas/${rut}/certificados`, { key, formulario }).catch((e) => {
+      throw this.traducir(e);
+    });
+    await this.db.tx(s.tenantId, (q) =>
+      this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'empresa', entidadId: s.tenantId, accion: 'subir_certificado', cambios: { firmante: r.nombreFirmante, validoHasta: r.validoHasta }, ip: s.ip }),
+    );
+    return r;
+  }
+
+  async subirCaf(s: Sesion, d: z.infer<typeof CafSchema>) {
+    const { key, rut } = await this.credencial(s.tenantId);
+    const formulario = new FormData();
+    formulario.append('archivo', new Blob([Buffer.from(d.archivoBase64, 'base64')], { type: 'application/xml' }), 'caf.xml');
+    const r = await this.apiSii.pedir<{ tipoDte: number; folioDesde: number; folioHasta: number }>('POST', `/empresas/${rut}/cafs`, { key, formulario }).catch((e) => {
+      throw this.traducir(e);
+    });
+    await this.db.tx(s.tenantId, (q) =>
+      this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'empresa', entidadId: s.tenantId, accion: 'subir_caf', cambios: r, ip: s.ip }),
+    );
+    return r;
+  }
+
+  async folios(s: Sesion) {
+    const { key, rut } = await this.credencial(s.tenantId);
+    const r = await this.apiSii.pedir<{ datos: unknown[] }>('GET', `/empresas/${rut}/folios`, { key }).catch((e) => {
+      throw this.traducir(e);
+    });
+    return r.datos;
+  }
+
+  // ---------- Documentos ----------
+
+  /** ¿La empresa emite documentos tributarios? Se consulta dentro de la transacción de la venta. */
+  async activa(q: Q, tenantId: string): Promise<boolean> {
+    const [t] = await q<{ facturacion_activa: boolean }>(`SELECT facturacion_activa FROM tenants WHERE id = $1`, [tenantId]);
+    return Boolean(t?.facturacion_activa);
+  }
+
+  /**
+   * Deja un documento "por emitir" dentro de la transacción de la venta o devolución, con su trabajo de respaldo
+   * (patrón outbox): si la emisión inmediata falla o la API se cae, la cola lo emite después.
+   */
+  async prepararDocumento(q: Q, tenantId: string, d: { ventaId?: string; devolucionId?: string; tipoDte: number; total: number; referenciaId?: string }) {
+    const [doc] = await q<{ id: string }>(
+      `INSERT INTO documentos (tenant_id, venta_id, devolucion_id, tipo_dte, monto_total, documento_referencia_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+      [tenantId, d.ventaId ?? null, d.devolucionId ?? null, d.tipoDte, d.total, d.referenciaId ?? null],
+    );
+    await this.trabajos.encolar(q, tenantId, { tipo: 'dte.emitir', payload: { documentoId: doc.id }, ejecutarEn: new Date(Date.now() + 30_000), claveUnica: `emitir:${doc.id}`, maxIntentos: 10 });
+    await this.trabajos.encolar(q, tenantId, { tipo: 'dte.seguimiento', ejecutarEn: new Date(Date.now() + 60_000), claveUnica: 'seguimiento', maxIntentos: 20 });
+    return doc.id;
+  }
+
+  /** Emite en API_SII un documento "por emitir". Es idempotente: reintentar nunca consume otro folio. */
+  async emitir(tenantId: string, documentoId: string) {
+    const preparado = await this.db.tx(tenantId, async (q) => {
+      const [doc] = await q<Record<string, any>>(`SELECT * FROM documentos WHERE id = $1`, [documentoId]);
+      if (!doc) throw new NotFoundException('El documento no existe');
+      if (doc.estado !== 'por_emitir') return null;
+      const t = await this.tenantEn(q, tenantId);
+      if (!t.facturacion_activa || !t.api_sii_key_cifrada) throw new ConflictException('La facturación electrónica no está conectada');
+      return { rut: normalizarRut({ cuerpo: t.rut, dv: t.dv }), key: descifrar(t.api_sii_key_cifrada, tenantId), cuerpo: await this.cuerpo(q, doc) };
+    });
+    if (!preparado) return this.documento(tenantId, documentoId);
+    try {
+      const r = await this.apiSii.pedir<DocumentoApiSii>('POST', `/empresas/${preparado.rut}/documentos`, {
+        key: preparado.key,
+        cuerpo: preparado.cuerpo,
+        idempotencia: `erpia:${tenantId}:${documentoId}`,
+      });
+      await this.db.tx(tenantId, (q) =>
+        q(
+          `UPDATE documentos SET folio = $2, api_sii_id = $3, estado = $4, fecha_emision = $5, estado_sii = $6, glosa_sii = $7,
+                  intentos = intentos + 1, ultimo_error = NULL, actualizado_en = now()
+            WHERE id = $1 AND estado = 'por_emitir'`,
+          [documentoId, r.folio, r.id, r.estado, r.fechaEmision, r.estadoSii, r.glosaSii],
+        ),
+      );
+    } catch (e) {
+      await this.db.tx(tenantId, (q) =>
+        q(`UPDATE documentos SET intentos = intentos + 1, ultimo_error = $2, actualizado_en = now() WHERE id = $1`, [documentoId, (e as Error).message.slice(0, 1000)]),
+      );
+      throw e;
+    }
+    return this.documento(tenantId, documentoId);
+  }
+
+  /** Reintento manual desde la pantalla de documentos: los errores de API_SII llegan con su mensaje. */
+  async reintentar(s: Sesion, documentoId: string) {
+    try {
+      return await this.emitir(s.tenantId, documentoId);
+    } catch (e) {
+      throw this.traducir(e);
+    }
+  }
+
+  /** Intenta emitir de inmediato (en el cobro). Si falla, el documento queda por emitir y la cola lo reintenta. */
+  async emitirSiSePuede(tenantId: string, documentoId: string) {
+    try {
+      return await this.emitir(tenantId, documentoId);
+    } catch (e) {
+      this.log.warn(`Documento ${documentoId} quedó por emitir: ${(e as Error).message}`);
+      return this.documento(tenantId, documentoId);
+    }
+  }
+
+  /**
+   * Envía al SII lo emitido (API_SII arma sobres de 50 boletas) y actualiza los estados. Se repite cada 2 minutos
+   * mientras haya documentos sin estado final.
+   */
+  async seguimiento(tenantId: string): Promise<void | { repetirEnSegundos: number }> {
+    const { key, rut } = await this.credencial(tenantId);
+    const tipos = await this.db.tx(tenantId, (q) =>
+      q<{ tipo_dte: number }>(`SELECT DISTINCT tipo_dte FROM documentos WHERE estado IN ('emitido', 'encolado')`),
+    );
+    for (const { tipo_dte } of tipos) {
+      await this.apiSii.pedir('POST', `/empresas/${rut}/envios`, { key, cuerpo: { tipo: tipo_dte, pendientes: true } }).catch((e: Error) => {
+        this.log.warn(`Envío de tipo ${tipo_dte} falló: ${e.message}`);
+      });
+    }
+    const enCurso = await this.db.tx(tenantId, (q) =>
+      q<{ id: string; api_sii_id: string }>(`SELECT id, api_sii_id FROM documentos WHERE estado = ANY($1::text[]) AND api_sii_id IS NOT NULL ORDER BY creado_en LIMIT 200`, [ESTADOS_EN_CURSO]),
+    );
+    if (enCurso.length) {
+      const r = await this.apiSii.pedir<{ resultados: ItemEstadoApiSii[] }>('POST', `/empresas/${rut}/documentos/consultar-estados`, {
+        key,
+        cuerpo: { documentoIds: enCurso.map((d) => d.api_sii_id) },
+      });
+      await this.db.tx(tenantId, async (q) => {
+        for (const item of r.resultados.filter((x) => x.ok && x.estado)) {
+          await q(
+            `UPDATE documentos SET estado = $2, estado_sii = $3, glosa_sii = $4, actualizado_en = now() WHERE api_sii_id = $1`,
+            [item.documentoId, item.estado, item.estadoSii, item.glosaSii],
+          );
+        }
+      });
+    }
+    const [{ pendientes }] = await this.db.tx(tenantId, (q) =>
+      q<{ pendientes: number }>(`SELECT count(*)::int AS pendientes FROM documentos WHERE estado = ANY($1::text[]) OR estado = 'por_emitir'`, [ESTADOS_EN_CURSO]),
+    );
+    return pendientes > 0 ? { repetirEnSegundos: 120 } : undefined;
+  }
+
+  async pdf(s: Sesion, documentoId: string, formato?: 'carta' | 'termica80') {
+    const doc = await this.documento(s.tenantId, documentoId);
+    if (!doc.apiSiiId) throw new ConflictException('El documento todavía no tiene folio');
+    const { key } = await this.credencial(s.tenantId);
+    const formatoFinal = formato ?? (doc.tipoDte === 39 || doc.tipoDte === 41 ? 'termica80' : 'carta');
+    const pdf = await this.apiSii
+      .pedir<Buffer>('GET', `/documentos/${doc.apiSiiId}/pdf`, { key, binario: true, consulta: { formato: formatoFinal } })
+      .catch((e) => {
+        throw this.traducir(e);
+      });
+    return { pdf, nombre: `${doc.tipoDte}-${doc.folio}.pdf` };
+  }
+
+  async documento(tenantId: string, id: string) {
+    const [d] = await this.db.tx(tenantId, (q) =>
+      q<Record<string, any>>(
+        `SELECT d.*, v.numero AS venta_numero FROM documentos d LEFT JOIN ventas v ON v.id = d.venta_id WHERE d.id = $1`,
+        [id],
+      ),
+    );
+    if (!d) throw new NotFoundException('El documento no existe');
+    return aDocumento(d);
+  }
+
+  listar(s: Sesion, filtro: { estado?: string; tipoDte?: number; limite: number; desde: number }) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const condicion = `($1::text IS NULL OR d.estado = $1) AND ($2::int IS NULL OR d.tipo_dte = $2)`;
+      const params = [filtro.estado ?? null, filtro.tipoDte ?? null];
+      const [{ total }] = await q<{ total: number }>(`SELECT count(*)::int AS total FROM documentos d WHERE ${condicion}`, params);
+      const filas = await q<Record<string, any>>(
+        `SELECT d.*, v.numero AS venta_numero, COALESCE(cv.razon_social, cd.razon_social) AS cliente
+           FROM documentos d
+           LEFT JOIN ventas v ON v.id = d.venta_id
+           LEFT JOIN clientes cv ON cv.id = v.cliente_id
+           LEFT JOIN devoluciones dv ON dv.id = d.devolucion_id
+           LEFT JOIN clientes cd ON cd.id = dv.cliente_id
+          WHERE ${condicion}
+          ORDER BY d.creado_en DESC LIMIT $3 OFFSET $4`,
+        [...params, filtro.limite, filtro.desde],
+      );
+      return { datos: filas.map((f) => ({ ...aDocumento(f), cliente: f.cliente })), total };
+    });
+  }
+
+  /** Documentos que necesitan atención: sin folio hace más de 10 minutos y rechazados por el SII. */
+  async alertas(s: Sesion) {
+    const [r] = await this.db.tx(s.tenantId, (q) =>
+      q<{ por_emitir: number; rechazados: number }>(
+        `SELECT count(*) FILTER (WHERE estado = 'por_emitir' AND creado_en < now() - interval '10 minutes')::int AS por_emitir,
+                count(*) FILTER (WHERE estado = 'rechazado' AND creado_en > now() - interval '30 days')::int AS rechazados
+           FROM documentos`,
+      ),
+    );
+    return { porEmitir: r.por_emitir, rechazados: r.rechazados };
+  }
+
+  // ---------- Internos ----------
+
+  private async cuerpo(q: Q, doc: Record<string, any>) {
+    if (doc.venta_id) {
+      const [v] = await q<Record<string, any>>(`SELECT * FROM ventas WHERE id = $1`, [doc.venta_id]);
+      const lineas = await this.lineasVenta(q, doc.venta_id);
+      const receptor = v.cliente_id ? await this.receptor(q, v.cliente_id) : null;
+      return cuerpoVenta({ id: v.id, numero: Number(v.numero), tipo: doc.tipo_dte, lineas, receptor });
+    }
+    const [dev] = await q<Record<string, any>>(`SELECT * FROM devoluciones WHERE id = $1`, [doc.devolucion_id]);
+    const [ref] = await q<Record<string, any>>(`SELECT tipo_dte, folio, fecha_emision FROM documentos WHERE id = $1`, [doc.documento_referencia_id]);
+    if (!ref?.folio) throw new ConflictException('El documento original todavía no tiene folio');
+    const vendidas = await this.lineasVenta(q, dev.venta_id);
+    const devueltas = await q<{ linea: number; cantidad: string }>(`SELECT linea, cantidad FROM devolucion_lineas WHERE devolucion_id = $1 ORDER BY linea`, [dev.id]);
+    return cuerpoNotaCredito({
+      devolucionId: dev.id,
+      lineas: devueltas.map((d) => ({ ...vendidas[d.linea - 1], cantidad: Number(d.cantidad) })),
+      receptor: await this.receptor(q, dev.cliente_id),
+      referencia: { tipoDte: ref.tipo_dte, folio: ref.folio, fecha: fechaIso(ref.fecha_emision)! },
+      codigoReferencia: dev.codigo_referencia,
+      motivo: dev.motivo,
+    });
+  }
+
+  private async lineasVenta(q: Q, ventaId: string): Promise<LineaDocumento[]> {
+    const filas = await q<Record<string, any>>(
+      `SELECT l.*, p.sku, p.unidad FROM venta_lineas l JOIN productos p ON p.id = l.producto_id WHERE l.venta_id = $1 ORDER BY l.linea`,
+      [ventaId],
+    );
+    return filas.map((l) => ({
+      descripcion: l.descripcion, sku: l.sku, unidad: l.unidad, cantidad: Number(l.cantidad), precioUnitario: Number(l.precio_unitario),
+      descuentoPorcentaje: Number(l.descuento_porcentaje), exento: l.exento,
+    }));
+  }
+
+  private async receptor(q: Q, clienteId: string): Promise<Receptor> {
+    const [c] = await q<Record<string, any>>(`SELECT * FROM clientes WHERE id = $1`, [clienteId]);
+    return { rut: c.rut, dv: c.dv, razonSocial: c.razon_social, giro: c.giro, direccion: c.direccion, comuna: c.comuna, ciudad: c.ciudad, email: c.email };
+  }
+
+  private async tenant(tenantId: string): Promise<FilaTenant> {
+    return this.db.tx(tenantId, (q) => this.tenantEn(q, tenantId));
+  }
+
+  private async tenantEn(q: Q, tenantId: string): Promise<FilaTenant> {
+    const [t] = await q<FilaTenant>(`SELECT * FROM tenants WHERE id = $1`, [tenantId]);
+    if (!t) throw new NotFoundException('La empresa no existe');
+    return t;
+  }
+
+  private async credencial(tenantId: string) {
+    const t = await this.tenant(tenantId);
+    if (!t.facturacion_activa || !t.api_sii_key_cifrada) throw new ConflictException('Primero conecta la facturación electrónica');
+    return { key: descifrar(t.api_sii_key_cifrada, tenantId), rut: normalizarRut({ cuerpo: t.rut, dv: t.dv }) };
+  }
+
+  /** Los errores de API_SII llegan a la persona con su mensaje; los de red, como servicio no disponible. */
+  private traducir(e: unknown): Error {
+    if (!(e instanceof ErrorApiSii)) return e as Error;
+    if (e.estado === 0 || e.estado >= 500) return new ConflictException(`API_SII no está disponible: ${e.message}`);
+    return new BadRequestException(`API_SII rechazó la operación: ${e.message}`);
+  }
+}
+
+function aDocumento(d: Record<string, any>) {
+  return {
+    id: d.id as string,
+    tipoDte: Number(d.tipo_dte),
+    folio: d.folio === null ? null : Number(d.folio),
+    fechaEmision: fechaIso(d.fecha_emision),
+    montoTotal: Number(d.monto_total),
+    estado: d.estado as string,
+    estadoSii: d.estado_sii as string | null,
+    glosaSii: d.glosa_sii as string | null,
+    apiSiiId: d.api_sii_id as string | null,
+    ventaId: d.venta_id as string | null,
+    ventaNumero: d.venta_numero === undefined || d.venta_numero === null ? null : Number(d.venta_numero),
+    devolucionId: d.devolucion_id as string | null,
+    intentos: Number(d.intentos),
+    ultimoError: d.ultimo_error as string | null,
+    creadoEn: d.creado_en,
+  };
+}

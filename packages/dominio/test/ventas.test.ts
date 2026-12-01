@@ -18,7 +18,7 @@ describe('calcularTotales', () => {
       { cantidad: 3, precioUnitario: 1000, descuentoPorcentaje: 10 },
       { cantidad: 1, precioUnitario: 500, exento: true },
     ]);
-    expect(t.lineas).toEqual([
+    expect(t.lineas).toMatchObject([
       { bruto: 4256, descuento: 0, total: 4256 },
       { bruto: 3000, descuento: 300, total: 2700 },
       { bruto: 500, descuento: 0, total: 500 },
@@ -56,5 +56,23 @@ describe('leerEtiquetaBalanza', () => {
     const malo = bueno.slice(0, 12) + ((Number(bueno[12]) + 1) % 10);
     expect(leerEtiquetaBalanza(malo)).toBeNull();
     expect(digitoEan13('400638133393')).toBe(1);
+  });
+});
+
+describe('calcularTotales en factura', () => {
+  it('pasa cada línea a neto y calcula el IVA sobre la suma, como el SII', async () => {
+    const { calcularTotales: totales, precioUnitarioNeto, redondear } = await import('../src');
+    const lineas = [
+      { cantidad: 2, precioUnitario: 990 },
+      { cantidad: 1, precioUnitario: 1690 },
+      { cantidad: 0.355, precioUnitario: 11990 },
+    ];
+    const f = totales(lineas, 'factura');
+    // Netos de línea: 1980 -> 1664, 1690 -> 1420, 4256 -> 3576.
+    expect(f.lineas.map((l) => l.neto)).toEqual([1664, 1420, 3576]);
+    expect(f).toMatchObject({ neto: 6660, iva: 1265, exento: 0, total: 7925 });
+    expect(totales(lineas, 'boleta').total).toBe(7926);
+    // API_SII redondea cantidad x precio unitario: con el precio de 6 decimales vuelve al mismo neto.
+    f.lineas.forEach((l, i) => expect(redondear(lineas[i].cantidad * precioUnitarioNeto(l.neto, lineas[i].cantidad))).toBe(l.neto));
   });
 });

@@ -12,6 +12,9 @@ import Producto from './paginas/productos/Producto';
 import Productos from './paginas/productos/Productos';
 import ConfigAuditoria from './paginas/config/Auditoria';
 import ConfigEmpresa from './paginas/config/Empresa';
+import ConfigFacturacion from './paginas/config/Facturacion';
+import Clientes from './paginas/ventas/Clientes';
+import Documentos from './paginas/ventas/Documentos';
 import ConfigRoles from './paginas/config/Roles';
 import ConfigSucursales from './paginas/config/Sucursales';
 import ConfigUsuarios from './paginas/config/Usuarios';
@@ -42,6 +45,9 @@ export default function App() {
         {puede('productos.editar') && <Route path="productos/nuevo" element={<Producto />} />}
         {puede('productos.editar') && <Route path="productos/importar" element={<Importar />} />}
         <Route path="productos/:id" element={<Producto />} />
+        <Route path="clientes" element={<Clientes />} />
+        {puede('documentos.leer') && <Route path="documentos" element={<Documentos />} />}
+        {puede('configuracion.editar') && <Route path="configuracion/facturacion" element={<ConfigFacturacion />} />}
         <Route path="configuracion/empresa" element={<ConfigEmpresa />} />
         <Route path="configuracion/sucursales" element={<ConfigSucursales />} />
         {puede('usuarios.gestionar') && <Route path="configuracion/usuarios" element={<ConfigUsuarios />} />}

@@ -12,6 +12,14 @@ export interface ContextoTrabajo {
 
 export type ManejadorTrabajo = (ctx: ContextoTrabajo) => Promise<void>;
 
+/**
+ * Trabajo que habla con servicios externos (API_SII): corre fuera de una transacción, para no retener la conexión
+ * mientras espera la red, y abre las suyas con el DbService. Puede pedir repetirse más tarde.
+ */
+export type ManejadorExterno = (ctx: Omit<ContextoTrabajo, 'q'>) => Promise<void | { repetirEnSegundos: number }>;
+
+type Registro = { tipo: 'transaccional'; fn: ManejadorTrabajo } | { tipo: 'externo'; fn: ManejadorExterno };
+
 interface TrabajoTomado {
   id: string;
   tenant_id: string;
@@ -34,14 +42,18 @@ export function esperaReintento(intento: number): number {
 @Injectable()
 export class TrabajosWorker implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly log = new Logger('Trabajos');
-  private readonly manejadores = new Map<string, ManejadorTrabajo>();
+  private readonly manejadores = new Map<string, Registro>();
   private temporizador?: NodeJS.Timeout;
   private procesando = false;
 
   constructor(private readonly db: DbService) {}
 
   registrar(tipo: string, manejador: ManejadorTrabajo): void {
-    this.manejadores.set(tipo, manejador);
+    this.manejadores.set(tipo, { tipo: 'transaccional', fn: manejador });
+  }
+
+  registrarExterno(tipo: string, manejador: ManejadorExterno): void {
+    this.manejadores.set(tipo, { tipo: 'externo', fn: manejador });
   }
 
   onApplicationBootstrap() {
@@ -87,7 +99,21 @@ export class TrabajosWorker implements OnApplicationBootstrap, OnModuleDestroy {
     try {
       const manejador = this.manejadores.get(t.tipo);
       if (!manejador) throw new Error(`No hay manejador registrado para el tipo "${t.tipo}"`);
-      await this.db.tx(t.tenant_id, (q) => manejador({ q, tenantId: t.tenant_id, payload: t.payload, intento: t.intentos }));
+      const ctx = { tenantId: t.tenant_id, payload: t.payload, intento: t.intentos };
+      if (manejador.tipo === 'externo') {
+        const resultado = await manejador.fn(ctx);
+        if (resultado?.repetirEnSegundos) {
+          // Trabajo periódico (seguimiento de estados): vuelve a la cola con los intentos en cero.
+          await this.db.query(
+            `UPDATE jobs SET estado = 'pendiente', intentos = 0, bloqueado_en = NULL, ultimo_error = NULL,
+                    ejecutar_en = now() + make_interval(secs => $2) WHERE id = $1`,
+            [t.id, resultado.repetirEnSegundos],
+          );
+          return;
+        }
+      } else {
+        await this.db.tx(t.tenant_id, (q) => manejador.fn({ ...ctx, q }));
+      }
       await this.db.query(
         `UPDATE jobs SET estado = 'hecho', terminado_en = now(), bloqueado_en = NULL, ultimo_error = NULL WHERE id = $1`,
         [t.id],

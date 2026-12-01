@@ -9,7 +9,8 @@ El diseño completo del MVP está en [docs/diseno-mvp.md](docs/diseno-mvp.md).
 - **Hito 0 (base) listo:** monorepo, registro de empresas con RUT validado, login con JWT, cambio de empresa, roles con permisos atómicos, sucursales y cajas, auditoría y cola de trabajos, con aislamiento por empresa en PostgreSQL (RLS).
 - **Hito 1 (catálogo e inventario) listo:** productos simples, pesables, packs y servicios; códigos de barra; categorías iniciales por rubro; ILA, alcohol y envases retornables; stock por sucursal con kardex, costo promedio ponderado, ingresos, mermas, ajustes y conteos; alertas de stock mínimo; importación desde Excel o CSV (5.000 productos en unos 4 segundos).
 - **Hito 2 (POS y caja) listo:** punto de venta en modo rápido (lector de códigos, `3*código`, etiquetas de balanza, búsqueda sin tildes, atajos F2–F12), aviso de mayoría de edad y envases retornables, descuentos con tope por rol, ventas en espera, cobro con pagos mixtos y redondeo del efectivo (Ley 20.956), comprobante de 80 mm, turnos con ingresos, retiros y cierre ciego. Las ventas descuentan stock en el kardex; los totales usan las mismas reglas de API_SII. Una prueba automática cierra un turno de 200 ventas al peso.
-- Siguiente: hito 3, boletas y facturas vía API_SII.
+- **Hito 3 (documentos tributarios) listo:** conexión de cada empresa con API_SII (datos del emisor, certificado digital y CAF), boletas, facturas y notas de crédito desde el POS, clientes con RUT validado, devoluciones con reingreso de stock y nota de crédito, PDF térmico de 80 mm, cola de emisión con reintentos (si API_SII no responde, la venta no se pierde), envío al SII y consulta de estados cada 2 minutos, y alertas de documentos sin folio o rechazados. Una prueba de contrato valida los cuerpos contra el esquema real de API_SII.
+- Siguiente: hito 4. Antes de producción falta la certificación real ante el SII, con el certificado y los CAF de la empresa.
 
 ## Estructura
 
@@ -17,7 +18,7 @@ El diseño completo del MVP está en [docs/diseno-mvp.md](docs/diseno-mvp.md).
 |---|---|
 | `apps/api` | API NestJS sobre PostgreSQL (`pg` y SQL), con la seguridad, la auditoría y la cola |
 | `apps/web` | React y Vite: backoffice (y, desde el hito 2, el POS) |
-| `packages/dominio` | Reglas compartidas por la API y la web: RUT, montos en pesos y redondeo de efectivo |
+| `packages/dominio` | Reglas compartidas por la API y la web: RUT, montos en pesos, redondeo de efectivo y totales de boleta y factura |
 | `infra/db` | Rol de la base, migraciones SQL y script para PostgreSQL local |
 | `docs` | Diseño del MVP |
 
@@ -45,6 +46,16 @@ npm run dev:web
 - API: http://localhost:3100/api (salud en `/api/salud`)
 - Sin `DATABASE_URL`, la API usa **PostgreSQL embebido** (PGlite) en `apps/api/.pglite`, con las migraciones aplicadas al iniciar. No hay que instalar nada, pero sirve solo para desarrollo.
 - Datos de demostración (con la API en marcha): `npm run seed:demo`. Las credenciales de desarrollo están al inicio de `apps/api/scripts/seed-demo.mjs`.
+
+### Facturación en desarrollo
+
+Para emitir documentos sin el SII, hay una API_SII simulada que asigna folios, acepta los envíos y entrega PDF:
+
+```powershell
+npm run api-sii:simulada
+```
+
+En `apps/api/.env`, define `API_SII_URL=http://127.0.0.1:3200`, `API_SII_PLATAFORMA_KEY=plataforma-de-prueba` y una `FACTURACION_MASTER_KEY` (32 bytes en base64; el comando para generarla está en `.env.example`). Luego, en la web, entra a **Configuración › Facturación electrónica** y conecta la empresa. Para usar la API_SII real, apunta `API_SII_URL` a ella y usa su key de plataforma.
 
 ### Con PostgreSQL
 
@@ -80,7 +91,7 @@ npm run lint
 npm run typecheck
 ```
 
-Las pruebas de la API levantan la aplicación completa por HTTP sobre PostgreSQL en memoria (PGlite), con las migraciones reales y la RLS activa. No necesitan Docker. La integración continua (`.github/workflows/ci.yml`) corre lint, tipos, pruebas y build.
+Las pruebas de la API levantan la aplicación completa por HTTP sobre PostgreSQL en memoria (PGlite), con las migraciones reales y la RLS activa. No necesitan Docker. La prueba de contrato con API_SII usa la compilación de API_SII (`../API_SII/apps/api/dist`) y se omite si no está compilada. La integración continua (`.github/workflows/ci.yml`) corre lint, tipos, pruebas y build.
 
 ## Seguridad
 
@@ -89,6 +100,7 @@ Las pruebas de la API levantan la aplicación completa por HTTP sobre PostgreSQL
 - **Permisos atómicos:** el código revisa permisos, nunca nombres de roles. El catálogo está en `apps/api/src/permisos/catalogo.ts`.
 - **Sin escalada de privilegios:** quien no es dueño solo administra roles y personas con permisos que él mismo tiene.
 - **Auditoría que solo crece:** `erpia_app` no puede editar ni borrar `audit_logs`.
+- **Keys de API_SII cifradas:** la key de cada empresa se guarda con AES-256-GCM y la clave maestra `FACTURACION_MASTER_KEY`; la key de plataforma solo crea empresas y sus keys.
 - **Sesiones revocables:** "cerrar sesión en todos los dispositivos" invalida todos los tokens del usuario, y un cambio de rol o una desactivación aplica en la siguiente petición.
 
 ## API
@@ -111,6 +123,12 @@ Las pruebas de la API levantan la aplicación completa por HTTP sobre PostgreSQL
 | `POST /api/cajas/:id/turnos` · `POST /api/turnos/:id/movimientos` | `caja.abrir` (los retiros exigen además `caja.retirar`) |
 | `POST /api/turnos/:id/cerrar` | `caja.cerrar` |
 | `GET /api/turnos/:id/informe` | `reportes.ver` |
+| `GET /api/ventas?numero=` · `POST /api/ventas/:id/devoluciones` | `devoluciones.crear` |
+| `GET /api/clientes` (`buscar`) · `GET /api/clientes/rut/:rut` | Sesión |
+| `POST /api/clientes` · `PATCH /api/clientes/:id` | `clientes.editar` |
+| `GET /api/facturacion` · `PUT /api/facturacion/datos` · `POST /api/facturacion/conectar` · `POST /api/facturacion/certificado` · `POST /api/facturacion/caf` | `configuracion.editar` |
+| `GET /api/documentos` · `GET /api/documentos/alertas` · `POST /api/documentos/:id/reintentar` | `documentos.leer` |
+| `GET /api/documentos/:id/pdf` | `ventas.crear` o `documentos.leer` |
 | `GET /api/salud` | Público |
 
 Los errores responden `{ estado, mensaje, errores? }` en español, con los errores por campo en `errores` (por ejemplo, `"empresa.rut"`).

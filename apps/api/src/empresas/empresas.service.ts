@@ -19,6 +19,7 @@ interface FilaEmpresa {
   estado: string;
   tope_descuento: string;
   formato_balanza: string;
+  facturacion_activa: boolean;
   creado_en: Date;
 }
 
@@ -34,6 +35,7 @@ function aRespuesta(f: FilaEmpresa) {
     estado: f.estado,
     topeDescuento: Number(f.tope_descuento),
     formatoBalanza: f.formato_balanza,
+    facturacionActiva: f.facturacion_activa,
     creadoEn: f.creado_en,
   };
 }

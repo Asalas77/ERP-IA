@@ -33,8 +33,14 @@ export default function Inicio() {
     queryFn: async () => (await api.get<AlertaStock[]>('/stock/alertas')).data,
     enabled: puede('stock.ajustar'),
   });
+  const alertasDocumentos = useQuery({
+    queryKey: ['documentos', 'alertas'],
+    queryFn: async () => (await api.get<{ porEmitir: number; rechazados: number }>('/documentos/alertas')).data,
+    enabled: puede('documentos.leer'),
+  });
   if (!yo) return null;
   const { empresa } = yo;
+  const problemas = alertasDocumentos.data ? alertasDocumentos.data.porEmitir + alertasDocumentos.data.rechazados : 0;
   const nProductos = productos.data ?? 0;
 
   const nSucursales = sucursales.data?.filter((s) => s.activa).length ?? 0;
@@ -57,7 +63,12 @@ export default function Inicio() {
           enlace: '/configuracion/usuarios',
         }]
       : []),
-    { titulo: 'Conectar la facturación electrónica', detalle: 'Certificado digital y folios del SII', hecho: false, proximamente: true },
+    {
+      titulo: 'Conectar la facturación electrónica',
+      detalle: empresa.facturacionActiva ? 'Conectada con API_SII: revisa el certificado y los folios' : 'Datos del emisor, certificado digital y folios del SII',
+      hecho: empresa.facturacionActiva,
+      enlace: puede('configuracion.editar') ? '/configuracion/facturacion' : undefined,
+    },
     {
       titulo: 'Cargar tus productos',
       detalle: nProductos ? `${plural(nProductos, 'producto')} en el catálogo` : 'Uno a uno o desde una planilla de Excel',
@@ -79,6 +90,14 @@ export default function Inicio() {
       {empresa.ambienteSii === 'certificacion' && (
         <Aviso tipo="practica">
           <strong>Modo práctica.</strong> Tu empresa está en puesta en marcha: puedes configurar y practicar, pero los documentos todavía no tienen validez tributaria.
+        </Aviso>
+      )}
+
+      {problemas > 0 && (
+        <Aviso tipo="error">
+          {alertasDocumentos.data!.porEmitir > 0 && `${plural(alertasDocumentos.data!.porEmitir, 'documento')} sin folio hace más de 10 minutos. `}
+          {alertasDocumentos.data!.rechazados > 0 && `${plural(alertasDocumentos.data!.rechazados, 'documento rechazado', 'documentos rechazados')} por el SII. `}
+          <Link to="/documentos">Revisar documentos</Link>
         </Aviso>
       )}
 

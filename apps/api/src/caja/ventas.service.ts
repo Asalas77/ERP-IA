@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { tienePermiso } from '../permisos/catalogo';
+import { FacturacionService } from '../facturacion/facturacion.service';
+import { tipoDte } from '../facturacion/mapeo';
 import { registrarMovimiento } from '../stock/movimientos';
 
 export const VentaSchema = z.object({
@@ -11,6 +13,8 @@ export const VentaSchema = z.object({
   id: z.string().uuid(),
   cajaId: z.string().uuid(),
   tipoDocumento: z.enum(['boleta', 'factura']).default('boleta'),
+  /** Obligatorio en factura; opcional en boleta. */
+  clienteId: z.string().uuid().optional(),
   lineas: z
     .array(
       z.object({
@@ -47,16 +51,21 @@ const pesos = (n: number) => `$${n.toLocaleString('es-CL')}`;
 
 @Injectable()
 export class VentasService {
-  constructor(private readonly db: DbService) {}
+  constructor(
+    private readonly db: DbService,
+    private readonly facturacion: FacturacionService,
+  ) {}
 
   /**
    * Registra una venta pagada: recalcula precios y totales desde la base (nunca confía en los del POS), valida los
    * pagos con el redondeo del efectivo, descuenta el stock en el kardex y la deja en el turno abierto de la caja.
+   * Si la empresa tiene facturación electrónica, deja la boleta o factura por emitir en la misma transacción y,
+   * ya confirmada la venta, intenta emitirla de inmediato para imprimirla con su folio.
    */
-  registrar(s: Sesion, d: z.infer<typeof VentaSchema>) {
-    return this.db.tx(s.tenantId, async (q) => {
+  async registrar(s: Sesion, d: z.infer<typeof VentaSchema>) {
+    const documentoId = await this.db.tx(s.tenantId, async (q): Promise<string | null> => {
       const [repetida] = await q(`SELECT 1 FROM ventas WHERE id = $1`, [d.id]);
-      if (repetida) return this.obtenerEn(q, d.id);
+      if (repetida) return null;
 
       const [turno] = await q<{ id: string; sucursal_id: string }>(
         `SELECT t.id, c.sucursal_id FROM turnos_caja t JOIN cajas c ON c.id = t.caja_id WHERE t.caja_id = $1 AND t.estado = 'abierto'`,
@@ -86,7 +95,19 @@ export class VentasService {
         return { ...l, producto: p };
       });
 
-      const totales = calcularTotales(lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: Number(l.producto.precio), descuentoPorcentaje: l.descuentoPorcentaje, exento: l.producto.exento })));
+      if (d.tipoDocumento === 'factura' && !d.clienteId) throw new BadRequestException('Para emitir una factura, elige el cliente');
+      if (d.clienteId) {
+        const [cliente] = await q<{ giro: string | null; direccion: string | null; comuna: string | null }>(`SELECT giro, direccion, comuna FROM clientes WHERE id = $1`, [d.clienteId]);
+        if (!cliente) throw new BadRequestException('El cliente no existe');
+        if (d.tipoDocumento === 'factura' && !(cliente.giro && cliente.direccion && cliente.comuna)) {
+          throw new BadRequestException('Para facturar, el cliente necesita giro, dirección y comuna');
+        }
+      }
+
+      const totales = calcularTotales(
+        lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: Number(l.producto.precio), descuentoPorcentaje: l.descuentoPorcentaje, exento: l.producto.exento })),
+        d.tipoDocumento,
+      );
 
       const efectivo = d.pagos.filter((p) => p.medio === 'efectivo');
       if (efectivo.length > 1) throw new BadRequestException('Indica el efectivo en un solo pago');
@@ -114,9 +135,9 @@ export class VentasService {
         [s.tenantId],
       );
       await q(
-        `INSERT INTO ventas (id, tenant_id, numero, sucursal_id, caja_id, turno_id, vendedor_id, tipo_documento, descuento, neto, exento, iva, total, redondeo)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-        [d.id, s.tenantId, numero, turno.sucursal_id, d.cajaId, turno.id, s.usuarioId, d.tipoDocumento, totales.descuento, totales.neto, totales.exento, totales.iva, totales.total, redondeo],
+        `INSERT INTO ventas (id, tenant_id, numero, sucursal_id, caja_id, turno_id, vendedor_id, tipo_documento, descuento, neto, exento, iva, total, redondeo, cliente_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+        [d.id, s.tenantId, numero, turno.sucursal_id, d.cajaId, turno.id, s.usuarioId, d.tipoDocumento, totales.descuento, totales.neto, totales.exento, totales.iva, totales.total, redondeo, d.clienteId ?? null],
       );
       await q(
         `INSERT INTO venta_lineas (tenant_id, venta_id, linea, producto_id, descripcion, cantidad, precio_unitario, descuento_porcentaje, descuento, total, exento)
@@ -147,8 +168,15 @@ export class VentasService {
           motivo: `Venta ${numero}`, usuarioId: s.usuarioId, origen: { tipo: 'venta', id: d.id },
         });
       }
-      return this.obtenerEn(q, d.id);
+      if (!(await this.facturacion.activa(q, s.tenantId))) return null;
+      return this.facturacion.prepararDocumento(q, s.tenantId, {
+        ventaId: d.id,
+        tipoDte: tipoDte(d.tipoDocumento, lineas.map((l) => ({ exento: l.producto.exento }))),
+        total: totales.total,
+      });
     });
+    if (documentoId) await this.facturacion.emitirSiSePuede(s.tenantId, documentoId);
+    return this.obtener(s, d.id);
   }
 
   obtener(s: Sesion, id: string) {
@@ -165,6 +193,13 @@ export class VentasService {
     if (!v) throw new NotFoundException('La venta no existe');
     const lineas = await q<Record<string, any>>(`SELECT * FROM venta_lineas WHERE venta_id = $1 ORDER BY linea`, [id]);
     const pagos = await q<Record<string, any>>(`SELECT * FROM pagos WHERE venta_id = $1 ORDER BY id`, [id]);
+    const [documento] = await q<Record<string, any>>(`SELECT id, tipo_dte, folio, estado, ultimo_error FROM documentos WHERE venta_id = $1`, [id]);
+    const devueltas = await q<{ linea: number; cantidad: string }>(
+      `SELECT dl.linea, sum(dl.cantidad) AS cantidad FROM devolucion_lineas dl JOIN devoluciones d ON d.id = dl.devolucion_id
+        WHERE d.venta_id = $1 GROUP BY dl.linea`,
+      [id],
+    );
+    const [cliente] = v.cliente_id ? await q<Record<string, any>>(`SELECT id, rut, dv, razon_social FROM clientes WHERE id = $1`, [v.cliente_id]) : [];
     return {
       id: v.id,
       numero: Number(v.numero),
@@ -175,7 +210,13 @@ export class VentasService {
       sucursal: v.sucursal,
       vendedor: v.vendedor,
       turnoId: v.turno_id,
+      cliente: cliente ? { id: cliente.id, rut: `${cliente.rut}-${cliente.dv}`, razonSocial: cliente.razon_social } : null,
+      documento: documento
+        ? { id: documento.id, tipoDte: Number(documento.tipo_dte), folio: documento.folio === null ? null : Number(documento.folio), estado: documento.estado, error: documento.ultimo_error }
+        : null,
       lineas: lineas.map((l) => ({
+        linea: Number(l.linea),
+        devuelta: Number(devueltas.find((x) => Number(x.linea) === Number(l.linea))?.cantidad ?? 0),
         productoId: l.producto_id, descripcion: l.descripcion, cantidad: Number(l.cantidad), precioUnitario: Number(l.precio_unitario),
         descuentoPorcentaje: Number(l.descuento_porcentaje), descuento: Number(l.descuento), total: Number(l.total), exento: l.exento,
       })),

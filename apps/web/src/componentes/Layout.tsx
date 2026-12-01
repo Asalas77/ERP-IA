@@ -28,10 +28,13 @@ interface ItemMenu {
 }
 
 const MENU: { grupo?: string; items: ItemMenu[] }[] = [
+  { items: [{ a: '/', texto: 'Inicio', icono: <IconoInicio /> }] },
   {
+    grupo: 'Ventas',
     items: [
-      { a: '/', texto: 'Inicio', icono: <IconoInicio /> },
       { a: '/pos', texto: 'Punto de venta', icono: <IconoCarro />, permiso: 'ventas.crear' },
+      { a: '/documentos', texto: 'Documentos', icono: <IconoHistorial />, permiso: 'documentos.leer' },
+      { a: '/clientes', texto: 'Clientes', icono: <IconoUsuarios /> },
     ],
   },
   {
@@ -47,6 +50,7 @@ const MENU: { grupo?: string; items: ItemMenu[] }[] = [
     items: [
       { a: '/configuracion/empresa', texto: 'Empresa', icono: <IconoEmpresa /> },
       { a: '/configuracion/sucursales', texto: 'Sucursales y cajas', icono: <IconoSucursal /> },
+      { a: '/configuracion/facturacion', texto: 'Facturación electrónica', icono: <IconoEscudo />, permiso: 'configuracion.editar' },
       { a: '/configuracion/usuarios', texto: 'Usuarios', icono: <IconoUsuarios />, permiso: 'usuarios.gestionar' },
       { a: '/configuracion/roles', texto: 'Roles y permisos', icono: <IconoEscudo />, permiso: 'usuarios.gestionar' },
       { a: '/configuracion/auditoria', texto: 'Auditoría', icono: <IconoHistorial />, permiso: 'auditoria.ver' },
