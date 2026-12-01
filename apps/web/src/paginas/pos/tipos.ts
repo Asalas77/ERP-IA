@@ -1,0 +1,66 @@
+import type { MedioPago } from '@erpia/dominio';
+import type { Producto } from '../../tipos';
+
+export interface LineaCarrito {
+  uid: string;
+  producto: Producto;
+  cantidad: number;
+  descuentoPorcentaje: number;
+}
+
+export interface PagoCarrito {
+  medio: MedioPago;
+  monto: number;
+  recibido?: number;
+}
+
+export interface VentaEnEspera {
+  id: string;
+  creada: string;
+  lineas: LineaCarrito[];
+}
+
+export interface EstadoCaja {
+  caja: { id: string; nombre: string; modoPos: string; activa: boolean; sucursal: { id: string; nombre: string } };
+  configuracion: { topeDescuento: number; formatoBalanza: 'peso' | 'precio' };
+  turno: null | {
+    id: string;
+    abiertoEn: string;
+    abiertoPor: string;
+    fondoInicial: number;
+    ventas: number;
+    movimientos: { tipo: string; monto: number; motivo: string; creadoEn: string }[];
+    esperado?: Record<MedioPago, number>;
+    totalVendido?: number;
+  };
+}
+
+export interface VentaRegistrada {
+  id: string;
+  numero: number;
+  creadaEn: string;
+  caja: string;
+  sucursal: string;
+  vendedor: string;
+  lineas: { descripcion: string; cantidad: number; precioUnitario: number; descuento: number; total: number }[];
+  totales: { descuento: number; neto: number; exento: number; iva: number; total: number };
+  redondeo: number;
+  totalCobrado: number;
+  pagos: { medio: MedioPago; monto: number; recibido: number | null; vuelto: number | null }[];
+}
+
+export interface InformeTurno {
+  id: string;
+  caja: string;
+  sucursal: string;
+  abiertoPor: string;
+  abiertoEn: string;
+  cerradoPor: string | null;
+  cerradoEn: string | null;
+  fondoInicial: number;
+  ventas: { cantidad: number; total: number; redondeo: number };
+  ingresos: number;
+  retiros: number;
+  porMedio: { medio: MedioPago; esperado: number; declarado: number | null; diferencia: number | null }[];
+  diferencia: number | null;
+}

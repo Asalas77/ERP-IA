@@ -5,6 +5,7 @@ import Inicio from './paginas/Inicio';
 import Login from './paginas/Login';
 import NuevaEmpresa from './paginas/NuevaEmpresa';
 import Registro from './paginas/Registro';
+import Pos from './paginas/pos/Pos';
 import Categorias from './paginas/productos/Categorias';
 import Importar from './paginas/productos/Importar';
 import Producto from './paginas/productos/Producto';
@@ -31,6 +32,8 @@ export default function App() {
 
   return (
     <Routes>
+      {/* El POS ocupa toda la pantalla, sin el menú lateral. */}
+      {puede('ventas.crear') && <Route path="pos" element={<Pos />} />}
       <Route element={<Layout />}>
         <Route index element={<Inicio />} />
         <Route path="nueva-empresa" element={<NuevaEmpresa />} />

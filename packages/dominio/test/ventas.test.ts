@@ -1,0 +1,60 @@
+import { describe, expect, it } from 'vitest';
+import { calcularCobro, calcularTotales, digitoEan13, leerEtiquetaBalanza, netoDesdeBruto } from '../src';
+
+describe('calcularTotales', () => {
+  it('separa neto e IVA desde el total con IVA incluido, como API_SII', () => {
+    const t = calcularTotales([
+      { cantidad: 2, precioUnitario: 990 },
+      { cantidad: 1, precioUnitario: 1690 },
+    ]);
+    expect(t).toMatchObject({ afecto: 3670, exento: 0, total: 3670, neto: 3084, iva: 586, descuento: 0 });
+    expect(netoDesdeBruto(119)).toBe(100);
+    expect(netoDesdeBruto(1190)).toBe(1000);
+  });
+
+  it('redondea líneas por peso y descuentos por porcentaje', () => {
+    const t = calcularTotales([
+      { cantidad: 0.355, precioUnitario: 11990 },
+      { cantidad: 3, precioUnitario: 1000, descuentoPorcentaje: 10 },
+      { cantidad: 1, precioUnitario: 500, exento: true },
+    ]);
+    expect(t.lineas).toEqual([
+      { bruto: 4256, descuento: 0, total: 4256 },
+      { bruto: 3000, descuento: 300, total: 2700 },
+      { bruto: 500, descuento: 0, total: 500 },
+    ]);
+    expect(t).toMatchObject({ afecto: 6956, exento: 500, total: 7456, descuento: 300 });
+  });
+
+  it('rechaza cantidades y descuentos imposibles', () => {
+    expect(() => calcularTotales([{ cantidad: 0, precioUnitario: 1 }])).toThrow(RangeError);
+    expect(() => calcularTotales([{ cantidad: 1, precioUnitario: 1, descuentoPorcentaje: 120 }])).toThrow(RangeError);
+  });
+});
+
+describe('calcularCobro', () => {
+  it('redondea solo la parte en efectivo', () => {
+    expect(calcularCobro(3673, 0)).toEqual({ efectivoExacto: 3673, efectivoACobrar: 3670, redondeo: -3 });
+    expect(calcularCobro(3678, 0)).toEqual({ efectivoExacto: 3678, efectivoACobrar: 3680, redondeo: 2 });
+    expect(calcularCobro(3678, 2000)).toEqual({ efectivoExacto: 1678, efectivoACobrar: 1680, redondeo: 2 });
+    expect(calcularCobro(3678, 3678)).toEqual({ efectivoExacto: 0, efectivoACobrar: 0, redondeo: 0 });
+    expect(() => calcularCobro(1000, 1500)).toThrow(RangeError);
+  });
+});
+
+describe('leerEtiquetaBalanza', () => {
+  const etiqueta = (doce: string) => doce + digitoEan13(doce);
+
+  it('lee el PLU y los gramos o el precio', () => {
+    expect(leerEtiquetaBalanza(etiqueta('200012301250'))).toEqual({ codigoProducto: '2000123', valor: 1.25 });
+    expect(leerEtiquetaBalanza(etiqueta('200012304990'), 'precio')).toEqual({ codigoProducto: '2000123', valor: 4990 });
+  });
+
+  it('rechaza códigos que no son de balanza o con verificador malo', () => {
+    expect(leerEtiquetaBalanza('7802100001234')).toBeNull();
+    const bueno = etiqueta('200012301250');
+    const malo = bueno.slice(0, 12) + ((Number(bueno[12]) + 1) % 10);
+    expect(leerEtiquetaBalanza(malo)).toBeNull();
+    expect(digitoEan13('400638133393')).toBe(1);
+  });
+});

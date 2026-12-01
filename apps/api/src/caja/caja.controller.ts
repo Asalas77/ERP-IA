@@ -1,0 +1,57 @@
+import { Body, Controller, Get, HttpCode, Param, Post } from '@nestjs/common';
+import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
+import { parsearId } from '../comun/id';
+import { AbrirTurnoSchema, CerrarTurnoSchema, MovimientoCajaSchema, TurnosService } from './turnos.service';
+import { VentaSchema, VentasService } from './ventas.service';
+
+@Controller()
+export class CajaController {
+  constructor(
+    private readonly turnos: TurnosService,
+    private readonly ventas: VentasService,
+  ) {}
+
+  @Requiere('ventas.crear')
+  @Get('cajas/:id/turno')
+  actual(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.turnos.actual(s, parsearId(id));
+  }
+
+  @Requiere('caja.abrir')
+  @Post('cajas/:id/turnos')
+  abrir(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.turnos.abrir(s, parsearId(id), AbrirTurnoSchema.parse(cuerpo));
+  }
+
+  /** Ingresos de efectivo con caja.abrir; los retiros exigen además caja.retirar (se revisa en el servicio). */
+  @Requiere('caja.abrir')
+  @Post('turnos/:id/movimientos')
+  movimiento(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.turnos.movimiento(s, parsearId(id), MovimientoCajaSchema.parse(cuerpo));
+  }
+
+  @Requiere('caja.cerrar')
+  @HttpCode(200)
+  @Post('turnos/:id/cerrar')
+  cerrar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.turnos.cerrar(s, parsearId(id), CerrarTurnoSchema.parse(cuerpo));
+  }
+
+  @Requiere('reportes.ver')
+  @Get('turnos/:id/informe')
+  informe(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.turnos.informe(s, parsearId(id));
+  }
+
+  @Requiere('ventas.crear')
+  @Post('ventas')
+  vender(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.ventas.registrar(s, VentaSchema.parse(cuerpo));
+  }
+
+  @Requiere('ventas.crear')
+  @Get('ventas/:id')
+  venta(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.ventas.obtener(s, parsearId(id));
+  }
+}

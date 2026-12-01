@@ -4,6 +4,7 @@ import { useAuth } from '../auth';
 import { nombreRubro } from '../formato';
 import {
   IconoCaja,
+  IconoCarro,
   IconoEmpresa,
   IconoEtiqueta,
   IconoEscudo,
@@ -27,7 +28,12 @@ interface ItemMenu {
 }
 
 const MENU: { grupo?: string; items: ItemMenu[] }[] = [
-  { items: [{ a: '/', texto: 'Inicio', icono: <IconoInicio /> }] },
+  {
+    items: [
+      { a: '/', texto: 'Inicio', icono: <IconoInicio /> },
+      { a: '/pos', texto: 'Punto de venta', icono: <IconoCarro />, permiso: 'ventas.crear' },
+    ],
+  },
   {
     grupo: 'Inventario',
     items: [

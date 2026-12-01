@@ -10,6 +10,9 @@ import { ProductosController } from './catalogo/productos.controller';
 import { ProductosService } from './catalogo/productos.service';
 import { StockController } from './stock/stock.controller';
 import { StockService } from './stock/stock.service';
+import { CajaController } from './caja/caja.controller';
+import { TurnosService } from './caja/turnos.service';
+import { VentasService } from './caja/ventas.service';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
 import { TokensService } from './auth/tokens.service';
@@ -40,6 +43,7 @@ import { UsuariosService } from './usuarios/usuarios.service';
     CategoriasController,
     ProductosController,
     StockController,
+    CajaController,
   ],
   providers: [
     { provide: DbService, useFactory: crearDb },
@@ -56,6 +60,8 @@ import { UsuariosService } from './usuarios/usuarios.service';
     ProductosService,
     ImportacionService,
     StockService,
+    TurnosService,
+    VentasService,
     { provide: APP_GUARD, useClass: SesionGuard },
   ],
 })

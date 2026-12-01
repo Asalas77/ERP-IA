@@ -17,6 +17,8 @@ interface FilaEmpresa {
   rubro: string;
   ambiente_sii: string;
   estado: string;
+  tope_descuento: string;
+  formato_balanza: string;
   creado_en: Date;
 }
 
@@ -30,6 +32,8 @@ function aRespuesta(f: FilaEmpresa) {
     rubro: f.rubro,
     ambienteSii: f.ambiente_sii,
     estado: f.estado,
+    topeDescuento: Number(f.tope_descuento),
+    formatoBalanza: f.formato_balanza,
     creadoEn: f.creado_en,
   };
 }
@@ -113,7 +117,9 @@ export class EmpresasService {
             razon_social = COALESCE($2, razon_social),
             nombre_fantasia = CASE WHEN $3::boolean THEN $4 ELSE nombre_fantasia END,
             giro = CASE WHEN $5::boolean THEN $6 ELSE giro END,
-            rubro = COALESCE($7, rubro)
+            rubro = COALESCE($7, rubro),
+            tope_descuento = COALESCE($8, tope_descuento),
+            formato_balanza = COALESCE($9, formato_balanza)
           WHERE id = $1 RETURNING *`,
         [
           s.tenantId,
@@ -123,6 +129,8 @@ export class EmpresasService {
           datos.giro !== undefined,
           datos.giro ?? null,
           datos.rubro ?? null,
+          datos.topeDescuento ?? null,
+          datos.formatoBalanza ?? null,
         ],
       );
       const cambios = this.auditoria.diferencias(aRespuesta(antes), {
@@ -130,6 +138,8 @@ export class EmpresasService {
         nombreFantasia: datos.nombreFantasia,
         giro: datos.giro,
         rubro: datos.rubro,
+        topeDescuento: datos.topeDescuento,
+        formatoBalanza: datos.formatoBalanza,
       });
       if (Object.keys(cambios).length) {
         await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'empresa', entidadId: s.tenantId, accion: 'editar', cambios, ip: s.ip });

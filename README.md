@@ -8,7 +8,8 @@ El diseño completo del MVP está en [docs/diseno-mvp.md](docs/diseno-mvp.md).
 
 - **Hito 0 (base) listo:** monorepo, registro de empresas con RUT validado, login con JWT, cambio de empresa, roles con permisos atómicos, sucursales y cajas, auditoría y cola de trabajos, con aislamiento por empresa en PostgreSQL (RLS).
 - **Hito 1 (catálogo e inventario) listo:** productos simples, pesables, packs y servicios; códigos de barra; categorías iniciales por rubro; ILA, alcohol y envases retornables; stock por sucursal con kardex, costo promedio ponderado, ingresos, mermas, ajustes y conteos; alertas de stock mínimo; importación desde Excel o CSV (5.000 productos en unos 4 segundos).
-- Siguiente: hito 2, POS y caja.
+- **Hito 2 (POS y caja) listo:** punto de venta en modo rápido (lector de códigos, `3*código`, etiquetas de balanza, búsqueda sin tildes, atajos F2–F12), aviso de mayoría de edad y envases retornables, descuentos con tope por rol, ventas en espera, cobro con pagos mixtos y redondeo del efectivo (Ley 20.956), comprobante de 80 mm, turnos con ingresos, retiros y cierre ciego. Las ventas descuentan stock en el kardex; los totales usan las mismas reglas de API_SII. Una prueba automática cierra un turno de 200 ventas al peso.
+- Siguiente: hito 3, boletas y facturas vía API_SII.
 
 ## Estructura
 
@@ -106,6 +107,10 @@ Las pruebas de la API levantan la aplicación completa por HTTP sobre PostgreSQL
 | `GET /api/categorias` · `GET /api/productos` (`buscar`, `categoriaId`, `limite`, `desde`) · `GET /api/productos/:id` | Sesión (el costo solo se ve con permisos de inventario o reportes) |
 | `POST/PATCH /api/categorias` · `POST /api/productos` · `PATCH /api/productos/:id` · `POST /api/productos/importar` | `productos.editar` (cambiar un precio exige además `precios.editar`) |
 | `POST /api/stock/movimientos` (ingreso, merma, ajuste o conteo) · `GET /api/stock/alertas` · `GET /api/productos/:id/kardex` | `stock.ajustar` |
+| `GET /api/cajas/:id/turno` · `POST /api/ventas` · `GET /api/ventas/:id` | `ventas.crear` (descuentos: `descuentos.aplicar` y, sobre el tope, `descuentos.sobre_tope`) |
+| `POST /api/cajas/:id/turnos` · `POST /api/turnos/:id/movimientos` | `caja.abrir` (los retiros exigen además `caja.retirar`) |
+| `POST /api/turnos/:id/cerrar` | `caja.cerrar` |
+| `GET /api/turnos/:id/informe` | `reportes.ver` |
 | `GET /api/salud` | Público |
 
 Los errores responden `{ estado, mensaje, errores? }` en español, con los errores por campo en `errores` (por ejemplo, `"empresa.rut"`).

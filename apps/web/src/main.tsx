@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import './estilos.css';
 import './estilos-inventario.css';
+import './estilos-pos.css';
 import { ProveedorAuth } from './auth';
 import App from './App';
 

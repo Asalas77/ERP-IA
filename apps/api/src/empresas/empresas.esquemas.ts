@@ -33,5 +33,7 @@ export const ActualizarEmpresaSchema = z.object({
   nombreFantasia: textoOpcional(100).optional(),
   giro: textoOpcional(80).optional(),
   rubro: z.enum(RUBROS).optional(),
+  topeDescuento: z.number().min(0).max(100).optional(),
+  formatoBalanza: z.enum(['peso', 'precio']).optional(),
 });
 export type ActualizarEmpresa = z.infer<typeof ActualizarEmpresaSchema>;
