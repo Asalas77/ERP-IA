@@ -34,3 +34,11 @@ export function fecha(iso: string): string {
 export const primerNombre = (nombre: string) => nombre.trim().split(/\s+/)[0] ?? nombre;
 
 export const plural = (n: number, singular: string, pluralTexto = `${singular}s`) => `${n} ${n === 1 ? singular : pluralTexto}`;
+
+const ABREVIATURAS: Record<string, [string, string]> = { UN: ['unidad', 'unidades'], KG: ['kg', 'kg'], MT: ['m', 'm'], LT: ['L', 'L'] };
+
+/** 2.5, "KG" -> "2,5 kg"; 3, "UN" -> "3 unidades". */
+export function cantidad(n: number, unidad: string): string {
+  const [uno, varios] = ABREVIATURAS[unidad] ?? [unidad, unidad];
+  return `${n.toLocaleString('es-CL', { maximumFractionDigits: 3 })} ${n === 1 ? uno : varios}`;
+}

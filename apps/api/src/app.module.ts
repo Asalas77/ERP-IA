@@ -4,6 +4,12 @@ import { APP_GUARD } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { AuditoriaController } from './auditoria/auditoria.controller';
 import { AuditoriaService } from './auditoria/auditoria.service';
+import { CategoriasController, CategoriasService } from './catalogo/categorias';
+import { ImportacionService } from './catalogo/importacion.service';
+import { ProductosController } from './catalogo/productos.controller';
+import { ProductosService } from './catalogo/productos.service';
+import { StockController } from './stock/stock.controller';
+import { StockService } from './stock/stock.service';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
 import { TokensService } from './auth/tokens.service';
@@ -31,6 +37,9 @@ import { UsuariosService } from './usuarios/usuarios.service';
     RolesController,
     SucursalesController,
     AuditoriaController,
+    CategoriasController,
+    ProductosController,
+    StockController,
   ],
   providers: [
     { provide: DbService, useFactory: crearDb },
@@ -43,6 +52,10 @@ import { UsuariosService } from './usuarios/usuarios.service';
     SucursalesService,
     TrabajosService,
     TrabajosWorker,
+    CategoriasService,
+    ProductosService,
+    ImportacionService,
+    StockService,
     { provide: APP_GUARD, useClass: SesionGuard },
   ],
 })

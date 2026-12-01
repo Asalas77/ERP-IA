@@ -6,7 +6,9 @@ El diseño completo del MVP está en [docs/diseno-mvp.md](docs/diseno-mvp.md).
 
 ## Estado
 
-**Hito 0 (base) listo:** monorepo, registro de empresas con RUT validado, login con JWT, cambio de empresa, roles con permisos atómicos, sucursales y cajas, auditoría y cola de trabajos, con aislamiento por empresa en PostgreSQL (RLS). Siguiente: hito 1, catálogo e inventario.
+- **Hito 0 (base) listo:** monorepo, registro de empresas con RUT validado, login con JWT, cambio de empresa, roles con permisos atómicos, sucursales y cajas, auditoría y cola de trabajos, con aislamiento por empresa en PostgreSQL (RLS).
+- **Hito 1 (catálogo e inventario) listo:** productos simples, pesables, packs y servicios; códigos de barra; categorías iniciales por rubro; ILA, alcohol y envases retornables; stock por sucursal con kardex, costo promedio ponderado, ingresos, mermas, ajustes y conteos; alertas de stock mínimo; importación desde Excel o CSV (5.000 productos en unos 4 segundos).
+- Siguiente: hito 2, POS y caja.
 
 ## Estructura
 
@@ -101,6 +103,9 @@ Las pruebas de la API levantan la aplicación completa por HTTP sobre PostgreSQL
 | `GET /api/permisos` | Sesión |
 | `GET/POST /api/usuarios` · `PATCH /api/usuarios/:id` · `GET/POST /api/roles` · `PATCH/DELETE /api/roles/:id` | `usuarios.gestionar` |
 | `GET /api/auditoria` | `auditoria.ver` |
+| `GET /api/categorias` · `GET /api/productos` (`buscar`, `categoriaId`, `limite`, `desde`) · `GET /api/productos/:id` | Sesión (el costo solo se ve con permisos de inventario o reportes) |
+| `POST/PATCH /api/categorias` · `POST /api/productos` · `PATCH /api/productos/:id` · `POST /api/productos/importar` | `productos.editar` (cambiar un precio exige además `precios.editar`) |
+| `POST /api/stock/movimientos` (ingreso, merma, ajuste o conteo) · `GET /api/stock/alertas` · `GET /api/productos/:id/kardex` | `stock.ajustar` |
 | `GET /api/salud` | Público |
 
 Los errores responden `{ estado, mensaje, errores? }` en español, con los errores por campo en `errores` (por ejemplo, `"empresa.rut"`).

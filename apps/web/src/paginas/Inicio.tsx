@@ -4,8 +4,8 @@ import { api } from '../api';
 import { useAuth } from '../auth';
 import { Aviso } from '../componentes/Campos';
 import { IconoCheck } from '../componentes/Iconos';
-import { nombreRubro, plural, primerNombre, rutVisible } from '../formato';
-import type { Miembro, Sucursal } from '../tipos';
+import { cantidad, nombreRubro, plural, primerNombre, rutVisible } from '../formato';
+import type { AlertaStock, Miembro, Sucursal } from '../tipos';
 
 interface Paso {
   titulo: string;
@@ -24,8 +24,18 @@ export default function Inicio() {
     queryFn: async () => (await api.get<Miembro[]>('/usuarios')).data,
     enabled: puedeEquipo,
   });
+  const productos = useQuery({
+    queryKey: ['productos', 'conteo'],
+    queryFn: async () => (await api.get<{ total: number }>('/productos', { params: { limite: 1 } })).data.total,
+  });
+  const alertas = useQuery({
+    queryKey: ['alertas-stock'],
+    queryFn: async () => (await api.get<AlertaStock[]>('/stock/alertas')).data,
+    enabled: puede('stock.ajustar'),
+  });
   if (!yo) return null;
   const { empresa } = yo;
+  const nProductos = productos.data ?? 0;
 
   const nSucursales = sucursales.data?.filter((s) => s.activa).length ?? 0;
   const nCajas = sucursales.data?.flatMap((s) => s.cajas).filter((c) => c.activa).length ?? 0;
@@ -48,7 +58,12 @@ export default function Inicio() {
         }]
       : []),
     { titulo: 'Conectar la facturación electrónica', detalle: 'Certificado digital y folios del SII', hecho: false, proximamente: true },
-    { titulo: 'Cargar tus productos', detalle: 'Desde Excel o con la foto de una lista de precios', hecho: false, proximamente: true },
+    {
+      titulo: 'Cargar tus productos',
+      detalle: nProductos ? `${plural(nProductos, 'producto')} en el catálogo` : 'Uno a uno o desde una planilla de Excel',
+      hecho: nProductos > 0,
+      enlace: puede('productos.editar') && !nProductos ? '/productos/importar' : '/productos',
+    },
   ];
   const hechos = pasos.filter((p) => p.hecho).length;
 
@@ -92,6 +107,26 @@ export default function Inicio() {
           ))}
         </ol>
       </section>
+
+      {alertas.data && alertas.data.length > 0 && (
+        <section className="tarjeta">
+          <div className="tarjeta-encabezado">
+            <h2>Stock bajo el mínimo</h2>
+            <span className="tenue">{plural(alertas.data.length, 'producto')}</span>
+          </div>
+          <ul className="lista-simple">
+            {alertas.data.slice(0, 8).map((a) => (
+              <li key={a.id}>
+                <Link to={`/productos/${a.id}`}>{a.nombre}</Link>
+                <span>
+                  <strong className="texto-peligro">{cantidad(a.stock, a.unidad)}</strong>
+                  <span className="tenue"> de {a.stockMinimo.toLocaleString('es-CL')} mínimo</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
     </div>
   );
 }

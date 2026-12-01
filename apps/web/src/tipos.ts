@@ -75,3 +75,66 @@ export interface EntradaAuditoria {
   creadoEn: string;
   actor: { nombre: string; email: string } | null;
 }
+
+export type TipoProducto = 'simple' | 'pesable' | 'servicio' | 'pack';
+export type Unidad = 'UN' | 'KG' | 'MT' | 'LT';
+
+export interface Categoria {
+  id: string;
+  nombre: string;
+  padreId: string | null;
+  orden: number;
+  activa: boolean;
+  productos: number;
+}
+
+export interface Producto {
+  id: string;
+  sku: string;
+  nombre: string;
+  descripcion: string | null;
+  categoria: { id: string; nombre: string | null } | null;
+  tipo: TipoProducto;
+  unidad: Unidad;
+  precio: number;
+  /** Solo viene si la persona puede ver costos. */
+  costoPromedio?: number;
+  exento: boolean;
+  codigoImpuestoAdicional: number | null;
+  esAlcohol: boolean;
+  envaseId: string | null;
+  packDe: string | null;
+  packCantidad: number | null;
+  stockMinimo: number;
+  ubicacion: string | null;
+  activo: boolean;
+  codigosBarra: string[];
+  stock: number | null;
+}
+
+export interface ProductoDetalle extends Producto {
+  stockPorSucursal: { sucursal: { id: string; nombre: string; activa: boolean }; cantidad: number }[];
+  envase: { id: string; nombre: string | null } | null;
+  productoBase: { id: string; nombre: string | null } | null;
+}
+
+export interface Movimiento {
+  id: string;
+  tipo: string;
+  cantidad: number;
+  saldo: number;
+  costoUnitario: number;
+  motivo: string | null;
+  creadoEn: string;
+  sucursal: { id: string; nombre: string };
+  usuario: string | null;
+}
+
+export interface AlertaStock {
+  id: string;
+  sku: string;
+  nombre: string;
+  unidad: Unidad;
+  stockMinimo: number;
+  stock: number;
+}

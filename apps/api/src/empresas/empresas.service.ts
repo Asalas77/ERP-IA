@@ -5,7 +5,7 @@ import { DbService, Transaccion } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { ROLES_PREDETERMINADOS } from '../permisos/catalogo';
 import { ActualizarEmpresa, NuevaEmpresa } from './empresas.esquemas';
-import { MODO_POS_POR_RUBRO } from './rubros';
+import { CATEGORIAS_POR_RUBRO, MODO_POS_POR_RUBRO } from './rubros';
 
 interface FilaEmpresa {
   id: string;
@@ -74,6 +74,11 @@ export class EmpresasService {
       sucursal.id,
       MODO_POS_POR_RUBRO[datos.rubro],
     ]);
+
+    await t.q(
+      `INSERT INTO categorias (tenant_id, nombre, orden) SELECT $1, nombre, orden - 1 FROM unnest($2::text[]) WITH ORDINALITY AS c(nombre, orden)`,
+      [empresa.id, CATEGORIAS_POR_RUBRO[datos.rubro]],
+    );
 
     await this.auditoria.registrar(t.q, {
       tenantId: empresa.id,

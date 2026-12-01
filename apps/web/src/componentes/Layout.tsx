@@ -3,12 +3,15 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { nombreRubro } from '../formato';
 import {
+  IconoCaja,
   IconoEmpresa,
+  IconoEtiqueta,
   IconoEscudo,
   IconoHistorial,
   IconoInicio,
   IconoMas,
   IconoMenu,
+  IconoSubir,
   IconoSucursal,
   IconoUsuarios,
 } from './Iconos';
@@ -19,10 +22,20 @@ interface ItemMenu {
   icono: ReactNode;
   /** Si se indica, el ítem solo aparece para quien tiene ese permiso. */
   permiso?: string;
+  /** false: también queda marcado en las subpáginas (por ejemplo, el detalle de un producto). */
+  exacto?: boolean;
 }
 
 const MENU: { grupo?: string; items: ItemMenu[] }[] = [
   { items: [{ a: '/', texto: 'Inicio', icono: <IconoInicio /> }] },
+  {
+    grupo: 'Inventario',
+    items: [
+      { a: '/productos', texto: 'Productos', icono: <IconoCaja />, exacto: false },
+      { a: '/productos/categorias', texto: 'Categorías', icono: <IconoEtiqueta /> },
+      { a: '/productos/importar', texto: 'Importar productos', icono: <IconoSubir />, permiso: 'productos.editar' },
+    ],
+  },
   {
     grupo: 'Configuración',
     items: [
@@ -34,6 +47,9 @@ const MENU: { grupo?: string; items: ItemMenu[] }[] = [
     ],
   },
 ];
+
+/** "Productos" no se marca en Categorías ni Importar, que tienen su propio ítem. */
+const esOtraSeccion = (ruta: string) => ruta === '/productos/categorias' || ruta === '/productos/importar';
 
 export default function Layout() {
   const { yo, puede, cambiarEmpresa, cerrarSesion, cerrarTodasLasSesiones } = useAuth();
@@ -60,7 +76,7 @@ export default function Layout() {
               <div key={g.grupo ?? i} className="menu-grupo">
                 {g.grupo && <div className="menu-titulo">{g.grupo}</div>}
                 {visibles.map((it) => (
-                  <NavLink key={it.a} to={it.a} end={it.a === '/'} className="menu-item">
+                  <NavLink key={it.a} to={it.a} end={it.exacto ?? true} className={({ isActive }) => `menu-item${isActive && !(it.exacto === false && esOtraSeccion(ubicacion.pathname)) ? ' active' : ''}`}>
                     {it.icono}
                     <span>{it.texto}</span>
                   </NavLink>

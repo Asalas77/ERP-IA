@@ -5,6 +5,10 @@ import Inicio from './paginas/Inicio';
 import Login from './paginas/Login';
 import NuevaEmpresa from './paginas/NuevaEmpresa';
 import Registro from './paginas/Registro';
+import Categorias from './paginas/productos/Categorias';
+import Importar from './paginas/productos/Importar';
+import Producto from './paginas/productos/Producto';
+import Productos from './paginas/productos/Productos';
 import ConfigAuditoria from './paginas/config/Auditoria';
 import ConfigEmpresa from './paginas/config/Empresa';
 import ConfigRoles from './paginas/config/Roles';
@@ -30,6 +34,11 @@ export default function App() {
       <Route element={<Layout />}>
         <Route index element={<Inicio />} />
         <Route path="nueva-empresa" element={<NuevaEmpresa />} />
+        <Route path="productos" element={<Productos />} />
+        <Route path="productos/categorias" element={<Categorias />} />
+        {puede('productos.editar') && <Route path="productos/nuevo" element={<Producto />} />}
+        {puede('productos.editar') && <Route path="productos/importar" element={<Importar />} />}
+        <Route path="productos/:id" element={<Producto />} />
         <Route path="configuracion/empresa" element={<ConfigEmpresa />} />
         <Route path="configuracion/sucursales" element={<ConfigSucursales />} />
         {puede('usuarios.gestionar') && <Route path="configuracion/usuarios" element={<ConfigUsuarios />} />}

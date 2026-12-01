@@ -1,0 +1,274 @@
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { IMPUESTOS_ADICIONALES } from '@erpia/dominio';
+import { z } from 'zod';
+import { AuditoriaService } from '../auditoria/auditoria.service';
+import { DbService, Q } from '../comun/db.service';
+import { Sesion } from '../comun/decoradores';
+import { tienePermiso } from '../permisos/catalogo';
+import { agregarCodigos, CODIGO_BARRA, FilaProducto, formatearSku, siguienteSku, verificarCodigosLibres } from './productos.consultas';
+
+const CODIGOS_IMPUESTO = IMPUESTOS_ADICIONALES.map((i) => i.codigo as number);
+const textoOpcional = (max: number) => z.string().trim().max(max).nullish().transform((v) => (v ? v : null));
+const Cantidad = z.number().finite().min(0).max(1e9);
+
+const camposProducto = {
+  sku: z.string().trim().max(40).regex(/^[^\s]*$/, 'El SKU no puede tener espacios').optional(),
+  nombre: z.string().trim().min(2).max(120),
+  descripcion: textoOpcional(500),
+  categoriaId: z.string().uuid().nullish().transform((v) => v ?? null),
+  tipo: z.enum(['simple', 'pesable', 'servicio', 'pack']).default('simple'),
+  unidad: z.enum(['UN', 'KG', 'MT', 'LT']).default('UN'),
+  precio: z.number().int().min(0).max(999_999_999),
+  exento: z.boolean().default(false),
+  codigoImpuestoAdicional: z
+    .number()
+    .int()
+    .refine((c) => CODIGOS_IMPUESTO.includes(c), 'Código de impuesto adicional desconocido')
+    .nullish()
+    .transform((v) => v ?? null),
+  esAlcohol: z.boolean().default(false),
+  envaseId: z.string().uuid().nullish().transform((v) => v ?? null),
+  packDe: z.string().uuid().nullish().transform((v) => v ?? null),
+  packCantidad: z.number().positive().max(10000).nullish().transform((v) => v ?? null),
+  stockMinimo: Cantidad.default(0),
+  ubicacion: textoOpcional(40),
+  codigosBarra: z.array(z.string().trim().regex(CODIGO_BARRA, 'Código de barras inválido')).max(20).default([]),
+};
+
+export const ProductoSchema = z.object({ ...camposProducto, costo: z.number().min(0).max(1e9).optional() });
+export const ActualizarProductoSchema = z.object({
+  sku: z.string().trim().min(1).max(40).regex(/^[^\s]*$/, 'El SKU no puede tener espacios').optional(),
+  nombre: camposProducto.nombre.optional(),
+  descripcion: camposProducto.descripcion.optional(),
+  categoriaId: z.string().uuid().nullable().optional(),
+  tipo: z.enum(['simple', 'pesable', 'servicio', 'pack']).optional(),
+  unidad: z.enum(['UN', 'KG', 'MT', 'LT']).optional(),
+  precio: camposProducto.precio.optional(),
+  exento: z.boolean().optional(),
+  codigoImpuestoAdicional: z.number().int().refine((c) => CODIGOS_IMPUESTO.includes(c), 'Código de impuesto adicional desconocido').nullable().optional(),
+  esAlcohol: z.boolean().optional(),
+  envaseId: z.string().uuid().nullable().optional(),
+  packDe: z.string().uuid().nullable().optional(),
+  packCantidad: z.number().positive().max(10000).nullable().optional(),
+  stockMinimo: Cantidad.optional(),
+  ubicacion: textoOpcional(40).optional(),
+  activo: z.boolean().optional(),
+  codigosBarra: z.array(z.string().trim().regex(CODIGO_BARRA, 'Código de barras inválido')).max(20).optional(),
+});
+
+export const ListarProductosSchema = z.object({
+  buscar: z.string().trim().max(80).optional(),
+  categoriaId: z.string().uuid().optional(),
+  incluirInactivos: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+  limite: z.coerce.number().int().min(1).max(200).default(50),
+  desde: z.coerce.number().int().min(0).default(0),
+});
+
+type DatosValidables = Pick<FilaProducto, 'tipo' | 'unidad' | 'pack_de' | 'pack_cantidad' | 'envase_id'> & { id?: string };
+
+/** El costo solo lo ve quien administra productos, stock o reportes. */
+export const veCostos = (s: Sesion) =>
+  tienePermiso(s, 'productos.editar') || tienePermiso(s, 'stock.ajustar') || tienePermiso(s, 'reportes.ver');
+
+const quitarTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
+@Injectable()
+export class ProductosService {
+  constructor(
+    private readonly db: DbService,
+    private readonly auditoria: AuditoriaService,
+  ) {}
+
+  aRespuesta(f: FilaProducto & Record<string, unknown>, s: Sesion) {
+    return {
+      id: f.id,
+      sku: f.sku,
+      nombre: f.nombre,
+      descripcion: f.descripcion,
+      categoria: f.categoria_id ? { id: f.categoria_id, nombre: (f.categoria_nombre as string) ?? null } : null,
+      tipo: f.tipo,
+      unidad: f.unidad,
+      precio: Number(f.precio),
+      ...(veCostos(s) ? { costoPromedio: Number(f.costo_promedio) } : {}),
+      exento: f.exento,
+      codigoImpuestoAdicional: f.codigo_impuesto_adicional,
+      esAlcohol: f.es_alcohol,
+      envaseId: f.envase_id,
+      packDe: f.pack_de,
+      packCantidad: f.pack_cantidad === null ? null : Number(f.pack_cantidad),
+      stockMinimo: Number(f.stock_minimo),
+      ubicacion: f.ubicacion,
+      activo: f.activo,
+      codigosBarra: (f.codigos as string[] | null) ?? [],
+      stock: f.tipo === 'servicio' || f.stock_total === undefined || f.stock_total === null ? null : Number(f.stock_total),
+    };
+  }
+
+  /** Búsqueda por palabras del nombre (sin importar tildes), por SKU o por código de barras exacto. */
+  async listar(s: Sesion, filtro: z.infer<typeof ListarProductosSchema>) {
+    const termino = filtro.buscar || null;
+    const patrones = termino ? quitarTildes(termino).split(/\s+/).filter(Boolean).map((p) => `%${p}%`) : null;
+    return this.db.tx(s.tenantId, async (q) => {
+      const condiciones = `
+        ($1::text[] IS NULL
+          OR translate(lower(p.nombre), 'áéíóúüñ', 'aeiouun') LIKE ALL($1::text[])
+          OR lower(p.sku) = lower($2)
+          OR EXISTS (SELECT 1 FROM codigos_barra cb WHERE cb.producto_id = p.id AND cb.codigo = $2))
+        AND ($3::uuid IS NULL OR p.categoria_id = $3::uuid)
+        AND ($4::boolean OR p.activo)`;
+      const params = [patrones, termino, filtro.categoriaId ?? null, filtro.incluirInactivos ?? false];
+      const [{ total }] = await q<{ total: number }>(`SELECT count(*)::int AS total FROM productos p WHERE ${condiciones}`, params);
+      const filas = await q<FilaProducto & Record<string, unknown>>(
+        `SELECT p.*, c.nombre AS categoria_nombre,
+                (SELECT array_agg(cb.codigo ORDER BY cb.codigo) FROM codigos_barra cb WHERE cb.producto_id = p.id) AS codigos,
+                CASE WHEN p.tipo = 'pack'
+                     THEN floor(COALESCE((SELECT sum(st.cantidad) FROM stock st WHERE st.producto_id = p.pack_de), 0) / p.pack_cantidad)
+                     ELSE COALESCE((SELECT sum(st.cantidad) FROM stock st WHERE st.producto_id = p.id), 0) END AS stock_total
+           FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id
+          WHERE ${condiciones}
+          ORDER BY lower(p.nombre), p.sku
+          LIMIT $5 OFFSET $6`,
+        [...params, filtro.limite, filtro.desde],
+      );
+      return { datos: filas.map((f) => this.aRespuesta(f, s)), total };
+    });
+  }
+
+  async obtener(s: Sesion, id: string) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const [fila] = await q<FilaProducto & Record<string, unknown>>(
+        `SELECT p.*, c.nombre AS categoria_nombre,
+                (SELECT array_agg(cb.codigo ORDER BY cb.codigo) FROM codigos_barra cb WHERE cb.producto_id = p.id) AS codigos
+           FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id WHERE p.id = $1`,
+        [id],
+      );
+      if (!fila) throw new NotFoundException('El producto no existe');
+      // Un pack muestra el stock de su producto base, en packs completos.
+      const fuente = fila.tipo === 'pack' ? fila.pack_de : fila.id;
+      const divisor = fila.tipo === 'pack' ? Number(fila.pack_cantidad) : 1;
+      const porSucursal = await q<{ id: string; nombre: string; activa: boolean; cantidad: string | null }>(
+        `SELECT su.id, su.nombre, su.activa, st.cantidad
+           FROM sucursales su LEFT JOIN stock st ON st.sucursal_id = su.id AND st.producto_id = $1
+          ORDER BY su.activa DESC, su.creado_en`,
+        [fuente],
+      );
+      const stock = porSucursal.map((r) => ({
+        sucursal: { id: r.id, nombre: r.nombre, activa: r.activa },
+        cantidad: fila.tipo === 'pack' ? Math.floor(Number(r.cantidad ?? 0) / divisor) : Number(r.cantidad ?? 0),
+      }));
+      const total = stock.reduce((t, x) => t + x.cantidad, 0);
+      const relacionados = await q<{ id: string; nombre: string }>(`SELECT id, nombre FROM productos WHERE id = ANY($1::uuid[])`, [
+        [fila.envase_id, fila.pack_de].filter(Boolean),
+      ]);
+      const nombreDe = (rid: string | null) => (rid ? (relacionados.find((r) => r.id === rid)?.nombre ?? null) : null);
+      return {
+        ...this.aRespuesta({ ...fila, stock_total: total }, s),
+        stockPorSucursal: fila.tipo === 'servicio' ? [] : stock,
+        envase: fila.envase_id ? { id: fila.envase_id, nombre: nombreDe(fila.envase_id) } : null,
+        productoBase: fila.pack_de ? { id: fila.pack_de, nombre: nombreDe(fila.pack_de) } : null,
+      };
+    });
+  }
+
+  crear(s: Sesion, d: z.infer<typeof ProductoSchema>) {
+    return this.db.tx(s.tenantId, async (q) => {
+      await this.validarReglas(q, { tipo: d.tipo, unidad: d.unidad, pack_de: d.packDe, pack_cantidad: d.packCantidad === null ? null : String(d.packCantidad), envase_id: d.envaseId });
+      await this.validarCategoria(q, d.categoriaId);
+      const codigos = [...new Set(d.codigosBarra)];
+      await verificarCodigosLibres(q, codigos, null);
+      const sku = d.sku || formatearSku(await siguienteSku(q));
+      const [fila] = await q<{ id: string }>(
+        `INSERT INTO productos (tenant_id, sku, nombre, descripcion, categoria_id, tipo, unidad, precio, costo_promedio, exento,
+                                codigo_impuesto_adicional, es_alcohol, envase_id, pack_de, pack_cantidad, stock_minimo, ubicacion)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17) RETURNING id`,
+        [
+          s.tenantId, sku, d.nombre, d.descripcion, d.categoriaId, d.tipo, d.unidad, d.precio, d.costo ?? 0, d.exento,
+          d.codigoImpuestoAdicional, d.esAlcohol, d.envaseId, d.packDe, d.packCantidad, d.tipo === 'servicio' ? 0 : d.stockMinimo, d.ubicacion,
+        ],
+      );
+      await agregarCodigos(q, s.tenantId, fila.id, codigos);
+      await this.auditoria.registrar(q, {
+        tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'producto', entidadId: fila.id, accion: 'crear',
+        cambios: { sku, nombre: d.nombre, precio: d.precio }, ip: s.ip,
+      });
+      return { id: fila.id, sku };
+    });
+  }
+
+  actualizar(s: Sesion, id: string, d: z.infer<typeof ActualizarProductoSchema>) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const [antes] = await q<FilaProducto>(`SELECT * FROM productos WHERE id = $1 FOR UPDATE`, [id]);
+      if (!antes) throw new NotFoundException('El producto no existe');
+      if (d.precio !== undefined && d.precio !== Number(antes.precio) && !tienePermiso(s, 'precios.editar')) {
+        throw new ForbiddenException('No tienes permiso para cambiar precios');
+      }
+      const tipo = d.tipo ?? antes.tipo;
+      const packDe = d.packDe !== undefined ? d.packDe : tipo === 'pack' ? antes.pack_de : null;
+      const packCantidad = d.packCantidad !== undefined ? d.packCantidad : tipo === 'pack' ? Number(antes.pack_cantidad) : null;
+      if (tipo !== antes.tipo || (d.unidad && d.unidad !== antes.unidad)) {
+        const [mov] = await q(`SELECT 1 FROM movimientos_stock WHERE producto_id = $1 LIMIT 1`, [id]);
+        if (mov) throw new BadRequestException('El producto ya tiene movimientos de stock: no se puede cambiar su tipo ni su unidad');
+        const [esBase] = await q(`SELECT 1 FROM productos WHERE pack_de = $1 LIMIT 1`, [id]);
+        if (esBase && (tipo === 'pack' || tipo === 'servicio')) throw new BadRequestException('Otros packs usan este producto como base');
+      }
+      await this.validarReglas(q, {
+        id, tipo, unidad: d.unidad ?? antes.unidad, pack_de: packDe, pack_cantidad: packCantidad === null ? null : String(packCantidad),
+        envase_id: d.envaseId !== undefined ? d.envaseId : antes.envase_id,
+      });
+      if (d.categoriaId) await this.validarCategoria(q, d.categoriaId);
+
+      const columnas: Record<string, unknown> = {
+        sku: d.sku, nombre: d.nombre, descripcion: d.descripcion, categoria_id: d.categoriaId, tipo: d.tipo, unidad: d.unidad,
+        precio: d.precio, exento: d.exento, codigo_impuesto_adicional: d.codigoImpuestoAdicional, es_alcohol: d.esAlcohol,
+        envase_id: d.envaseId, pack_de: tipo === 'pack' ? packDe : null, pack_cantidad: tipo === 'pack' ? packCantidad : null,
+        stock_minimo: d.stockMinimo, ubicacion: d.ubicacion, activo: d.activo,
+      };
+      const presentes = Object.entries(columnas).filter(([, v]) => v !== undefined);
+      await q(
+        `UPDATE productos SET ${presentes.map(([c], i) => `${c} = $${i + 2}`).join(', ')}, actualizado_en = now() WHERE id = $1`,
+        [id, ...presentes.map(([, v]) => v)],
+      );
+      if (d.codigosBarra) {
+        const codigos = [...new Set(d.codigosBarra)];
+        await verificarCodigosLibres(q, codigos, id);
+        await q(`DELETE FROM codigos_barra WHERE producto_id = $1 AND NOT (codigo = ANY($2::text[]))`, [id, codigos]);
+        await agregarCodigos(q, s.tenantId, id, codigos);
+      }
+      const cambios = this.auditoria.diferencias(
+        { sku: antes.sku, nombre: antes.nombre, precio: Number(antes.precio), tipo: antes.tipo, activo: antes.activo, stockMinimo: Number(antes.stock_minimo) },
+        { sku: d.sku, nombre: d.nombre, precio: d.precio, tipo: d.tipo, activo: d.activo, stockMinimo: d.stockMinimo },
+      );
+      if (d.codigosBarra) cambios.codigosBarra = { antes: null, despues: d.codigosBarra };
+      if (Object.keys(cambios).length) {
+        await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'producto', entidadId: id, accion: 'editar', cambios, ip: s.ip });
+      }
+      return { ok: true };
+    });
+  }
+
+  private async validarCategoria(q: Q, categoriaId: string | null) {
+    if (!categoriaId) return;
+    const [c] = await q(`SELECT 1 FROM categorias WHERE id = $1`, [categoriaId]);
+    if (!c) throw new BadRequestException('La categoría no existe');
+  }
+
+  /** Reglas que la base no puede expresar sola: pesables con unidad medible, packs y envases válidos. */
+  private async validarReglas(q: Q, p: DatosValidables) {
+    if (p.tipo === 'pesable' && p.unidad === 'UN') throw new BadRequestException('Un producto pesable se vende por kilo, metro o litro');
+    if (p.tipo === 'pack') {
+      if (!p.pack_de || !p.pack_cantidad) throw new BadRequestException('Un pack indica su producto base y cuántas unidades trae');
+      if (p.pack_de === p.id) throw new BadRequestException('Un pack no puede contenerse a sí mismo');
+      const [base] = await q<{ tipo: string }>(`SELECT tipo FROM productos WHERE id = $1`, [p.pack_de]);
+      if (!base) throw new BadRequestException('El producto base del pack no existe');
+      if (base.tipo === 'pack' || base.tipo === 'servicio') throw new BadRequestException('El producto base de un pack debe ser simple o pesable');
+    } else if (p.pack_de) {
+      throw new BadRequestException('Solo un pack tiene producto base');
+    }
+    if (p.envase_id) {
+      if (p.envase_id === p.id) throw new BadRequestException('Un producto no puede ser su propio envase');
+      const [envase] = await q<{ tipo: string }>(`SELECT tipo FROM productos WHERE id = $1`, [p.envase_id]);
+      if (!envase) throw new BadRequestException('El envase no existe');
+      if (envase.tipo !== 'simple') throw new BadRequestException('El envase debe ser un producto simple');
+    }
+  }
+}

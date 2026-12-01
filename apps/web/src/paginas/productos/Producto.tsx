@@ -1,0 +1,235 @@
+import { FormEvent, KeyboardEvent, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { formatearPesos, IMPUESTOS_ADICIONALES, parsearMonto, TIPOS_PRODUCTO, UNIDADES } from '@erpia/dominio';
+import { api, erroresDeCampos, mensajeError } from '../../api';
+import { useAuth } from '../../auth';
+import { Aviso, Campo } from '../../componentes/Campos';
+import { SelectorProducto } from '../../componentes/SelectorProducto';
+import type { Categoria, ProductoDetalle, TipoProducto, Unidad } from '../../tipos';
+import PanelStock from './PanelStock';
+
+/** Crear (ruta /productos/nuevo) o ver y editar un producto, con su stock y kardex. */
+export default function Producto() {
+  const { id } = useParams();
+  const nuevo = !id || id === 'nuevo';
+  const detalle = useQuery({
+    queryKey: ['producto', id],
+    queryFn: async () => (await api.get<ProductoDetalle>(`/productos/${id}`)).data,
+    enabled: !nuevo,
+  });
+  if (!nuevo && detalle.error) return <div className="pagina"><Aviso tipo="error">{mensajeError(detalle.error, 'No encontramos el producto')}</Aviso></div>;
+  if (!nuevo && !detalle.data) return <div className="pagina"><p className="tenue">Cargando…</p></div>;
+  return (
+    <div className="pagina">
+      <header className="pagina-encabezado">
+        <p className="miga"><Link to="/productos">Productos</Link></p>
+        <h1>{nuevo ? 'Nuevo producto' : detalle.data!.nombre}</h1>
+        {!nuevo && <p className="tenue">{detalle.data!.sku}{detalle.data!.activo ? '' : ' · Inactivo'}</p>}
+      </header>
+      <div className={nuevo ? '' : 'dos-columnas'}>
+        <Formulario key={detalle.data?.id ?? 'nuevo'} producto={detalle.data} />
+        {!nuevo && detalle.data!.tipo !== 'servicio' && <PanelStock producto={detalle.data!} />}
+      </div>
+    </div>
+  );
+}
+
+function Formulario({ producto }: { producto?: ProductoDetalle }) {
+  const { puede } = useAuth();
+  const qc = useQueryClient();
+  const navegar = useNavigate();
+  const editable = puede('productos.editar');
+  const puedePrecio = !producto || puede('precios.editar');
+  const categorias = useQuery({ queryKey: ['categorias'], queryFn: async () => (await api.get<Categoria[]>('/categorias')).data });
+
+  const [f, setF] = useState({
+    nombre: producto?.nombre ?? '',
+    sku: producto?.sku ?? '',
+    categoriaId: producto?.categoria?.id ?? '',
+    tipo: (producto?.tipo ?? 'simple') as TipoProducto,
+    unidad: (producto?.unidad ?? 'UN') as Unidad,
+    precio: producto ? String(producto.precio) : '',
+    costo: '',
+    exento: producto?.exento ?? false,
+    codigoImpuestoAdicional: producto?.codigoImpuestoAdicional ? String(producto.codigoImpuestoAdicional) : '',
+    esAlcohol: producto?.esAlcohol ?? false,
+    packCantidad: producto?.packCantidad ? String(producto.packCantidad) : '',
+    stockMinimo: producto ? String(producto.stockMinimo) : '',
+    ubicacion: producto?.ubicacion ?? '',
+    activo: producto?.activo ?? true,
+  });
+  const [envase, setEnvase] = useState(producto?.envase ?? null);
+  const [base, setBase] = useState(producto?.productoBase ?? null);
+  const [codigos, setCodigos] = useState<string[]>(producto?.codigosBarra ?? []);
+  const [nuevoCodigo, setNuevoCodigo] = useState('');
+  const [errores, setErrores] = useState<Record<string, string>>({});
+  const [mensaje, setMensaje] = useState<{ tipo: 'exito' | 'error'; texto: string } | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const cambiar = (p: Partial<typeof f>) => setF({ ...f, ...p });
+
+  // El lector de códigos termina con Enter: se agrega el código sin enviar el formulario.
+  const agregarCodigo = (e?: KeyboardEvent) => {
+    if (e && e.key !== 'Enter') return;
+    e?.preventDefault();
+    const c = nuevoCodigo.trim();
+    if (c && !codigos.includes(c)) setCodigos([...codigos, c]);
+    setNuevoCodigo('');
+  };
+
+  const guardar = async (e: FormEvent) => {
+    e.preventDefault();
+    const precio = parsearMonto(f.precio);
+    if (precio === null) {
+      setErrores({ precio: 'Escribe el precio en pesos, por ejemplo 1.990' });
+      return;
+    }
+    const cuerpo = {
+      nombre: f.nombre,
+      ...(f.sku.trim() ? { sku: f.sku.trim() } : {}),
+      categoriaId: f.categoriaId || null,
+      tipo: f.tipo,
+      unidad: f.tipo === 'pesable' && f.unidad === 'UN' ? 'KG' : f.unidad,
+      ...(puedePrecio ? { precio } : {}),
+      exento: f.exento,
+      codigoImpuestoAdicional: f.codigoImpuestoAdicional ? Number(f.codigoImpuestoAdicional) : null,
+      esAlcohol: f.esAlcohol,
+      envaseId: envase?.id ?? null,
+      packDe: f.tipo === 'pack' ? (base?.id ?? null) : null,
+      packCantidad: f.tipo === 'pack' && f.packCantidad ? Number(f.packCantidad.replace(',', '.')) : null,
+      stockMinimo: f.stockMinimo ? Number(f.stockMinimo.replace(',', '.')) : 0,
+      ubicacion: f.ubicacion || null,
+      codigosBarra: codigos,
+      ...(producto ? { activo: f.activo } : f.costo ? { costo: parsearMonto(f.costo) ?? 0 } : {}),
+    };
+    setOcupado(true);
+    setErrores({});
+    setMensaje(null);
+    try {
+      if (producto) {
+        await api.patch(`/productos/${producto.id}`, cuerpo);
+        await qc.invalidateQueries({ queryKey: ['producto', producto.id] });
+        setMensaje({ tipo: 'exito', texto: 'Cambios guardados' });
+      } else {
+        const { data } = await api.post<{ id: string }>('/productos', cuerpo);
+        navegar(`/productos/${data.id}`, { replace: true });
+      }
+      await qc.invalidateQueries({ queryKey: ['productos'] });
+    } catch (err) {
+      setErrores(erroresDeCampos(err));
+      setMensaje({ tipo: 'error', texto: mensajeError(err, 'No pudimos guardar el producto') });
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  return (
+    <form className="tarjeta" onSubmit={guardar}>
+      <fieldset disabled={!editable} className="sin-borde">
+        <div className="rejilla-2">
+          <Campo etiqueta="Nombre" required minLength={2} maxLength={120} valor={f.nombre} alCambiar={(nombre) => cambiar({ nombre })} error={errores.nombre} placeholder="Cerveza lager lata 470 cc" />
+          <Campo etiqueta="Código interno (SKU)" maxLength={40} valor={f.sku} alCambiar={(sku) => cambiar({ sku })} error={errores.sku} placeholder={producto ? '' : 'Automático'} />
+          <Campo
+            etiqueta="Precio de venta (con IVA)"
+            inputMode="numeric"
+            required
+            valor={f.precio}
+            alCambiar={(precio) => cambiar({ precio })}
+            error={errores.precio}
+            disabled={!puedePrecio}
+            ayuda={!puedePrecio ? 'No tienes permiso para cambiar precios' : f.precio && parsearMonto(f.precio) !== null ? formatearPesos(parsearMonto(f.precio)!) : 'En pesos, por ejemplo 1.990'}
+          />
+          {producto ? (
+            producto.costoPromedio !== undefined && (
+              <div className="campo">
+                <span className="etiqueta">Costo promedio (sin IVA)</span>
+                <strong className="valor-fijo">{formatearPesos(producto.costoPromedio)}</strong>
+                {producto.costoPromedio > 0 && producto.precio > 0 && (
+                  <small className="campo-ayuda">
+                    Margen bruto: {Math.round((1 - producto.costoPromedio / (producto.exento ? producto.precio : producto.precio / 1.19)) * 100)} %
+                  </small>
+                )}
+              </div>
+            )
+          ) : (
+            <Campo etiqueta="Costo inicial (sin IVA)" inputMode="numeric" valor={f.costo} alCambiar={(costo) => cambiar({ costo })} ayuda="Opcional. Después se actualiza con cada ingreso." />
+          )}
+          <div className="campo">
+            <label htmlFor="categoria">Categoría</label>
+            <select id="categoria" value={f.categoriaId} onChange={(e) => cambiar({ categoriaId: e.target.value })}>
+              <option value="">Sin categoría</option>
+              {categorias.data?.filter((c) => c.activa || c.id === f.categoriaId).map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+            </select>
+          </div>
+          <div className="campo">
+            <label htmlFor="tipo">Tipo</label>
+            <select id="tipo" value={f.tipo} onChange={(e) => {
+              const tipo = e.target.value as TipoProducto;
+              cambiar({ tipo, unidad: tipo === 'pesable' && f.unidad === 'UN' ? 'KG' : tipo !== 'pesable' ? 'UN' : f.unidad });
+            }}>
+              {TIPOS_PRODUCTO.map((t) => <option key={t.codigo} value={t.codigo}>{t.nombre}: {t.descripcion}</option>)}
+            </select>
+          </div>
+          {f.tipo === 'pesable' && (
+            <div className="campo">
+              <label htmlFor="unidad">Se vende por</label>
+              <select id="unidad" value={f.unidad} onChange={(e) => cambiar({ unidad: e.target.value as Unidad })}>
+                {UNIDADES.filter((u) => u.codigo !== 'UN').map((u) => <option key={u.codigo} value={u.codigo}>{u.nombre}</option>)}
+              </select>
+            </div>
+          )}
+          {f.tipo === 'pack' && (
+            <>
+              <SelectorProducto etiqueta="Producto base" valor={base} alCambiar={setBase} tipos={['simple', 'pesable']} excluirId={producto?.id} deshabilitado={!editable} />
+              <Campo etiqueta="Unidades por pack" inputMode="decimal" required valor={f.packCantidad} alCambiar={(packCantidad) => cambiar({ packCantidad })} error={errores.packCantidad} placeholder="6" />
+            </>
+          )}
+          {f.tipo !== 'servicio' && f.tipo !== 'pack' && (
+            <Campo etiqueta="Stock mínimo" inputMode="decimal" valor={f.stockMinimo} alCambiar={(stockMinimo) => cambiar({ stockMinimo })} ayuda="Bajo este número, el producto aparece en las alertas" />
+          )}
+          <Campo etiqueta="Ubicación en bodega" maxLength={40} valor={f.ubicacion} alCambiar={(ubicacion) => cambiar({ ubicacion })} placeholder="Pasillo 3, estante B" />
+        </div>
+
+        <div className="campo">
+          <label htmlFor="codigo">Códigos de barra</label>
+          <div className="fila-entrada">
+            <input id="codigo" value={nuevoCodigo} onChange={(e) => setNuevoCodigo(e.target.value)} onKeyDown={agregarCodigo} placeholder="Escanea o escribe y presiona Enter" />
+            <button type="button" className="boton secundario" onClick={() => agregarCodigo()}>Agregar</button>
+          </div>
+          {codigos.length > 0 && (
+            <ul className="etiquetas">
+              {codigos.map((c) => (
+                <li key={c}>
+                  {c} {editable && <button type="button" className="quitar" aria-label={`Quitar ${c}`} onClick={() => setCodigos(codigos.filter((x) => x !== c))}>×</button>}
+                </li>
+              ))}
+            </ul>
+          )}
+          {errores.codigosBarra && <small className="campo-error">{errores.codigosBarra}</small>}
+        </div>
+
+        <div className="rejilla-2">
+          <div className="campo">
+            <label htmlFor="ila">Impuesto adicional (ILA)</label>
+            <select id="ila" value={f.codigoImpuestoAdicional} onChange={(e) => cambiar({ codigoImpuestoAdicional: e.target.value })}>
+              <option value="">No aplica</option>
+              {IMPUESTOS_ADICIONALES.map((i) => <option key={i.codigo} value={i.codigo}>{i.nombre} ({i.tasa} %)</option>)}
+            </select>
+          </div>
+          <SelectorProducto etiqueta="Envase retornable" valor={envase} alCambiar={setEnvase} tipos={['simple']} excluirId={producto?.id} deshabilitado={!editable} />
+        </div>
+        <div className="casillas">
+          <label className="casilla"><input type="checkbox" checked={f.esAlcohol} onChange={(e) => cambiar({ esAlcohol: e.target.checked })} /> Contiene alcohol: el POS pide verificar la mayoría de edad</label>
+          <label className="casilla"><input type="checkbox" checked={f.exento} onChange={(e) => cambiar({ exento: e.target.checked })} /> Exento de IVA</label>
+          {producto && <label className="casilla"><input type="checkbox" checked={f.activo} onChange={(e) => cambiar({ activo: e.target.checked })} /> Activo (se puede vender)</label>}
+        </div>
+      </fieldset>
+      {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
+      {editable && (
+        <div className="acciones">
+          <button className="boton primario" disabled={ocupado}>{ocupado ? 'Guardando…' : producto ? 'Guardar cambios' : 'Crear producto'}</button>
+        </div>
+      )}
+    </form>
+  );
+}

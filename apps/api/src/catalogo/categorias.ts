@@ -1,0 +1,102 @@
+import { Body, Controller, Get, Injectable, NotFoundException, Param, Patch, Post } from '@nestjs/common';
+import { z } from 'zod';
+import { AuditoriaService } from '../auditoria/auditoria.service';
+import { DbService } from '../comun/db.service';
+import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
+import { parsearId } from '../comun/id';
+
+export const CategoriaSchema = z.object({
+  nombre: z.string().trim().min(1).max(60),
+  padreId: z.string().uuid().nullish().transform((v) => v ?? null),
+});
+export const ActualizarCategoriaSchema = z.object({
+  nombre: z.string().trim().min(1).max(60).optional(),
+  activa: z.boolean().optional(),
+  orden: z.number().int().min(0).max(10000).optional(),
+});
+
+interface FilaCategoria {
+  id: string;
+  nombre: string;
+  padre_id: string | null;
+  orden: number;
+  activa: boolean;
+  productos?: number;
+}
+
+const aCategoria = (f: FilaCategoria) => ({
+  id: f.id, nombre: f.nombre, padreId: f.padre_id, orden: f.orden, activa: f.activa, productos: f.productos ?? 0,
+});
+
+@Injectable()
+export class CategoriasService {
+  constructor(
+    private readonly db: DbService,
+    private readonly auditoria: AuditoriaService,
+  ) {}
+
+  async listar(s: Sesion) {
+    const filas = await this.db.tx(s.tenantId, (q) =>
+      q<FilaCategoria>(
+        `SELECT c.*, (SELECT count(*)::int FROM productos p WHERE p.categoria_id = c.id AND p.activo) AS productos
+           FROM categorias c ORDER BY c.activa DESC, c.orden, lower(c.nombre)`,
+      ),
+    );
+    return filas.map(aCategoria);
+  }
+
+  crear(s: Sesion, d: z.infer<typeof CategoriaSchema>) {
+    return this.db.tx(s.tenantId, async (q) => {
+      if (d.padreId) {
+        const [padre] = await q(`SELECT 1 FROM categorias WHERE id = $1`, [d.padreId]);
+        if (!padre) throw new NotFoundException('La categoría superior no existe');
+      }
+      const [fila] = await q<FilaCategoria>(
+        `INSERT INTO categorias (tenant_id, nombre, padre_id) VALUES ($1, $2, $3) RETURNING *`,
+        [s.tenantId, d.nombre, d.padreId],
+      );
+      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'categoria', entidadId: fila.id, accion: 'crear', cambios: d, ip: s.ip });
+      return aCategoria(fila);
+    });
+  }
+
+  actualizar(s: Sesion, id: string, d: z.infer<typeof ActualizarCategoriaSchema>) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const [antes] = await q<FilaCategoria>(`SELECT * FROM categorias WHERE id = $1 FOR UPDATE`, [id]);
+      if (!antes) throw new NotFoundException('La categoría no existe');
+      const [despues] = await q<FilaCategoria>(
+        `UPDATE categorias SET nombre = COALESCE($2, nombre), activa = COALESCE($3, activa), orden = COALESCE($4, orden)
+          WHERE id = $1 RETURNING *`,
+        [id, d.nombre ?? null, d.activa ?? null, d.orden ?? null],
+      );
+      const cambios = this.auditoria.diferencias(aCategoria(antes), d);
+      if (Object.keys(cambios).length) {
+        await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'categoria', entidadId: id, accion: 'editar', cambios, ip: s.ip });
+      }
+      return aCategoria(despues);
+    });
+  }
+}
+
+@Controller('categorias')
+export class CategoriasController {
+  constructor(private readonly categorias: CategoriasService) {}
+
+  @SoloSesion()
+  @Get()
+  listar(@SesionActual() s: Sesion) {
+    return this.categorias.listar(s);
+  }
+
+  @Requiere('productos.editar')
+  @Post()
+  crear(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.categorias.crear(s, CategoriaSchema.parse(cuerpo));
+  }
+
+  @Requiere('productos.editar')
+  @Patch(':id')
+  actualizar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.categorias.actualizar(s, parsearId(id), ActualizarCategoriaSchema.parse(cuerpo));
+  }
+}

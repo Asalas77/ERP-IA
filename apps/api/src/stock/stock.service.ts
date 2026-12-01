@@ -1,0 +1,107 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { z } from 'zod';
+import { AuditoriaService } from '../auditoria/auditoria.service';
+import { DbService } from '../comun/db.service';
+import { Sesion } from '../comun/decoradores';
+import { redondear3, registrarMovimiento } from './movimientos';
+
+export const MovimientoSchema = z
+  .object({
+    productoId: z.string().uuid(),
+    sucursalId: z.string().uuid(),
+    /** conteo: la cantidad es lo contado y se registra la diferencia como ajuste. */
+    tipo: z.enum(['ingreso', 'ajuste', 'merma', 'conteo']),
+    cantidad: z.number().finite().gt(-1e9).lt(1e9),
+    costoUnitario: z.number().min(0).max(1e9).optional(),
+    motivo: z.string().trim().max(200).optional(),
+  })
+  .superRefine((d, ctx) => {
+    const error = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+    if ((d.tipo === 'ingreso' || d.tipo === 'merma') && d.cantidad <= 0) error('cantidad', 'Debe ser mayor que cero');
+    if (d.tipo === 'ajuste' && d.cantidad === 0) error('cantidad', 'No puede ser cero');
+    if (d.tipo === 'conteo' && d.cantidad < 0) error('cantidad', 'Lo contado no puede ser negativo');
+    if ((d.tipo === 'ajuste' || d.tipo === 'merma') && !d.motivo) error('motivo', 'Indica el motivo');
+    if (d.costoUnitario !== undefined && d.tipo !== 'ingreso') error('costoUnitario', 'El costo solo se indica en un ingreso');
+  });
+
+export const KardexSchema = z.object({
+  sucursalId: z.string().uuid().optional(),
+  antesDe: z.string().regex(/^\d{1,18}$/).optional(),
+  limite: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+@Injectable()
+export class StockService {
+  constructor(
+    private readonly db: DbService,
+    private readonly auditoria: AuditoriaService,
+  ) {}
+
+  mover(s: Sesion, d: z.infer<typeof MovimientoSchema>) {
+    return this.db.tx(s.tenantId, async (q) => {
+      let tipo = d.tipo as 'ingreso' | 'ajuste' | 'merma';
+      let cantidad = d.tipo === 'merma' ? -d.cantidad : d.cantidad;
+      let motivo = d.motivo ?? null;
+      if (d.tipo === 'conteo') {
+        const [p] = await q<{ tipo: string }>(`SELECT tipo FROM productos WHERE id = $1`, [d.productoId]);
+        if (p?.tipo === 'pack') throw new BadRequestException('Cuenta el producto base del pack, no el pack');
+        const [actual] = await q<{ cantidad: string }>(`SELECT cantidad FROM stock WHERE producto_id = $1 AND sucursal_id = $2`, [d.productoId, d.sucursalId]);
+        cantidad = redondear3(d.cantidad - Number(actual?.cantidad ?? 0));
+        tipo = 'ajuste';
+        motivo = motivo ?? 'Toma de inventario';
+        if (cantidad === 0) return { sinCambios: true, saldo: d.cantidad };
+      }
+      const r = await registrarMovimiento(q, {
+        tenantId: s.tenantId, productoId: d.productoId, sucursalId: d.sucursalId, tipo, cantidad,
+        costoUnitario: d.costoUnitario, motivo, usuarioId: s.usuarioId,
+      });
+      await this.auditoria.registrar(q, {
+        tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'stock', entidadId: r.productoId, accion: d.tipo,
+        cambios: { sucursalId: d.sucursalId, cantidad: r.cantidad, saldo: r.saldo, motivo }, ip: s.ip,
+      });
+      return { sinCambios: false, ...r };
+    });
+  }
+
+  async kardex(s: Sesion, productoId: string, filtro: z.infer<typeof KardexSchema>) {
+    const filas = await this.db.tx(s.tenantId, (q) =>
+      q<{
+        id: string; tipo: string; cantidad: string; saldo: string; costo_unitario: string; motivo: string | null;
+        creado_en: Date; sucursal_id: string; sucursal: string; usuario: string | null;
+      }>(
+        `SELECT m.id, m.tipo, m.cantidad, m.saldo, m.costo_unitario, m.motivo, m.creado_en, m.sucursal_id,
+                su.nombre AS sucursal, u.nombre AS usuario
+           FROM movimientos_stock m
+           JOIN sucursales su ON su.id = m.sucursal_id
+           LEFT JOIN usuarios u ON u.id = m.usuario_id
+          WHERE m.producto_id = $1
+            AND ($2::uuid IS NULL OR m.sucursal_id = $2::uuid)
+            AND ($3::bigint IS NULL OR m.id < $3::bigint)
+          ORDER BY m.id DESC
+          LIMIT $4`,
+        [productoId, filtro.sucursalId ?? null, filtro.antesDe ?? null, filtro.limite + 1],
+      ),
+    );
+    const datos = filas.slice(0, filtro.limite).map((f) => ({
+      id: String(f.id), tipo: f.tipo, cantidad: Number(f.cantidad), saldo: Number(f.saldo), costoUnitario: Number(f.costo_unitario),
+      motivo: f.motivo, creadoEn: f.creado_en, sucursal: { id: f.sucursal_id, nombre: f.sucursal }, usuario: f.usuario,
+    }));
+    return { datos, siguiente: filas.length > filtro.limite ? datos[datos.length - 1].id : null };
+  }
+
+  /** Productos con stock total bajo su mínimo, los más críticos primero. */
+  async alertas(s: Sesion) {
+    const filas = await this.db.tx(s.tenantId, (q) =>
+      q<{ id: string; sku: string; nombre: string; unidad: string; stock_minimo: string; stock: string }>(
+        `SELECT p.id, p.sku, p.nombre, p.unidad, p.stock_minimo, COALESCE(sum(s.cantidad), 0) AS stock
+           FROM productos p LEFT JOIN stock s ON s.producto_id = p.id
+          WHERE p.activo AND p.tipo IN ('simple', 'pesable') AND p.stock_minimo > 0
+          GROUP BY p.id
+         HAVING COALESCE(sum(s.cantidad), 0) < p.stock_minimo
+          ORDER BY COALESCE(sum(s.cantidad), 0) / p.stock_minimo, p.nombre
+          LIMIT 50`,
+      ),
+    );
+    return filas.map((f) => ({ id: f.id, sku: f.sku, nombre: f.nombre, unidad: f.unidad, stockMinimo: Number(f.stock_minimo), stock: Number(f.stock) }));
+  }
+}

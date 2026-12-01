@@ -114,3 +114,24 @@ export const IconoPlato = (p: Props) => (
     <path d="M4 3.5v6M6.5 3.5v6M4 9.5a1.25 1.25 0 0 0 2.5 0M5.25 10.5v10" />
   </Base>
 );
+
+export const IconoCaja = (p: Props) => (
+  <Base {...p}>
+    <path d="M3.5 7.5L12 3l8.5 4.5v9L12 21l-8.5-4.5z" />
+    <path d="M3.5 7.5L12 12l8.5-4.5M12 12v9" />
+  </Base>
+);
+
+export const IconoEtiqueta = (p: Props) => (
+  <Base {...p}>
+    <path d="M3 12V4h8l10 10-8 8z" />
+    <circle cx="7.5" cy="8.5" r="1.5" />
+  </Base>
+);
+
+export const IconoSubir = (p: Props) => (
+  <Base {...p}>
+    <path d="M12 15V4M7.5 8.5L12 4l4.5 4.5" />
+    <path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />
+  </Base>
+);

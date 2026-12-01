@@ -357,6 +357,8 @@ En la fase 2 llega el asistente de consultas ("¿cuánto vendí ayer?"). Usará 
 
 En paralelo a los hitos 0 a 2, API_SII debe completar su certificación ante el SII (brecha 1).
 
+**Avance:** hito 0 hecho el 2026-11-26 y hito 1 hecho el 2026-12-01. En el hito 1, la importación de 5.000 productos toma unos 4 segundos y una prueba automática verifica que el stock de cada producto es la suma de su kardex.
+
 ## 12. Riesgos
 
 | Riesgo | Mitigación |

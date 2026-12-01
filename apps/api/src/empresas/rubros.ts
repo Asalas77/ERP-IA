@@ -11,3 +11,11 @@ export const MODO_POS_POR_RUBRO: Record<Rubro, ModoPos> = {
   ferreteria: 'meson',
   restaurante: 'restaurante',
 };
+
+/** Categorías con que nace el catálogo de cada rubro. Se pueden renombrar, desactivar o agregar otras. */
+export const CATEGORIAS_POR_RUBRO: Record<Rubro, string[]> = {
+  minimarket: ['Abarrotes', 'Bebidas', 'Lácteos', 'Fiambrería', 'Panadería', 'Snacks y golosinas', 'Aseo', 'Congelados'],
+  botilleria: ['Cervezas', 'Vinos', 'Destilados', 'Bebidas', 'Hielo', 'Snacks', 'Cigarrillos'],
+  ferreteria: ['Herramientas', 'Fijaciones', 'Electricidad', 'Gasfitería', 'Pinturas', 'Construcción', 'Jardín'],
+  restaurante: ['Platos', 'Bebidas', 'Postres', 'Insumos'],
+};
