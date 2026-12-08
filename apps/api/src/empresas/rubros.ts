@@ -19,3 +19,17 @@ export const CATEGORIAS_POR_RUBRO: Record<Rubro, string[]> = {
   ferreteria: ['Herramientas', 'Fijaciones', 'Electricidad', 'Gasfitería', 'Pinturas', 'Construcción', 'Jardín'],
   restaurante: ['Platos', 'Bebidas', 'Postres', 'Insumos'],
 };
+
+/** Estación de comanda de las categorías iniciales (restaurante): lo de esas categorías sale impreso allí. */
+export const ESTACION_POR_CATEGORIA: Partial<Record<Rubro, Record<string, 'cocina' | 'bar'>>> = {
+  restaurante: { Platos: 'cocina', Postres: 'cocina', Bebidas: 'bar' },
+};
+
+/** Grupos de modificadores de ejemplo con que nace un restaurante. Se asignan a cada producto desde su ficha. */
+export const MODIFICADORES_POR_RUBRO: Partial<Record<Rubro, { nombre: string; obligatorio: boolean; maximo: number; opciones: [string, number][] }[]>> = {
+  restaurante: [
+    { nombre: 'Punto de la carne', obligatorio: true, maximo: 1, opciones: [['Jugoso', 0], ['A punto', 0], ['Bien cocido', 0]] },
+    { nombre: 'Agregados', obligatorio: false, maximo: 3, opciones: [['Extra queso', 800], ['Palta', 1000], ['Tocino', 900]] },
+    { nombre: 'Sin', obligatorio: false, maximo: 5, opciones: [['Sin cebolla', 0], ['Sin tomate', 0], ['Sin mayonesa', 0]] },
+  ],
+};

@@ -14,6 +14,7 @@ export default function Comprobante({ venta, empresa }: { venta: VentaRegistrada
         <strong className="centro">{empresa}</strong>
         <div className="centro">{venta.sucursal} · {venta.caja}</div>
         <div className="centro">Venta N° {venta.numero}</div>
+        {venta.pedido !== null && <div className="centro total">Pedido {venta.pedido}</div>}
         <div className="centro">{fechaHora(venta.creadaEn)}</div>
         <hr />
         {venta.lineas.map((l, i) => (
@@ -30,6 +31,7 @@ export default function Comprobante({ venta, empresa }: { venta: VentaRegistrada
         <div className="fila"><span>Neto</span><span>{formatearPesos(venta.totales.neto)}</span></div>
         <div className="fila"><span>IVA (19 %)</span><span>{formatearPesos(venta.totales.iva)}</span></div>
         {venta.totales.exento > 0 && <div className="fila"><span>Exento</span><span>{formatearPesos(venta.totales.exento)}</span></div>}
+        {venta.propina > 0 && <div className="fila"><span>Propina (voluntaria)</span><span>{formatearPesos(venta.propina)}</span></div>}
         {venta.redondeo !== 0 && <div className="fila"><span>Redondeo efectivo</span><span>{formatearPesos(venta.redondeo)}</span></div>}
         {venta.pagos.map((p, i) => (
           <div key={i} className="fila">

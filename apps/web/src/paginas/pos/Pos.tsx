@@ -4,21 +4,28 @@ import { Link } from 'react-router-dom';
 import { calcularTotales, formatearPesos, leerEtiquetaBalanza, parsearCantidad, unidadAdmiteDecimales } from '@erpia/dominio';
 import { abrirPdf, api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
-import { nombreDocumento, cantidad as textoCantidad } from '../../formato';
-import type { Categoria, Cliente, Producto, Sucursal } from '../../tipos';
+import { fechaDia, nombreDocumento, cantidad as textoCantidad } from '../../formato';
+import type { Categoria, Cliente, Cotizacion, GrupoModificadores, Producto, Sucursal } from '../../tipos';
 import { AbrirTurno, CerrarTurno, MovimientoCaja } from './Caja';
 import { useCatalogoPos } from './catalogo';
 import Cobro from './Cobro';
 import Comprobante from './Comprobante';
+import { abrirCotizacion, BuscarCotizacion, GuardarCotizacion } from './Cotizaciones';
 import Devolucion from './Devolucion';
+import ElegirModificadores from './ElegirModificadores';
+import ImpresionComandas from './ImpresionComandas';
 import Modal from './Modal';
 import SelectorCliente from './SelectorCliente';
-import type { EstadoCaja, LineaCarrito, PagoCarrito, VentaEnEspera, VentaRegistrada } from './tipos';
+import { precioLinea } from './tipos';
+import type { EstadoCaja, LineaCarrito, OpcionElegida, PagoCarrito, VentaEnEspera, VentaRegistrada } from './tipos';
 
 const CLAVE_CAJA = 'erpia.caja';
 const redondear3 = (n: number) => Math.round(n * 1000) / 1000;
 
-/** Punto de venta en modo rápido: lector de códigos primero, cobro con redondeo y caja con cierre ciego. */
+/**
+ * Punto de venta. El modo de la caja decide la pantalla: rápido (lector de códigos primero), mesón (cliente, stock
+ * a la vista y cotizaciones) o restaurante (grilla táctil, modificadores, propina y comandas).
+ */
 export default function Pos() {
   const { yo, puede } = useAuth();
   const qc = useQueryClient();
@@ -82,12 +89,20 @@ export default function Pos() {
   return <Venta estado={datos} alCambiarCaja={() => elegir('')} alRefrescar={refrescar} />;
 }
 
-type Pendiente = { producto: Producto; cantidad: number; paso: 'alcohol' | 'envase' };
-type Dialogo = null | 'cobro' | 'cantidad' | 'descuento' | 'espera' | 'movimiento' | 'cerrar' | 'exito' | 'cliente' | 'devolucion';
+type Pendiente = { producto: Producto; cantidad: number; paso: 'alcohol' | 'envase' | 'modificadores' };
+type Dialogo = null | 'cobro' | 'cantidad' | 'descuento' | 'espera' | 'movimiento' | 'cerrar' | 'exito' | 'cliente' | 'devolucion' | 'cotizar' | 'cotizaciones' | 'cotizada' | 'cliente-venta';
 
 function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alCambiarCaja(): void; alRefrescar(): void }) {
   const { yo, puede } = useAuth();
-  const catalogo = useCatalogoPos();
+  const modo = estado.caja.modoPos;
+  const esMeson = modo === 'meson';
+  const esRestaurante = modo === 'restaurante';
+  const catalogo = useCatalogoPos(estado.caja.sucursal.id);
+  const grupos = useQuery({
+    queryKey: ['modificadores'],
+    queryFn: async () => (await api.get<GrupoModificadores[]>('/modificadores')).data,
+    enabled: esRestaurante,
+  });
   const categorias = useQuery({ queryKey: ['categorias'], queryFn: async () => (await api.get<Categoria[]>('/categorias')).data });
   const claveEspera = `erpia.espera.${estado.caja.id}`;
   const buscador = useRef<HTMLInputElement>(null);
@@ -108,12 +123,16 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
   const [errorCobro, setErrorCobro] = useState('');
   const [ultima, setUltima] = useState<VentaRegistrada | null>(null);
   const [enEspera, setEnEspera] = useState<VentaEnEspera[]>(() => JSON.parse(localStorage.getItem(claveEspera) ?? '[]'));
+  // Mesón: cotización que se está vendiendo (sus precios se respetan) y la recién guardada.
+  const [cotizacion, setCotizacion] = useState<{ id: string; numero: number } | null>(null);
+  const [cotizada, setCotizada] = useState<Cotizacion | null>(null);
+  const [imprimirComandas, setImprimirComandas] = useState(false);
 
   const turno = estado.turno!;
   const totales = useMemo(
     () =>
       calcularTotales(
-        lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: l.producto.precio, descuentoPorcentaje: l.descuentoPorcentaje, exento: l.producto.exento })),
+        lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: precioLinea(l), descuentoPorcentaje: l.descuentoPorcentaje, exento: l.producto.exento })),
         tipoDocumento,
       ),
     [lineas, tipoDocumento],
@@ -130,9 +149,11 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     setTimeout(() => setAviso((a) => (a === mensaje ? '' : a)), 3000);
   };
 
-  const meter = useCallback((producto: Producto, cantidad: number) => {
+  const meter = useCallback((producto: Producto, cantidad: number, extra: { modificadores?: OpcionElegida[]; nota?: string } = {}) => {
     setLineas((actuales) => {
-      const i = actuales.findIndex((l) => l.producto.id === producto.id && l.descuentoPorcentaje === 0 && !unidadAdmiteDecimales(producto.unidad));
+      // Las líneas con modificadores o nota no se juntan: cada una va así a la cocina.
+      const juntable = !extra.modificadores?.length && !extra.nota && !unidadAdmiteDecimales(producto.unidad);
+      const i = !juntable ? -1 : actuales.findIndex((l) => l.producto.id === producto.id && l.descuentoPorcentaje === 0 && !l.modificadores?.length && !l.nota && l.precioCotizado === undefined);
       if (i >= 0) {
         const copia = [...actuales];
         copia[i] = { ...copia[i], cantidad: copia[i].cantidad + cantidad };
@@ -140,7 +161,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         return copia;
       }
       setSeleccion(actuales.length);
-      return [...actuales, { uid: crypto.randomUUID(), producto, cantidad, descuentoPorcentaje: 0 }];
+      return [...actuales, { uid: crypto.randomUUID(), producto, cantidad, descuentoPorcentaje: 0, ...(extra.modificadores?.length ? { modificadores: extra.modificadores } : {}), ...(extra.nota ? { nota: extra.nota } : {}) }];
     });
   }, []);
 
@@ -149,6 +170,10 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     if (!producto.activo) return avisar(`${producto.nombre} está inactivo`);
     if (desde === 'inicio' && producto.esAlcohol && !edadVerificada) {
       setPendiente({ producto, cantidad, paso: 'alcohol' });
+      return;
+    }
+    if (esRestaurante && producto.gruposModificadores.length) {
+      setPendiente({ producto, cantidad, paso: 'modificadores' });
       return;
     }
     if (producto.envaseId && catalogo.porId.get(producto.envaseId)) {
@@ -184,6 +209,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
   };
 
   const quitar = (i: number) => {
+    if (lineas.length === 1) setCotizacion(null);
     setLineas((ls) => ls.filter((_, j) => j !== i));
     setSeleccion((s) => Math.min(s, lineas.length - 2));
   };
@@ -210,25 +236,58 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     enfocar();
   };
 
-  const confirmarVenta = async (pagos: PagoCarrito[]) => {
+  /** Mesón: carga una cotización vigente en el carrito, con sus precios y su cliente. */
+  const cargarCotizacion = (c: Cotizacion) => {
+    const nuevas: LineaCarrito[] = [];
+    const faltan: string[] = [];
+    for (const l of c.lineas) {
+      const producto = catalogo.porId.get(l.productoId);
+      if (!producto) faltan.push(l.descripcion);
+      else nuevas.push({ uid: crypto.randomUUID(), producto, cantidad: l.cantidad, descuentoPorcentaje: l.descuentoPorcentaje, precioCotizado: l.precioUnitario });
+    }
+    setLineas(nuevas);
+    setSeleccion(nuevas.length - 1);
+    setCotizacion({ id: c.id, numero: c.numero });
+    setTipoDocumento(c.tipoDocumento);
+    setCliente(c.cliente ? { ...c.cliente, facturable: !!(c.cliente.giro && c.cliente.direccion && c.cliente.comuna) } : null);
+    setDialogo(null);
+    avisar(faltan.length ? `Cotización N° ${c.numero} cargada sin: ${faltan.join(', ')} (inactivos)` : `Cotización N° ${c.numero} cargada con sus precios`);
+    enfocar();
+  };
+
+  const cuerpoLineas = () =>
+    lineas.map((l) => ({
+      productoId: l.producto.id, cantidad: l.cantidad, descuentoPorcentaje: l.descuentoPorcentaje,
+      ...(l.modificadores?.length ? { modificadores: l.modificadores.map((o) => o.id) } : {}),
+      ...(l.nota ? { nota: l.nota } : {}),
+    }));
+
+  const limpiarCarrito = () => {
+    setLineas([]);
+    setSeleccion(-1);
+    setEdadVerificada(false);
+    setTipoDocumento('boleta');
+    setCliente(null);
+    setCotizacion(null);
+  };
+
+  const confirmarVenta = async (pagos: PagoCarrito[], propina: number) => {
     setEnviando(true);
     setErrorCobro('');
     try {
       const { data } = await api.post<VentaRegistrada>('/ventas', {
         id: ventaId,
         cajaId: estado.caja.id,
-        lineas: lineas.map((l) => ({ productoId: l.producto.id, cantidad: l.cantidad, descuentoPorcentaje: l.descuentoPorcentaje })),
+        lineas: cuerpoLineas(),
         pagos,
         tipoDocumento,
+        ...(propina ? { propina } : {}),
         ...(cliente ? { clienteId: cliente.id } : {}),
+        ...(cotizacion ? { cotizacionId: cotizacion.id } : {}),
       });
       setUltima(data);
-      setLineas([]);
-      setSeleccion(-1);
-      setEdadVerificada(false);
+      limpiarCarrito();
       setVentaId(crypto.randomUUID());
-      setTipoDocumento('boleta');
-      setCliente(null);
       setDialogo('exito');
       alRefrescar();
     } catch (err) {
@@ -248,7 +307,8 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         F6: () => seleccion >= 0 && puede('descuentos.aplicar') && setDialogo('descuento'),
         F8: dejarEnEspera,
         F9: () => enEspera.length && setDialogo('espera'),
-        F10: () => (tipoDocumento === 'factura' ? (setTipoDocumento('boleta'), setCliente(null)) : setDialogo('cliente')),
+        F7: () => esMeson && lineas.length > 0 && !cotizacion && setDialogo('cotizar'),
+        F10: () => (tipoDocumento === 'factura' ? (setTipoDocumento('boleta'), !esMeson && setCliente(null)) : setDialogo('cliente')),
         F12: () => lineas.length && (setErrorCobro(''), setDialogo('cobro')),
         Delete: () => seleccion >= 0 && quitar(seleccion),
         ArrowUp: () => setSeleccion((s) => Math.max(s - 1, 0)),
@@ -277,6 +337,8 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         </div>
         {yo?.empresa.ambienteSii === 'certificacion' && <span className="insignia practica">Modo práctica</span>}
         <div className="espaciador" />
+        {esMeson && <button className="boton fantasma chico" onClick={() => setDialogo('cotizaciones')}>Vender cotización</button>}
+        {esRestaurante && <Link to="/cocina" target="_blank" className="boton fantasma chico">Pantalla de cocina</Link>}
         {puede('devoluciones.crear') && <button className="boton fantasma chico" onClick={() => setDialogo('devolucion')}>Devolución</button>}
         <button className="boton fantasma chico" onClick={() => setDialogo('movimiento')}>Ingreso / retiro</button>
         {puede('caja.cerrar') && <button className="boton fantasma chico" onClick={() => setDialogo('cerrar')}>Cerrar turno</button>}
@@ -290,7 +352,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
               ref={buscador}
               value={texto}
               onChange={(e) => setTexto(e.target.value)}
-              placeholder="Escanea o escribe un producto (3*código para varios)"
+              placeholder={esRestaurante ? 'Busca un plato o bebida' : esMeson ? 'Busca por nombre, SKU o código (2,5*código para metros o kilos)' : 'Escanea o escribe un producto (3*código para varios)'}
               aria-label="Buscar o escanear producto"
               autoFocus
               autoComplete="off"
@@ -300,7 +362,10 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
                 {resultados.map((p) => (
                   <li key={p.id}>
                     <button type="button" onClick={() => { setTexto(''); agregar(p); }}>
-                      <span>{p.nombre} <span className="tenue chico">{p.sku}</span></span>
+                      <span>
+                        {p.nombre} <span className="tenue chico">{p.sku}</span>
+                        {esMeson && <span className="chico tenue"> · {p.stock === null ? 'servicio' : `stock ${textoCantidad(p.stock, p.unidad)}`}{p.ubicacion ? ` · ${p.ubicacion}` : ''}</span>}
+                      </span>
                       <strong>{formatearPesos(p.precio)}</strong>
                     </button>
                   </li>
@@ -315,7 +380,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
             {lineas.length === 0 ? (
               <div className="vacio tenue">
                 <strong>Carrito vacío</strong>
-                <span>Escanea un código o elige un producto de la derecha.</span>
+                <span>{esRestaurante ? 'Toca un plato o bebida de la derecha.' : 'Escanea un código o elige un producto de la derecha.'}</span>
                 {enEspera.length > 0 && <button className="boton secundario chico" onClick={() => setDialogo('espera')}>{enEspera.length} en espera (F9)</button>}
               </div>
             ) : (
@@ -329,9 +394,12 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
                       <td>
                         {l.producto.nombre}
                         {l.descuentoPorcentaje > 0 && <span className="insignia exito">-{l.descuentoPorcentaje} %</span>}
+                        {l.modificadores?.length ? <div className="chico tenue">{l.modificadores.map((o) => o.nombre).join(' · ')}</div> : null}
+                        {l.nota && <div className="chico tenue">» {l.nota}</div>}
+                        {esMeson && l.producto.ubicacion && <div className="chico tenue">{l.producto.ubicacion}</div>}
                       </td>
                       <td className="numero">{textoCantidad(l.cantidad, l.producto.unidad)}</td>
-                      <td className="numero">{formatearPesos(l.producto.precio)}</td>
+                      <td className="numero">{formatearPesos(precioLinea(l))}</td>
                       <td className="numero"><strong>{formatearPesos(totales.lineas[i]?.total ?? 0)}</strong></td>
                       <td className="numero">
                         <button className="boton fantasma chico" aria-label={`Quitar ${l.producto.nombre}`} onClick={(e) => { e.stopPropagation(); quitar(i); }}>×</button>
@@ -348,7 +416,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
           <div className="pos-totales">
             {yo?.empresa.facturacionActiva && (
               <div className="segmentos" role="radiogroup" aria-label="Documento">
-                <button type="button" role="radio" aria-checked={tipoDocumento === 'boleta'} className={tipoDocumento === 'boleta' ? 'activo' : ''} onClick={() => { setTipoDocumento('boleta'); setCliente(null); }}>
+                <button type="button" role="radio" aria-checked={tipoDocumento === 'boleta'} className={tipoDocumento === 'boleta' ? 'activo' : ''} onClick={() => { setTipoDocumento('boleta'); if (!esMeson) setCliente(null); }}>
                   Boleta
                 </button>
                 <button type="button" role="radio" aria-checked={tipoDocumento === 'factura'} className={tipoDocumento === 'factura' ? 'activo' : ''} onClick={() => setDialogo('cliente')}>
@@ -356,8 +424,24 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
                 </button>
               </div>
             )}
-            {tipoDocumento === 'factura' && cliente && (
-              <div className="fila chico"><span>{cliente.razonSocial}</span><button className="boton fantasma chico" onClick={() => setDialogo('cliente')}>Cambiar</button></div>
+            {esMeson ? (
+              <div className="fila chico">
+                <span>{cliente ? cliente.razonSocial : <span className="tenue">Sin cliente</span>}</span>
+                <span>
+                  {cliente && tipoDocumento === 'boleta' && <button className="boton fantasma chico" onClick={() => setCliente(null)}>Quitar</button>}
+                  <button className="boton fantasma chico" onClick={() => setDialogo('cliente-venta')}>{cliente ? 'Cambiar' : 'Elegir cliente'}</button>
+                </span>
+              </div>
+            ) : (
+              tipoDocumento === 'factura' && cliente && (
+                <div className="fila chico"><span>{cliente.razonSocial}</span><button className="boton fantasma chico" onClick={() => setDialogo('cliente')}>Cambiar</button></div>
+              )
+            )}
+            {cotizacion && (
+              <div className="fila chico">
+                <span className="insignia practica">Cotización N° {cotizacion.numero}</span>
+                <button className="boton fantasma chico" onClick={limpiarCarrito}>Descartar</button>
+              </div>
             )}
             {totales.descuento > 0 && <div className="fila"><span>Descuentos</span><span>-{formatearPesos(totales.descuento)}</span></div>}
             <div className="fila tenue"><span>Neto</span><span>{formatearPesos(totales.neto)}</span></div>
@@ -366,6 +450,11 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
             <button className="boton primario pos-cobrar" disabled={!lineas.length} onClick={() => { setErrorCobro(''); setDialogo('cobro'); }}>
               Cobrar <span className="tecla">F12</span>
             </button>
+            {esMeson && (
+              <button className="boton secundario" disabled={!lineas.length || !!cotizacion} onClick={() => setDialogo('cotizar')}>
+                Guardar como cotización <span className="tenue">F7</span>
+              </button>
+            )}
           </div>
           <div className="pos-categorias">
             <button className={!categoria ? 'activo' : ''} onClick={() => setCategoria('')}>Todos</button>
@@ -373,10 +462,11 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
               <button key={c.id} className={categoria === c.id ? 'activo' : ''} onClick={() => setCategoria(c.id)}>{c.nombre}</button>
             ))}
           </div>
-          <div className="pos-grilla">
+          <div className={`pos-grilla${esRestaurante ? ' grande' : ''}`}>
             {grilla.map((p) => (
               <button key={p.id} className="pos-producto" onClick={() => agregar(p)}>
                 <span>{p.nombre}</span>
+                {esMeson && p.stock !== null && <span className={`chico ${p.stock <= 0 ? 'texto-peligro' : 'tenue'}`}>Stock {textoCantidad(p.stock, p.unidad)}</span>}
                 <strong>{formatearPesos(p.precio)}{p.tipo === 'pesable' ? `/${p.unidad.toLowerCase()}` : ''}</strong>
               </button>
             ))}
@@ -391,6 +481,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         {puede('descuentos.aplicar') && <span><kbd>F6</kbd> Descuento</span>}
         <span><kbd>F8</kbd> En espera</span>
         <span><kbd>F9</kbd> Recuperar{enEspera.length ? ` (${enEspera.length})` : ''}</span>
+        {esMeson && <span><kbd>F7</kbd> Cotizar</span>}
         {yo?.empresa.facturacionActiva && <span><kbd>F10</kbd> Factura</span>}
         <span><kbd>F12</kbd> Cobrar</span>
         <span><kbd>Supr</kbd> Quitar línea</span>
@@ -408,6 +499,15 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
             </div>
           </div>
         </Modal>
+      )}
+      {pendiente?.paso === 'modificadores' && (
+        <ElegirModificadores
+          producto={pendiente.producto}
+          grupos={grupos.data ?? []}
+          cantidad={pendiente.cantidad}
+          alAceptar={(r) => { const p = pendiente; setPendiente(null); meter(p.producto, r.cantidad, { modificadores: r.opciones, nota: r.nota }); enfocar(); }}
+          alCerrar={() => { setPendiente(null); enfocar(); }}
+        />
       )}
       {pendiente?.paso === 'envase' && (
         <Modal titulo="Envase retornable" alCerrar={() => { setPendiente(null); enfocar(); }}>
@@ -457,7 +557,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
               <li key={v.id}>
                 <span>
                   {new Date(v.creada).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })} · {v.lineas.length} productos ·{' '}
-                  {formatearPesos(calcularTotales(v.lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: l.producto.precio, descuentoPorcentaje: l.descuentoPorcentaje }))).total)}
+                  {formatearPesos(calcularTotales(v.lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: precioLinea(l), descuentoPorcentaje: l.descuentoPorcentaje }))).total)}
                 </span>
                 <button className="boton primario chico" onClick={() => recuperar(v)}>Recuperar</button>
               </li>
@@ -466,17 +566,30 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         </Modal>
       )}
       {dialogo === 'cobro' && (
-        <Cobro total={totales.total} enviando={enviando} error={errorCobro} alConfirmar={confirmarVenta} alCerrar={() => { setDialogo(null); enfocar(); }} />
+        <Cobro
+          total={totales.total}
+          propinaSugerida={esRestaurante ? Math.round(totales.total / 10) : undefined}
+          enviando={enviando}
+          error={errorCobro}
+          alConfirmar={confirmarVenta}
+          alCerrar={() => { setDialogo(null); enfocar(); }}
+        />
       )}
       {dialogo === 'exito' && ultima && (
-        <Modal titulo={`Venta N° ${ultima.numero} registrada`} alCerrar={() => { setDialogo(null); enfocar(); }}>
+        <Modal titulo={`Venta N° ${ultima.numero} registrada`} alCerrar={() => { setDialogo(null); setImprimirComandas(false); enfocar(); }}>
           <div className="formulario">
+            {ultima.pedido !== null && (
+              <div className="pedido-grande">
+                <span className="tenue">Pedido</span>
+                <strong>{ultima.pedido}</strong>
+              </div>
+            )}
             <div className="cobro-vuelto">
               <span>Vuelto</span>
               <strong>{formatearPesos(ultima.pagos.reduce((t, p) => t + (p.vuelto ?? 0), 0))}</strong>
             </div>
             <p className="tenue chico">
-              Total {formatearPesos(ultima.totales.total)}{ultima.redondeo ? ` · redondeo ${formatearPesos(ultima.redondeo)}` : ''}.{' '}
+              Total {formatearPesos(ultima.totales.total)}{ultima.propina ? ` · propina ${formatearPesos(ultima.propina)}` : ''}{ultima.redondeo ? ` · redondeo ${formatearPesos(ultima.redondeo)}` : ''}.{' '}
               {ultima.documento
                 ? ultima.documento.folio
                   ? `${nombreDocumento(ultima.documento.tipoDte, ultima.documento.folio)} emitida.`
@@ -489,10 +602,19 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
               ) : (
                 <button className="boton secundario" onClick={() => window.print()}>Imprimir comprobante</button>
               )}
+              {ultima.comandas.length > 0 && (
+                <button className="boton secundario" onClick={() => { setImprimirComandas(true); setTimeout(() => { window.print(); setImprimirComandas(false); }, 50); }}>
+                  Imprimir comandas
+                </button>
+              )}
               <button className="boton primario" onClick={() => { setDialogo(null); enfocar(); }}>Nueva venta</button>
             </div>
           </div>
-          <Comprobante venta={ultima} empresa={nombreEmpresa} />
+          {imprimirComandas ? (
+            <ImpresionComandas comandas={ultima.comandas.map((c) => ({ ...c, pedido: ultima.pedido ?? ultima.numero, creadaEn: ultima.creadaEn }))} />
+          ) : (
+            <Comprobante venta={ultima} empresa={nombreEmpresa} />
+          )}
         </Modal>
       )}
       {dialogo === 'cliente' && (
@@ -503,6 +625,36 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
           alCerrar={() => { setDialogo(null); enfocar(); }}
         />
       )}
+      {dialogo === 'cliente-venta' && (
+        <SelectorCliente
+          titulo={tipoDocumento === 'factura' ? 'Cliente de la factura' : 'Cliente de la venta'}
+          paraFacturar={tipoDocumento === 'factura'}
+          alElegir={(c) => { setCliente(c); setDialogo(null); enfocar(); }}
+          alCerrar={() => { setDialogo(null); enfocar(); }}
+        />
+      )}
+      {dialogo === 'cotizar' && (
+        <GuardarCotizacion
+          cuerpo={{ cajaId: estado.caja.id, tipoDocumento, lineas: cuerpoLineas().map(({ productoId, cantidad, descuentoPorcentaje }) => ({ productoId, cantidad, descuentoPorcentaje })), ...(cliente ? { clienteId: cliente.id } : {}) }}
+          alCerrar={() => { setDialogo(null); enfocar(); }}
+          alGuardar={(c) => { setCotizada(c); limpiarCarrito(); setDialogo('cotizada'); }}
+        />
+      )}
+      {dialogo === 'cotizada' && cotizada && (
+        <Modal titulo={`Cotización N° ${cotizada.numero} guardada`} alCerrar={() => { setDialogo(null); enfocar(); }}>
+          <div className="formulario">
+            <div className="cobro-total"><span>Total</span><strong>{formatearPesos(cotizada.totales.total)}</strong></div>
+            <p className="tenue chico">
+              {cotizada.cliente ? `Para ${cotizada.cliente.razonSocial}. ` : ''}Vigente hasta el {fechaDia(cotizada.validaHasta)}. Para venderla, usa "Vender cotización" con el N° {cotizada.numero}.
+            </p>
+            <div className="acciones">
+              <button className="boton secundario" onClick={() => abrirCotizacion(cotizada.id)}>Imprimir o guardar PDF</button>
+              <button className="boton primario" onClick={() => { setDialogo(null); enfocar(); }}>Listo</button>
+            </div>
+          </div>
+        </Modal>
+      )}
+      {dialogo === 'cotizaciones' && <BuscarCotizacion alElegir={cargarCotizacion} alCerrar={() => { setDialogo(null); enfocar(); }} />}
       {dialogo === 'devolucion' && (
         <Devolucion cajaId={estado.caja.id} alCerrar={() => { setDialogo(null); enfocar(); }} alTerminar={() => { setDialogo(null); alRefrescar(); enfocar(); }} />
       )}

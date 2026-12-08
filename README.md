@@ -10,7 +10,8 @@ El diseño completo del MVP está en [docs/diseno-mvp.md](docs/diseno-mvp.md).
 - **Hito 1 (catálogo e inventario) listo:** productos simples, pesables, packs y servicios; códigos de barra; categorías iniciales por rubro; ILA, alcohol y envases retornables; stock por sucursal con kardex, costo promedio ponderado, ingresos, mermas, ajustes y conteos; alertas de stock mínimo; importación desde Excel o CSV (5.000 productos en unos 4 segundos).
 - **Hito 2 (POS y caja) listo:** punto de venta en modo rápido (lector de códigos, `3*código`, etiquetas de balanza, búsqueda sin tildes, atajos F2–F12), aviso de mayoría de edad y envases retornables, descuentos con tope por rol, ventas en espera, cobro con pagos mixtos y redondeo del efectivo (Ley 20.956), comprobante de 80 mm, turnos con ingresos, retiros y cierre ciego. Las ventas descuentan stock en el kardex; los totales usan las mismas reglas de API_SII. Una prueba automática cierra un turno de 200 ventas al peso.
 - **Hito 3 (documentos tributarios) listo:** conexión de cada empresa con API_SII (datos del emisor, certificado digital y CAF), boletas, facturas y notas de crédito desde el POS, clientes con RUT validado, devoluciones con reingreso de stock y nota de crédito, PDF térmico de 80 mm, cola de emisión con reintentos (si API_SII no responde, la venta no se pierde), envío al SII y consulta de estados cada 2 minutos, y alertas de documentos sin folio o rechazados. Una prueba de contrato valida los cuerpos contra el esquema real de API_SII.
-- Siguiente: hito 4. Antes de producción falta la certificación real ante el SII, con el certificado y los CAF de la empresa.
+- **Hito 4 (rubros) listo:** presets por rubro; modo mesón para ferretería con stock y ubicación a la vista, venta por metro y cotizaciones (hoja carta para imprimir o guardar en PDF, vigencia, y venta posterior al precio cotizado aunque el precio haya cambiado); modo restaurante con modificadores (obligatorios, con precio extra), notas por plato, número de pedido diario, propina voluntaria fuera del total del documento, comandas por estación (cocina y bar) impresas o en la **pantalla de cocina** (`/cocina`); botillería con packs, envases y aviso de edad.
+- Siguiente: hito 5 (reportes e IA). Antes de producción falta la certificación real ante el SII, con el certificado y los CAF de la empresa.
 
 ## Estructura
 
@@ -43,9 +44,9 @@ npm run dev:web
 ```
 
 - Web: http://localhost:5180
-- API: http://localhost:3100/api (salud en `/api/salud`)
+- API: http://localhost:3110/api (salud en `/api/salud`)
 - Sin `DATABASE_URL`, la API usa **PostgreSQL embebido** (PGlite) en `apps/api/.pglite`, con las migraciones aplicadas al iniciar. No hay que instalar nada, pero sirve solo para desarrollo.
-- Datos de demostración (con la API en marcha): `npm run seed:demo`. Las credenciales de desarrollo están al inicio de `apps/api/scripts/seed-demo.mjs`.
+- Datos de demostración (con la API en marcha): `npm run seed:demo`. Crea tres empresas (minimarket, ferretería y restaurante) con productos y la facturación conectada a la API_SII simulada; las credenciales de desarrollo están al inicio de `apps/api/scripts/seed-demo.mjs`. La API_SII simulada guarda su estado en `apps/api/.api-sii-simulada.json`, así que sobrevive a un reinicio.
 
 ### Facturación en desarrollo
 
@@ -55,7 +56,7 @@ Para emitir documentos sin el SII, hay una API_SII simulada que asigna folios, a
 npm run api-sii:simulada
 ```
 
-En `apps/api/.env`, define `API_SII_URL=http://127.0.0.1:3200`, `API_SII_PLATAFORMA_KEY=plataforma-de-prueba` y una `FACTURACION_MASTER_KEY` (32 bytes en base64; el comando para generarla está en `.env.example`). Luego, en la web, entra a **Configuración › Facturación electrónica** y conecta la empresa. Para usar la API_SII real, apunta `API_SII_URL` a ella y usa su key de plataforma.
+En `apps/api/.env`, define `API_SII_URL=http://127.0.0.1:3210`, `API_SII_PLATAFORMA_KEY=plataforma-de-prueba` y una `FACTURACION_MASTER_KEY` (32 bytes en base64; el comando para generarla está en `.env.example`). Luego, en la web, entra a **Configuración › Facturación electrónica** y conecta la empresa. Para usar la API_SII real, apunta `API_SII_URL` a ella y usa su key de plataforma.
 
 ### Con PostgreSQL
 

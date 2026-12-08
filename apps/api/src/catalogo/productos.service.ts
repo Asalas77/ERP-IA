@@ -33,6 +33,8 @@ const camposProducto = {
   stockMinimo: Cantidad.default(0),
   ubicacion: textoOpcional(40),
   codigosBarra: z.array(z.string().trim().regex(CODIGO_BARRA, 'Código de barras inválido')).max(20).default([]),
+  /** Grupos de modificadores que se ofrecen al vender el producto (restaurante), en orden. */
+  gruposModificadores: z.array(z.string().uuid()).max(10).default([]),
 };
 
 export const ProductoSchema = z.object({ ...camposProducto, costo: z.number().min(0).max(1e9).optional() });
@@ -54,12 +56,15 @@ export const ActualizarProductoSchema = z.object({
   ubicacion: textoOpcional(40).optional(),
   activo: z.boolean().optional(),
   codigosBarra: z.array(z.string().trim().regex(CODIGO_BARRA, 'Código de barras inválido')).max(20).optional(),
+  gruposModificadores: z.array(z.string().uuid()).max(10).optional(),
 });
 
 export const ListarProductosSchema = z.object({
   buscar: z.string().trim().max(80).optional(),
   categoriaId: z.string().uuid().optional(),
   incluirInactivos: z.enum(['true', 'false']).transform((v) => v === 'true').optional(),
+  /** Con sucursal, el stock es el de esa sucursal (el POS); sin ella, el de toda la empresa. */
+  sucursalId: z.string().uuid().optional(),
   limite: z.coerce.number().int().min(1).max(200).default(50),
   desde: z.coerce.number().int().min(0).default(0),
 });
@@ -100,6 +105,7 @@ export class ProductosService {
       ubicacion: f.ubicacion,
       activo: f.activo,
       codigosBarra: (f.codigos as string[] | null) ?? [],
+      gruposModificadores: (f.grupos as string[] | null) ?? [],
       stock: f.tipo === 'servicio' || f.stock_total === undefined || f.stock_total === null ? null : Number(f.stock_total),
     };
   }
@@ -121,14 +127,15 @@ export class ProductosService {
       const filas = await q<FilaProducto & Record<string, unknown>>(
         `SELECT p.*, c.nombre AS categoria_nombre,
                 (SELECT array_agg(cb.codigo ORDER BY cb.codigo) FROM codigos_barra cb WHERE cb.producto_id = p.id) AS codigos,
+                (SELECT array_agg(pg.grupo_id ORDER BY pg.orden) FROM producto_grupos_modificadores pg WHERE pg.producto_id = p.id) AS grupos,
                 CASE WHEN p.tipo = 'pack'
-                     THEN floor(COALESCE((SELECT sum(st.cantidad) FROM stock st WHERE st.producto_id = p.pack_de), 0) / p.pack_cantidad)
-                     ELSE COALESCE((SELECT sum(st.cantidad) FROM stock st WHERE st.producto_id = p.id), 0) END AS stock_total
+                     THEN floor(COALESCE((SELECT sum(st.cantidad) FROM stock st WHERE st.producto_id = p.pack_de AND ($7::uuid IS NULL OR st.sucursal_id = $7::uuid)), 0) / p.pack_cantidad)
+                     ELSE COALESCE((SELECT sum(st.cantidad) FROM stock st WHERE st.producto_id = p.id AND ($7::uuid IS NULL OR st.sucursal_id = $7::uuid)), 0) END AS stock_total
            FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id
           WHERE ${condiciones}
           ORDER BY lower(p.nombre), p.sku
           LIMIT $5 OFFSET $6`,
-        [...params, filtro.limite, filtro.desde],
+        [...params, filtro.limite, filtro.desde, filtro.sucursalId ?? null],
       );
       return { datos: filas.map((f) => this.aRespuesta(f, s)), total };
     });
@@ -138,7 +145,8 @@ export class ProductosService {
     return this.db.tx(s.tenantId, async (q) => {
       const [fila] = await q<FilaProducto & Record<string, unknown>>(
         `SELECT p.*, c.nombre AS categoria_nombre,
-                (SELECT array_agg(cb.codigo ORDER BY cb.codigo) FROM codigos_barra cb WHERE cb.producto_id = p.id) AS codigos
+                (SELECT array_agg(cb.codigo ORDER BY cb.codigo) FROM codigos_barra cb WHERE cb.producto_id = p.id) AS codigos,
+                (SELECT array_agg(pg.grupo_id ORDER BY pg.orden) FROM producto_grupos_modificadores pg WHERE pg.producto_id = p.id) AS grupos
            FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id WHERE p.id = $1`,
         [id],
       );
@@ -187,6 +195,7 @@ export class ProductosService {
         ],
       );
       await agregarCodigos(q, s.tenantId, fila.id, codigos);
+      await this.fijarGrupos(q, s.tenantId, fila.id, d.gruposModificadores);
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'producto', entidadId: fila.id, accion: 'crear',
         cambios: { sku, nombre: d.nombre, precio: d.precio }, ip: s.ip,
@@ -234,16 +243,33 @@ export class ProductosService {
         await q(`DELETE FROM codigos_barra WHERE producto_id = $1 AND NOT (codigo = ANY($2::text[]))`, [id, codigos]);
         await agregarCodigos(q, s.tenantId, id, codigos);
       }
+      if (d.gruposModificadores) await this.fijarGrupos(q, s.tenantId, id, d.gruposModificadores);
       const cambios = this.auditoria.diferencias(
         { sku: antes.sku, nombre: antes.nombre, precio: Number(antes.precio), tipo: antes.tipo, activo: antes.activo, stockMinimo: Number(antes.stock_minimo) },
         { sku: d.sku, nombre: d.nombre, precio: d.precio, tipo: d.tipo, activo: d.activo, stockMinimo: d.stockMinimo },
       );
       if (d.codigosBarra) cambios.codigosBarra = { antes: null, despues: d.codigosBarra };
+      if (d.gruposModificadores) cambios.gruposModificadores = { antes: null, despues: d.gruposModificadores };
       if (Object.keys(cambios).length) {
         await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'producto', entidadId: id, accion: 'editar', cambios, ip: s.ip });
       }
       return { ok: true };
     });
+  }
+
+  /** Reemplaza los grupos de modificadores del producto, en el orden recibido. */
+  private async fijarGrupos(q: Q, tenantId: string, productoId: string, grupos: string[]) {
+    const unicos = [...new Set(grupos)];
+    if (unicos.length) {
+      const [{ n }] = await q<{ n: number }>(`SELECT count(*)::int AS n FROM grupos_modificadores WHERE id = ANY($1::uuid[])`, [unicos]);
+      if (n !== unicos.length) throw new BadRequestException('Uno de los grupos de modificadores no existe');
+    }
+    await q(`DELETE FROM producto_grupos_modificadores WHERE producto_id = $1`, [productoId]);
+    await q(
+      `INSERT INTO producto_grupos_modificadores (tenant_id, producto_id, grupo_id, orden)
+       SELECT $1, $2, g, o - 1 FROM unnest($3::uuid[]) WITH ORDINALITY AS x(g, o)`,
+      [tenantId, productoId, unicos],
+    );
   }
 
   private async validarCategoria(q: Q, categoriaId: string | null) {

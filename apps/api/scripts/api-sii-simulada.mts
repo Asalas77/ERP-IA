@@ -1,10 +1,13 @@
 // API_SII simulada para probar la facturación en desarrollo sin levantar API_SII (que necesita su propio PostgreSQL).
 // Asigna folios, responde estados y entrega un PDF de mentira. Es la misma que usan las pruebas automáticas.
+// Guarda su estado en apps/api/.api-sii-simulada.json, así un reinicio no invalida las keys ni repite folios.
 // Uso: npm run api-sii:simulada   y en apps/api/.env:
-//   API_SII_URL=http://127.0.0.1:3200
+//   API_SII_URL=http://127.0.0.1:3210
 //   API_SII_PLATAFORMA_KEY=plataforma-de-prueba
+import { fileURLToPath } from 'node:url';
 import { crearApiSiiFalsa } from '../test/api-sii-falsa.ts';
 
-const puerto = Number(process.env.PUERTO ?? 3200);
-const falsa = await crearApiSiiFalsa({ puerto });
+const puerto = Number(process.env.PUERTO ?? 3210);
+const archivo = fileURLToPath(new URL('../.api-sii-simulada.json', import.meta.url));
+const falsa = await crearApiSiiFalsa({ puerto, archivo });
 console.log(`API_SII simulada en ${falsa.url}/v1 (key de plataforma: plataforma-de-prueba)`);

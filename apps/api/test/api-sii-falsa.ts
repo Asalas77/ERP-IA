@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer, IncomingMessage, ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
@@ -17,17 +18,23 @@ export interface DocumentoFalso {
 /**
  * API_SII simulada para las pruebas: implementa los endpoints que usa ERP-IA con sus formas de respuesta, asigna
  * folios por tipo, respeta la Idempotency-Key y puede fallar a pedido. Con `validar` revisa cada documento contra
- * el esquema real de API_SII (prueba de contrato).
+ * el esquema real de API_SII (prueba de contrato). Con `archivo` guarda su estado en disco para sobrevivir reinicios
+ * (uso en desarrollo).
  */
-export async function crearApiSiiFalsa(opciones: { validar?: (cuerpo: unknown) => string | null; puerto?: number } = {}) {
-  const empresas = new Map<string, any>();
-  const keys = new Map<string, string[]>();
-  const documentos: DocumentoFalso[] = [];
-  const porIdempotencia = new Map<string, DocumentoFalso>();
-  const certificados: string[] = [];
+export async function crearApiSiiFalsa(opciones: { validar?: (cuerpo: unknown) => string | null; puerto?: number; archivo?: string } = {}) {
+  const guardado = opciones.archivo && existsSync(opciones.archivo) ? JSON.parse(readFileSync(opciones.archivo, 'utf8')) : null;
+  const empresas = new Map<string, any>(guardado?.empresas ?? []);
+  const keys = new Map<string, string[]>(guardado?.keys ?? []);
+  const documentos: DocumentoFalso[] = guardado?.documentos ?? [];
+  const porIdempotencia = new Map<string, DocumentoFalso>(documentos.filter((d) => d.idempotencia).map((d) => [d.idempotencia!, d]));
+  const certificados: string[] = guardado?.certificados ?? [];
   let fallas = 0;
+  const guardar = () => {
+    if (opciones.archivo) writeFileSync(opciones.archivo, JSON.stringify({ empresas: [...empresas], keys: [...keys], documentos, certificados }));
+  };
 
   const responder = (res: ServerResponse, estado: number, cuerpo?: unknown) => {
+    guardar();
     res.writeHead(estado, { 'content-type': 'application/json' });
     res.end(cuerpo === undefined ? '' : JSON.stringify(cuerpo));
   };

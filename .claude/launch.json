@@ -1,8 +1,8 @@
 {
   "version": "0.0.1",
   "configurations": [
-    { "name": "api", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev:api"], "port": 3100 },
+    { "name": "api", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev:api"], "port": 3110 },
     { "name": "web", "runtimeExecutable": "npm", "runtimeArgs": ["run", "dev:web"], "port": 5180 },
-    { "name": "api-sii-simulada", "runtimeExecutable": "npm", "runtimeArgs": ["run", "api-sii:simulada"], "port": 3200 }
+    { "name": "api-sii-simulada", "runtimeExecutable": "npm", "runtimeArgs": ["run", "api-sii:simulada"], "port": 3210 }
   ]
 }

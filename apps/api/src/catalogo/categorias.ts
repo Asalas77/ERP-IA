@@ -8,11 +8,14 @@ import { parsearId } from '../comun/id';
 export const CategoriaSchema = z.object({
   nombre: z.string().trim().min(1).max(60),
   padreId: z.string().uuid().nullish().transform((v) => v ?? null),
+  /** Dónde se prepara lo de esta categoría (restaurante): su comanda sale en esa estación. */
+  estacion: z.enum(['cocina', 'bar']).nullish().transform((v) => v ?? null),
 });
 export const ActualizarCategoriaSchema = z.object({
   nombre: z.string().trim().min(1).max(60).optional(),
   activa: z.boolean().optional(),
   orden: z.number().int().min(0).max(10000).optional(),
+  estacion: z.enum(['cocina', 'bar']).nullable().optional(),
 });
 
 interface FilaCategoria {
@@ -21,11 +24,12 @@ interface FilaCategoria {
   padre_id: string | null;
   orden: number;
   activa: boolean;
+  estacion: 'cocina' | 'bar' | null;
   productos?: number;
 }
 
 const aCategoria = (f: FilaCategoria) => ({
-  id: f.id, nombre: f.nombre, padreId: f.padre_id, orden: f.orden, activa: f.activa, productos: f.productos ?? 0,
+  id: f.id, nombre: f.nombre, padreId: f.padre_id, orden: f.orden, activa: f.activa, estacion: f.estacion, productos: f.productos ?? 0,
 });
 
 @Injectable()
@@ -52,8 +56,8 @@ export class CategoriasService {
         if (!padre) throw new NotFoundException('La categoría superior no existe');
       }
       const [fila] = await q<FilaCategoria>(
-        `INSERT INTO categorias (tenant_id, nombre, padre_id) VALUES ($1, $2, $3) RETURNING *`,
-        [s.tenantId, d.nombre, d.padreId],
+        `INSERT INTO categorias (tenant_id, nombre, padre_id, estacion) VALUES ($1, $2, $3, $4) RETURNING *`,
+        [s.tenantId, d.nombre, d.padreId, d.estacion],
       );
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'categoria', entidadId: fila.id, accion: 'crear', cambios: d, ip: s.ip });
       return aCategoria(fila);
@@ -65,9 +69,10 @@ export class CategoriasService {
       const [antes] = await q<FilaCategoria>(`SELECT * FROM categorias WHERE id = $1 FOR UPDATE`, [id]);
       if (!antes) throw new NotFoundException('La categoría no existe');
       const [despues] = await q<FilaCategoria>(
-        `UPDATE categorias SET nombre = COALESCE($2, nombre), activa = COALESCE($3, activa), orden = COALESCE($4, orden)
+        `UPDATE categorias SET nombre = COALESCE($2, nombre), activa = COALESCE($3, activa), orden = COALESCE($4, orden),
+                estacion = CASE WHEN $5 THEN $6 ELSE estacion END
           WHERE id = $1 RETURNING *`,
-        [id, d.nombre ?? null, d.activa ?? null, d.orden ?? null],
+        [id, d.nombre ?? null, d.activa ?? null, d.orden ?? null, d.estacion !== undefined, d.estacion ?? null],
       );
       const cambios = this.auditoria.diferencias(aCategoria(antes), d);
       if (Object.keys(cambios).length) {

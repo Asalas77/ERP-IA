@@ -31,6 +31,12 @@ export function fecha(iso: string): string {
   return new Date(iso).toLocaleDateString('es-CL', { dateStyle: 'medium' });
 }
 
+/** Una fecha sin hora (AAAA-MM-DD), sin correrla por la zona horaria. */
+export function fechaDia(aaaammdd: string): string {
+  const [a, m, d] = aaaammdd.split('-').map(Number);
+  return new Date(a, m - 1, d).toLocaleDateString('es-CL', { dateStyle: 'medium' });
+}
+
 export const primerNombre = (nombre: string) => nombre.trim().split(/\s+/)[0] ?? nombre;
 
 export const plural = (n: number, singular: string, pluralTexto = `${singular}s`) => `${n} ${n === 1 ? singular : pluralTexto}`;

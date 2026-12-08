@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/com
 import { z } from 'zod';
 import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
+import { CotizacionesService, CotizacionSchema, ListarCotizacionesSchema } from './cotizaciones.service';
 import { DevolucionesService, DevolucionSchema } from './devoluciones.service';
 import { AbrirTurnoSchema, CerrarTurnoSchema, MovimientoCajaSchema, TurnosService } from './turnos.service';
 import { VentaSchema, VentasService } from './ventas.service';
@@ -12,7 +13,33 @@ export class CajaController {
     private readonly turnos: TurnosService,
     private readonly ventas: VentasService,
     private readonly devoluciones: DevolucionesService,
+    private readonly cotizaciones: CotizacionesService,
   ) {}
+
+  @Requiere('ventas.crear')
+  @Post('cotizaciones')
+  cotizar(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.cotizaciones.crear(s, CotizacionSchema.parse(cuerpo));
+  }
+
+  @Requiere('ventas.crear')
+  @Get('cotizaciones')
+  listarCotizaciones(@SesionActual() s: Sesion, @Query() consulta: unknown) {
+    return this.cotizaciones.listar(s, ListarCotizacionesSchema.parse(consulta));
+  }
+
+  @Requiere('ventas.crear')
+  @Get('cotizaciones/:id')
+  cotizacion(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.cotizaciones.obtener(s, parsearId(id));
+  }
+
+  @Requiere('ventas.crear')
+  @HttpCode(200)
+  @Post('cotizaciones/:id/anular')
+  anularCotizacion(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.cotizaciones.anular(s, parsearId(id));
+  }
 
   @Requiere('devoluciones.crear')
   @Get('ventas')

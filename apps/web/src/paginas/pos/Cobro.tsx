@@ -9,20 +9,26 @@ const nombreMedio = (m: MedioPago) => MEDIOS_PAGO.find((x) => x.codigo === m)?.n
 /**
  * Cobro con uno o varios medios. Las tarjetas y transferencias se cobran exactas; lo que falta se paga en efectivo,
  * redondeado a $10. Al confirmar devuelve los pagos tal como los espera la API.
+ * En restaurante (con propinaSugerida) ofrece la propina, que se cobra junto con la venta pero no va en la boleta.
  */
 export default function Cobro({
-  total,
+  total: totalVenta,
+  propinaSugerida,
   enviando,
   error,
   alConfirmar,
   alCerrar,
 }: {
   total: number;
+  propinaSugerida?: number;
   enviando: boolean;
   error: string;
-  alConfirmar(pagos: PagoCarrito[]): void;
+  alConfirmar(pagos: PagoCarrito[], propina: number): void;
   alCerrar(): void;
 }) {
+  const [propina, setPropina] = useState(propinaSugerida ?? 0);
+  const [propinaTexto, setPropinaTexto] = useState<string | null>(null);
+  const total = totalVenta + propina;
   const [otros, setOtros] = useState<PagoCarrito[]>([]);
   const [medio, setMedio] = useState<MedioPago>('efectivo');
   const [montoTexto, setMontoTexto] = useState('');
@@ -56,18 +62,41 @@ export default function Cobro({
         setMedio('efectivo');
         return;
       }
-      alConfirmar(nuevos);
+      alConfirmar(nuevos, propina);
       return;
     }
     if (falta) return;
-    alConfirmar([...otros, ...(cobro.efectivoACobrar > 0 ? [{ medio: 'efectivo' as const, monto: cobro.efectivoACobrar, recibido: recibido ?? cobro.efectivoACobrar }] : [])]);
+    alConfirmar([...otros, ...(cobro.efectivoACobrar > 0 ? [{ medio: 'efectivo' as const, monto: cobro.efectivoACobrar, recibido: recibido ?? cobro.efectivoACobrar }] : [])], propina);
   };
 
   return (
     <Modal titulo="Cobrar" alCerrar={alCerrar} ancho>
       <form className="cobro" onSubmit={confirmar}>
+        {propinaSugerida !== undefined && (
+          <div className="cobro-propina">
+            <div className="cobro-linea"><span>Consumo</span><strong>{formatearPesos(totalVenta)}</strong></div>
+            <div className="segmentos" role="radiogroup" aria-label="Propina">
+              <button type="button" role="radio" aria-checked={propinaTexto === null && propina === propinaSugerida} className={propinaTexto === null && propina === propinaSugerida ? 'activo' : ''}
+                onClick={() => { setPropinaTexto(null); setPropina(propinaSugerida); setOtros([]); }}>
+                Propina 10 % ({formatearPesos(propinaSugerida)})
+              </button>
+              <button type="button" role="radio" aria-checked={propinaTexto === null && propina === 0} className={propinaTexto === null && propina === 0 ? 'activo' : ''}
+                onClick={() => { setPropinaTexto(null); setPropina(0); setOtros([]); }}>
+                Sin propina
+              </button>
+              <button type="button" role="radio" aria-checked={propinaTexto !== null} className={propinaTexto !== null ? 'activo' : ''}
+                onClick={() => { setPropinaTexto(String(propina || '')); setOtros([]); }}>
+                Otra
+              </button>
+            </div>
+            {propinaTexto !== null && (
+              <input aria-label="Monto de la propina" inputMode="numeric" value={propinaTexto} autoFocus
+                onChange={(e) => { setPropinaTexto(e.target.value); setPropina(Math.min(parsearMonto(e.target.value) ?? 0, totalVenta)); }} />
+            )}
+          </div>
+        )}
         <div className="cobro-total">
-          <span>Total</span>
+          <span>{propinaSugerida !== undefined ? 'Total a pagar' : 'Total'}</span>
           <strong>{formatearPesos(total)}</strong>
         </div>
 

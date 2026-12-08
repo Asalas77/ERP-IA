@@ -6,7 +6,7 @@ import { api, erroresDeCampos, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { SelectorProducto } from '../../componentes/SelectorProducto';
-import type { Categoria, ProductoDetalle, TipoProducto, Unidad } from '../../tipos';
+import type { Categoria, GrupoModificadores, ProductoDetalle, TipoProducto, Unidad } from '../../tipos';
 import PanelStock from './PanelStock';
 
 /** Crear (ruta /productos/nuevo) o ver y editar un producto, con su stock y kardex. */
@@ -36,9 +36,11 @@ export default function Producto() {
 }
 
 function Formulario({ producto }: { producto?: ProductoDetalle }) {
-  const { puede } = useAuth();
+  const { puede, yo } = useAuth();
   const qc = useQueryClient();
   const navegar = useNavigate();
+  const esRestaurante = yo?.empresa.rubro === 'restaurante';
+  const grupos = useQuery({ queryKey: ['modificadores'], queryFn: async () => (await api.get<GrupoModificadores[]>('/modificadores')).data });
   const editable = puede('productos.editar');
   const puedePrecio = !producto || puede('precios.editar');
   const categorias = useQuery({ queryKey: ['categorias'], queryFn: async () => (await api.get<Categoria[]>('/categorias')).data });
@@ -62,6 +64,7 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
   const [envase, setEnvase] = useState(producto?.envase ?? null);
   const [base, setBase] = useState(producto?.productoBase ?? null);
   const [codigos, setCodigos] = useState<string[]>(producto?.codigosBarra ?? []);
+  const [gruposElegidos, setGruposElegidos] = useState<string[]>(producto?.gruposModificadores ?? []);
   const [nuevoCodigo, setNuevoCodigo] = useState('');
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [mensaje, setMensaje] = useState<{ tipo: 'exito' | 'error'; texto: string } | null>(null);
@@ -100,6 +103,7 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
       stockMinimo: f.stockMinimo ? Number(f.stockMinimo.replace(',', '.')) : 0,
       ubicacion: f.ubicacion || null,
       codigosBarra: codigos,
+      gruposModificadores: gruposElegidos,
       ...(producto ? { activo: f.activo } : f.costo ? { costo: parsearMonto(f.costo) ?? 0 } : {}),
     };
     setOcupado(true);
@@ -187,8 +191,29 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
           {f.tipo !== 'servicio' && f.tipo !== 'pack' && (
             <Campo etiqueta="Stock mínimo" inputMode="decimal" valor={f.stockMinimo} alCambiar={(stockMinimo) => cambiar({ stockMinimo })} ayuda="Bajo este número, el producto aparece en las alertas" />
           )}
-          <Campo etiqueta="Ubicación en bodega" maxLength={40} valor={f.ubicacion} alCambiar={(ubicacion) => cambiar({ ubicacion })} placeholder="Pasillo 3, estante B" />
+          {(!esRestaurante || f.ubicacion) && (
+            <Campo etiqueta="Ubicación en bodega" maxLength={40} valor={f.ubicacion} alCambiar={(ubicacion) => cambiar({ ubicacion })} placeholder="Pasillo 3, estante B" />
+          )}
         </div>
+
+        {(esRestaurante || gruposElegidos.length > 0) && grupos.data && grupos.data.length > 0 && (
+          <div className="campo">
+            <span className="etiqueta">Modificadores que se ofrecen al venderlo</span>
+            <div className="casillas">
+              {grupos.data.filter((g) => g.activo || gruposElegidos.includes(g.id)).map((g) => (
+                <label key={g.id} className="casilla">
+                  <input
+                    type="checkbox"
+                    checked={gruposElegidos.includes(g.id)}
+                    onChange={(e) => setGruposElegidos(e.target.checked ? [...gruposElegidos, g.id] : gruposElegidos.filter((x) => x !== g.id))}
+                  />{' '}
+                  {g.nombre} <span className="tenue chico">({g.opciones.filter((o) => o.activo).map((o) => o.nombre).join(', ')}){g.obligatorio ? ' · obligatorio' : ''}</span>
+                </label>
+              ))}
+            </div>
+            <small className="campo-ayuda">Se administran en <Link to="/productos/modificadores">Modificadores</Link>.</small>
+          </div>
+        )}
 
         <div className="campo">
           <label htmlFor="codigo">Códigos de barra</label>

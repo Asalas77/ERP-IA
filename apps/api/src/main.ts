@@ -11,7 +11,7 @@ async function iniciar() {
   const app = await NestFactory.create(AppModule);
   configurarApp(app);
   app.enableShutdownHooks();
-  const puerto = Number(process.env.PORT ?? 3100);
+  const puerto = Number(process.env.PORT ?? 3110);
   await app.listen(puerto);
   new Logger('ERP-IA').log(`API en http://localhost:${puerto}/api`);
 }

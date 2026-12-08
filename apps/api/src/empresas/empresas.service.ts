@@ -5,7 +5,7 @@ import { DbService, Transaccion } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { ROLES_PREDETERMINADOS } from '../permisos/catalogo';
 import { ActualizarEmpresa, NuevaEmpresa } from './empresas.esquemas';
-import { CATEGORIAS_POR_RUBRO, MODO_POS_POR_RUBRO } from './rubros';
+import { CATEGORIAS_POR_RUBRO, ESTACION_POR_CATEGORIA, MODIFICADORES_POR_RUBRO, MODO_POS_POR_RUBRO } from './rubros';
 
 interface FilaEmpresa {
   id: string;
@@ -81,10 +81,24 @@ export class EmpresasService {
       MODO_POS_POR_RUBRO[datos.rubro],
     ]);
 
+    const categorias = CATEGORIAS_POR_RUBRO[datos.rubro];
+    const estaciones = ESTACION_POR_CATEGORIA[datos.rubro] ?? {};
     await t.q(
-      `INSERT INTO categorias (tenant_id, nombre, orden) SELECT $1, nombre, orden - 1 FROM unnest($2::text[]) WITH ORDINALITY AS c(nombre, orden)`,
-      [empresa.id, CATEGORIAS_POR_RUBRO[datos.rubro]],
+      `INSERT INTO categorias (tenant_id, nombre, orden, estacion)
+       SELECT $1, c.nombre, c.orden - 1, NULLIF(c.estacion, '') FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS c(nombre, estacion, orden)`,
+      [empresa.id, categorias, categorias.map((c) => estaciones[c] ?? '')],
     );
+    for (const g of MODIFICADORES_POR_RUBRO[datos.rubro] ?? []) {
+      const [grupo] = await t.q<{ id: string }>(
+        `INSERT INTO grupos_modificadores (tenant_id, nombre, obligatorio, maximo) VALUES ($1,$2,$3,$4) RETURNING id`,
+        [empresa.id, g.nombre, g.obligatorio, g.maximo],
+      );
+      await t.q(
+        `INSERT INTO modificadores (tenant_id, grupo_id, nombre, precio_extra, orden)
+         SELECT $1, $2, x.nombre, x.precio, x.orden - 1 FROM unnest($3::text[], $4::bigint[]) WITH ORDINALITY AS x(nombre, precio, orden)`,
+        [empresa.id, grupo.id, g.opciones.map((o) => o[0]), g.opciones.map((o) => o[1])],
+      );
+    }
 
     await this.auditoria.registrar(t.q, {
       tenantId: empresa.id,

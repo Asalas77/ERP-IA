@@ -83,6 +83,23 @@ select:focus {
   outline: none;
 }
 
+textarea {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--borde-fuerte);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--texto);
+  font: inherit;
+  resize: vertical;
+}
+
+textarea:focus {
+  border-color: var(--acento);
+  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.15);
+  outline: none;
+}
+
 input[aria-invalid='true'] {
   border-color: var(--peligro);
 }

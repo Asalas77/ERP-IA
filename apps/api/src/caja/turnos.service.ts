@@ -47,8 +47,8 @@ async function calcularEsperado(q: Q, turno: FilaTurno) {
        FROM movimientos_caja WHERE turno_id = $1`,
     [turno.id],
   );
-  const [ventas] = await q<{ cantidad: number; total: string; redondeo: string }>(
-    `SELECT count(*)::int AS cantidad, COALESCE(sum(total), 0) AS total, COALESCE(sum(redondeo), 0) AS redondeo
+  const [ventas] = await q<{ cantidad: number; total: string; redondeo: string; propinas: string }>(
+    `SELECT count(*)::int AS cantidad, COALESCE(sum(total), 0) AS total, COALESCE(sum(redondeo), 0) AS redondeo, COALESCE(sum(propina), 0) AS propinas
        FROM ventas WHERE turno_id = $1 AND estado = 'pagada'`,
     [turno.id],
   );
@@ -59,6 +59,8 @@ async function calcularEsperado(q: Q, turno: FilaTurno) {
     ingresos: Number(mov.ingresos),
     retiros: Number(mov.retiros),
     ventas: { cantidad: ventas.cantidad, total: Number(ventas.total), redondeo: Number(ventas.redondeo) },
+    /** Ya están en los pagos (y en el efectivo esperado), pero no en el total vendido: son del personal. */
+    propinas: Number(ventas.propinas),
   };
 }
 
@@ -194,6 +196,7 @@ export class TurnosService {
       cerradoEn: t.cerrado_en,
       fondoInicial: Number(t.fondo_inicial),
       ventas: calculo.ventas,
+      propinas: calculo.propinas,
       ingresos: calculo.ingresos,
       retiros: calculo.retiros,
       porMedio: MEDIOS.map((m) => ({

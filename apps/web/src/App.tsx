@@ -5,15 +5,19 @@ import Inicio from './paginas/Inicio';
 import Login from './paginas/Login';
 import NuevaEmpresa from './paginas/NuevaEmpresa';
 import Registro from './paginas/Registro';
+import Cocina from './paginas/pos/Cocina';
 import Pos from './paginas/pos/Pos';
 import Categorias from './paginas/productos/Categorias';
 import Importar from './paginas/productos/Importar';
+import Modificadores from './paginas/productos/Modificadores';
 import Producto from './paginas/productos/Producto';
 import Productos from './paginas/productos/Productos';
 import ConfigAuditoria from './paginas/config/Auditoria';
 import ConfigEmpresa from './paginas/config/Empresa';
 import ConfigFacturacion from './paginas/config/Facturacion';
 import Clientes from './paginas/ventas/Clientes';
+import Cotizacion from './paginas/ventas/Cotizacion';
+import Cotizaciones from './paginas/ventas/Cotizaciones';
 import Documentos from './paginas/ventas/Documentos';
 import ConfigRoles from './paginas/config/Roles';
 import ConfigSucursales from './paginas/config/Sucursales';
@@ -37,15 +41,19 @@ export default function App() {
     <Routes>
       {/* El POS ocupa toda la pantalla, sin el menú lateral. */}
       {puede('ventas.crear') && <Route path="pos" element={<Pos />} />}
+      {puede('ventas.crear') && <Route path="cocina" element={<Cocina />} />}
       <Route element={<Layout />}>
         <Route index element={<Inicio />} />
         <Route path="nueva-empresa" element={<NuevaEmpresa />} />
         <Route path="productos" element={<Productos />} />
         <Route path="productos/categorias" element={<Categorias />} />
+        <Route path="productos/modificadores" element={<Modificadores />} />
         {puede('productos.editar') && <Route path="productos/nuevo" element={<Producto />} />}
         {puede('productos.editar') && <Route path="productos/importar" element={<Importar />} />}
         <Route path="productos/:id" element={<Producto />} />
         <Route path="clientes" element={<Clientes />} />
+        {puede('ventas.crear') && <Route path="cotizaciones" element={<Cotizaciones />} />}
+        {puede('ventas.crear') && <Route path="cotizaciones/:id" element={<Cotizacion />} />}
         {puede('documentos.leer') && <Route path="documentos" element={<Documentos />} />}
         {puede('configuracion.editar') && <Route path="configuracion/facturacion" element={<ConfigFacturacion />} />}
         <Route path="configuracion/empresa" element={<ConfigEmpresa />} />

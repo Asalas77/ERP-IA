@@ -12,6 +12,7 @@ import {
   IconoInicio,
   IconoMas,
   IconoMenu,
+  IconoPlato,
   IconoSubir,
   IconoSucursal,
   IconoUsuarios,
@@ -25,6 +26,8 @@ interface ItemMenu {
   permiso?: string;
   /** false: también queda marcado en las subpáginas (por ejemplo, el detalle de un producto). */
   exacto?: boolean;
+  /** Si se indica, el ítem solo aparece en empresas de esos rubros. */
+  rubros?: string[];
 }
 
 const MENU: { grupo?: string; items: ItemMenu[] }[] = [
@@ -33,6 +36,8 @@ const MENU: { grupo?: string; items: ItemMenu[] }[] = [
     grupo: 'Ventas',
     items: [
       { a: '/pos', texto: 'Punto de venta', icono: <IconoCarro />, permiso: 'ventas.crear' },
+      { a: '/cocina', texto: 'Pantalla de cocina', icono: <IconoPlato />, permiso: 'ventas.crear', rubros: ['restaurante'] },
+      { a: '/cotizaciones', texto: 'Cotizaciones', icono: <IconoEtiqueta />, permiso: 'ventas.crear', exacto: false, rubros: ['ferreteria'] },
       { a: '/documentos', texto: 'Documentos', icono: <IconoHistorial />, permiso: 'documentos.leer' },
       { a: '/clientes', texto: 'Clientes', icono: <IconoUsuarios /> },
     ],
@@ -42,6 +47,7 @@ const MENU: { grupo?: string; items: ItemMenu[] }[] = [
     items: [
       { a: '/productos', texto: 'Productos', icono: <IconoCaja />, exacto: false },
       { a: '/productos/categorias', texto: 'Categorías', icono: <IconoEtiqueta /> },
+      { a: '/productos/modificadores', texto: 'Modificadores', icono: <IconoPlato />, rubros: ['restaurante'] },
       { a: '/productos/importar', texto: 'Importar productos', icono: <IconoSubir />, permiso: 'productos.editar' },
     ],
   },
@@ -59,7 +65,7 @@ const MENU: { grupo?: string; items: ItemMenu[] }[] = [
 ];
 
 /** "Productos" no se marca en Categorías ni Importar, que tienen su propio ítem. */
-const esOtraSeccion = (ruta: string) => ruta === '/productos/categorias' || ruta === '/productos/importar';
+const esOtraSeccion = (ruta: string) => ['/productos/categorias', '/productos/importar', '/productos/modificadores'].includes(ruta);
 
 export default function Layout() {
   const { yo, puede, cambiarEmpresa, cerrarSesion, cerrarTodasLasSesiones } = useAuth();
@@ -80,7 +86,7 @@ export default function Layout() {
         </Link>
         <nav>
           {MENU.map((g, i) => {
-            const visibles = g.items.filter((it) => !it.permiso || puede(it.permiso));
+            const visibles = g.items.filter((it) => (!it.permiso || puede(it.permiso)) && (!it.rubros || it.rubros.includes(empresa.rubro)));
             if (!visibles.length) return null;
             return (
               <div key={g.grupo ?? i} className="menu-grupo">

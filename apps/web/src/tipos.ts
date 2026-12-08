@@ -86,6 +86,8 @@ export interface Categoria {
   padreId: string | null;
   orden: number;
   activa: boolean;
+  /** Estación de comanda (restaurante). */
+  estacion: 'cocina' | 'bar' | null;
   productos: number;
 }
 
@@ -110,6 +112,7 @@ export interface Producto {
   ubicacion: string | null;
   activo: boolean;
   codigosBarra: string[];
+  gruposModificadores: string[];
   stock: number | null;
 }
 
@@ -178,4 +181,60 @@ export interface DocumentoResumen {
   folio: number | null;
   estado: string;
   error: string | null;
+}
+
+export interface OpcionModificador {
+  id: string;
+  nombre: string;
+  precioExtra: number;
+  activo: boolean;
+}
+
+export interface GrupoModificadores {
+  id: string;
+  nombre: string;
+  obligatorio: boolean;
+  maximo: number;
+  activo: boolean;
+  opciones: OpcionModificador[];
+}
+
+export interface CotizacionResumen {
+  id: string;
+  numero: number;
+  estado: 'vigente' | 'vendida' | 'anulada';
+  vencida: boolean;
+  total: number;
+  validaHasta: string;
+  creadaEn: string;
+  tipoDocumento: 'boleta' | 'factura';
+  cliente: string | null;
+  vendedor: string;
+}
+
+export interface Cotizacion {
+  id: string;
+  numero: number;
+  estado: 'vigente' | 'vendida' | 'anulada';
+  vencida: boolean;
+  tipoDocumento: 'boleta' | 'factura';
+  validaHasta: string;
+  creadaEn: string;
+  vendedor: string;
+  sucursal: { nombre: string; direccion: string | null };
+  nota: string | null;
+  venta: { id: string; numero: number } | null;
+  cliente: Omit<Cliente, 'facturable'> | null;
+  lineas: { linea: number; productoId: string; descripcion: string; cantidad: number; precioUnitario: number; descuentoPorcentaje: number; descuento: number; total: number; exento: boolean }[];
+  totales: { descuento: number; neto: number; exento: number; iva: number; total: number };
+}
+
+export interface Comanda {
+  id: string;
+  pedido: number;
+  venta: number;
+  estado: 'pendiente' | 'lista';
+  creadaEn: string;
+  listaEn: string | null;
+  lineas: { descripcion: string; cantidad: number; modificadores: string[]; nota: string | null }[];
 }

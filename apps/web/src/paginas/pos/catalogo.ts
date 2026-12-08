@@ -7,15 +7,15 @@ const quitarTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').t
 
 /**
  * Catálogo completo de productos activos en memoria, para que buscar y escanear no esperen al servidor.
- * Se recarga cada 5 minutos o al volver a abrir el POS.
+ * Se recarga cada 5 minutos o al volver a abrir el POS. El stock es el de la sucursal de la caja.
  */
-export function useCatalogoPos() {
+export function useCatalogoPos(sucursalId: string) {
   const consulta = useQuery({
-    queryKey: ['pos-catalogo'],
+    queryKey: ['pos-catalogo', sucursalId],
     queryFn: async () => {
       const todos: Producto[] = [];
       for (let desde = 0; ; desde += 200) {
-        const { data } = await api.get<{ datos: Producto[]; total: number }>('/productos', { params: { limite: 200, desde } });
+        const { data } = await api.get<{ datos: Producto[]; total: number }>('/productos', { params: { limite: 200, desde, sucursalId } });
         todos.push(...data.datos);
         if (todos.length >= data.total || data.datos.length === 0) break;
       }

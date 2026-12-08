@@ -8,7 +8,7 @@ import { plural } from '../../formato';
 import type { Categoria } from '../../tipos';
 
 export default function Categorias() {
-  const { puede } = useAuth();
+  const { puede, yo } = useAuth();
   const editable = puede('productos.editar');
   const qc = useQueryClient();
   const { data } = useQuery({ queryKey: ['categorias'], queryFn: async () => (await api.get<Categoria[]>('/categorias')).data });
@@ -47,18 +47,20 @@ export default function Categorias() {
       )}
       <section className="tarjeta sin-relleno">
         <ul className="lista-categorias">
-          {data?.map((c) => <FilaCategoria key={c.id} categoria={c} editable={editable} alCambiar={refrescar} />)}
+          {data?.map((c) => (
+            <FilaCategoria key={c.id} categoria={c} editable={editable} conEstacion={yo?.empresa.rubro === 'restaurante' || data.some((x) => x.estacion)} alCambiar={refrescar} />
+          ))}
         </ul>
       </section>
     </div>
   );
 }
 
-function FilaCategoria({ categoria, editable, alCambiar }: { categoria: Categoria; editable: boolean; alCambiar(): Promise<void> }) {
+function FilaCategoria({ categoria, editable, conEstacion, alCambiar }: { categoria: Categoria; editable: boolean; conEstacion: boolean; alCambiar(): Promise<void> }) {
   const [editando, setEditando] = useState(false);
   const [nombre, setNombre] = useState(categoria.nombre);
   const [error, setError] = useState('');
-  const guardar = async (cambios: Partial<Pick<Categoria, 'nombre' | 'activa'>>) => {
+  const guardar = async (cambios: Partial<Pick<Categoria, 'nombre' | 'activa' | 'estacion'>>) => {
     setError('');
     try {
       await api.patch(`/categorias/${categoria.id}`, cambios);
@@ -80,10 +82,21 @@ function FilaCategoria({ categoria, editable, alCambiar }: { categoria: Categori
         <>
           <div>
             <strong>{categoria.nombre}</strong>
-            <div className="tenue chico">{plural(categoria.productos, 'producto')}{categoria.activa ? '' : ' · Inactiva'}</div>
+            <div className="tenue chico">
+              {plural(categoria.productos, 'producto')}{categoria.activa ? '' : ' · Inactiva'}
+              {!editable && categoria.estacion ? ` · comanda a ${categoria.estacion === 'cocina' ? 'cocina' : 'bar'}` : ''}
+            </div>
           </div>
           {editable && (
             <div className="acciones-linea">
+              {conEstacion && (
+                <select aria-label={`Comanda de ${categoria.nombre}`} title="Dónde se imprime su comanda" value={categoria.estacion ?? ''}
+                  onChange={(e) => guardar({ estacion: (e.target.value || null) as Categoria['estacion'] })}>
+                  <option value="">Sin comanda</option>
+                  <option value="cocina">Comanda a cocina</option>
+                  <option value="bar">Comanda al bar</option>
+                </select>
+              )}
               <button className="boton fantasma chico" onClick={() => setEditando(true)}>Renombrar</button>
               <button className="boton fantasma chico" onClick={() => guardar({ activa: !categoria.activa })}>{categoria.activa ? 'Desactivar' : 'Activar'}</button>
             </div>
