@@ -5,6 +5,56 @@ import type { AddressInfo } from 'node:net';
 
 export const KEY_PLATAFORMA = 'plataforma-de-prueba';
 
+/** Documento que un proveedor le envió a una empresa, como lo guarda API_SII (recepción de DTE). */
+export interface RecibidoFalso {
+  id: string;
+  empresa: string;
+  tipoDte: number;
+  folio: number;
+  rutEmisor: string;
+  razonSocialEmisor: string;
+  fechaEmision: string;
+  montoNeto: number;
+  montoExento: number;
+  iva: number;
+  montoTotal: number;
+  estadoComercial: string;
+  plazoReclamoHasta: string;
+  acuseReciboMercaderias: boolean;
+  glosa: string | null;
+  lineas: { nombre: string; codigo?: string; cantidad: number; precio: number; exento?: boolean }[];
+  referencia?: { tipoDte: number; folio: number };
+}
+
+export interface NuevoRecibido {
+  empresa: string;
+  tipoDte?: number;
+  folio: number;
+  rutEmisor: string;
+  razonSocialEmisor: string;
+  fechaEmision?: string;
+  lineas: RecibidoFalso['lineas'];
+  referencia?: RecibidoFalso['referencia'];
+  /** Días que faltan para el fin del plazo de reclamo (negativo: vencido). */
+  diasPlazo?: number;
+}
+
+const escapar = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** El XML que API_SII entrega en /dte-recibidos/:id/xml, con lo que ERP-IA lee de él. */
+export function xmlRecibido(r: RecibidoFalso): string {
+  const detalle = r.lineas
+    .map(
+      (l, i) => `<Detalle><NroLinDet>${i + 1}</NroLinDet>${l.codigo ? `<CdgItem><TpoCodigo>INT1</TpoCodigo><VlrCodigo>${escapar(l.codigo)}</VlrCodigo></CdgItem>` : ''}${l.exento ? '<IndExe>1</IndExe>' : ''}<NmbItem>${escapar(l.nombre)}</NmbItem><QtyItem>${l.cantidad}</QtyItem><PrcItem>${l.precio}</PrcItem><MontoItem>${Math.round(l.cantidad * l.precio)}</MontoItem></Detalle>`,
+    )
+    .join('');
+  const referencia = r.referencia ? `<Referencia><NroLinRef>1</NroLinRef><TpoDocRef>${r.referencia.tipoDte}</TpoDocRef><FolioRef>${r.referencia.folio}</FolioRef><CodRef>1</CodRef></Referencia>` : '';
+  return `<?xml version="1.0" encoding="ISO-8859-1"?><EnvioDTE><SetDTE><DTE version="1.0"><Documento ID="F${r.folio}T${r.tipoDte}"><Encabezado><IdDoc><TipoDTE>${r.tipoDte}</TipoDTE><Folio>${r.folio}</Folio><FchEmis>${r.fechaEmision}</FchEmis></IdDoc><Emisor><RUTEmisor>${r.rutEmisor}</RUTEmisor><RznSoc>${escapar(r.razonSocialEmisor)}</RznSoc></Emisor><Totales><MntNeto>${r.montoNeto}</MntNeto><MntExe>${r.montoExento}</MntExe><IVA>${r.iva}</IVA><MntTotal>${r.montoTotal}</MntTotal></Totales></Encabezado>${detalle}${referencia}</Documento></DTE></SetDTE></EnvioDTE>`;
+}
+
+const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
+const masDias = (f: string, d: number) => new Date(Date.parse(`${f}T00:00:00Z`) + d * 86_400_000).toISOString().slice(0, 10);
+
 export interface DocumentoFalso {
   id: string;
   rut: string;
@@ -21,16 +71,38 @@ export interface DocumentoFalso {
  * el esquema real de API_SII (prueba de contrato). Con `archivo` guarda su estado en disco para sobrevivir reinicios
  * (uso en desarrollo).
  */
-export async function crearApiSiiFalsa(opciones: { validar?: (cuerpo: unknown) => string | null; puerto?: number; archivo?: string } = {}) {
+export async function crearApiSiiFalsa(
+  opciones: { validar?: (cuerpo: unknown) => string | null; puerto?: number; archivo?: string; ejemplosRecibidos?: boolean } = {},
+) {
   const guardado = opciones.archivo && existsSync(opciones.archivo) ? JSON.parse(readFileSync(opciones.archivo, 'utf8')) : null;
   const empresas = new Map<string, any>(guardado?.empresas ?? []);
   const keys = new Map<string, string[]>(guardado?.keys ?? []);
   const documentos: DocumentoFalso[] = guardado?.documentos ?? [];
   const porIdempotencia = new Map<string, DocumentoFalso>(documentos.filter((d) => d.idempotencia).map((d) => [d.idempotencia!, d]));
   const certificados: string[] = guardado?.certificados ?? [];
+  const recibidos: RecibidoFalso[] = guardado?.recibidos ?? [];
+  const recibir = (n: NuevoRecibido): RecibidoFalso => {
+    const tipoDte = n.tipoDte ?? 33;
+    const neto = n.lineas.filter((l) => !l.exento).reduce((a, l) => a + Math.round(l.cantidad * l.precio), 0);
+    const exento = n.lineas.filter((l) => l.exento).reduce((a, l) => a + Math.round(l.cantidad * l.precio), 0);
+    const iva = tipoDte === 34 ? 0 : Math.round(neto * 0.19);
+    const fecha = n.fechaEmision ?? hoy();
+    const r: RecibidoFalso = {
+      id: randomUUID(), empresa: n.empresa, tipoDte, folio: n.folio, rutEmisor: n.rutEmisor, razonSocialEmisor: n.razonSocialEmisor, fechaEmision: fecha,
+      montoNeto: tipoDte === 34 ? 0 : neto, montoExento: tipoDte === 34 ? neto + exento : exento, iva, montoTotal: neto + exento + iva,
+      estadoComercial: 'pendiente', plazoReclamoHasta: masDias(hoy(), n.diasPlazo ?? 8), acuseReciboMercaderias: false, glosa: null, lineas: n.lineas, referencia: n.referencia,
+    };
+    recibidos.push(r);
+    guardar();
+    return r;
+  };
+  const aRecibido = (r: RecibidoFalso) => {
+    const { lineas: _l, referencia: _r, empresa, ...resto } = r;
+    return { ...resto, empresa, plazoVencido: Date.parse(`${r.plazoReclamoHasta}T23:59:59Z`) < Date.now(), enlaces: { xml: `/v1/dte-recibidos/${r.id}/xml` } };
+  };
   let fallas = 0;
   const guardar = () => {
-    if (opciones.archivo) writeFileSync(opciones.archivo, JSON.stringify({ empresas: [...empresas], keys: [...keys], documentos, certificados }));
+    if (opciones.archivo) writeFileSync(opciones.archivo, JSON.stringify({ empresas: [...empresas], keys: [...keys], documentos, certificados, recibidos }));
   };
 
   const responder = (res: ServerResponse, estado: number, cuerpo?: unknown) => {
@@ -47,6 +119,25 @@ export async function crearApiSiiFalsa(opciones: { validar?: (cuerpo: unknown) =
   const aRespuesta = (d: DocumentoFalso) => ({
     id: d.id, tipoDte: d.tipoDte, folio: d.folio, fechaEmision: '2026-12-01', estado: d.estado, estadoSii: null, glosaSii: null, totales: { montoTotal: 0 },
   });
+
+  /** Facturas de ejemplo de dos proveedores, para ver la bandeja de compras en desarrollo. */
+  const sembrarEjemplos = (empresa: string) => {
+    recibir({
+      empresa, folio: 18231, rutEmisor: '96.509.660-4'.replace(/\./g, ''), razonSocialEmisor: 'Distribuidora Central de Bebidas S.A.',
+      lineas: [
+        { nombre: 'BEBIDA COLA 1,5 LT X 6', codigo: '7801610001196', cantidad: 4, precio: 7980 },
+        { nombre: 'AGUA MINERAL SIN GAS 1,6 LT X 6', codigo: 'AGM16', cantidad: 2, precio: 4290 },
+      ],
+    });
+    recibir({
+      empresa, folio: 552, rutEmisor: '76086428-5', razonSocialEmisor: 'Servicios Eléctricos del Maule Ltda.', diasPlazo: 2,
+      lineas: [{ nombre: 'Mantención tablero eléctrico', cantidad: 1, precio: 85000 }],
+    });
+    recibir({
+      empresa, tipoDte: 61, folio: 1204, rutEmisor: '96509660-4', razonSocialEmisor: 'Distribuidora Central de Bebidas S.A.',
+      lineas: [{ nombre: 'Descuento por volumen', cantidad: 1, precio: 3000 }], referencia: { tipoDte: 33, folio: 18231 },
+    });
+  };
 
   const servidor = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://localhost');
@@ -122,6 +213,41 @@ export async function crearApiSiiFalsa(opciones: { validar?: (cuerpo: unknown) =
       });
       return responder(res, 200, { total: resultados.length, resultados });
     }
+    if (req.method === 'GET' && deEmpresa && ruta === `/empresas/${deEmpresa}/dte-recibidos`) {
+      // Para probar en desarrollo: la primera consulta de una empresa sin documentos recibe unos de ejemplo.
+      if (opciones.ejemplosRecibidos && !recibidos.some((r) => r.empresa === deEmpresa)) sembrarEjemplos(deEmpresa);
+      const periodo = url.searchParams.get('periodo');
+      const pagina = Number(url.searchParams.get('pagina') ?? 1);
+      const porPagina = Number(url.searchParams.get('porPagina') ?? 50);
+      const filtrados = recibidos.filter((r) => r.empresa === deEmpresa && (!periodo || r.fechaEmision.startsWith(periodo)));
+      return responder(res, 200, {
+        datos: filtrados.slice((pagina - 1) * porPagina, pagina * porPagina).map(aRecibido),
+        paginacion: { pagina, porPagina, total: filtrados.length, paginas: Math.max(1, Math.ceil(filtrados.length / porPagina)) },
+      });
+    }
+    const recibido = /^\/dte-recibidos\/([^/]+)(?:\/([a-z-]+))?$/.exec(ruta);
+    if (recibido) {
+      const r = recibidos.find((x) => x.id === recibido[1]);
+      if (!r || (!alcance.includes('*') && !alcance.includes(r.empresa))) return responder(res, 404, { code: 'NO_ENCONTRADO', detail: 'El DTE recibido no existe' });
+      const accion = recibido[2];
+      if (req.method === 'GET' && accion === 'xml') {
+        res.writeHead(200, { 'content-type': 'application/xml; charset=ISO-8859-1' });
+        return res.end(Buffer.from(xmlRecibido(r), 'latin1'));
+      }
+      if (req.method === 'GET' && !accion) return responder(res, 200, aRecibido(r));
+      if (req.method === 'POST' && (accion === 'aceptar' || accion === 'rechazar')) {
+        if (r.estadoComercial !== 'pendiente') return responder(res, 409, { code: 'YA_RESPONDIDO', detail: `El DTE ya está ${r.estadoComercial}` });
+        if (accion === 'rechazar' && !json?.glosa) return responder(res, 400, { code: 'VALIDACION', detail: 'glosa es obligatoria' });
+        r.estadoComercial = accion === 'aceptar' ? (json?.reparos ? 'aceptado_con_reparos' : 'aceptado') : 'rechazado';
+        r.glosa = json?.glosa ?? null;
+        return responder(res, 200, aRecibido(r));
+      }
+      if (req.method === 'POST' && accion === 'recibo-mercaderias') {
+        if (!json?.recinto || !json?.rutFirma) return responder(res, 400, { code: 'VALIDACION', detail: 'recinto y rutFirma son obligatorios' });
+        r.acuseReciboMercaderias = true;
+        return responder(res, 200, aRecibido(r));
+      }
+    }
     const pdf = /^\/documentos\/([^/]+)\/pdf$/.exec(ruta);
     if (req.method === 'GET' && pdf) {
       res.writeHead(200, { 'content-type': 'application/pdf' });
@@ -138,6 +264,9 @@ export async function crearApiSiiFalsa(opciones: { validar?: (cuerpo: unknown) =
     keys,
     documentos,
     certificados,
+    recibidos,
+    /** Simula que un proveedor envía un documento a la empresa. */
+    recibir,
     fallarProximas(n: number) {
       fallas = n;
     },

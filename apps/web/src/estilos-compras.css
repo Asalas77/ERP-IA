@@ -1,0 +1,85 @@
+/* Compras: documentos de proveedores, órdenes de compra y cuentas por pagar. */
+
+.insignia.peligro {
+  background: var(--peligro-suave);
+  color: var(--peligro);
+}
+
+.fila-enlace {
+  cursor: pointer;
+}
+
+.fila-enlace:hover {
+  background: var(--gris-suave);
+}
+
+/* Totales de un documento, alineados a la derecha bajo la tabla. */
+.totales {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: end;
+  gap: 4px 24px;
+  margin: 0;
+  padding: 12px 16px;
+}
+
+.totales dt {
+  color: var(--tenue);
+  text-align: right;
+}
+
+.totales dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.linea-compra {
+  display: grid;
+  grid-template-columns: 2fr 2fr 1fr 1fr auto auto;
+  gap: 12px;
+  align-items: end;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--borde);
+}
+
+.linea-compra select {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.celda-clasificar {
+  min-width: 240px;
+}
+
+.celda-clasificar select {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.celda-clasificar .campo {
+  margin: 0;
+}
+
+input.corto {
+  width: 90px;
+  text-align: right;
+}
+
+@media (max-width: 760px) {
+  .linea-compra {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media print {
+  .barra,
+  .lateral,
+  .acciones-linea {
+    display: none !important;
+  }
+}
+
+.tabla-desplazable .tabla td:first-child {
+  min-width: 220px;
+}

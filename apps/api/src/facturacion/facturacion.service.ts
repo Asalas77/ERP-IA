@@ -30,6 +30,8 @@ export const CafSchema = z.object({ archivoBase64: z.string().min(50).max(200_00
 const PERMISOS_KEY_EMPRESA = [
   'empresas.leer', 'empresas.editar', 'certificados.gestionar', 'cafs.gestionar', 'folios.leer',
   'documentos.emitir', 'documentos.leer', 'envios.crear', 'envios.leer',
+  // Documentos de proveedores (hito C1): leerlos, aceptarlos o reclamarlos y dar el acuse de recibo.
+  'recepcion.leer', 'recepcion.responder',
 ];
 const ESTADOS_EN_CURSO = ['emitido', 'encolado', 'enviado'];
 
@@ -405,14 +407,15 @@ export class FacturacionService {
     return t;
   }
 
-  private async credencial(tenantId: string) {
+  /** Key y RUT de la empresa en API_SII. Falla si la facturación no está conectada. */
+  async credencial(tenantId: string) {
     const t = await this.tenant(tenantId);
     if (!t.facturacion_activa || !t.api_sii_key_cifrada) throw new ConflictException('Primero conecta la facturación electrónica');
     return { key: descifrar(t.api_sii_key_cifrada, tenantId), rut: normalizarRut({ cuerpo: t.rut, dv: t.dv }) };
   }
 
   /** Los errores de API_SII llegan a la persona con su mensaje; los de red, como servicio no disponible. */
-  private traducir(e: unknown): Error {
+  traducir(e: unknown): Error {
     if (!(e instanceof ErrorApiSii)) return e as Error;
     if (e.estado === 0 || e.estado >= 500) return new ConflictException(`API_SII no está disponible: ${e.message}`);
     return new BadRequestException(`API_SII rechazó la operación: ${e.message}`);

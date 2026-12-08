@@ -5,7 +5,7 @@ import { DbService, Transaccion } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { ROLES_PREDETERMINADOS } from '../permisos/catalogo';
 import { ActualizarEmpresa, NuevaEmpresa } from './empresas.esquemas';
-import { CATEGORIAS_POR_RUBRO, ESTACION_POR_CATEGORIA, MODIFICADORES_POR_RUBRO, MODO_POS_POR_RUBRO } from './rubros';
+import { CATEGORIAS_POR_RUBRO, CATEGORIAS_GASTO, ESTACION_POR_CATEGORIA, MODIFICADORES_POR_RUBRO, MODO_POS_POR_RUBRO } from './rubros';
 
 interface FilaEmpresa {
   id: string;
@@ -88,6 +88,7 @@ export class EmpresasService {
        SELECT $1, c.nombre, c.orden - 1, NULLIF(c.estacion, '') FROM unnest($2::text[], $3::text[]) WITH ORDINALITY AS c(nombre, estacion, orden)`,
       [empresa.id, categorias, categorias.map((c) => estaciones[c] ?? '')],
     );
+    await t.q(`INSERT INTO categorias_gasto (tenant_id, nombre) SELECT $1, unnest($2::text[])`, [empresa.id, CATEGORIAS_GASTO]);
     for (const g of MODIFICADORES_POR_RUBRO[datos.rubro] ?? []) {
       const [grupo] = await t.q<{ id: string }>(
         `INSERT INTO grupos_modificadores (tenant_id, nombre, obligatorio, maximo) VALUES ($1,$2,$3,$4) RETURNING id`,

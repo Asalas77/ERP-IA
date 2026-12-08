@@ -38,8 +38,8 @@ Tres de los cuatro rubros comparten el mismo flujo (carrito, cobro y documento).
 | Fase | Contenido |
 |---|---|
 | 2 | Restaurante: mesas, comandas por estación, cuenta dividida y recetas. Ferretería: guías de despacho (52), crédito a clientes y precios por volumen. Minimarket: fiado. Para todos: compras con orden de compra y recepción de facturas de proveedores (API_SII ya la tiene), varias bodegas y traslados, POS sin conexión, terminal de pago conectado, balanza conectada, asistente de IA y resumen diario por WhatsApp |
-| 3 | Contabilidad automática, F29, bancos y conciliación, tiendas online, fidelización, app del dueño e IA predictiva (demanda, compras sugeridas, anomalías) |
-| 4 | Remuneraciones, apps de delivery (Uber Eats, PedidosYa, Rappi), producción y API pública |
+| 3 | Contabilidad automática, F29, bancos y conciliación (adelantados: ver `diseno-contabilidad.md`), tiendas online, fidelización, app del dueño e IA predictiva (demanda, compras sugeridas, anomalías) |
+| 4 | Remuneraciones (las hace RRHH; ver `diseno-integraciones.md`), apps de delivery (Uber Eats, PedidosYa, Rappi), producción y API pública |
 
 ## 3. Los cuatro rubros
 

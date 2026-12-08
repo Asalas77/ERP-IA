@@ -33,3 +33,9 @@ export const MODIFICADORES_POR_RUBRO: Partial<Record<Rubro, { nombre: string; ob
     { nombre: 'Sin', obligatorio: false, maximo: 5, opciones: [['Sin cebolla', 0], ['Sin tomate', 0], ['Sin mayonesa', 0]] },
   ],
 };
+
+/** Categorías de gasto con que nace cada empresa (lo que se compra y no es mercadería). */
+export const CATEGORIAS_GASTO = [
+  'Arriendo', 'Servicios básicos', 'Mantención y reparaciones', 'Transporte y fletes', 'Publicidad',
+  'Honorarios', 'Materiales de oficina', 'Comisiones y gastos bancarios', 'Combustible', 'Otros gastos',
+];

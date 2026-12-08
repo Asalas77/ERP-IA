@@ -1,0 +1,190 @@
+import { FormEvent, useEffect, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
+import { api, erroresDeCampos, mensajeError } from '../../api';
+import { useAuth } from '../../auth';
+import { Aviso, Campo, CampoRut } from '../../componentes/Campos';
+import { IconoMas } from '../../componentes/Iconos';
+import { rutVisible } from '../../formato';
+import type { CategoriaGasto, Proveedor } from './tipos';
+
+export default function Proveedores() {
+  const { puede } = useAuth();
+  const editable = puede('compras.editar');
+  const qc = useQueryClient();
+  const [parametros, setParametros] = useSearchParams();
+  const [texto, setTexto] = useState('');
+  const [buscar, setBuscar] = useState('');
+  const [todos, setTodos] = useState(false);
+  const [editando, setEditando] = useState<Proveedor | 'nuevo' | null>(null);
+  useEffect(() => {
+    const espera = setTimeout(() => setBuscar(texto.trim()), 250);
+    return () => clearTimeout(espera);
+  }, [texto]);
+  const { data } = useQuery({
+    queryKey: ['proveedores', buscar, todos],
+    queryFn: async () => (await api.get<Proveedor[]>('/proveedores', { params: { buscar, todos: todos ? '1' : undefined } })).data,
+  });
+  const categorias = useQuery({ queryKey: ['categorias-gasto'], queryFn: async () => (await api.get<CategoriaGasto[]>('/categorias-gasto')).data });
+
+  // Desde un documento se llega con ?ver=<id> para revisar los datos del proveedor.
+  const ver = parametros.get('ver');
+  useEffect(() => {
+    if (!ver) return;
+    void api.get<Proveedor>(`/proveedores/${ver}`).then((r) => setEditando(r.data)).catch(() => undefined);
+    setParametros({}, { replace: true });
+  }, [ver, setParametros]);
+
+  const listo = async () => {
+    setEditando(null);
+    await qc.invalidateQueries({ queryKey: ['proveedores'] });
+  };
+  const nombreCategoria = (id: string | null) => categorias.data?.find((c) => c.id === id)?.nombre;
+
+  return (
+    <div className="pagina">
+      <header className="pagina-encabezado con-accion">
+        <div>
+          <h1>Proveedores</h1>
+          <p className="tenue">Los que envían facturas electrónicas se crean solos al llegar su primer documento.</p>
+        </div>
+        {editable && !editando && <button className="boton primario" onClick={() => setEditando('nuevo')}><IconoMas tam={16} /> Nuevo proveedor</button>}
+      </header>
+      {editando && (
+        <section className="tarjeta">
+          <h2>{editando === 'nuevo' ? 'Nuevo proveedor' : editando.razonSocial}</h2>
+          <FormProveedor proveedor={editando === 'nuevo' ? undefined : editando} categorias={categorias.data ?? []} soloLectura={!editable} alGuardar={listo} alCancelar={() => setEditando(null)} />
+        </section>
+      )}
+      <section className="tarjeta filtros">
+        <input type="search" placeholder="Buscar por nombre o RUT…" aria-label="Buscar proveedores" value={texto} onChange={(e) => setTexto(e.target.value)} />
+        <label className="casilla"><input type="checkbox" checked={todos} onChange={(e) => setTodos(e.target.checked)} /> <span>Incluir inactivos</span></label>
+      </section>
+      <section className="tarjeta sin-relleno">
+        {data && data.length === 0 ? (
+          <p className="vacio tenue">{buscar ? 'No hay proveedores que coincidan' : 'Todavía no hay proveedores'}</p>
+        ) : (
+          <table className="tabla">
+            <thead><tr><th>Proveedor</th><th className="solo-escritorio">Gasto habitual</th><th className="numero">Crédito</th><th /></tr></thead>
+            <tbody>
+              {data?.map((p) => (
+                <tr key={p.id} className={p.activo ? undefined : 'inactiva'}>
+                  <td>
+                    <strong>{p.razonSocial}</strong> {!p.activo && <span className="insignia neutra">Inactivo</span>}
+                    <div className="tenue chico">{rutVisible(p.rut)}{p.contacto ? ` · ${p.contacto}` : ''}</div>
+                  </td>
+                  <td className="solo-escritorio tenue">{nombreCategoria(p.categoriaGastoId) ?? '—'}</td>
+                  <td className="numero">{p.diasCredito ? `${p.diasCredito} días` : 'Contado'}</td>
+                  <td className="numero"><button className="boton fantasma chico" onClick={() => setEditando(p)}>{editable ? 'Editar' : 'Ver'}</button></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function FormProveedor({
+  proveedor,
+  categorias,
+  soloLectura,
+  alGuardar,
+  alCancelar,
+}: {
+  proveedor?: Proveedor;
+  categorias: CategoriaGasto[];
+  soloLectura: boolean;
+  alGuardar(): void;
+  alCancelar(): void;
+}) {
+  const [f, setF] = useState({
+    rut: proveedor ? rutVisible(proveedor.rut) : '',
+    razonSocial: proveedor?.razonSocial ?? '',
+    giro: proveedor?.giro ?? '',
+    direccion: proveedor?.direccion ?? '',
+    comuna: proveedor?.comuna ?? '',
+    email: proveedor?.email ?? '',
+    telefono: proveedor?.telefono ?? '',
+    contacto: proveedor?.contacto ?? '',
+    diasCredito: String(proveedor?.diasCredito ?? 30),
+    banco: proveedor?.banco ?? '',
+    tipoCuenta: proveedor?.tipoCuenta ?? '',
+    numeroCuenta: proveedor?.numeroCuenta ?? '',
+    categoriaGastoId: proveedor?.categoriaGastoId ?? '',
+    activo: proveedor?.activo ?? true,
+  });
+  const [errores, setErrores] = useState<Record<string, string>>({});
+  const [error, setError] = useState('');
+  const cambiar = (p: Partial<typeof f>) => setF({ ...f, ...p });
+
+  const guardar = async (e: FormEvent) => {
+    e.preventDefault();
+    setErrores({});
+    setError('');
+    const { rut, activo, ...resto } = f;
+    const datos = {
+      ...Object.fromEntries(Object.entries(resto).map(([k, v]) => [k, typeof v === 'string' ? v.trim() || null : v])),
+      razonSocial: f.razonSocial.trim(),
+      diasCredito: Number(f.diasCredito) || 0,
+    };
+    try {
+      if (proveedor) await api.patch(`/proveedores/${proveedor.id}`, { ...datos, activo });
+      else await api.post('/proveedores', { ...datos, rut });
+      alGuardar();
+    } catch (err) {
+      setErrores(erroresDeCampos(err));
+      setError(mensajeError(err));
+    }
+  };
+
+  return (
+    <form className="formulario" onSubmit={guardar}>
+      <fieldset className="sin-borde" disabled={soloLectura}>
+        <div className="rejilla-2">
+          {proveedor ? (
+            <div className="campo"><span className="etiqueta">RUT</span><strong className="valor-fijo">{f.rut}</strong></div>
+          ) : (
+            <CampoRut valor={f.rut} alCambiar={(rut) => cambiar({ rut })} error={errores.rut} required />
+          )}
+          <Campo etiqueta="Razón social" required minLength={2} maxLength={100} valor={f.razonSocial} alCambiar={(razonSocial) => cambiar({ razonSocial })} error={errores.razonSocial} />
+          <Campo etiqueta="Giro" maxLength={80} valor={f.giro} alCambiar={(giro) => cambiar({ giro })} />
+          <Campo etiqueta="Contacto" maxLength={80} valor={f.contacto} alCambiar={(contacto) => cambiar({ contacto })} />
+          <Campo etiqueta="Correo" type="email" maxLength={80} valor={f.email} alCambiar={(email) => cambiar({ email })} error={errores.email} />
+          <Campo etiqueta="Teléfono" maxLength={20} valor={f.telefono} alCambiar={(telefono) => cambiar({ telefono })} />
+          <Campo etiqueta="Dirección" maxLength={70} valor={f.direccion} alCambiar={(direccion) => cambiar({ direccion })} />
+          <Campo etiqueta="Comuna" maxLength={40} valor={f.comuna} alCambiar={(comuna) => cambiar({ comuna })} />
+          <Campo etiqueta="Días de crédito" type="number" min={0} max={365} valor={f.diasCredito} alCambiar={(diasCredito) => cambiar({ diasCredito })} ayuda="0 si paga al contado. Define el vencimiento de sus documentos." />
+          <label className="campo">
+            <span className="etiqueta">Gasto habitual</span>
+            <select value={f.categoriaGastoId} onChange={(e) => cambiar({ categoriaGastoId: e.target.value })}>
+              <option value="">Ninguno (vende mercadería)</option>
+              {categorias.map((c) => <option key={c.id} value={c.id}>{c.nombre}</option>)}
+            </select>
+            <small className="campo-ayuda">Se propone al clasificar sus documentos.</small>
+          </label>
+          <Campo etiqueta="Banco" maxLength={40} valor={f.banco} alCambiar={(banco) => cambiar({ banco })} />
+          <label className="campo">
+            <span className="etiqueta">Tipo de cuenta</span>
+            <select value={f.tipoCuenta} onChange={(e) => cambiar({ tipoCuenta: e.target.value })}>
+              <option value="">—</option>
+              <option value="corriente">Corriente</option>
+              <option value="vista">Vista o RUT</option>
+              <option value="ahorro">Ahorro</option>
+            </select>
+          </label>
+          <Campo etiqueta="Número de cuenta" maxLength={30} valor={f.numeroCuenta} alCambiar={(numeroCuenta) => cambiar({ numeroCuenta })} />
+          {proveedor && (
+            <label className="casilla"><input type="checkbox" checked={f.activo} onChange={(e) => cambiar({ activo: e.target.checked })} /> <span>Activo</span></label>
+          )}
+        </div>
+      </fieldset>
+      {error && <Aviso tipo="error">{error}</Aviso>}
+      <div className="acciones">
+        <button type="button" className="boton secundario" onClick={alCancelar}>{soloLectura ? 'Cerrar' : 'Cancelar'}</button>
+        {!soloLectura && <button className="boton primario">{proveedor ? 'Guardar' : 'Crear proveedor'}</button>}
+      </div>
+    </form>
+  );
+}

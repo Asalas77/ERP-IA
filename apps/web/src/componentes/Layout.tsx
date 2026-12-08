@@ -43,6 +43,15 @@ const MENU: { grupo?: string; items: ItemMenu[] }[] = [
     ],
   },
   {
+    grupo: 'Compras',
+    items: [
+      { a: '/compras', texto: 'Documentos de proveedores', icono: <IconoHistorial />, permiso: 'compras.ver', exacto: false },
+      { a: '/ordenes-compra', texto: 'Órdenes de compra', icono: <IconoCarro />, permiso: 'compras.ver', exacto: false },
+      { a: '/cuentas-por-pagar', texto: 'Cuentas por pagar', icono: <IconoCaja />, permiso: 'compras.ver' },
+      { a: '/proveedores', texto: 'Proveedores', icono: <IconoEmpresa />, permiso: 'compras.ver' },
+    ],
+  },
+  {
     grupo: 'Inventario',
     items: [
       { a: '/productos', texto: 'Productos', icono: <IconoCaja />, exacto: false },

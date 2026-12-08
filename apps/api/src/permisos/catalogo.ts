@@ -15,6 +15,10 @@ export const CATALOGO_PERMISOS = [
   { clave: 'precios.editar', grupo: 'Inventario', descripcion: 'Cambiar precios' },
   { clave: 'stock.ajustar', grupo: 'Inventario', descripcion: 'Ingresar mercadería y ajustar stock' },
   { clave: 'clientes.editar', grupo: 'Clientes', descripcion: 'Crear y editar clientes' },
+  { clave: 'compras.ver', grupo: 'Compras', descripcion: 'Ver proveedores, compras, órdenes de compra y cuentas por pagar' },
+  { clave: 'compras.editar', grupo: 'Compras', descripcion: 'Registrar compras, revisar documentos de proveedores y crear órdenes de compra' },
+  { clave: 'compras.aprobar', grupo: 'Compras', descripcion: 'Aprobar órdenes de compra y aceptar o reclamar documentos ante el SII' },
+  { clave: 'pagos.crear', grupo: 'Compras', descripcion: 'Registrar y anular pagos a proveedores' },
   { clave: 'documentos.leer', grupo: 'Documentos y reportes', descripcion: 'Ver boletas, facturas y notas de crédito' },
   { clave: 'reportes.ver', grupo: 'Documentos y reportes', descripcion: 'Ver reportes y cierres de caja' },
   { clave: 'configuracion.editar', grupo: 'Administración', descripcion: 'Editar la empresa, sus sucursales y cajas' },
@@ -54,9 +58,10 @@ export const ROLES_PREDETERMINADOS: { nombre: string; esDueno: boolean; permisos
     permisos: [
       'ventas.crear', 'ventas.anular', 'descuentos.aplicar', 'descuentos.sobre_tope', 'devoluciones.crear',
       'caja.abrir', 'caja.cerrar', 'caja.retirar', 'stock.ajustar', 'clientes.editar', 'documentos.leer', 'reportes.ver',
+      'compras.ver', 'compras.editar',
     ],
   },
   { nombre: 'Cajero', esDueno: false, permisos: ['ventas.crear', 'descuentos.aplicar', 'caja.abrir', 'caja.cerrar', 'clientes.editar'] },
-  { nombre: 'Bodega', esDueno: false, permisos: ['productos.editar', 'stock.ajustar'] },
-  { nombre: 'Contador', esDueno: false, permisos: ['documentos.leer', 'reportes.ver'] },
+  { nombre: 'Bodega', esDueno: false, permisos: ['productos.editar', 'stock.ajustar', 'compras.ver'] },
+  { nombre: 'Contador', esDueno: false, permisos: ['documentos.leer', 'reportes.ver', 'compras.ver', 'compras.editar'] },
 ];

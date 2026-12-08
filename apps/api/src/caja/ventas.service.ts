@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { hoyEnChile } from '../comun/fechas';
 import { calcularCobro } from '@erpia/dominio';
 import { z } from 'zod';
 import { DbService, Q } from '../comun/db.service';
@@ -34,7 +35,6 @@ export const VentaSchema = z.object({
 
 const pesos = (n: number) => `$${n.toLocaleString('es-CL')}`;
 /** Fecha de hoy en Chile (AAAA-MM-DD): el número de pedido se reinicia cada día. */
-const hoyEnChile = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
 
 @Injectable()
 export class VentasService {

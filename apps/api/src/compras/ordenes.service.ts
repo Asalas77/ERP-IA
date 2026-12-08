@@ -1,0 +1,211 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { normalizarRut } from '@erpia/dominio';
+import { z } from 'zod';
+import { AuditoriaService } from '../auditoria/auditoria.service';
+import { DbService, Q } from '../comun/db.service';
+import { Sesion } from '../comun/decoradores';
+import { fechaIso } from '../comun/fechas';
+import { siguiente } from '../caja/lineas';
+import { tienePermiso } from '../permisos/catalogo';
+import { registrarMovimiento } from '../stock/movimientos';
+import { actualizarEstadoOrden } from './compras.service';
+
+export const OrdenSchema = z.object({
+  proveedorId: z.string().uuid(),
+  sucursalId: z.string().uuid(),
+  fechaEntrega: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  nota: z.string().trim().max(500).optional(),
+  lineas: z
+    .array(z.object({ productoId: z.string().uuid(), cantidad: z.number().positive().max(1e9), costoUnitario: z.number().min(0).max(1e10) }))
+    .min(1)
+    .max(300),
+});
+
+export const RecepcionSchema = z.object({
+  documento: z.string().trim().max(60).optional(),
+  nota: z.string().trim().max(500).optional(),
+  lineas: z
+    .array(z.object({ productoId: z.string().uuid(), cantidad: z.number().positive().max(1e9), costoUnitario: z.number().min(0).max(1e10).optional() }))
+    .min(1)
+    .max(300),
+});
+
+export const ListarOrdenesSchema = z.object({
+  estado: z.enum(['por_aprobar', 'aprobada', 'recibida_parcial', 'recibida', 'cerrada', 'anulada', 'abiertas']).optional(),
+  proveedorId: z.string().uuid().optional(),
+  limite: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+@Injectable()
+export class OrdenesService {
+  constructor(
+    private readonly db: DbService,
+    private readonly auditoria: AuditoriaService,
+  ) {}
+
+  /** Quien tiene el permiso de aprobar deja la orden aprobada al crearla; si no, queda esperando aprobación. */
+  crear(s: Sesion, d: z.infer<typeof OrdenSchema>) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const [proveedor] = await q(`SELECT id, activo FROM proveedores WHERE id = $1`, [d.proveedorId]);
+      if (!proveedor) throw new NotFoundException('El proveedor no existe');
+      if (!proveedor.activo) throw new BadRequestException('El proveedor está inactivo');
+      const [sucursal] = await q(`SELECT activa FROM sucursales WHERE id = $1`, [d.sucursalId]);
+      if (!sucursal?.activa) throw new BadRequestException('La sucursal no existe o está inactiva');
+      const productos = await q<{ id: string; nombre: string; tipo: string }>(`SELECT id, nombre, tipo FROM productos WHERE id = ANY($1::uuid[])`, [d.lineas.map((l) => l.productoId)]);
+      const porId = new Map(productos.map((p) => [p.id, p]));
+      for (const l of d.lineas) {
+        const p = porId.get(l.productoId);
+        if (!p) throw new BadRequestException('Uno de los productos no existe');
+        if (p.tipo === 'servicio') throw new BadRequestException(`${p.nombre} es un servicio: no se pide en una orden de compra`);
+      }
+      const aprueba = tienePermiso(s, 'compras.aprobar');
+      const neto = Math.round(d.lineas.reduce((a, l) => a + l.cantidad * l.costoUnitario, 0));
+      const numero = await siguiente(q, s.tenantId, 'orden_compra');
+      const [o] = await q(
+        `INSERT INTO ordenes_compra (tenant_id, numero, proveedor_id, sucursal_id, estado, fecha_entrega, nota, neto, creada_por, aprobada_por, aprobada_en)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, CASE WHEN $11 THEN now() END) RETURNING id`,
+        [s.tenantId, numero, d.proveedorId, d.sucursalId, aprueba ? 'aprobada' : 'por_aprobar', d.fechaEntrega ?? null, d.nota ?? null, neto, s.usuarioId, aprueba ? s.usuarioId : null, aprueba],
+      );
+      await q(
+        `INSERT INTO orden_compra_lineas (tenant_id, orden_compra_id, linea, producto_id, descripcion, cantidad, costo_unitario)
+         SELECT $1, $2, x.linea, x.producto_id, x.descripcion, x.cantidad, x.costo
+           FROM jsonb_to_recordset($3::jsonb) AS x(linea int, producto_id uuid, descripcion text, cantidad numeric, costo numeric)`,
+        [s.tenantId, o.id, JSON.stringify(d.lineas.map((l, i) => ({ linea: i + 1, producto_id: l.productoId, descripcion: porId.get(l.productoId)!.nombre, cantidad: l.cantidad, costo: l.costoUnitario })))],
+      );
+      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'orden_compra', entidadId: o.id, accion: 'crear', cambios: { numero, neto, aprobada: aprueba }, ip: s.ip });
+      return this.obtenerEn(q, o.id);
+    });
+  }
+
+  aprobar(s: Sesion, id: string) {
+    return this.cambiarEstado(s, id, 'aprobar', ['por_aprobar'], `estado = 'aprobada', aprobada_por = $2, aprobada_en = now()`);
+  }
+
+  anular(s: Sesion, id: string) {
+    return this.cambiarEstado(s, id, 'anular', ['por_aprobar', 'aprobada'], `estado = 'anulada'`);
+  }
+
+  /** Cierra una orden recibida en parte: lo que falta ya no llegará. */
+  cerrar(s: Sesion, id: string) {
+    return this.cambiarEstado(s, id, 'cerrar', ['recibida_parcial', 'aprobada'], `estado = 'cerrada'`);
+  }
+
+  private cambiarEstado(s: Sesion, id: string, accion: string, desde: string[], set: string) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const [o] = await q<{ estado: string }>(`SELECT estado FROM ordenes_compra WHERE id = $1 FOR UPDATE`, [id]);
+      if (!o) throw new NotFoundException('La orden de compra no existe');
+      if (!desde.includes(o.estado)) throw new ConflictException(`No se puede ${accion} una orden ${o.estado.replace('_', ' ')}`);
+      if (accion === 'anular') {
+        const [{ n }] = await q<{ n: string }>(`SELECT count(*) AS n FROM recepciones WHERE orden_compra_id = $1`, [id]);
+        if (Number(n) > 0) throw new ConflictException('La orden ya tiene mercadería recibida: ciérrala en vez de anularla');
+      }
+      await q(`UPDATE ordenes_compra SET ${set} WHERE id = $1`, set.includes('$2') ? [id, s.usuarioId] : [id]);
+      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'orden_compra', entidadId: id, accion, cambios: { estadoAnterior: o.estado }, ip: s.ip });
+      return this.obtenerEn(q, id);
+    });
+  }
+
+  /** Recibe mercadería contra la orden: entra al stock con el costo de la orden (o el indicado) y avanza su estado. */
+  recibir(s: Sesion, id: string, d: z.infer<typeof RecepcionSchema>) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const [o] = await q(`SELECT * FROM ordenes_compra WHERE id = $1 FOR UPDATE`, [id]);
+      if (!o) throw new NotFoundException('La orden de compra no existe');
+      if (!['aprobada', 'recibida_parcial'].includes(o.estado)) {
+        throw new ConflictException(o.estado === 'por_aprobar' ? 'La orden aún no está aprobada' : `La orden está ${o.estado.replace('_', ' ')}`);
+      }
+      const lineas = await q<{ producto_id: string; cantidad: string; recibida: string; costo_unitario: string }>(`SELECT * FROM orden_compra_lineas WHERE orden_compra_id = $1`, [id]);
+      const porProducto = new Map(lineas.map((l) => [l.producto_id, l]));
+      const numero = await siguiente(q, s.tenantId, 'recepcion');
+      const [r] = await q(
+        `INSERT INTO recepciones (tenant_id, numero, orden_compra_id, proveedor_id, sucursal_id, documento, nota, recibida_por)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+        [s.tenantId, numero, id, o.proveedor_id, o.sucursal_id, d.documento ?? null, d.nota ?? null, s.usuarioId],
+      );
+      let i = 0;
+      for (const l of d.lineas) {
+        const oc = porProducto.get(l.productoId);
+        if (!oc) throw new BadRequestException('Se recibió un producto que no está en la orden: agrégalo en otra orden o como ingreso de stock');
+        const costo = l.costoUnitario ?? Number(oc.costo_unitario);
+        await registrarMovimiento(q, {
+          tenantId: s.tenantId, productoId: l.productoId, sucursalId: o.sucursal_id, tipo: 'ingreso', cantidad: l.cantidad, costoUnitario: costo,
+          motivo: `Recepción N° ${numero} (OC N° ${o.numero})`, usuarioId: s.usuarioId, origen: { tipo: 'recepcion', id: r.id },
+        });
+        await q(`INSERT INTO recepcion_lineas (tenant_id, recepcion_id, linea, producto_id, cantidad, costo_unitario) VALUES ($1,$2,$3,$4,$5,$6)`, [
+          s.tenantId, r.id, ++i, l.productoId, l.cantidad, costo,
+        ]);
+        await q(`UPDATE orden_compra_lineas SET recibida = recibida + $3 WHERE orden_compra_id = $1 AND producto_id = $2`, [id, l.productoId, l.cantidad]);
+      }
+      await actualizarEstadoOrden(q, id);
+      await this.auditoria.registrar(q, {
+        tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'orden_compra', entidadId: id, accion: 'recibir',
+        cambios: { recepcion: numero, lineas: d.lineas.length, documento: d.documento ?? null }, ip: s.ip,
+      });
+      return this.obtenerEn(q, id);
+    });
+  }
+
+  async listar(s: Sesion, f: z.infer<typeof ListarOrdenesSchema>) {
+    const filas = await this.db.tx(s.tenantId, (q) =>
+      q(
+        `SELECT o.*, p.rut, p.dv, p.razon_social, su.nombre AS sucursal, u.nombre AS creada_por_nombre
+           FROM ordenes_compra o JOIN proveedores p ON p.id = o.proveedor_id JOIN sucursales su ON su.id = o.sucursal_id JOIN usuarios u ON u.id = o.creada_por
+          WHERE ($1::text IS NULL OR o.estado = $1 OR ($1 = 'abiertas' AND o.estado IN ('por_aprobar', 'aprobada', 'recibida_parcial')))
+            AND ($2::uuid IS NULL OR o.proveedor_id = $2)
+          ORDER BY o.creada_en DESC LIMIT $3`,
+        [f.estado ?? null, f.proveedorId ?? null, f.limite],
+      ),
+    );
+    return filas.map((o) => aOrden(o));
+  }
+
+  obtener(s: Sesion, id: string) {
+    return this.db.tx(s.tenantId, (q) => this.obtenerEn(q, id));
+  }
+
+  private async obtenerEn(q: Q, id: string) {
+    const [o] = await q(
+      `SELECT o.*, p.rut, p.dv, p.razon_social, su.nombre AS sucursal, u.nombre AS creada_por_nombre, a.nombre AS aprobada_por_nombre
+         FROM ordenes_compra o JOIN proveedores p ON p.id = o.proveedor_id JOIN sucursales su ON su.id = o.sucursal_id
+         JOIN usuarios u ON u.id = o.creada_por LEFT JOIN usuarios a ON a.id = o.aprobada_por
+        WHERE o.id = $1`,
+      [id],
+    );
+    if (!o) throw new NotFoundException('La orden de compra no existe');
+    const lineas = await q(
+      `SELECT l.*, pr.sku, pr.unidad FROM orden_compra_lineas l JOIN productos pr ON pr.id = l.producto_id WHERE l.orden_compra_id = $1 ORDER BY l.linea`,
+      [id],
+    );
+    const recepciones = await q(
+      `SELECT r.id, r.numero, r.recibida_en, r.documento, u.nombre AS recibida_por FROM recepciones r JOIN usuarios u ON u.id = r.recibida_por
+        WHERE r.orden_compra_id = $1 ORDER BY r.recibida_en`,
+      [id],
+    );
+    const documentos = await q(`SELECT id, tipo, folio, total, estado FROM compras WHERE orden_compra_id = $1 ORDER BY fecha_emision`, [id]);
+    return {
+      ...aOrden(o),
+      aprobadaPor: o.aprobada_por_nombre as string | null,
+      aprobadaEn: o.aprobada_en as Date | null,
+      lineas: lineas.map((l) => ({
+        linea: Number(l.linea), productoId: l.producto_id as string, descripcion: l.descripcion as string, sku: l.sku as string, unidad: l.unidad as string,
+        cantidad: Number(l.cantidad), costoUnitario: Number(l.costo_unitario), recibida: Number(l.recibida),
+      })),
+      recepciones: recepciones.map((r) => ({ id: r.id as string, numero: Number(r.numero), recibidaEn: r.recibida_en as Date, documento: r.documento as string | null, recibidaPor: r.recibida_por as string })),
+      documentos: documentos.map((c) => ({ id: c.id as string, tipo: c.tipo as string, folio: c.folio === null ? null : Number(c.folio), total: Number(c.total), estado: c.estado as string })),
+    };
+  }
+}
+
+function aOrden(o: Record<string, any>) {
+  return {
+    id: o.id as string,
+    numero: Number(o.numero),
+    estado: o.estado as string,
+    proveedor: { id: o.proveedor_id as string, rut: normalizarRut({ cuerpo: o.rut, dv: o.dv }), razonSocial: o.razon_social as string },
+    sucursal: { id: o.sucursal_id as string, nombre: o.sucursal as string },
+    fechaEntrega: fechaIso(o.fecha_entrega),
+    nota: o.nota as string | null,
+    neto: Number(o.neto),
+    creadaPor: o.creada_por_nombre as string,
+    creadaEn: o.creada_en as Date,
+  };
+}

@@ -5,6 +5,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import './estilos.css';
 import './estilos-inventario.css';
 import './estilos-pos.css';
+import './estilos-compras.css';
 import { ProveedorAuth } from './auth';
 import App from './App';
 

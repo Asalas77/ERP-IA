@@ -19,6 +19,13 @@ import Clientes from './paginas/ventas/Clientes';
 import Cotizacion from './paginas/ventas/Cotizacion';
 import Cotizaciones from './paginas/ventas/Cotizaciones';
 import Documentos from './paginas/ventas/Documentos';
+import Compra from './paginas/compras/Compra';
+import Compras from './paginas/compras/Compras';
+import CuentasPorPagar from './paginas/compras/CuentasPorPagar';
+import NuevaCompra from './paginas/compras/NuevaCompra';
+import Orden from './paginas/compras/Orden';
+import Ordenes from './paginas/compras/Ordenes';
+import Proveedores from './paginas/compras/Proveedores';
 import ConfigRoles from './paginas/config/Roles';
 import ConfigSucursales from './paginas/config/Sucursales';
 import ConfigUsuarios from './paginas/config/Usuarios';
@@ -55,6 +62,13 @@ export default function App() {
         {puede('ventas.crear') && <Route path="cotizaciones" element={<Cotizaciones />} />}
         {puede('ventas.crear') && <Route path="cotizaciones/:id" element={<Cotizacion />} />}
         {puede('documentos.leer') && <Route path="documentos" element={<Documentos />} />}
+        {puede('compras.ver') && <Route path="compras" element={<Compras />} />}
+        {puede('compras.editar') && <Route path="compras/nueva" element={<NuevaCompra />} />}
+        {puede('compras.ver') && <Route path="compras/:id" element={<Compra />} />}
+        {puede('compras.ver') && <Route path="proveedores" element={<Proveedores />} />}
+        {puede('compras.ver') && <Route path="ordenes-compra" element={<Ordenes />} />}
+        {puede('compras.ver') && <Route path="ordenes-compra/:id" element={<Orden />} />}
+        {puede('compras.ver') && <Route path="cuentas-por-pagar" element={<CuentasPorPagar />} />}
         {puede('configuracion.editar') && <Route path="configuracion/facturacion" element={<ConfigFacturacion />} />}
         <Route path="configuracion/empresa" element={<ConfigEmpresa />} />
         <Route path="configuracion/sucursales" element={<ConfigSucursales />} />

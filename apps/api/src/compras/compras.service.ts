@@ -1,0 +1,753 @@
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { normalizarRut, parsearRut } from '@erpia/dominio';
+import { z } from 'zod';
+import { AuditoriaService } from '../auditoria/auditoria.service';
+import { DbService, Q } from '../comun/db.service';
+import { Sesion } from '../comun/decoradores';
+import { diasEntre, fechaIso, hoyEnChile, sumarDias } from '../comun/fechas';
+import { ApiSiiCliente, ErrorApiSii } from '../facturacion/api-sii.cliente';
+import { FacturacionService } from '../facturacion/facturacion.service';
+import { tienePermiso } from '../permisos/catalogo';
+import { registrarMovimiento } from '../stock/movimientos';
+import { TrabajosService } from '../trabajos/trabajos.service';
+import { TrabajosWorker } from '../trabajos/trabajos.worker';
+import { leerDetalleDte, LineaDte } from './dte-xml';
+import { aProveedor, proveedorPorRut } from './proveedores';
+
+export const TIPOS_COMPRA = ['factura', 'factura_exenta', 'factura_compra', 'nota_debito', 'nota_credito', 'boleta_honorarios', 'boleta', 'sin_documento'] as const;
+export type TipoCompra = (typeof TIPOS_COMPRA)[number];
+
+const TIPO_POR_DTE: Record<number, TipoCompra> = { 33: 'factura', 34: 'factura_exenta', 46: 'factura_compra', 56: 'nota_debito', 61: 'nota_credito' };
+const DTE_POR_TIPO: Partial<Record<TipoCompra, number>> = { factura: 33, factura_exenta: 34, factura_compra: 46, nota_debito: 56, nota_credito: 61 };
+const CON_IVA: TipoCompra[] = ['factura', 'factura_compra', 'nota_debito', 'nota_credito'];
+/** Documentos que traen mercadería al stock por defecto. */
+const INGRESAN_STOCK: TipoCompra[] = ['factura', 'factura_exenta', 'factura_compra', 'boleta', 'sin_documento'];
+
+/**
+ * Tasa de retención de las boletas de honorarios por año de emisión (Ley 21.133). Es un parámetro legal: en el hito
+ * C2 pasa a la tabla de parámetros por período.
+ */
+const RETENCION_HONORARIOS: Record<number, number> = { 2024: 13.75, 2025: 14.5, 2026: 15.25, 2027: 16, 2028: 17 };
+export function tasaRetencion(fecha: string): number {
+  const anio = Number(fecha.slice(0, 4));
+  return RETENCION_HONORARIOS[anio] ?? (anio > 2028 ? 17 : 13.75);
+}
+
+const Fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa el formato AAAA-MM-DD');
+
+const LineaCompraSchema = z
+  .object({
+    descripcion: z.string().trim().min(1).max(200),
+    productoId: z.string().uuid().nullish(),
+    categoriaGastoId: z.string().uuid().nullish(),
+    cantidad: z.number().positive().max(1e9),
+    /** Unidades del producto por cada unidad del documento. */
+    factor: z.number().positive().max(100000).default(1),
+    /** Neto en facturas y notas; con IVA incluido en boletas; bruto en honorarios. */
+    costoUnitario: z.number().min(0).max(1e10),
+    exento: z.boolean().default(false),
+  })
+  .refine((l) => !(l.productoId && l.categoriaGastoId), { message: 'Una línea es mercadería o gasto, no ambas' });
+
+export const CompraManualSchema = z.object({
+  proveedorId: z.string().uuid(),
+  tipo: z.enum(TIPOS_COMPRA),
+  folio: z.number().int().positive().max(1e12).optional(),
+  fechaEmision: Fecha,
+  fechaVencimiento: Fecha.optional(),
+  sucursalId: z.string().uuid(),
+  ordenCompraId: z.string().uuid().optional(),
+  referenciaId: z.string().uuid().optional(),
+  nota: z.string().trim().max(500).optional(),
+  lineas: z.array(LineaCompraSchema).min(1).max(300),
+});
+
+export const ClasificarSchema = z.object({
+  lineas: z.array(LineaCompraSchema).min(1).max(1000),
+  ordenCompraId: z.string().uuid().nullish(),
+  referenciaId: z.string().uuid().nullish(),
+  sucursalId: z.string().uuid().optional(),
+  fechaVencimiento: Fecha.optional(),
+  ingresaStock: z.boolean().optional(),
+  nota: z.string().trim().max(500).nullish(),
+});
+
+export const ListarComprasSchema = z.object({
+  estado: z.enum(['por_revisar', 'aceptada', 'reclamada', 'anulada']).optional(),
+  proveedorId: z.string().uuid().optional(),
+  desde: Fecha.optional(),
+  hasta: Fecha.optional(),
+  buscar: z.string().trim().max(80).optional(),
+  conSaldo: z.enum(['1']).optional(),
+  limite: z.coerce.number().int().min(1).max(200).default(50),
+});
+
+export const ReclamarSchema = z.object({ glosa: z.string().trim().min(3).max(256) });
+export const AcuseSchema = z.object({ recinto: z.string().trim().min(2).max(80), rutFirma: z.string().trim().min(3).max(12) });
+export const AceptarSchema = z.object({ categoriaGastoId: z.string().uuid().optional() });
+
+/** Lo que cada documento le debe al proveedor: total menos la retención (que va al SII), pagos y notas de crédito. */
+export const SALDOS_SQL = `
+  SELECT c.id,
+         CASE WHEN c.tipo = 'nota_credito' THEN
+                CASE WHEN c.referencia_id IS NULL AND c.estado = 'aceptada' THEN -c.total ELSE 0 END
+              WHEN c.estado <> 'aceptada' THEN 0
+              ELSE c.total - c.retencion
+                   - COALESCE((SELECT sum(a.monto) FROM pago_aplicaciones a JOIN pagos_proveedores p ON p.id = a.pago_id
+                                WHERE a.compra_id = c.id AND p.estado = 'vigente'), 0)
+                   - COALESCE((SELECT sum(n.total) FROM compras n WHERE n.referencia_id = c.id AND n.tipo = 'nota_credito' AND n.estado = 'aceptada'), 0)
+         END AS saldo
+    FROM compras c`;
+
+interface DteRecibido {
+  id: string;
+  tipoDte: number;
+  folio: number;
+  rutEmisor: string;
+  razonSocialEmisor: string;
+  fechaEmision: string;
+  montoNeto: number | null;
+  montoExento: number | null;
+  iva: number | null;
+  montoTotal: number;
+  otrosImpuestos?: number | null;
+  estadoComercial: string;
+  plazoReclamoHasta: string;
+  acuseReciboMercaderias?: boolean | null;
+}
+
+const redondear = (n: number) => Math.round(n);
+
+/** Totales de un documento ingresado a mano, según su tipo (ver el comentario de cada caso). */
+export function totalesCompra(tipo: TipoCompra, fecha: string, lineas: { cantidad: number; costoUnitario: number; exento: boolean }[]) {
+  const montos = lineas.map((l) => ({ total: redondear(l.cantidad * l.costoUnitario), exento: l.exento }));
+  const suma = (f: (m: { total: number; exento: boolean }) => boolean) => montos.filter(f).reduce((a, m) => a + m.total, 0);
+  const r = { neto: 0, exento: 0, iva: 0, ivaNoRecuperable: 0, retencion: 0, total: 0, lineas: montos.map((m) => m.total) };
+  if (CON_IVA.includes(tipo)) {
+    // Precios netos: el IVA se calcula sobre la suma afecta, como en el documento.
+    r.neto = suma((m) => !m.exento);
+    r.exento = suma((m) => m.exento);
+    r.iva = redondear(r.neto * 0.19);
+    // En la factura de compra (46) el comprador retiene el IVA completo y lo paga al SII.
+    if (tipo === 'factura_compra') r.retencion = r.iva;
+  } else if (tipo === 'boleta') {
+    // Precios con IVA y sin derecho a crédito fiscal: el IVA queda como no recuperable (es costo).
+    const bruto = suma(() => true);
+    r.neto = redondear(bruto / 1.19);
+    r.iva = bruto - r.neto;
+    r.ivaNoRecuperable = r.iva;
+  } else if (tipo === 'boleta_honorarios') {
+    // Montos brutos: la empresa paga el líquido al profesional y la retención al SII.
+    r.exento = suma(() => true);
+    r.retencion = redondear((r.exento * tasaRetencion(fecha)) / 100);
+  } else {
+    r.exento = suma(() => true);
+  }
+  r.total = r.neto + r.exento + r.iva;
+  return r;
+}
+
+export function aCompra(c: Record<string, any>) {
+  return {
+    id: c.id as string,
+    tipo: c.tipo as TipoCompra,
+    tipoDte: c.tipo_dte === null ? null : Number(c.tipo_dte),
+    folio: c.folio === null ? null : Number(c.folio),
+    fechaEmision: fechaIso(c.fecha_emision),
+    fechaVencimiento: fechaIso(c.fecha_vencimiento),
+    neto: Number(c.neto),
+    exento: Number(c.exento),
+    iva: Number(c.iva),
+    ivaNoRecuperable: Number(c.iva_no_recuperable),
+    otrosImpuestos: Number(c.otros_impuestos),
+    retencion: Number(c.retencion),
+    total: Number(c.total),
+    saldo: c.saldo === undefined ? undefined : Number(c.saldo),
+    origen: c.origen as 'api_sii' | 'manual',
+    estado: c.estado as string,
+    estadoSii: c.estado_sii as string | null,
+    plazoReclamo: fechaIso(c.plazo_reclamo),
+    acuseRecibo: c.acuse_recibo as boolean,
+    ordenCompraId: c.orden_compra_id as string | null,
+    referenciaId: c.referencia_id as string | null,
+    sucursalId: c.sucursal_id as string,
+    ingresaStock: c.ingresa_stock as boolean,
+    nota: c.nota as string | null,
+    creadaEn: c.creada_en as Date,
+    proveedor: c.razon_social ? { id: c.proveedor_id as string, rut: normalizarRut({ cuerpo: c.rut, dv: c.dv }), razonSocial: c.razon_social as string } : undefined,
+  };
+}
+
+@Injectable()
+export class ComprasService {
+  private readonly log = new Logger('Compras');
+
+  constructor(
+    private readonly db: DbService,
+    private readonly auditoria: AuditoriaService,
+    private readonly facturacion: FacturacionService,
+    private readonly apiSii: ApiSiiCliente,
+    private readonly trabajos: TrabajosService,
+    worker: TrabajosWorker,
+  ) {
+    // Trae cada 30 minutos los documentos que los proveedores enviaron a la empresa.
+    worker.registrarExterno('compras.sincronizar', async ({ tenantId }) => {
+      const activa = await this.db.tx(tenantId, (q) => q<{ activa: boolean }>(`SELECT facturacion_activa AS activa FROM tenants WHERE id = $1`, [tenantId]));
+      if (!activa[0]?.activa) return undefined;
+      await this.sincronizarEmpresa(tenantId, null);
+      return { repetirEnSegundos: 1800 };
+    });
+  }
+
+  /* ------------------------------------------------------------------ consultas */
+
+  async listar(s: Sesion, f: z.infer<typeof ListarComprasSchema>) {
+    const rut = f.buscar ? parsearRut(f.buscar) : null;
+    const folio = f.buscar && /^\d+$/.test(f.buscar) ? Number(f.buscar) : null;
+    const filas = await this.db.tx(s.tenantId, (q) =>
+      q(
+        `WITH saldos AS (${SALDOS_SQL})
+         SELECT c.*, sa.saldo, p.rut, p.dv, p.razon_social
+           FROM compras c JOIN saldos sa ON sa.id = c.id JOIN proveedores p ON p.id = c.proveedor_id
+          WHERE ($1::text IS NULL OR c.estado = $1)
+            AND ($2::uuid IS NULL OR c.proveedor_id = $2)
+            AND ($3::date IS NULL OR c.fecha_emision >= $3)
+            AND ($4::date IS NULL OR c.fecha_emision <= $4)
+            AND ($5::text IS NULL OR lower(p.razon_social) LIKE '%' || lower($5) || '%' OR p.rut = $6 OR c.folio = $7)
+            AND (NOT $8 OR sa.saldo <> 0)
+          ORDER BY c.fecha_emision DESC, c.creada_en DESC
+          LIMIT $9`,
+        [f.estado ?? null, f.proveedorId ?? null, f.desde ?? null, f.hasta ?? null, f.buscar || null, rut?.cuerpo ?? -1, folio ?? -1, f.conSaldo === '1', f.limite],
+      ),
+    );
+    return filas.map(aCompra);
+  }
+
+  /** Cuántos documentos esperan revisión y cuántos vencen su plazo de reclamo pronto. */
+  async resumen(s: Sesion) {
+    const [r] = await this.db.tx(s.tenantId, (q) =>
+      q<{ por_revisar: string; plazo_pronto: string; sincronizado: Date | null; facturacion: boolean }>(
+        `SELECT (SELECT count(*) FROM compras WHERE estado = 'por_revisar') AS por_revisar,
+                (SELECT count(*) FROM compras WHERE estado = 'por_revisar' AND estado_sii = 'pendiente'
+                    AND plazo_reclamo BETWEEN $1::date AND $1::date + 2) AS plazo_pronto,
+                t.recibidos_sincronizados_en AS sincronizado, t.facturacion_activa AS facturacion
+           FROM tenants t WHERE t.id = $2`,
+        [hoyEnChile(), s.tenantId],
+      ),
+    );
+    return { porRevisar: Number(r.por_revisar), plazoPronto: Number(r.plazo_pronto), sincronizadoEn: r.sincronizado, facturacionActiva: r.facturacion };
+  }
+
+  obtener(s: Sesion, id: string) {
+    return this.db.tx(s.tenantId, (q) => this.obtenerEn(q, id));
+  }
+
+  async obtenerEn(q: Q, id: string) {
+    const [c] = await q(
+      `WITH saldos AS (${SALDOS_SQL})
+       SELECT c.*, sa.saldo, p.rut, p.dv, p.razon_social FROM compras c JOIN saldos sa ON sa.id = c.id JOIN proveedores p ON p.id = c.proveedor_id WHERE c.id = $1`,
+      [id],
+    );
+    if (!c) throw new NotFoundException('El documento no existe');
+    const lineas = await q(
+      `SELECT l.*, pr.nombre AS producto, pr.sku, pr.unidad, cg.nombre AS categoria
+         FROM compra_lineas l LEFT JOIN productos pr ON pr.id = l.producto_id LEFT JOIN categorias_gasto cg ON cg.id = l.categoria_gasto_id
+        WHERE l.compra_id = $1 ORDER BY l.linea`,
+      [id],
+    );
+    const pagos = await q(
+      `SELECT p.id, p.numero, p.fecha, p.medio, a.monto FROM pago_aplicaciones a JOIN pagos_proveedores p ON p.id = a.pago_id
+        WHERE a.compra_id = $1 AND p.estado = 'vigente' ORDER BY p.fecha`,
+      [id],
+    );
+    const notas = await q(`SELECT id, tipo, folio, total, estado FROM compras WHERE referencia_id = $1 ORDER BY fecha_emision`, [id]);
+    const [referencia] = c.referencia_id ? await q(`SELECT id, tipo, folio, total FROM compras WHERE id = $1`, [c.referencia_id]) : [];
+    const [proveedor] = await q(`SELECT * FROM proveedores WHERE id = $1`, [c.proveedor_id]);
+    return {
+      ...aCompra(c),
+      proveedor: aProveedor(proveedor),
+      lineas: lineas.map((l) => ({
+        linea: Number(l.linea), descripcion: l.descripcion as string, codigo: l.codigo as string | null,
+        productoId: l.producto_id as string | null, producto: l.producto ? { nombre: l.producto as string, sku: l.sku as string, unidad: l.unidad as string } : null,
+        categoriaGastoId: l.categoria_gasto_id as string | null, categoria: l.categoria as string | null,
+        cantidad: Number(l.cantidad), factor: Number(l.factor), costoUnitario: Number(l.costo_unitario), total: Number(l.total), exento: l.exento as boolean,
+      })),
+      pagos: pagos.map((p) => ({ id: p.id as string, numero: Number(p.numero), fecha: fechaIso(p.fecha), medio: p.medio as string, monto: Number(p.monto) })),
+      notas: notas.map((n) => ({ id: n.id as string, tipo: n.tipo as string, folio: n.folio === null ? null : Number(n.folio), total: Number(n.total), estado: n.estado as string })),
+      referencia: referencia ? { id: referencia.id as string, tipo: referencia.tipo as string, folio: referencia.folio === null ? null : Number(referencia.folio), total: Number(referencia.total) } : null,
+      cruce: c.orden_compra_id ? await this.cruce(q, c.orden_compra_id, id) : null,
+    };
+  }
+
+  /**
+   * Cruce de tres vías: por producto, lo pedido en la orden, lo recibido en bodega y lo facturado. Marca diferencias
+   * de cantidad y costos que se alejan más de un 2 % de lo acordado.
+   */
+  private async cruce(q: Q, ordenId: string, compraId: string) {
+    const filas = await q<{ producto_id: string; nombre: string; pedido: string; costo_oc: string; recibido: string; facturado: string; costo_factura: string | null }>(
+      `SELECT l.producto_id, pr.nombre, sum(l.cantidad) AS pedido, max(l.costo_unitario) AS costo_oc,
+              COALESCE((SELECT sum(rl.cantidad) FROM recepcion_lineas rl JOIN recepciones r ON r.id = rl.recepcion_id
+                         WHERE r.orden_compra_id = $1 AND rl.producto_id = l.producto_id), 0) AS recibido,
+              COALESCE((SELECT sum(cl.cantidad * cl.factor) FROM compra_lineas cl WHERE cl.compra_id = $2 AND cl.producto_id = l.producto_id), 0) AS facturado,
+              (SELECT sum(cl.total) / NULLIF(sum(cl.cantidad * cl.factor), 0) FROM compra_lineas cl WHERE cl.compra_id = $2 AND cl.producto_id = l.producto_id) AS costo_factura
+         FROM orden_compra_lineas l JOIN productos pr ON pr.id = l.producto_id
+        WHERE l.orden_compra_id = $1
+        GROUP BY l.producto_id, pr.nombre
+        ORDER BY pr.nombre`,
+      [ordenId, compraId],
+    );
+    const [{ recepciones }] = await q<{ recepciones: string }>(`SELECT count(*) AS recepciones FROM recepciones WHERE orden_compra_id = $1`, [ordenId]);
+    const lineas = filas.map((f) => {
+      const pedido = Number(f.pedido), recibido = Number(f.recibido), facturado = Number(f.facturado);
+      const costoOc = Number(f.costo_oc), costoFactura = f.costo_factura === null ? null : Number(f.costo_factura);
+      const referencia = Number(recepciones) > 0 ? recibido : pedido;
+      const avisos: string[] = [];
+      if (facturado > referencia) avisos.push(Number(recepciones) > 0 ? 'Se factura más de lo recibido' : 'Se factura más de lo pedido');
+      if (facturado > 0 && facturado < referencia) avisos.push('Se factura menos de lo recibido o pedido');
+      if (costoFactura !== null && costoOc > 0 && Math.abs(costoFactura - costoOc) / costoOc > 0.02) avisos.push('El costo difiere de la orden en más de un 2 %');
+      return { productoId: f.producto_id, nombre: f.nombre, pedido, recibido, facturado, costoOrden: costoOc, costoFactura, avisos };
+    });
+    return { ordenCompraId: ordenId, conRecepciones: Number(recepciones) > 0, lineas, cuadra: lineas.every((l) => !l.avisos.length) };
+  }
+
+  /* ------------------------------------------------------------------ registro manual */
+
+  registrarManual(s: Sesion, d: z.infer<typeof CompraManualSchema>) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const [proveedor] = await q(`SELECT * FROM proveedores WHERE id = $1`, [d.proveedorId]);
+      if (!proveedor) throw new NotFoundException('El proveedor no existe');
+      if (DTE_POR_TIPO[d.tipo] && !d.folio) throw new BadRequestException('Indica el folio del documento');
+      if (d.tipo === 'nota_credito' && !d.referenciaId) throw new BadRequestException('Indica la factura que corrige la nota de crédito');
+      await this.validarLineas(q, d.lineas);
+      const t = totalesCompra(d.tipo, d.fechaEmision, d.lineas);
+      const vencimiento = d.fechaVencimiento ?? sumarDias(d.fechaEmision, Number(proveedor.dias_credito));
+      const [c] = await q(
+        `INSERT INTO compras (tenant_id, proveedor_id, tipo, tipo_dte, folio, fecha_emision, fecha_vencimiento, neto, exento, iva, iva_no_recuperable,
+                              retencion, total, origen, sucursal_id, orden_compra_id, referencia_id, ingresa_stock, nota, creada_por)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'manual',$14,$15,$16,$17,$18,$19) RETURNING id`,
+        [
+          s.tenantId, d.proveedorId, d.tipo, DTE_POR_TIPO[d.tipo] ?? null, d.folio ?? null, d.fechaEmision, vencimiento, t.neto, t.exento, t.iva,
+          t.ivaNoRecuperable, t.retencion, t.total, d.sucursalId, d.ordenCompraId ?? null, d.referenciaId ?? null, INGRESAN_STOCK.includes(d.tipo),
+          d.nota ?? null, s.usuarioId,
+        ],
+      ).catch((e) => {
+        if (/compras_documento_idx/.test(String(e?.message))) throw new ConflictException('Ese documento de ese proveedor ya está registrado');
+        throw e;
+      });
+      await this.guardarLineas(q, s.tenantId, c.id, d.lineas, t.lineas);
+      await this.auditoria.registrar(q, {
+        tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'compra', entidadId: c.id, accion: 'registrar',
+        cambios: { tipo: d.tipo, folio: d.folio ?? null, total: t.total }, ip: s.ip,
+      });
+      return this.obtenerEn(q, c.id);
+    });
+  }
+
+  private async validarLineas(q: Q, lineas: { productoId?: string | null; categoriaGastoId?: string | null }[]) {
+    const productos = [...new Set(lineas.map((l) => l.productoId).filter((v): v is string => !!v))];
+    if (productos.length) {
+      const filas = await q<{ id: string; tipo: string; nombre: string }>(`SELECT id, tipo, nombre FROM productos WHERE id = ANY($1::uuid[])`, [productos]);
+      if (filas.length !== productos.length) throw new BadRequestException('Uno de los productos no existe');
+      const servicio = filas.find((p) => p.tipo === 'servicio');
+      if (servicio) throw new BadRequestException(`${servicio.nombre} es un servicio: clasifícalo como gasto`);
+    }
+    const categorias = [...new Set(lineas.map((l) => l.categoriaGastoId).filter((v): v is string => !!v))];
+    if (categorias.length) {
+      const [{ n }] = await q<{ n: string }>(`SELECT count(*) AS n FROM categorias_gasto WHERE id = ANY($1::uuid[])`, [categorias]);
+      if (Number(n) !== categorias.length) throw new BadRequestException('Una de las categorías de gasto no existe');
+    }
+  }
+
+  private async guardarLineas(
+    q: Q,
+    tenantId: string,
+    compraId: string,
+    lineas: { descripcion: string; productoId?: string | null; categoriaGastoId?: string | null; cantidad: number; factor: number; costoUnitario: number; exento: boolean; codigo?: string | null }[],
+    totales: number[],
+  ) {
+    await q(`DELETE FROM compra_lineas WHERE compra_id = $1`, [compraId]);
+    await q(
+      `INSERT INTO compra_lineas (tenant_id, compra_id, linea, descripcion, codigo, producto_id, categoria_gasto_id, cantidad, factor, costo_unitario, total, exento)
+       SELECT $1, $2, x.linea, x.descripcion, x.codigo, x.producto_id, x.categoria_gasto_id, x.cantidad, x.factor, x.costo, x.total, x.exento
+         FROM jsonb_to_recordset($3::jsonb)
+           AS x(linea int, descripcion text, codigo text, producto_id uuid, categoria_gasto_id uuid, cantidad numeric, factor numeric, costo numeric, total bigint, exento boolean)`,
+      [
+        tenantId,
+        compraId,
+        JSON.stringify(
+          lineas.map((l, i) => ({
+            linea: i + 1, descripcion: l.descripcion, codigo: l.codigo ?? null, producto_id: l.productoId ?? null, categoria_gasto_id: l.categoriaGastoId ?? null,
+            cantidad: l.cantidad, factor: l.factor, costo: l.costoUnitario, total: totales[i], exento: l.exento,
+          })),
+        ),
+      ],
+    );
+  }
+
+  /* ------------------------------------------------------------------ revisión */
+
+  /**
+   * Clasifica las líneas de un documento por revisar: cada una es mercadería (un producto) o gasto (una categoría).
+   * Lo que se aprende de un código del proveedor queda guardado para sus próximas facturas.
+   */
+  clasificar(s: Sesion, id: string, d: z.infer<typeof ClasificarSchema>) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const [c] = await q(`SELECT * FROM compras WHERE id = $1 FOR UPDATE`, [id]);
+      if (!c) throw new NotFoundException('El documento no existe');
+      if (c.estado !== 'por_revisar') throw new ConflictException('Solo se puede cambiar un documento por revisar');
+      await this.validarLineas(q, d.lineas);
+      const anteriores = await q<{ linea: number; codigo: string | null; total: string }>(`SELECT linea, codigo, total FROM compra_lineas WHERE compra_id = $1 ORDER BY linea`, [id]);
+      let totales: number[];
+      if (c.origen === 'api_sii') {
+        // Los montos vienen del SII y no se cambian: solo la clasificación y la conversión de unidades.
+        if (anteriores.length && d.lineas.length !== anteriores.length) throw new BadRequestException('Un documento del SII mantiene sus líneas: solo se clasifican');
+        totales = anteriores.length ? anteriores.map((l) => Number(l.total)) : [Number(c.neto) + Number(c.exento)];
+      } else {
+        const t = totalesCompra(c.tipo, fechaIso(c.fecha_emision)!, d.lineas);
+        totales = t.lineas;
+        await q(`UPDATE compras SET neto = $2, exento = $3, iva = $4, iva_no_recuperable = $5, retencion = $6, total = $7 WHERE id = $1`, [
+          id, t.neto, t.exento, t.iva, t.ivaNoRecuperable, t.retencion, t.total,
+        ]);
+      }
+      const conCodigo = d.lineas.map((l, i) => ({ ...l, codigo: anteriores[i]?.codigo ?? null }));
+      await this.guardarLineas(q, s.tenantId, id, conCodigo, totales);
+      for (const l of conCodigo) {
+        if (l.codigo && l.productoId) {
+          await q(
+            `INSERT INTO proveedor_productos (tenant_id, proveedor_id, codigo, producto_id, factor) VALUES ($1,$2,$3,$4,$5)
+             ON CONFLICT (tenant_id, proveedor_id, codigo) DO UPDATE SET producto_id = EXCLUDED.producto_id, factor = EXCLUDED.factor`,
+            [s.tenantId, c.proveedor_id, l.codigo, l.productoId, l.factor],
+          );
+        }
+      }
+      // Si todo el documento es un mismo gasto, esa categoría se propone para el proveedor desde ahora.
+      const categorias = [...new Set(d.lineas.map((l) => l.categoriaGastoId ?? null))];
+      if (categorias.length === 1 && categorias[0]) {
+        await q(`UPDATE proveedores SET categoria_gasto_id = $2 WHERE id = $1 AND categoria_gasto_id IS NULL`, [c.proveedor_id, categorias[0]]);
+      }
+      if (d.ordenCompraId !== undefined) await this.validarOrden(q, d.ordenCompraId, c.proveedor_id);
+      await q(
+        `UPDATE compras SET orden_compra_id = CASE WHEN $2 THEN $3::uuid ELSE orden_compra_id END,
+                            referencia_id = CASE WHEN $4 THEN $5::uuid ELSE referencia_id END,
+                            sucursal_id = COALESCE($6::uuid, sucursal_id),
+                            fecha_vencimiento = COALESCE($7::date, fecha_vencimiento),
+                            ingresa_stock = COALESCE($8, ingresa_stock),
+                            nota = CASE WHEN $9 THEN $10 ELSE nota END
+          WHERE id = $1`,
+        [
+          id, d.ordenCompraId !== undefined, d.ordenCompraId ?? null, d.referenciaId !== undefined, d.referenciaId ?? null, d.sucursalId ?? null,
+          d.fechaVencimiento ?? null, d.ingresaStock ?? null, d.nota !== undefined, d.nota ?? null,
+        ],
+      );
+      return this.obtenerEn(q, id);
+    });
+  }
+
+  private async validarOrden(q: Q, ordenId: string | null, proveedorId: string) {
+    if (!ordenId) return;
+    const [o] = await q<{ proveedor_id: string; estado: string }>(`SELECT proveedor_id, estado FROM ordenes_compra WHERE id = $1`, [ordenId]);
+    if (!o) throw new BadRequestException('La orden de compra no existe');
+    if (o.proveedor_id !== proveedorId) throw new BadRequestException('La orden de compra es de otro proveedor');
+    if (o.estado === 'anulada' || o.estado === 'por_aprobar') throw new BadRequestException(`La orden de compra está ${o.estado === 'anulada' ? 'anulada' : 'sin aprobar'}`);
+  }
+
+  /**
+   * Acepta el documento: en el SII (si llegó desde API_SII y sigue pendiente dentro del plazo) y en ERP-IA, donde
+   * queda por pagar e ingresa su mercadería al stock. Si la orden de compra ya tuvo recepciones, el stock ya entró.
+   */
+  async aceptar(s: Sesion, id: string, d: z.infer<typeof AceptarSchema>) {
+    const previa = await this.db.tx(s.tenantId, (q) => this.prepararAceptacion(q, id, d));
+    if (previa.avisarSii) {
+      if (!tienePermiso(s, 'compras.aprobar')) throw new BadRequestException('Aceptar un documento ante el SII requiere el permiso para aprobar compras');
+      const { key } = await this.facturacion.credencial(s.tenantId);
+      await this.apiSii.pedir('POST', `/dte-recibidos/${previa.apiSiiId}/aceptar`, { key, cuerpo: {} }).catch((e) => {
+        throw this.facturacion.traducir(e);
+      });
+    }
+    return this.db.tx(s.tenantId, async (q) => {
+      const [c] = await q(`SELECT * FROM compras WHERE id = $1 FOR UPDATE`, [id]);
+      if (c.estado !== 'por_revisar') throw new ConflictException('El documento ya fue revisado');
+      if (d.categoriaGastoId && previa.sinLineas) {
+        await this.guardarLineas(q, s.tenantId, id, [{ descripcion: `Documento ${c.folio ?? ''}`.trim(), categoriaGastoId: d.categoriaGastoId, cantidad: 1, factor: 1, costoUnitario: Number(c.neto) + Number(c.exento), exento: false }], [Number(c.neto) + Number(c.exento)]);
+      }
+      const ingresos = await this.ingresarStock(q, s, c);
+      await q(
+        `UPDATE compras SET estado = 'aceptada', revisada_por = $2, revisada_en = now(),
+                            estado_sii = CASE WHEN $3 THEN 'aceptado' ELSE estado_sii END
+          WHERE id = $1`,
+        [id, s.usuarioId, previa.avisarSii],
+      );
+      await this.auditoria.registrar(q, {
+        tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'compra', entidadId: id, accion: 'aceptar',
+        cambios: { total: Number(c.total), productosIngresados: ingresos, avisoSii: previa.avisarSii }, ip: s.ip,
+      });
+      return this.obtenerEn(q, id);
+    });
+  }
+
+  private async prepararAceptacion(q: Q, id: string, d: z.infer<typeof AceptarSchema>) {
+    const [c] = await q(`SELECT * FROM compras WHERE id = $1`, [id]);
+    if (!c) throw new NotFoundException('El documento no existe');
+    if (c.estado !== 'por_revisar') throw new ConflictException('El documento ya fue revisado');
+    const lineas = await q<{ producto_id: string | null; categoria_gasto_id: string | null }>(`SELECT producto_id, categoria_gasto_id FROM compra_lineas WHERE compra_id = $1`, [id]);
+    if (!lineas.length && !d.categoriaGastoId) throw new BadRequestException('El documento no tiene líneas: indica la categoría de gasto');
+    if (lineas.some((l) => !l.producto_id && !l.categoria_gasto_id)) throw new BadRequestException('Clasifica todas las líneas como producto o como gasto antes de aceptar');
+    if (c.tipo === 'nota_credito' && !c.referencia_id) {
+      // Una nota de crédito sin factura asociada queda como saldo a favor con el proveedor; se permite.
+    }
+    const vencido = c.plazo_reclamo ? diasEntre(hoyEnChile(), fechaIso(c.plazo_reclamo)!) < 0 : true;
+    return { avisarSii: c.origen === 'api_sii' && c.estado_sii === 'pendiente' && !vencido, apiSiiId: c.api_sii_id as string, sinLineas: !lineas.length };
+  }
+
+  private async ingresarStock(q: Q, s: Sesion, c: Record<string, any>): Promise<number> {
+    if (!c.ingresa_stock || c.tipo === 'nota_credito' || c.tipo === 'nota_debito' || c.tipo === 'boleta_honorarios') return 0;
+    if (c.orden_compra_id) {
+      const [{ n }] = await q<{ n: string }>(`SELECT count(*) AS n FROM recepciones WHERE orden_compra_id = $1`, [c.orden_compra_id]);
+      if (Number(n) > 0) {
+        await q(`UPDATE compras SET ingresa_stock = false WHERE id = $1`, [c.id]);
+        return 0;
+      }
+    }
+    const lineas = await q<{ producto_id: string; cantidad: string; factor: string; total: string }>(
+      `SELECT producto_id, cantidad, factor, total FROM compra_lineas WHERE compra_id = $1 AND producto_id IS NOT NULL ORDER BY linea`,
+      [c.id],
+    );
+    for (const l of lineas) {
+      const cantidad = Number(l.cantidad) * Number(l.factor);
+      await registrarMovimiento(q, {
+        tenantId: s.tenantId, productoId: l.producto_id, sucursalId: c.sucursal_id, tipo: 'ingreso', cantidad: Math.round(cantidad * 1000) / 1000,
+        costoUnitario: Number(l.total) / cantidad, motivo: `${etiquetaTipo(c.tipo)}${c.folio ? ` N° ${c.folio}` : ''}`, usuarioId: s.usuarioId,
+        origen: { tipo: 'compra', id: c.id },
+      });
+      if (c.orden_compra_id) {
+        await q(`UPDATE orden_compra_lineas SET recibida = recibida + $3 WHERE orden_compra_id = $1 AND producto_id = $2`, [c.orden_compra_id, l.producto_id, cantidad]);
+      }
+    }
+    if (c.orden_compra_id) await actualizarEstadoOrden(q, c.orden_compra_id);
+    return lineas.length;
+  }
+
+  /** Reclama el documento ante el SII (dentro de los 8 días) y lo saca de las cuentas por pagar. */
+  async reclamar(s: Sesion, id: string, d: z.infer<typeof ReclamarSchema>) {
+    const [c] = await this.db.tx(s.tenantId, (q) => q(`SELECT * FROM compras WHERE id = $1`, [id]));
+    if (!c) throw new NotFoundException('El documento no existe');
+    if (c.estado !== 'por_revisar') throw new ConflictException('Solo se reclama un documento por revisar');
+    if (c.origen !== 'api_sii') throw new BadRequestException('Un documento ingresado a mano no se reclama ante el SII: anúlalo');
+    if (c.plazo_reclamo && diasEntre(hoyEnChile(), fechaIso(c.plazo_reclamo)!) < 0) throw new ConflictException('Venció el plazo de 8 días para reclamar el documento');
+    const { key } = await this.facturacion.credencial(s.tenantId);
+    await this.apiSii.pedir('POST', `/dte-recibidos/${c.api_sii_id}/rechazar`, { key, cuerpo: { glosa: d.glosa } }).catch((e) => {
+      throw this.facturacion.traducir(e);
+    });
+    return this.db.tx(s.tenantId, async (q) => {
+      await q(`UPDATE compras SET estado = 'reclamada', estado_sii = 'rechazado', revisada_por = $2, revisada_en = now(), nota = $3 WHERE id = $1`, [id, s.usuarioId, d.glosa]);
+      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'compra', entidadId: id, accion: 'reclamar', cambios: { glosa: d.glosa }, ip: s.ip });
+      return this.obtenerEn(q, id);
+    });
+  }
+
+  /** Acuse de recibo de las mercaderías (Ley 19.983): con él, la factura ya no se puede reclamar por su contenido. */
+  async acuse(s: Sesion, id: string, d: z.infer<typeof AcuseSchema>) {
+    const rutFirma = parsearRut(d.rutFirma);
+    if (!rutFirma) throw new BadRequestException('El RUT de quien firma no es válido');
+    const [c] = await this.db.tx(s.tenantId, (q) => q(`SELECT * FROM compras WHERE id = $1`, [id]));
+    if (!c) throw new NotFoundException('El documento no existe');
+    if (c.origen !== 'api_sii') throw new BadRequestException('El acuse de recibo es solo para documentos recibidos desde el SII');
+    if (c.acuse_recibo) throw new ConflictException('El documento ya tiene acuse de recibo');
+    const { key } = await this.facturacion.credencial(s.tenantId);
+    await this.apiSii
+      .pedir('POST', `/dte-recibidos/${c.api_sii_id}/recibo-mercaderias`, { key, cuerpo: { recinto: d.recinto, rutFirma: normalizarRut(rutFirma) } })
+      .catch((e) => {
+        throw this.facturacion.traducir(e);
+      });
+    return this.db.tx(s.tenantId, async (q) => {
+      await q(`UPDATE compras SET acuse_recibo = true WHERE id = $1`, [id]);
+      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'compra', entidadId: id, accion: 'acuse_recibo', cambios: { recinto: d.recinto }, ip: s.ip });
+      return this.obtenerEn(q, id);
+    });
+  }
+
+  /** Anula un documento ingresado a mano. Si ya estaba aceptado y no tiene pagos, devuelve su mercadería del stock. */
+  anular(s: Sesion, id: string) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const [c] = await q(`SELECT * FROM compras WHERE id = $1 FOR UPDATE`, [id]);
+      if (!c) throw new NotFoundException('El documento no existe');
+      if (c.origen !== 'manual') throw new BadRequestException('Un documento recibido desde el SII no se anula: si no corresponde, reclámalo');
+      if (c.estado === 'anulada') throw new ConflictException('El documento ya está anulado');
+      const [{ pagos }] = await q<{ pagos: string }>(
+        `SELECT count(*) AS pagos FROM pago_aplicaciones a JOIN pagos_proveedores p ON p.id = a.pago_id WHERE a.compra_id = $1 AND p.estado = 'vigente'`,
+        [id],
+      );
+      if (Number(pagos) > 0) throw new ConflictException('El documento tiene pagos: anula primero los pagos');
+      if (c.estado === 'aceptada') {
+        const movimientos = await q<{ producto_id: string; sucursal_id: string; cantidad: string }>(
+          `SELECT producto_id, sucursal_id, cantidad FROM movimientos_stock WHERE origen_tipo = 'compra' AND origen_id = $1`,
+          [id],
+        );
+        for (const m of movimientos) {
+          await registrarMovimiento(q, {
+            tenantId: s.tenantId, productoId: m.producto_id, sucursalId: m.sucursal_id, tipo: 'ajuste', cantidad: -Number(m.cantidad),
+            motivo: `Anulación de ${etiquetaTipo(c.tipo).toLowerCase()}${c.folio ? ` N° ${c.folio}` : ''}`, usuarioId: s.usuarioId, origen: { tipo: 'compra', id },
+          });
+        }
+      }
+      await q(`UPDATE compras SET estado = 'anulada' WHERE id = $1`, [id]);
+      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'compra', entidadId: id, accion: 'anular', cambios: { estadoAnterior: c.estado }, ip: s.ip });
+      return this.obtenerEn(q, id);
+    });
+  }
+
+  /* ------------------------------------------------------------------ sincronización con API_SII */
+
+  async sincronizar(s: Sesion) {
+    const r = await this.sincronizarEmpresa(s.tenantId, s.usuarioId);
+    await this.db.tx(s.tenantId, (q) =>
+      this.trabajos.encolar(q, s.tenantId, { tipo: 'compras.sincronizar', ejecutarEn: new Date(Date.now() + 1_800_000), claveUnica: 'compras-sincronizar', maxIntentos: 20 }),
+    );
+    return r;
+  }
+
+  /**
+   * Trae de API_SII los documentos recibidos del mes actual y el anterior. Los nuevos entran por revisar, con su
+   * proveedor (creado si no existía) y sus líneas leídas del XML y clasificadas con lo aprendido. Los existentes
+   * actualizan su estado en el SII.
+   */
+  async sincronizarEmpresa(tenantId: string, usuarioId: string | null) {
+    const { key, rut } = await this.facturacion.credencial(tenantId);
+    const hoy = hoyEnChile();
+    const periodos = [hoy.slice(0, 7), sumarDias(`${hoy.slice(0, 7)}-01`, -1).slice(0, 7)];
+    const recibidos: DteRecibido[] = [];
+    try {
+      for (const periodo of periodos) {
+        for (let pagina = 1; pagina <= 50; pagina++) {
+          const r = await this.apiSii.pedir<{ datos: DteRecibido[]; paginacion: { paginas: number } }>('GET', `/empresas/${rut}/dte-recibidos`, {
+            key, consulta: { periodo, pagina: String(pagina), porPagina: '200' },
+          });
+          recibidos.push(...r.datos);
+          if (pagina >= r.paginacion.paginas) break;
+        }
+      }
+    } catch (e) {
+      if (e instanceof ErrorApiSii && e.estado === 403) {
+        throw new ConflictException('La conexión con API_SII no tiene permiso para leer documentos recibidos: vuelve a conectar la facturación electrónica');
+      }
+      throw this.facturacion.traducir(e);
+    }
+    let nuevos = 0, actualizados = 0;
+    const existentes = new Map(
+      (await this.db.tx(tenantId, (q) => q<{ id: string; api_sii_id: string; estado_sii: string | null; acuse_recibo: boolean }>(
+        `SELECT id, api_sii_id, estado_sii, acuse_recibo FROM compras WHERE api_sii_id = ANY($1::uuid[])`, [recibidos.map((r) => r.id)],
+      ))).map((c) => [c.api_sii_id, c]),
+    );
+    for (const dte of recibidos) {
+      const tipo = TIPO_POR_DTE[dte.tipoDte];
+      if (!tipo) continue;
+      const previo = existentes.get(dte.id);
+      if (previo) {
+        if (previo.estado_sii !== dte.estadoComercial || previo.acuse_recibo !== Boolean(dte.acuseReciboMercaderias)) {
+          await this.db.tx(tenantId, (q) => q(`UPDATE compras SET estado_sii = $2, acuse_recibo = $3 WHERE id = $1`, [previo.id, dte.estadoComercial, Boolean(dte.acuseReciboMercaderias)]));
+          actualizados++;
+        }
+        continue;
+      }
+      let detalle: ReturnType<typeof leerDetalleDte> = { lineas: [], vencimiento: null, referencias: [] };
+      try {
+        const xml = await this.apiSii.pedir<Buffer>('GET', `/dte-recibidos/${dte.id}/xml`, { key, binario: true });
+        detalle = leerDetalleDte(xml.toString('latin1'));
+      } catch (e) {
+        // Sin detalle, el documento entra igual con sus totales y se clasifica completo como un gasto.
+        this.log.warn(`No se pudo leer el XML del DTE ${dte.id}: ${(e as Error).message}`);
+      }
+      await this.db.tx(tenantId, (q) => this.insertarRecibido(q, tenantId, dte, tipo, detalle, usuarioId));
+      nuevos++;
+    }
+    await this.db.tx(tenantId, (q) => q(`UPDATE tenants SET recibidos_sincronizados_en = now() WHERE id = $1`, [tenantId]));
+    return { revisados: recibidos.length, nuevos, actualizados };
+  }
+
+  private async insertarRecibido(q: Q, tenantId: string, dte: DteRecibido, tipo: TipoCompra, detalle: ReturnType<typeof leerDetalleDte>, usuarioId: string | null) {
+    const rut = parsearRut(dte.rutEmisor);
+    if (!rut) throw new Error(`RUT de emisor inválido en el DTE ${dte.id}`);
+    const proveedor = await proveedorPorRut(q, tenantId, rut, dte.razonSocialEmisor);
+    const [sucursal] = await q<{ id: string }>(`SELECT id FROM sucursales WHERE activa ORDER BY creado_en LIMIT 1`);
+    const lineas = await this.clasificarLineas(q, proveedor, detalle.lineas);
+    let referenciaId: string | null = null;
+    for (const ref of detalle.referencias) {
+      const [r] = await q<{ id: string }>(`SELECT id FROM compras WHERE proveedor_id = $1 AND tipo_dte = $2 AND folio = $3 AND estado <> 'anulada'`, [proveedor.id, ref.tipoDte, ref.folio]);
+      if (r) {
+        referenciaId = r.id;
+        break;
+      }
+    }
+    const fecha = String(dte.fechaEmision).slice(0, 10);
+    const vencimiento = detalle.vencimiento ?? sumarDias(fecha, Number(proveedor.dias_credito));
+    const iva = Number(dte.iva ?? 0);
+    const estado = dte.estadoComercial === 'rechazado' ? 'reclamada' : 'por_revisar';
+    const [c] = await q(
+      `INSERT INTO compras (tenant_id, proveedor_id, tipo, tipo_dte, folio, fecha_emision, fecha_vencimiento, neto, exento, iva, otros_impuestos, retencion, total,
+                            origen, api_sii_id, estado, estado_sii, plazo_reclamo, acuse_recibo, referencia_id, sucursal_id, ingresa_stock, creada_por)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'api_sii',$14,$15,$16,$17,$18,$19,$20,$21,$22)
+       ON CONFLICT DO NOTHING RETURNING id`,
+      [
+        tenantId, proveedor.id, tipo, dte.tipoDte, dte.folio, fecha, vencimiento, Number(dte.montoNeto ?? 0), Number(dte.montoExento ?? 0), iva,
+        Number(dte.otrosImpuestos ?? 0), tipo === 'factura_compra' ? iva : 0, Number(dte.montoTotal), dte.id, estado, dte.estadoComercial,
+        String(dte.plazoReclamoHasta).slice(0, 10), Boolean(dte.acuseReciboMercaderias), referenciaId, sucursal.id,
+        INGRESAN_STOCK.includes(tipo), usuarioId,
+      ],
+    );
+    if (!c) return;
+    if (lineas.length) await this.guardarLineas(q, tenantId, c.id, lineas, detalle.lineas.map((l) => Math.round(l.monto)));
+    await this.auditoria.registrar(q, {
+      tenantId, actorId: usuarioId, entidad: 'compra', entidadId: c.id, accion: 'recibir',
+      cambios: { tipoDte: dte.tipoDte, folio: dte.folio, emisor: dte.rutEmisor, total: Number(dte.montoTotal) },
+    });
+  }
+
+  /** Propone producto o categoría para cada línea: por lo aprendido del proveedor, el código de barra o el SKU. */
+  private async clasificarLineas(q: Q, proveedor: Record<string, any>, lineas: LineaDte[]) {
+    const salida = [];
+    for (const l of lineas) {
+      let productoId: string | null = null;
+      let factor = 1;
+      if (l.codigo) {
+        const [aprendido] = await q<{ producto_id: string; factor: string }>(`SELECT producto_id, factor FROM proveedor_productos WHERE proveedor_id = $1 AND codigo = $2`, [proveedor.id, l.codigo]);
+        if (aprendido) {
+          productoId = aprendido.producto_id;
+          factor = Number(aprendido.factor);
+        } else {
+          const [p] = await q<{ id: string }>(
+            `SELECT p.id FROM productos p LEFT JOIN codigos_barra b ON b.producto_id = p.id
+              WHERE p.tipo <> 'servicio' AND (b.codigo = $1 OR p.sku = $1) LIMIT 1`,
+            [l.codigo],
+          );
+          productoId = p?.id ?? null;
+        }
+      }
+      salida.push({
+        descripcion: l.descripcion, codigo: l.codigo, productoId, categoriaGastoId: productoId ? null : (proveedor.categoria_gasto_id as string | null),
+        cantidad: l.cantidad, factor, costoUnitario: l.precio, exento: l.exento,
+      });
+    }
+    return salida;
+  }
+}
+
+/** Una orden queda recibida cuando todas sus líneas llegaron, o parcial si llegó algo. */
+export async function actualizarEstadoOrden(q: Q, ordenId: string) {
+  await q(
+    `UPDATE ordenes_compra o SET estado = CASE
+        WHEN NOT EXISTS (SELECT 1 FROM orden_compra_lineas l WHERE l.orden_compra_id = o.id AND l.recibida < l.cantidad) THEN 'recibida'
+        WHEN EXISTS (SELECT 1 FROM orden_compra_lineas l WHERE l.orden_compra_id = o.id AND l.recibida > 0) THEN 'recibida_parcial'
+        ELSE o.estado END
+      WHERE o.id = $1 AND o.estado IN ('aprobada', 'recibida_parcial')`,
+    [ordenId],
+  );
+}
+
+export function etiquetaTipo(tipo: string): string {
+  return (
+    {
+      factura: 'Factura', factura_exenta: 'Factura exenta', factura_compra: 'Factura de compra', nota_debito: 'Nota de débito',
+      nota_credito: 'Nota de crédito', boleta_honorarios: 'Boleta de honorarios', boleta: 'Boleta', sin_documento: 'Gasto sin documento',
+    } as Record<string, string>
+  )[tipo] ?? tipo;
+}

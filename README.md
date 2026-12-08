@@ -11,7 +11,8 @@ El diseño completo del MVP está en [docs/diseno-mvp.md](docs/diseno-mvp.md).
 - **Hito 2 (POS y caja) listo:** punto de venta en modo rápido (lector de códigos, `3*código`, etiquetas de balanza, búsqueda sin tildes, atajos F2–F12), aviso de mayoría de edad y envases retornables, descuentos con tope por rol, ventas en espera, cobro con pagos mixtos y redondeo del efectivo (Ley 20.956), comprobante de 80 mm, turnos con ingresos, retiros y cierre ciego. Las ventas descuentan stock en el kardex; los totales usan las mismas reglas de API_SII. Una prueba automática cierra un turno de 200 ventas al peso.
 - **Hito 3 (documentos tributarios) listo:** conexión de cada empresa con API_SII (datos del emisor, certificado digital y CAF), boletas, facturas y notas de crédito desde el POS, clientes con RUT validado, devoluciones con reingreso de stock y nota de crédito, PDF térmico de 80 mm, cola de emisión con reintentos (si API_SII no responde, la venta no se pierde), envío al SII y consulta de estados cada 2 minutos, y alertas de documentos sin folio o rechazados. Una prueba de contrato valida los cuerpos contra el esquema real de API_SII.
 - **Hito 4 (rubros) listo:** presets por rubro; modo mesón para ferretería con stock y ubicación a la vista, venta por metro y cotizaciones (hoja carta para imprimir o guardar en PDF, vigencia, y venta posterior al precio cotizado aunque el precio haya cambiado); modo restaurante con modificadores (obligatorios, con precio extra), notas por plato, número de pedido diario, propina voluntaria fuera del total del documento, comandas por estación (cocina y bar) impresas o en la **pantalla de cocina** (`/cocina`); botillería con packs, envases y aviso de edad.
-- Siguiente: hito 5 (reportes e IA). Antes de producción falta la certificación real ante el SII, con el certificado y los CAF de la empresa.
+- **Hito C1 (compras) listo:** proveedores (se crean solos al llegar su primera factura), bandeja de documentos recibidos que se trae desde API_SII cada 30 minutos o con **Traer del SII**, clasificación de cada línea como mercadería (con unidades por pack y aprendizaje del código del proveedor) o gasto, aceptación y reclamo ante el SII dentro del plazo de 8 días, acuse de recibo, registro manual de boletas, honorarios (con la retención del año), facturas de compra y compras sin documento, órdenes de compra con aprobación y recepción parcial en bodega, cruce de tres vías (orden, recepción y factura, con tolerancia de 2 % en el costo) sin duplicar stock, notas de crédito que rebajan su factura, y cuentas por pagar con antigüedad por tramos, pagos parciales o masivos y anulación. Diseño completo de contabilidad y finanzas en `docs/diseno-contabilidad.md`; integraciones con CRMV, RRHH, INVENTARIO e inicio de sesión único en `docs/diseno-integraciones.md`.
+- Siguiente: hito C2 (núcleo contable) e I1 (contrato de integración); después, hito 5 (reportes e IA). Antes de producción falta la certificación real ante el SII, con el certificado y los CAF de la empresa.
 
 ## Estructura
 
@@ -56,7 +57,7 @@ Para emitir documentos sin el SII, hay una API_SII simulada que asigna folios, a
 npm run api-sii:simulada
 ```
 
-En `apps/api/.env`, define `API_SII_URL=http://127.0.0.1:3210`, `API_SII_PLATAFORMA_KEY=plataforma-de-prueba` y una `FACTURACION_MASTER_KEY` (32 bytes en base64; el comando para generarla está en `.env.example`). Luego, en la web, entra a **Configuración › Facturación electrónica** y conecta la empresa. Para usar la API_SII real, apunta `API_SII_URL` a ella y usa su key de plataforma.
+En `apps/api/.env`, define `API_SII_URL=http://127.0.0.1:3210`, `API_SII_PLATAFORMA_KEY=plataforma-de-prueba` y una `FACTURACION_MASTER_KEY` (32 bytes en base64; el comando para generarla está en `.env.example`). Luego, en la web, entra a **Configuración › Facturación electrónica** y conecta la empresa. La simulada también trae facturas de proveedores de ejemplo: aparecen en **Compras › Documentos de proveedores** con **Traer del SII**. Las empresas conectadas antes del hito C1 deben volver a conectarse para que su key incluya los permisos de recepción (`recepcion.leer` y `recepcion.responder`). Para usar la API_SII real, apunta `API_SII_URL` a ella y usa su key de plataforma.
 
 ### Con PostgreSQL
 
@@ -130,6 +131,16 @@ Las pruebas de la API levantan la aplicación completa por HTTP sobre PostgreSQL
 | `GET /api/facturacion` · `PUT /api/facturacion/datos` · `POST /api/facturacion/conectar` · `POST /api/facturacion/certificado` · `POST /api/facturacion/caf` | `configuracion.editar` |
 | `GET /api/documentos` · `GET /api/documentos/alertas` · `POST /api/documentos/:id/reintentar` | `documentos.leer` |
 | `GET /api/documentos/:id/pdf` | `ventas.crear` o `documentos.leer` |
+| `GET /api/proveedores` (`buscar`, `todos`) · `GET /api/proveedores/:id` · `GET /api/categorias-gasto` | `compras.ver` |
+| `POST /api/proveedores` · `PATCH /api/proveedores/:id` · `POST /api/categorias-gasto` | `compras.editar` |
+| `GET /api/compras` (`estado`, `proveedorId`, `desde`, `hasta`, `buscar`, `conSaldo`) · `GET /api/compras/resumen` · `GET /api/compras/:id` | `compras.ver` |
+| `POST /api/compras` (registro manual) · `PATCH /api/compras/:id` (clasificar) · `POST /api/compras/sincronizar` · `POST /api/compras/:id/aceptar` · `POST /api/compras/:id/acuse` · `POST /api/compras/:id/anular` | `compras.editar` (aceptar ante el SII exige además `compras.aprobar`) |
+| `POST /api/compras/:id/reclamar` · `POST /api/ordenes-compra/:id/aprobar` | `compras.aprobar` |
+| `GET /api/ordenes-compra` (`estado`, `proveedorId`) · `GET /api/ordenes-compra/:id` | `compras.ver` |
+| `POST /api/ordenes-compra` (queda aprobada si quien la crea puede aprobar) · `POST /api/ordenes-compra/:id/anular` · `POST /api/ordenes-compra/:id/cerrar` | `compras.editar` |
+| `POST /api/ordenes-compra/:id/recepciones` | `stock.ajustar` |
+| `GET /api/cuentas-por-pagar` · `GET /api/cuentas-por-pagar/:proveedorId` · `GET /api/pagos-proveedores` · `GET /api/pagos-proveedores/:id` | `compras.ver` |
+| `POST /api/pagos-proveedores` · `POST /api/pagos-proveedores/:id/anular` | `pagos.crear` |
 | `GET /api/salud` | Público |
 
 Los errores responden `{ estado, mensaje, errores? }` en español, con los errores por campo en `errores` (por ejemplo, `"empresa.rut"`).
