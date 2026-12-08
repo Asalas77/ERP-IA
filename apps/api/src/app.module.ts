@@ -14,6 +14,9 @@ import { CajaController } from './caja/caja.controller';
 import { CotizacionesService } from './caja/cotizaciones.service';
 import { DevolucionesService } from './caja/devoluciones.service';
 import { ComprasController } from './compras/compras.controller';
+import { ContabilidadController } from './contabilidad/contabilidad.controller';
+import { ContabilidadService } from './contabilidad/contabilidad.service';
+import { LibrosService } from './contabilidad/libros.service';
 import { ComprasService } from './compras/compras.service';
 import { OrdenesService } from './compras/ordenes.service';
 import { PagosService } from './compras/pagos.service';
@@ -60,6 +63,7 @@ import { UsuariosService } from './usuarios/usuarios.service';
     RestauranteController,
     ProveedoresController,
     ComprasController,
+    ContabilidadController,
     FacturacionController,
   ],
   providers: [
@@ -86,6 +90,8 @@ import { UsuariosService } from './usuarios/usuarios.service';
     ComprasService,
     OrdenesService,
     PagosService,
+    ContabilidadService,
+    LibrosService,
     ClientesService,
     ApiSiiCliente,
     FacturacionService,

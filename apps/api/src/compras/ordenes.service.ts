@@ -6,6 +6,7 @@ import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { fechaIso } from '../comun/fechas';
 import { siguiente } from '../caja/lineas';
+import { contabilizar } from '../contabilidad/automaticos';
 import { tienePermiso } from '../permisos/catalogo';
 import { registrarMovimiento } from '../stock/movimientos';
 import { actualizarEstadoOrden } from './compras.service';
@@ -136,6 +137,8 @@ export class OrdenesService {
         await q(`UPDATE orden_compra_lineas SET recibida = recibida + $3 WHERE orden_compra_id = $1 AND producto_id = $2`, [id, l.productoId, l.cantidad]);
       }
       await actualizarEstadoOrden(q, id);
+      // Debe inventario / Haber recepciones por facturar, hasta que llegue la factura.
+      await contabilizar(q, s.tenantId, { tipo: 'recepcion', id: r.id }, s.usuarioId);
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'orden_compra', entidadId: id, accion: 'recibir',
         cambios: { recepcion: numero, lineas: d.lineas.length, documento: d.documento ?? null }, ip: s.ip,

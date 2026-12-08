@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
+import { crearCentrosDeSucursales } from '../contabilidad/plan';
 import { MODOS_POS } from '../empresas/rubros';
 
 const textoOpcional = (max: number) =>
@@ -84,6 +85,8 @@ export class SucursalesService {
         `INSERT INTO sucursales (tenant_id, nombre, direccion, comuna, codigo_sii) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
         [s.tenantId, datos.nombre, datos.direccion, datos.comuna, datos.codigoSii],
       );
+      // Cada sucursal nace con su centro de costo.
+      await crearCentrosDeSucursales(q, s.tenantId);
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'sucursal', entidadId: fila.id, accion: 'crear', cambios: datos, ip: s.ip });
       return { ...aSucursal(fila), cajas: [] };
     });

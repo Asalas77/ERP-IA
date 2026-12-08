@@ -1,0 +1,188 @@
+import { normalizarRut } from '@erpia/dominio';
+import { Q } from '../comun/db.service';
+import { fechaIso } from '../comun/fechas';
+import type { Libro } from './motor';
+import type { TipoAuxiliar, TipoCuenta } from './plan';
+
+/** Respuestas de la API de contabilidad (contrato con la web). */
+export interface CuentaCorta {
+  id: string;
+  codigo: string;
+  nombre: string;
+}
+export interface Cuenta extends CuentaCorta {
+  tipo: TipoCuenta;
+  padreId: string | null;
+  nivel: number;
+  imputable: boolean;
+  exigeAuxiliar: TipoAuxiliar | null;
+  exigeCentroCosto: boolean;
+  activa: boolean;
+  conMovimientos: boolean;
+}
+export interface AsientoResumen {
+  id: string;
+  anio: number;
+  numero: number;
+  fecha: string;
+  tipo: string;
+  origen: string | null;
+  origenId: string | null;
+  glosa: string;
+  total: number;
+  reversaDe: string | null;
+  reversadoPor: string | null;
+  vigente: boolean;
+}
+export interface LineaAsiento {
+  linea: number;
+  cuenta: CuentaCorta;
+  debe: number;
+  haber: number;
+  libro: Libro;
+  centroCosto: { id: string; codigo: string; nombre: string } | null;
+  dimensiones: { dimension: string; valor: string }[];
+  auxiliar: { tipo: string; id: string; nombre: string; rut: string | null } | null;
+  glosa: string | null;
+}
+export interface Asiento extends AsientoResumen {
+  creadoPor: string;
+  creadoEn: string;
+  lineas: LineaAsiento[];
+  enlace: { ruta: string; texto: string } | null;
+}
+
+/** Columnas de cuentas para aCuenta, con la marca de si tiene movimientos. */
+export const CUENTA_SQL = `c.id, c.codigo, c.nombre, c.tipo, c.padre_id, c.nivel, c.imputable, c.exige_auxiliar, c.exige_centro_costo, c.activa,
+  EXISTS (SELECT 1 FROM asiento_lineas l WHERE l.cuenta_id = c.id) AS con_movimientos`;
+
+export function aCuenta(c: Record<string, any>): Cuenta {
+  return {
+    id: c.id, codigo: c.codigo, nombre: c.nombre, tipo: c.tipo, padreId: c.padre_id ?? null, nivel: Number(c.nivel), imputable: c.imputable,
+    exigeAuxiliar: c.exige_auxiliar ?? null, exigeCentroCosto: c.exige_centro_costo, activa: c.activa, conMovimientos: Boolean(c.con_movimientos),
+  };
+}
+
+export function aResumen(a: Record<string, any>): AsientoResumen {
+  return {
+    id: a.id, anio: Number(a.anio), numero: Number(a.numero), fecha: fechaIso(a.fecha)!, tipo: a.tipo, origen: a.origen ?? null, origenId: a.origen_id ?? null,
+    glosa: a.glosa, total: Number(a.total), reversaDe: a.reversa_de ?? null, reversadoPor: a.reversado_por ?? null, vigente: a.vigente,
+  };
+}
+
+/**
+ * Asientos completos (líneas con cuenta, centro de costo, dimensiones y auxiliar, y el enlace al hecho de origen),
+ * en el orden de `ids`. Con `libro`, solo las líneas de ese libro (ambos + el indicado).
+ */
+export async function cargarAsientos(q: Q, ids: string[], libro?: 'ifrs' | 'tributario'): Promise<Asiento[]> {
+  if (!ids.length) return [];
+  const cabeceras = await q(
+    `SELECT a.*, u.nombre AS creado_por_nombre FROM asientos a LEFT JOIN usuarios u ON u.id = a.creado_por WHERE a.id = ANY($1::uuid[])`,
+    [ids],
+  );
+  const lineas = await q(
+    `SELECT l.*, c.codigo, c.nombre AS cuenta_nombre, cc.codigo AS cc_codigo, cc.nombre AS cc_nombre
+       FROM asiento_lineas l JOIN cuentas c ON c.id = l.cuenta_id LEFT JOIN centros_costo cc ON cc.id = l.centro_costo_id
+      WHERE l.asiento_id = ANY($1::uuid[]) AND ($2::text IS NULL OR l.libro IN ('ambos', $2))
+      ORDER BY l.asiento_id, l.linea`,
+    [ids, libro ?? null],
+  );
+  const auxiliares = await nombresAuxiliares(q, lineas.filter((l) => l.auxiliar_id).map((l) => ({ tipo: l.auxiliar_tipo, id: l.auxiliar_id })));
+  const valores = [...new Set(lineas.flatMap((l) => Object.values((l.dimensiones ?? {}) as Record<string, string>)))];
+  const dims = valores.length
+    ? new Map(
+        (
+          await q<{ id: string; nombre: string; dimension: string }>(
+            `SELECT v.id, v.nombre, d.nombre AS dimension FROM dimension_valores v JOIN dimensiones d ON d.id = v.dimension_id WHERE v.id = ANY($1::uuid[])`,
+            [valores],
+          )
+        ).map((v) => [v.id, v]),
+      )
+    : new Map<string, { nombre: string; dimension: string }>();
+  const enlaces = await enlacesDe(q, cabeceras);
+  const porAsiento = new Map<string, LineaAsiento[]>();
+  for (const l of lineas) {
+    const lista = porAsiento.get(l.asiento_id) ?? [];
+    lista.push({
+      linea: Number(l.linea),
+      cuenta: { id: l.cuenta_id, codigo: l.codigo, nombre: l.cuenta_nombre },
+      debe: Number(l.debe),
+      haber: Number(l.haber),
+      libro: l.libro,
+      centroCosto: l.centro_costo_id ? { id: l.centro_costo_id, codigo: l.cc_codigo, nombre: l.cc_nombre } : null,
+      dimensiones: Object.values((l.dimensiones ?? {}) as Record<string, string>)
+        .map((v) => dims.get(v))
+        .filter((v): v is { nombre: string; dimension: string } => !!v)
+        .map((v) => ({ dimension: v.dimension, valor: v.nombre })),
+      auxiliar: l.auxiliar_id
+        ? { tipo: l.auxiliar_tipo, id: l.auxiliar_id, ...(auxiliares.get(`${l.auxiliar_tipo}:${l.auxiliar_id}`) ?? { nombre: 'Sin nombre', rut: null }) }
+        : null,
+      glosa: l.glosa ?? null,
+    });
+    porAsiento.set(l.asiento_id, lista);
+  }
+  const porId = new Map(cabeceras.map((a) => [a.id, a]));
+  return ids
+    .map((id) => porId.get(id))
+    .filter((a): a is Record<string, any> => !!a)
+    .map((a) => ({
+      ...aResumen(a),
+      creadoPor: a.creado_por_nombre ?? 'Sistema',
+      creadoEn: new Date(a.creado_en).toISOString(),
+      lineas: porAsiento.get(a.id) ?? [],
+      enlace: enlaces.get(a.id) ?? null,
+    }));
+}
+
+/** Nombre y RUT de clientes y proveedores, por "tipo:id". */
+export async function nombresAuxiliares(q: Q, refs: { tipo: string; id: string }[]) {
+  const mapa = new Map<string, { nombre: string; rut: string | null }>();
+  for (const [tipo, tabla] of [['cliente', 'clientes'], ['proveedor', 'proveedores']] as const) {
+    const ids = [...new Set(refs.filter((r) => r.tipo === tipo).map((r) => r.id))];
+    if (!ids.length) continue;
+    const filas = await q<{ id: string; rut: number; dv: string; razon_social: string }>(`SELECT id, rut, dv, razon_social FROM ${tabla} WHERE id = ANY($1::uuid[])`, [ids]);
+    for (const f of filas) mapa.set(`${tipo}:${f.id}`, { nombre: f.razon_social, rut: normalizarRut({ cuerpo: f.rut, dv: f.dv }) });
+  }
+  for (const r of refs) if (r.tipo === 'banco' && !mapa.has(`banco:${r.id}`)) mapa.set(`banco:${r.id}`, { nombre: 'Cuenta bancaria', rut: null });
+  return mapa;
+}
+
+/** Ruta de la web al hecho que originó cada asiento automático. */
+async function enlacesDe(q: Q, asientos: Record<string, any>[]) {
+  const mapa = new Map<string, { ruta: string; texto: string }>();
+  const ids = (origen: string) => [...new Set(asientos.filter((a) => a.origen === origen && a.origen_id).map((a) => a.origen_id as string))];
+  const asignar = (origen: string, porOrigen: Map<string, { ruta: string; texto: string }>) => {
+    for (const a of asientos) if (a.origen === origen && porOrigen.has(a.origen_id)) mapa.set(a.id, porOrigen.get(a.origen_id)!);
+  };
+  const consultas: [string, string, (f: Record<string, any>) => { ruta: string; texto: string }][] = [
+    ['venta', `SELECT id::text AS id, numero FROM ventas WHERE id = ANY($1::uuid[])`, (f) => ({ ruta: '/documentos', texto: `Venta N° ${f.numero}` })],
+    [
+      'devolucion',
+      `SELECT d.id::text AS id, v.numero FROM devoluciones d JOIN ventas v ON v.id = d.venta_id WHERE d.id = ANY($1::uuid[])`,
+      (f) => ({ ruta: '/documentos', texto: `Devolución de la venta N° ${f.numero}` }),
+    ],
+    [
+      'movimiento_stock',
+      `SELECT m.id::text AS id, m.producto_id, p.nombre FROM movimientos_stock m JOIN productos p ON p.id = m.producto_id WHERE m.id = ANY($1::bigint[])`,
+      (f) => ({ ruta: `/productos/${f.producto_id}`, texto: `Kardex de ${f.nombre}` }),
+    ],
+    [
+      'recepcion',
+      `SELECT r.id::text AS id, r.numero, r.orden_compra_id, o.numero AS oc FROM recepciones r LEFT JOIN ordenes_compra o ON o.id = r.orden_compra_id WHERE r.id = ANY($1::uuid[])`,
+      (f) => ({ ruta: f.orden_compra_id ? `/ordenes-compra/${f.orden_compra_id}` : '/ordenes-compra', texto: `Recepción N° ${f.numero}${f.oc ? ` (OC N° ${f.oc})` : ''}` }),
+    ],
+    [
+      'compra',
+      `SELECT id::text AS id, tipo, folio FROM compras WHERE id = ANY($1::uuid[])`,
+      (f) => ({ ruta: `/compras/${f.id}`, texto: `Documento de proveedor${f.folio ? ` N° ${f.folio}` : ''}` }),
+    ],
+    ['pago_proveedor', `SELECT id::text AS id, numero FROM pagos_proveedores WHERE id = ANY($1::uuid[])`, (f) => ({ ruta: '/cuentas-por-pagar', texto: `Pago N° ${f.numero}` })],
+  ];
+  for (const [origen, sql, enlace] of consultas) {
+    const lista = ids(origen);
+    if (!lista.length) continue;
+    const filas = await q(sql, [lista]);
+    asignar(origen, new Map(filas.map((f) => [f.id as string, enlace(f)])));
+  }
+  return mapa;
+}

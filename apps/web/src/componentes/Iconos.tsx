@@ -135,3 +135,24 @@ export const IconoSubir = (p: Props) => (
     <path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" />
   </Base>
 );
+
+export const IconoLibro = (p: Props) => (
+  <Base {...p}>
+    <path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z" />
+    <path d="M4 19V5M8 7h7M8 11h7" />
+  </Base>
+);
+
+export const IconoBalanza = (p: Props) => (
+  <Base {...p}>
+    <path d="M12 3v18M7 21h10M5 7h14" />
+    <path d="M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z" />
+  </Base>
+);
+
+export const IconoCalendario = (p: Props) => (
+  <Base {...p}>
+    <rect x="3.5" y="5" width="17" height="15" rx="1.5" />
+    <path d="M3.5 10h17M8 3v4M16 3v4" />
+  </Base>
+);

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
+import { contabilizar } from '../contabilidad/automaticos';
 import { tienePermiso } from '../permisos/catalogo';
 
 const Monto = z.number().int().min(0).max(1_000_000_000);
@@ -138,9 +139,11 @@ export class TurnosService {
         const { esperado } = await calcularEsperado(q, turno);
         if (d.monto > esperado.efectivo) throw new BadRequestException('No hay tanto efectivo en la caja');
       }
-      await q(`INSERT INTO movimientos_caja (tenant_id, turno_id, tipo, monto, motivo, usuario_id) VALUES ($1,$2,$3,$4,$5,$6)`, [
-        s.tenantId, turnoId, d.tipo, d.monto, d.motivo, s.usuarioId,
-      ]);
+      const [movimiento] = await q<{ id: string }>(
+        `INSERT INTO movimientos_caja (tenant_id, turno_id, tipo, monto, motivo, usuario_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
+        [s.tenantId, turnoId, d.tipo, d.monto, d.motivo, s.usuarioId],
+      );
+      await contabilizar(q, s.tenantId, { tipo: 'movimiento_caja', id: String(movimiento.id) }, s.usuarioId);
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'turno', entidadId: turnoId, accion: d.tipo, cambios: d, ip: s.ip });
       return { ok: true };
     });
@@ -163,6 +166,8 @@ export class TurnosService {
         `UPDATE turnos_caja SET estado = 'cerrado', cerrado_por = $2, cerrado_en = now(), declarado = $3, esperado = $4, diferencia = $5 WHERE id = $1`,
         [turnoId, s.usuarioId, JSON.stringify(d.declarado), JSON.stringify(esperado), diferencia],
       );
+      // Un asiento resumido con las boletas del turno, su costo y la diferencia de caja.
+      await contabilizar(q, s.tenantId, { tipo: 'turno', id: turnoId }, s.usuarioId);
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'turno', entidadId: turnoId, accion: 'cerrar', cambios: { declarado: d.declarado, esperado, diferencia }, ip: s.ip,
       });

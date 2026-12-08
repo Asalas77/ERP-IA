@@ -3,7 +3,11 @@ import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { nombreRubro } from '../formato';
 import {
+  IconoBalanza,
   IconoCaja,
+  IconoCalendario,
+  IconoLibro,
+  IconoTuerca,
   IconoCarro,
   IconoEmpresa,
   IconoEtiqueta,
@@ -49,6 +53,21 @@ const MENU: { grupo?: string; items: ItemMenu[] }[] = [
       { a: '/ordenes-compra', texto: 'Órdenes de compra', icono: <IconoCarro />, permiso: 'compras.ver', exacto: false },
       { a: '/cuentas-por-pagar', texto: 'Cuentas por pagar', icono: <IconoCaja />, permiso: 'compras.ver' },
       { a: '/proveedores', texto: 'Proveedores', icono: <IconoEmpresa />, permiso: 'compras.ver' },
+    ],
+  },
+  {
+    grupo: 'Contabilidad',
+    items: [
+      { a: '/contabilidad', texto: 'Resumen', icono: <IconoInicio />, permiso: 'contabilidad.ver' },
+      { a: '/contabilidad/asientos', texto: 'Asientos', icono: <IconoHistorial />, permiso: 'contabilidad.ver', exacto: false },
+      { a: '/contabilidad/diario', texto: 'Libro diario', icono: <IconoLibro />, permiso: 'contabilidad.ver' },
+      { a: '/contabilidad/mayor', texto: 'Libro mayor', icono: <IconoLibro />, permiso: 'contabilidad.ver' },
+      { a: '/contabilidad/balance', texto: 'Balance de 8 columnas', icono: <IconoBalanza />, permiso: 'contabilidad.ver' },
+      { a: '/contabilidad/cuentas', texto: 'Plan de cuentas', icono: <IconoEtiqueta />, permiso: 'contabilidad.ver' },
+      { a: '/contabilidad/determinacion', texto: 'Determinación de cuentas', icono: <IconoTuerca />, permiso: 'contabilidad.configurar' },
+      { a: '/contabilidad/centros-costo', texto: 'Centros de costo', icono: <IconoSucursal />, permiso: 'contabilidad.configurar' },
+      { a: '/contabilidad/periodos', texto: 'Períodos', icono: <IconoCalendario />, permiso: 'contabilidad.ver' },
+      { a: '/contabilidad/apertura', texto: 'Saldos de apertura', icono: <IconoSubir />, permiso: 'contabilidad.asientos' },
     ],
   },
   {

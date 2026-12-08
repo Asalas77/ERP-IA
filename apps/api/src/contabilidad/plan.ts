@@ -1,0 +1,262 @@
+import { Q } from '../comun/db.service';
+import type { Rubro } from '../empresas/rubros';
+
+export const TIPOS_CUENTA = ['activo', 'pasivo', 'patrimonio', 'ingreso', 'costo', 'gasto'] as const;
+export type TipoCuenta = (typeof TIPOS_CUENTA)[number];
+export const AUXILIARES = ['cliente', 'proveedor', 'banco'] as const;
+export type TipoAuxiliar = (typeof AUXILIARES)[number];
+
+/** Claves de la determinación de cuentas: qué cuenta usa cada asiento automático. */
+export const CLAVES_DETERMINACION = [
+  { clave: 'caja', grupo: 'Medios de pago', descripcion: 'Efectivo de las cajas (ventas, devoluciones y pagos en efectivo)' },
+  { clave: 'banco', grupo: 'Medios de pago', descripcion: 'Transferencias recibidas y pagos con transferencia, cheque o tarjeta' },
+  { clave: 'transbank.debito', grupo: 'Medios de pago', descripcion: 'Ventas con tarjeta de débito por abonar' },
+  { clave: 'transbank.credito', grupo: 'Medios de pago', descripcion: 'Ventas con tarjeta de crédito por abonar' },
+  { clave: 'efectivo_transito', grupo: 'Medios de pago', descripcion: 'Retiros e ingresos de efectivo de las cajas' },
+  { clave: 'clientes', grupo: 'Clientes y proveedores', descripcion: 'Facturas de venta (auxiliar: el cliente)' },
+  { clave: 'proveedores', grupo: 'Clientes y proveedores', descripcion: 'Documentos de proveedores por pagar (auxiliar: el proveedor)' },
+  { clave: 'honorarios_por_pagar', grupo: 'Clientes y proveedores', descripcion: 'Boletas de honorarios por pagar (líquido)' },
+  { clave: 'recepciones_por_facturar', grupo: 'Clientes y proveedores', descripcion: 'Mercadería recibida contra una orden de compra y aún sin factura' },
+  { clave: 'iva.debito', grupo: 'Impuestos', descripcion: 'IVA de las ventas' },
+  { clave: 'iva.credito', grupo: 'Impuestos', descripcion: 'IVA de las compras con derecho a crédito' },
+  { clave: 'iva.retenido', grupo: 'Impuestos', descripcion: 'IVA retenido en facturas de compra (46)' },
+  { clave: 'iva.no_recuperable', grupo: 'Impuestos', descripcion: 'IVA de compras sin derecho a crédito (boletas, gastos rechazados)' },
+  { clave: 'retencion_honorarios', grupo: 'Impuestos', descripcion: 'Retención de las boletas de honorarios' },
+  { clave: 'ila', grupo: 'Impuestos', descripcion: 'Impuesto adicional a las bebidas alcohólicas (ILA) de las ventas' },
+  { clave: 'propinas', grupo: 'Ventas y costos', descripcion: 'Propinas cobradas, por repartir al personal' },
+  { clave: 'garantias_envases', grupo: 'Ventas y costos', descripcion: 'Garantías de envases cobradas' },
+  { clave: 'venta.afecta', grupo: 'Ventas y costos', descripcion: 'Ventas afectas a IVA (neto)', referencia: 'categoria' },
+  { clave: 'venta.exenta', grupo: 'Ventas y costos', descripcion: 'Ventas exentas de IVA' },
+  { clave: 'costo_ventas', grupo: 'Ventas y costos', descripcion: 'Costo de lo vendido, al costo promedio del kardex', referencia: 'categoria' },
+  { clave: 'inventario', grupo: 'Inventario', descripcion: 'Existencias valorizadas', referencia: 'categoria' },
+  { clave: 'diferencia_precio', grupo: 'Inventario', descripcion: 'Diferencia entre el costo recibido y el facturado, y notas de proveedores sobre mercadería' },
+  { clave: 'merma', grupo: 'Inventario', descripcion: 'Mermas de stock' },
+  { clave: 'ajuste_inventario', grupo: 'Inventario', descripcion: 'Ajustes y conteos de stock' },
+  {
+    clave: 'ingreso_sin_documento',
+    grupo: 'Inventario',
+    descripcion: 'Ingresos manuales de stock sin documento (stock inicial o mercadería sin su factura): se regularizan contra el capital o la factura',
+  },
+  { clave: 'faltante_caja', grupo: 'Diferencias de caja', descripcion: 'Faltantes al cerrar un turno y redondeo del efectivo a favor del cliente' },
+  { clave: 'sobrante_caja', grupo: 'Diferencias de caja', descripcion: 'Sobrantes al cerrar un turno y redondeo del efectivo a favor de la empresa' },
+  { clave: 'gasto', grupo: 'Gastos', descripcion: 'Gastos de compras por categoría de gasto', referencia: 'categoria_gasto' },
+  { clave: 'resultado_ejercicio', grupo: 'Resultados', descripcion: 'Resultado del ejercicio' },
+  { clave: 'resultados_acumulados', grupo: 'Resultados', descripcion: 'Resultados acumulados de ejercicios anteriores' },
+] as const satisfies readonly { clave: string; grupo: string; descripcion: string; referencia?: 'categoria' | 'categoria_gasto' }[];
+
+export type ClaveDeterminacion = (typeof CLAVES_DETERMINACION)[number]['clave'];
+
+interface CuentaPlan {
+  codigo: string;
+  nombre: string;
+  /** Si no se indica, el de la raíz (1 activo, 2 pasivo...). */
+  tipo?: TipoCuenta;
+  auxiliar?: TipoAuxiliar;
+  /** Claves de las que es la cuenta por defecto. */
+  claves?: ClaveDeterminacion[];
+  /** Solo en estos rubros. */
+  rubros?: Rubro[];
+}
+
+const TIPO_RAIZ: Record<string, TipoCuenta> = { '1': 'activo', '2': 'pasivo', '3': 'patrimonio', '4': 'ingreso', '5': 'costo', '6': 'gasto' };
+
+/** Código de la cuenta de gasto de cada categoría de gasto inicial (por nombre, en minúsculas). */
+const GASTOS_POR_CATEGORIA: [string, string][] = [
+  ['6.1.01.001', 'Arriendo'],
+  ['6.1.01.002', 'Servicios básicos'],
+  ['6.1.01.003', 'Mantención y reparaciones'],
+  ['6.1.01.004', 'Transporte y fletes'],
+  ['6.1.01.005', 'Publicidad'],
+  ['6.1.01.006', 'Honorarios'],
+  ['6.1.01.007', 'Materiales de oficina'],
+  ['6.1.01.008', 'Comisiones y gastos bancarios'],
+  ['6.1.01.009', 'Combustible'],
+  ['6.1.01.010', 'Otros gastos'],
+];
+
+/**
+ * Plan de cuentas chileno para pymes: grupos de 1.º a 3.º nivel (no imputables) y cuentas imputables de 4.º nivel.
+ * Los códigos son estables: los usan la carga de saldos de apertura y las pruebas.
+ */
+const PLAN: CuentaPlan[] = [
+  { codigo: '1', nombre: 'Activo' },
+  { codigo: '1.1', nombre: 'Activo corriente' },
+  { codigo: '1.1.01', nombre: 'Efectivo y equivalentes al efectivo' },
+  { codigo: '1.1.01.001', nombre: 'Caja', claves: ['caja'] },
+  { codigo: '1.1.01.002', nombre: 'Fondo fijo de caja' },
+  { codigo: '1.1.01.003', nombre: 'Banco', claves: ['banco'] },
+  { codigo: '1.1.01.004', nombre: 'Efectivo en tránsito', claves: ['efectivo_transito'] },
+  { codigo: '1.1.02', nombre: 'Deudores comerciales' },
+  { codigo: '1.1.02.001', nombre: 'Clientes', auxiliar: 'cliente', claves: ['clientes'] },
+  { codigo: '1.1.02.002', nombre: 'Transbank por cobrar débito', claves: ['transbank.debito'] },
+  { codigo: '1.1.02.003', nombre: 'Transbank por cobrar crédito', claves: ['transbank.credito'] },
+  { codigo: '1.1.03', nombre: 'Impuestos por recuperar' },
+  { codigo: '1.1.03.001', nombre: 'IVA crédito fiscal', claves: ['iva.credito'] },
+  { codigo: '1.1.03.002', nombre: 'PPM por recuperar' },
+  { codigo: '1.1.04', nombre: 'Inventarios' },
+  { codigo: '1.1.04.001', nombre: 'Inventario de mercaderías', claves: ['inventario'] },
+  { codigo: '1.1.04.002', nombre: 'Inventario de insumos', rubros: ['restaurante'] },
+  { codigo: '1.2', nombre: 'Activo no corriente' },
+  { codigo: '1.2.01', nombre: 'Propiedades, planta y equipo' },
+  { codigo: '1.2.01.001', nombre: 'Muebles, equipos e instalaciones' },
+  { codigo: '1.2.01.002', nombre: 'Depreciación acumulada' },
+  { codigo: '1.2.02', nombre: 'Otros activos no corrientes' },
+  { codigo: '1.2.02.001', nombre: 'Garantías de arriendo entregadas' },
+
+  { codigo: '2', nombre: 'Pasivo' },
+  { codigo: '2.1', nombre: 'Pasivo corriente' },
+  { codigo: '2.1.01', nombre: 'Acreedores comerciales' },
+  { codigo: '2.1.01.001', nombre: 'Proveedores', auxiliar: 'proveedor', claves: ['proveedores'] },
+  { codigo: '2.1.01.002', nombre: 'Recepciones por facturar', claves: ['recepciones_por_facturar'] },
+  { codigo: '2.1.01.003', nombre: 'Honorarios por pagar', auxiliar: 'proveedor', claves: ['honorarios_por_pagar'] },
+  { codigo: '2.1.01.004', nombre: 'Mercadería ingresada sin documento', claves: ['ingreso_sin_documento'] },
+  { codigo: '2.1.02', nombre: 'Impuestos por pagar' },
+  { codigo: '2.1.02.001', nombre: 'IVA débito fiscal', claves: ['iva.debito'] },
+  { codigo: '2.1.02.002', nombre: 'IVA retenido por pagar', claves: ['iva.retenido'] },
+  { codigo: '2.1.02.003', nombre: 'Retención de honorarios por pagar', claves: ['retencion_honorarios'] },
+  { codigo: '2.1.02.004', nombre: 'ILA por pagar', claves: ['ila'], rubros: ['botilleria'] },
+  { codigo: '2.1.03', nombre: 'Otras cuentas por pagar' },
+  { codigo: '2.1.03.001', nombre: 'Propinas por pagar', claves: ['propinas'] },
+  { codigo: '2.1.03.002', nombre: 'Garantías de envases', claves: ['garantias_envases'], rubros: ['botilleria'] },
+  { codigo: '2.1.03.003', nombre: 'Remuneraciones por pagar' },
+
+  { codigo: '3', nombre: 'Patrimonio' },
+  { codigo: '3.1', nombre: 'Capital y resultados' },
+  { codigo: '3.1.01', nombre: 'Capital' },
+  { codigo: '3.1.01.001', nombre: 'Capital pagado' },
+  { codigo: '3.1.02', nombre: 'Resultados' },
+  { codigo: '3.1.02.001', nombre: 'Resultados acumulados', claves: ['resultados_acumulados'] },
+  { codigo: '3.1.02.002', nombre: 'Resultado del ejercicio', claves: ['resultado_ejercicio'] },
+
+  { codigo: '4', nombre: 'Ingresos' },
+  { codigo: '4.1', nombre: 'Ingresos de explotación' },
+  { codigo: '4.1.01', nombre: 'Ventas' },
+  { codigo: '4.1.01.001', nombre: 'Ventas afectas', claves: ['venta.afecta'] },
+  { codigo: '4.1.01.002', nombre: 'Ventas exentas', claves: ['venta.exenta'] },
+  { codigo: '4.2', nombre: 'Otros ingresos' },
+  { codigo: '4.2.01', nombre: 'Otros ingresos' },
+  { codigo: '4.2.01.001', nombre: 'Otros ingresos' },
+
+  { codigo: '5', nombre: 'Costos' },
+  { codigo: '5.1', nombre: 'Costo de explotación' },
+  { codigo: '5.1.01', nombre: 'Costo de ventas' },
+  { codigo: '5.1.01.001', nombre: 'Costo de ventas', claves: ['costo_ventas'] },
+  { codigo: '5.1.01.002', nombre: 'Mermas', claves: ['merma'] },
+  { codigo: '5.1.01.003', nombre: 'Ajustes de inventario', claves: ['ajuste_inventario'] },
+  { codigo: '5.1.01.004', nombre: 'Diferencias de precio de compra', claves: ['diferencia_precio'] },
+
+  { codigo: '6', nombre: 'Gastos' },
+  { codigo: '6.1', nombre: 'Gastos de administración y ventas' },
+  { codigo: '6.1.01', nombre: 'Gastos generales' },
+  ...GASTOS_POR_CATEGORIA.map(([codigo, nombre]) => ({ codigo, nombre, claves: nombre === 'Otros gastos' ? (['gasto'] as ClaveDeterminacion[]) : undefined })),
+  { codigo: '6.1.02', nombre: 'Otros gastos de operación' },
+  { codigo: '6.1.02.001', nombre: 'IVA no recuperable', claves: ['iva.no_recuperable'] },
+  { codigo: '6.1.02.002', nombre: 'Faltantes y sobrantes de caja', claves: ['faltante_caja', 'sobrante_caja'] },
+];
+
+/** Las cuentas imputables son las de 4.º nivel. */
+const nivelDe = (codigo: string) => codigo.split('.').length;
+
+/**
+ * Crea el plan de cuentas inicial de la empresa según su rubro, la determinación por defecto de todas las claves, una
+ * cuenta de gasto por cada categoría de gasto (con su determinación) y un centro de costo por sucursal. Es idempotente:
+ * lo que ya existe no se toca.
+ */
+export async function crearPlanInicial(q: Q, tenantId: string, rubro: string): Promise<void> {
+  const cuentas = PLAN.filter((c) => !c.rubros || c.rubros.includes(rubro as Rubro));
+  await q(
+    `INSERT INTO cuentas (tenant_id, codigo, nombre, tipo, nivel, imputable, exige_auxiliar)
+     SELECT $1, x.codigo, x.nombre, x.tipo, x.nivel, x.imputable, x.auxiliar FROM jsonb_to_recordset($2::jsonb)
+       AS x(codigo text, nombre text, tipo text, nivel int, imputable boolean, auxiliar text)
+     ON CONFLICT (tenant_id, codigo) DO NOTHING`,
+    [
+      tenantId,
+      JSON.stringify(
+        cuentas.map((c) => ({
+          codigo: c.codigo, nombre: c.nombre, tipo: c.tipo ?? TIPO_RAIZ[c.codigo[0]], nivel: nivelDe(c.codigo), imputable: nivelDe(c.codigo) === 4, auxiliar: c.auxiliar ?? null,
+        })),
+      ),
+    ],
+  );
+  await enlazarPadres(q);
+
+  // Determinación por defecto de cada clave.
+  const defecto = cuentas.flatMap((c) => (c.claves ?? []).map((clave) => ({ clave, codigo: c.codigo, referencia: null as string | null })));
+  // Una fila por categoría de gasto: la cuenta de su nombre, o una cuenta nueva si la empresa la renombró o agregó.
+  const categoriasGasto = await q<{ id: string; nombre: string }>(`SELECT id, nombre FROM categorias_gasto ORDER BY nombre`);
+  let siguienteGasto = GASTOS_POR_CATEGORIA.length;
+  const nuevas: { codigo: string; nombre: string }[] = [];
+  for (const cat of categoriasGasto) {
+    const conocida = GASTOS_POR_CATEGORIA.find(([, nombre]) => nombre.toLowerCase() === cat.nombre.toLowerCase());
+    let codigo = conocida?.[0];
+    if (!codigo) {
+      codigo = `6.1.01.${String(++siguienteGasto).padStart(3, '0')}`;
+      nuevas.push({ codigo, nombre: cat.nombre });
+    }
+    defecto.push({ clave: 'gasto', codigo, referencia: cat.id });
+  }
+  if (nuevas.length) {
+    await q(
+      `INSERT INTO cuentas (tenant_id, codigo, nombre, tipo, nivel, imputable)
+       SELECT $1, x.codigo, x.nombre, 'gasto', 4, true FROM jsonb_to_recordset($2::jsonb) AS x(codigo text, nombre text)
+       ON CONFLICT (tenant_id, codigo) DO NOTHING`,
+      [tenantId, JSON.stringify(nuevas)],
+    );
+    await enlazarPadres(q);
+  }
+  // Restaurante: lo de la categoría Insumos va al inventario de insumos.
+  if (rubro === 'restaurante') {
+    const [insumos] = await q<{ id: string }>(`SELECT id FROM categorias WHERE lower(nombre) = 'insumos' LIMIT 1`);
+    if (insumos) defecto.push({ clave: 'inventario', codigo: '1.1.04.002', referencia: insumos.id });
+  }
+  await q(
+    `INSERT INTO determinacion_cuentas (tenant_id, clave, referencia_id, cuenta_id)
+     SELECT $1, x.clave, x.referencia, c.id FROM jsonb_to_recordset($2::jsonb) AS x(clave text, codigo text, referencia uuid)
+       JOIN cuentas c ON c.codigo = x.codigo
+     ON CONFLICT (tenant_id, clave, COALESCE(referencia_id, '00000000-0000-0000-0000-000000000000'::uuid)) DO NOTHING`,
+    [tenantId, JSON.stringify(defecto)],
+  );
+  await crearCentrosDeSucursales(q, tenantId);
+}
+
+/** Completa padre_id según el código: el padre de 1.1.01.001 es 1.1.01. */
+async function enlazarPadres(q: Q) {
+  await q(
+    `UPDATE cuentas c SET padre_id = p.id FROM cuentas p
+      WHERE c.padre_id IS NULL AND position('.' IN c.codigo) > 0 AND p.codigo = regexp_replace(c.codigo, '\\.[^.]+$', '')`,
+  );
+}
+
+/** Un centro de costo por cada sucursal que aún no tiene uno (CC01, CC02...). */
+export async function crearCentrosDeSucursales(q: Q, tenantId: string): Promise<void> {
+  const sin = await q<{ id: string; nombre: string }>(
+    `SELECT s.id, s.nombre FROM sucursales s WHERE NOT EXISTS (SELECT 1 FROM centros_costo c WHERE c.sucursal_id = s.id) ORDER BY s.creado_en`,
+  );
+  for (const s of sin) {
+    const [{ n }] = await q<{ n: number }>(
+      `SELECT COALESCE(max(substring(codigo FROM '^CC([0-9]+)$')::int), 0) + 1 AS n FROM centros_costo WHERE codigo ~ '^CC[0-9]+$'`,
+    );
+    await q(`INSERT INTO centros_costo (tenant_id, codigo, nombre, sucursal_id) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING`, [
+      tenantId, `CC${String(n).padStart(2, '0')}`, s.nombre.slice(0, 80), s.id,
+    ]);
+  }
+}
+
+/**
+ * Las empresas registradas antes del hito C2 reciben su plan la primera vez que contabilizan o consultan contabilidad.
+ * Se llama dentro de la transacción de la empresa.
+ */
+export async function asegurarPlan(q: Q, tenantId: string): Promise<void> {
+  const [empresa] = await q<{ rubro: string }>(`SELECT rubro FROM tenants WHERE id = $1`, [tenantId]);
+  const rubro = empresa?.rubro ?? 'minimarket';
+  const [hay] = await q(`SELECT 1 FROM cuentas LIMIT 1`);
+  if (hay) {
+    // Un plan creado por una versión anterior recibe las claves nuevas de su rubro (crearPlanInicial no toca lo que
+    // ya existe). Si no falta ninguna, no se hace nada más.
+    const conDefecto = await q<{ clave: string }>(`SELECT DISTINCT clave FROM determinacion_cuentas WHERE referencia_id IS NULL`);
+    const tiene = new Set(conDefecto.map((f) => f.clave));
+    const delRubro = PLAN.filter((c) => !c.rubros || c.rubros.includes(rubro as Rubro)).flatMap((c) => c.claves ?? []);
+    if (delRubro.every((clave) => tiene.has(clave))) return;
+  }
+  await crearPlanInicial(q, tenantId, rubro);
+}

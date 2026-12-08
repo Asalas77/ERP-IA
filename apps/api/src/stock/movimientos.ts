@@ -39,7 +39,7 @@ const redondear4 = (n: number) => Math.round(n * 10000) / 10000;
  * - El costo promedio ponderado se recalcula con cada ingreso que trae costo.
  * - El stock puede quedar negativo (se vendió algo que no estaba ingresado); las alertas lo muestran.
  */
-export async function registrarMovimiento(q: Q, m: NuevoMovimiento): Promise<{ productoId: string; cantidad: number; saldo: number }> {
+export async function registrarMovimiento(q: Q, m: NuevoMovimiento): Promise<{ id: string; productoId: string; cantidad: number; saldo: number }> {
   const [producto] = await q<FilaProducto>(`SELECT * FROM productos WHERE id = $1 FOR UPDATE`, [m.productoId]);
   if (!producto) throw new NotFoundException('El producto no existe');
   if (producto.tipo === 'servicio') throw new BadRequestException(`${producto.nombre} es un servicio: no lleva stock`);
@@ -78,13 +78,13 @@ export async function registrarMovimiento(q: Q, m: NuevoMovimiento): Promise<{ p
      RETURNING cantidad`,
     [m.tenantId, base.id, m.sucursalId, cantidad],
   );
-  await q(
+  const [movimiento] = await q<{ id: string }>(
     `INSERT INTO movimientos_stock (tenant_id, producto_id, sucursal_id, tipo, cantidad, saldo, costo_unitario, motivo, origen_tipo, origen_id, usuario_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id`,
     [
       m.tenantId, base.id, m.sucursalId, m.tipo, cantidad, existencia.cantidad, redondear4(costoMovimiento),
       m.motivo ?? null, m.origen?.tipo ?? null, m.origen?.id ?? null, m.usuarioId,
     ],
   );
-  return { productoId: base.id, cantidad, saldo: Number(existencia.cantidad) };
+  return { id: String(movimiento.id), productoId: base.id, cantidad, saldo: Number(existencia.cantidad) };
 }

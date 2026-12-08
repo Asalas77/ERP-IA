@@ -1,0 +1,366 @@
+/* Contabilidad: libros, asientos, plan de cuentas y períodos. */
+
+.pagina.pagina-ancha {
+  max-width: 1280px;
+}
+
+.codigo-cuenta {
+  color: var(--tenue);
+  font-variant-numeric: tabular-nums;
+}
+
+.enlace-cuenta {
+  color: var(--texto);
+  text-decoration: none;
+}
+
+.enlace-cuenta:hover {
+  color: var(--acento-texto);
+  text-decoration: underline;
+}
+
+/* Filtros de los informes: fechas con su etiqueta a la izquierda. */
+.filtro-fecha {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tenue);
+  font-size: 13px;
+}
+
+.filtros .filtro-fecha input {
+  width: auto;
+}
+
+.filtro-cuenta {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+/* Selector de cuenta: lista desplegable con la opción activa marcada para el teclado. */
+.selector-cuenta .elegido-linea {
+  min-width: 0;
+}
+
+.cuenta-elegida {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.selector-cuenta .resultados {
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.selector-cuenta .resultados li[role='option'] {
+  padding: 6px 8px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.selector-cuenta .resultados li.activa {
+  background: var(--acento-suave);
+}
+
+.acciones-fila {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.tabla-desplazable.sin-marco {
+  border: 0;
+  border-radius: 0;
+}
+
+/* Libros */
+.tabla-libro .fila-asiento td {
+  padding-top: 14px;
+  background: var(--gris-suave);
+}
+
+.tabla-libro .cuenta-haber {
+  padding-left: 40px;
+}
+
+.tabla-libro .fila-saldo td {
+  color: var(--tenue);
+  font-style: italic;
+}
+
+.tabla-libro tfoot th,
+.tabla-balance tfoot th,
+.tabla-asiento tfoot th {
+  border-top: 1px solid var(--borde-fuerte);
+  background: #fafbfb;
+  color: var(--texto);
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.tabla-balance {
+  min-width: 1040px;
+}
+
+.tabla-balance .grupo-columnas {
+  border-left: 1px solid var(--borde);
+}
+
+.tabla-balance td:nth-child(2n + 2),
+.tabla-balance tfoot th:nth-child(2n + 2) {
+  border-left: 1px solid var(--borde);
+}
+
+.tabla-balance .fila-total th {
+  font-weight: 700;
+}
+
+/* Plan de cuentas */
+.arbol-cuentas .cuenta-grupo td {
+  background: #fcfdfd;
+}
+
+.arbol-cuentas td:last-child {
+  white-space: nowrap;
+}
+
+/* Determinación de cuentas */
+.tabla-determinacion .celda-cuenta {
+  width: 50%;
+  min-width: 260px;
+}
+
+.tabla-determinacion .celda-cuenta .campo {
+  margin: 0;
+}
+
+.tabla-determinacion .fila-referencia td:first-child {
+  padding-left: 32px;
+}
+
+/* Nuevo asiento */
+.linea-asiento {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 12px 0;
+  border: 0;
+  border-bottom: 1px solid var(--borde);
+}
+
+.linea-asiento-principal {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+
+.linea-asiento-principal:not(:has(select)) {
+  grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+}
+
+.linea-asiento-extra {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 10px;
+  padding-left: 16px;
+  border-left: 2px solid var(--borde);
+}
+
+input.monto {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Resumen */
+.cifras .con-aviso {
+  background: var(--aviso-suave);
+}
+
+.cifras > div > .boton {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+
+.ultimo-asiento {
+  margin: 0;
+}
+
+.accesos-contables {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.acceso-contable {
+  gap: 4px;
+  padding: 16px;
+  color: var(--texto);
+  text-decoration: none;
+  transition: border-color 0.15s;
+}
+
+.acceso-contable:hover,
+.acceso-contable:focus-visible {
+  border-color: var(--acento);
+}
+
+/* Centros de costo y dimensiones */
+.bloque-dimension {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 0;
+  border-top: 1px solid var(--borde);
+}
+
+.bloque-dimension h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.lista-valores {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lista-valores li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.form-valor {
+  display: grid;
+  grid-template-columns: minmax(80px, 140px) minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+/* Períodos */
+.selector-anio strong {
+  min-width: 48px;
+  text-align: center;
+}
+
+/* Saldos de apertura */
+.pegar-saldos {
+  margin-top: 10px;
+}
+
+.pegar-saldos textarea {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 13px;
+}
+
+.vista-apertura {
+  max-height: 480px;
+  overflow-y: auto;
+}
+
+.fila-con-error td {
+  background: var(--peligro-suave);
+}
+
+.solo-impresion {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .linea-asiento-principal,
+  .linea-asiento-principal:not(:has(select)) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .linea-asiento-principal > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .form-valor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .tabla-determinacion .celda-cuenta {
+    min-width: 200px;
+  }
+}
+
+/* Informes impresos: solo la página del informe, sin menú, filtros ni botones. Las reglas del POS ocultan todo con
+   visibility al imprimir, así que el informe se vuelve a mostrar explícitamente. */
+@media print {
+  .imprimible,
+  .imprimible * {
+    visibility: visible;
+  }
+
+  .imprimible {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    max-width: none !important;
+  }
+
+  .no-imprimir,
+  .imprimible .miga,
+  .imprimible .acciones-linea {
+    display: none !important;
+  }
+
+  .solo-impresion {
+    display: block;
+  }
+
+  .encabezado-impresion {
+    margin-bottom: 8px;
+    font-size: 12px;
+  }
+
+  .imprimible .tarjeta {
+    border: 0;
+    box-shadow: none;
+  }
+
+  .imprimible .tabla-desplazable {
+    overflow: visible;
+  }
+
+  .imprimible .tabla th,
+  .imprimible .tabla td {
+    padding: 4px 6px;
+    font-size: 11px;
+  }
+
+  .tabla-balance {
+    min-width: 0;
+  }
+
+  .imprimible a {
+    color: inherit;
+    text-decoration: none;
+  }
+
+  .fila-asiento,
+  .imprimible tr {
+    break-inside: avoid;
+  }
+
+  .imprimible {
+    page: informe;
+  }
+
+  @page informe {
+    size: landscape;
+    margin: 12mm;
+  }
+}

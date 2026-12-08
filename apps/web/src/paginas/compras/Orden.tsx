@@ -39,7 +39,7 @@ export default function Orden() {
   };
 
   return (
-    <div className="pagina">
+    <div className="pagina imprimible">
       <header className="pagina-encabezado con-accion">
         <div>
           <Link to="/ordenes-compra" className="tenue chico">← Órdenes de compra</Link>
@@ -128,7 +128,7 @@ function FormRecepcion({ orden, alCancelar, alListo }: { orden: OrdenDetalle; al
   };
 
   return (
-    <section className="tarjeta">
+    <section className="tarjeta no-imprimir">
       <h2>Recibir mercadería</h2>
       <p className="tenue">Cuenta lo que llegó. Entra al stock ahora, al costo de la orden; si después la factura trae otro costo, el cruce lo muestra.</p>
       <form className="formulario" onSubmit={enviar}>

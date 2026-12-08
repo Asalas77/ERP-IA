@@ -4,6 +4,7 @@ import { calcularCobro } from '@erpia/dominio';
 import { z } from 'zod';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
+import { contabilizar } from '../contabilidad/automaticos';
 import { FacturacionService } from '../facturacion/facturacion.service';
 import { tipoDte } from '../facturacion/mapeo';
 import { registrarMovimiento } from '../stock/movimientos';
@@ -133,6 +134,8 @@ export class VentasService {
       }
       if (pedido !== null) await this.crearComandas(q, s.tenantId, d.id, turno.sucursal_id, pedido, lineas);
       if (d.cotizacionId) await q(`UPDATE cotizaciones SET estado = 'vendida', venta_id = $2 WHERE id = $1`, [d.cotizacionId, d.id]);
+      // La factura tiene su propio asiento; las boletas se contabilizan resumidas al cerrar el turno.
+      if (d.tipoDocumento === 'factura') await contabilizar(q, s.tenantId, { tipo: 'venta', id: d.id }, s.usuarioId);
 
       if (!(await this.facturacion.activa(q, s.tenantId))) return null;
       return this.facturacion.prepararDocumento(q, s.tenantId, {

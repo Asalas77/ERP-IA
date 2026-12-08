@@ -6,6 +6,7 @@ import './estilos.css';
 import './estilos-inventario.css';
 import './estilos-pos.css';
 import './estilos-compras.css';
+import './estilos-contabilidad.css';
 import { ProveedorAuth } from './auth';
 import App from './App';
 

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
+import { contabilizar } from '../contabilidad/automaticos';
 import { FacturacionService } from '../facturacion/facturacion.service';
 import { registrarMovimiento } from '../stock/movimientos';
 import { VentasService } from './ventas.service';
@@ -108,10 +109,12 @@ export class DevolucionesService {
       }
       if (turnoId) {
         // El efectivo devuelto sale de la caja, redondeado a $10 como todo pago en efectivo.
-        await q(`INSERT INTO movimientos_caja (tenant_id, turno_id, tipo, monto, motivo, usuario_id) VALUES ($1,$2,'retiro',$3,$4,$5)`, [
-          s.tenantId, turnoId, redondearEfectivo(totales.total), `Devolución venta ${venta.numero}`, s.usuarioId,
+        await q(`INSERT INTO movimientos_caja (tenant_id, turno_id, tipo, monto, motivo, usuario_id, devolucion_id) VALUES ($1,$2,'retiro',$3,$4,$5,$6)`, [
+          s.tenantId, turnoId, redondearEfectivo(totales.total), `Devolución venta ${venta.numero}`, s.usuarioId, d.id,
         ]);
       }
+      // Reverso de la venta por lo devuelto y del costo de lo que reingresa al stock.
+      await contabilizar(q, s.tenantId, { tipo: 'devolucion', id: d.id }, s.usuarioId);
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'venta', entidadId: ventaId, accion: 'devolver',
         cambios: { devolucionId: d.id, total: totales.total, codigoReferencia, motivo: d.motivo }, ip: s.ip,

@@ -58,7 +58,13 @@ describe('permisos', () => {
   it('quien administra usuarios sin ser dueño no puede darse más poder del que tiene', async () => {
     const rol = await ctx.http('POST', '/roles', {
       token: dueno.tokens.accessToken,
-      cuerpo: { nombre: 'Administrativo', permisos: ['usuarios.gestionar', 'documentos.leer', 'reportes.ver', 'compras.ver', 'compras.editar'] },
+      cuerpo: {
+        nombre: 'Administrativo',
+        permisos: [
+          'usuarios.gestionar', 'documentos.leer', 'reportes.ver', 'compras.ver', 'compras.editar',
+          'contabilidad.ver', 'contabilidad.asientos', 'contabilidad.configurar', 'contabilidad.cerrar',
+        ],
+      },
     });
     expect(rol.estado).toBe(201);
     const admin = await invitar(ctx, dueno.tokens.accessToken, { rol: 'Administrativo' });

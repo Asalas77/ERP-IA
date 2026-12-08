@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
+import { anularContabilizacion, contabilizar } from '../contabilidad/automaticos';
 import { diasEntre, fechaIso, hoyEnChile, sumarDias } from '../comun/fechas';
 import { ApiSiiCliente, ErrorApiSii } from '../facturacion/api-sii.cliente';
 import { FacturacionService } from '../facturacion/facturacion.service';
@@ -477,6 +478,8 @@ export class ComprasService {
           WHERE id = $1`,
         [id, s.usuarioId, previa.avisarSii],
       );
+      // Queda por pagar: su asiento contra proveedores, con el IVA crédito y la mercadería o el gasto.
+      await contabilizar(q, s.tenantId, { tipo: 'compra', id }, s.usuarioId);
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'compra', entidadId: id, accion: 'aceptar',
         cambios: { total: Number(c.total), productosIngresados: ingresos, avisoSii: previa.avisarSii }, ip: s.ip,
@@ -591,6 +594,11 @@ export class ComprasService {
         }
       }
       await q(`UPDATE compras SET estado = 'anulada' WHERE id = $1`, [id]);
+      if (c.estado === 'aceptada') {
+        await anularContabilizacion(q, s.tenantId, { tipo: 'compra', id }, {
+          glosa: `Anulación de ${etiquetaTipo(c.tipo).toLowerCase()}${c.folio ? ` N° ${c.folio}` : ''}`, usuarioId: s.usuarioId,
+        });
+      }
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'compra', entidadId: id, accion: 'anular', cambios: { estadoAnterior: c.estado }, ip: s.ip });
       return this.obtenerEn(q, id);
     });

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
+import { contabilizar } from '../contabilidad/automaticos';
 import { redondear3, registrarMovimiento } from './movimientos';
 
 export const MovimientoSchema = z
@@ -51,10 +52,12 @@ export class StockService {
         motivo = motivo ?? 'Toma de inventario';
         if (cantidad === 0) return { sinCambios: true, saldo: d.cantidad };
       }
-      const r = await registrarMovimiento(q, {
+      const { id: movimientoId, ...r } = await registrarMovimiento(q, {
         tenantId: s.tenantId, productoId: d.productoId, sucursalId: d.sucursalId, tipo, cantidad,
         costoUnitario: d.costoUnitario, motivo, usuarioId: s.usuarioId,
       });
+      // Merma, ajuste, conteo o ingreso sin compra: su asiento contra mermas o ajustes de inventario.
+      await contabilizar(q, s.tenantId, { tipo: 'movimiento_stock', id: movimientoId }, s.usuarioId);
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'stock', entidadId: r.productoId, accion: d.tipo,
         cambios: { sucursalId: d.sucursalId, cantidad: r.cantidad, saldo: r.saldo, motivo }, ip: s.ip,

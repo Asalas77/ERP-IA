@@ -26,6 +26,18 @@ import NuevaCompra from './paginas/compras/NuevaCompra';
 import Orden from './paginas/compras/Orden';
 import Ordenes from './paginas/compras/Ordenes';
 import Proveedores from './paginas/compras/Proveedores';
+import Apertura from './paginas/contabilidad/Apertura';
+import Asiento from './paginas/contabilidad/Asiento';
+import Asientos from './paginas/contabilidad/Asientos';
+import Balance from './paginas/contabilidad/Balance';
+import CentrosCosto from './paginas/contabilidad/CentrosCosto';
+import Cuentas from './paginas/contabilidad/Cuentas';
+import Determinacion from './paginas/contabilidad/Determinacion';
+import Diario from './paginas/contabilidad/Diario';
+import Mayor from './paginas/contabilidad/Mayor';
+import NuevoAsiento from './paginas/contabilidad/NuevoAsiento';
+import Periodos from './paginas/contabilidad/Periodos';
+import ResumenContable from './paginas/contabilidad/Resumen';
 import ConfigRoles from './paginas/config/Roles';
 import ConfigSucursales from './paginas/config/Sucursales';
 import ConfigUsuarios from './paginas/config/Usuarios';
@@ -69,6 +81,18 @@ export default function App() {
         {puede('compras.ver') && <Route path="ordenes-compra" element={<Ordenes />} />}
         {puede('compras.ver') && <Route path="ordenes-compra/:id" element={<Orden />} />}
         {puede('compras.ver') && <Route path="cuentas-por-pagar" element={<CuentasPorPagar />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad" element={<ResumenContable />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad/asientos" element={<Asientos />} />}
+        {puede('contabilidad.asientos') && <Route path="contabilidad/asientos/nuevo" element={<NuevoAsiento />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad/asientos/:id" element={<Asiento />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad/diario" element={<Diario />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad/mayor" element={<Mayor />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad/balance" element={<Balance />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad/cuentas" element={<Cuentas />} />}
+        {puede('contabilidad.configurar') && <Route path="contabilidad/determinacion" element={<Determinacion />} />}
+        {puede('contabilidad.configurar') && <Route path="contabilidad/centros-costo" element={<CentrosCosto />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad/periodos" element={<Periodos />} />}
+        {puede('contabilidad.asientos') && <Route path="contabilidad/apertura" element={<Apertura />} />}
         {puede('configuracion.editar') && <Route path="configuracion/facturacion" element={<ConfigFacturacion />} />}
         <Route path="configuracion/empresa" element={<ConfigEmpresa />} />
         <Route path="configuracion/sucursales" element={<ConfigSucursales />} />

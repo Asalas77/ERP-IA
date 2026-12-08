@@ -19,6 +19,11 @@ export const CATALOGO_PERMISOS = [
   { clave: 'compras.editar', grupo: 'Compras', descripcion: 'Registrar compras, revisar documentos de proveedores y crear órdenes de compra' },
   { clave: 'compras.aprobar', grupo: 'Compras', descripcion: 'Aprobar órdenes de compra y aceptar o reclamar documentos ante el SII' },
   { clave: 'pagos.crear', grupo: 'Compras', descripcion: 'Registrar y anular pagos a proveedores' },
+  { clave: 'contabilidad.ver', grupo: 'Contabilidad', descripcion: 'Ver el plan de cuentas, los libros y los reportes contables' },
+  { clave: 'contabilidad.asientos', grupo: 'Contabilidad', descripcion: 'Registrar asientos manuales, reversas, recurrentes y saldos de apertura, y recontabilizar' },
+  { clave: 'contabilidad.configurar', grupo: 'Contabilidad', descripcion: 'Editar el plan de cuentas, la determinación de cuentas, los centros de costo y las dimensiones' },
+  { clave: 'contabilidad.cerrar', grupo: 'Contabilidad', descripcion: 'Cerrar períodos contables' },
+  { clave: 'contabilidad.reabrir', grupo: 'Contabilidad', descripcion: 'Reabrir períodos contables cerrados' },
   { clave: 'documentos.leer', grupo: 'Documentos y reportes', descripcion: 'Ver boletas, facturas y notas de crédito' },
   { clave: 'reportes.ver', grupo: 'Documentos y reportes', descripcion: 'Ver reportes y cierres de caja' },
   { clave: 'configuracion.editar', grupo: 'Administración', descripcion: 'Editar la empresa, sus sucursales y cajas' },
@@ -63,5 +68,12 @@ export const ROLES_PREDETERMINADOS: { nombre: string; esDueno: boolean; permisos
   },
   { nombre: 'Cajero', esDueno: false, permisos: ['ventas.crear', 'descuentos.aplicar', 'caja.abrir', 'caja.cerrar', 'clientes.editar'] },
   { nombre: 'Bodega', esDueno: false, permisos: ['productos.editar', 'stock.ajustar', 'compras.ver'] },
-  { nombre: 'Contador', esDueno: false, permisos: ['documentos.leer', 'reportes.ver', 'compras.ver', 'compras.editar'] },
+  {
+    nombre: 'Contador',
+    esDueno: false,
+    permisos: [
+      'documentos.leer', 'reportes.ver', 'compras.ver', 'compras.editar',
+      'contabilidad.ver', 'contabilidad.asientos', 'contabilidad.configurar', 'contabilidad.cerrar',
+    ],
+  },
 ];

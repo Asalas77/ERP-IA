@@ -3,6 +3,7 @@ import { normalizarRut } from '@erpia/dominio';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Transaccion } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
+import { crearPlanInicial } from '../contabilidad/plan';
 import { ROLES_PREDETERMINADOS } from '../permisos/catalogo';
 import { ActualizarEmpresa, NuevaEmpresa } from './empresas.esquemas';
 import { CATEGORIAS_POR_RUBRO, CATEGORIAS_GASTO, ESTACION_POR_CATEGORIA, MODIFICADORES_POR_RUBRO, MODO_POS_POR_RUBRO } from './rubros';
@@ -89,6 +90,8 @@ export class EmpresasService {
       [empresa.id, categorias, categorias.map((c) => estaciones[c] ?? '')],
     );
     await t.q(`INSERT INTO categorias_gasto (tenant_id, nombre) SELECT $1, unnest($2::text[])`, [empresa.id, CATEGORIAS_GASTO]);
+    // Plan de cuentas del rubro, determinación de cuentas y centro de costo de la casa matriz.
+    await crearPlanInicial(t.q, empresa.id, datos.rubro);
     for (const g of MODIFICADORES_POR_RUBRO[datos.rubro] ?? []) {
       const [grupo] = await t.q<{ id: string }>(
         `INSERT INTO grupos_modificadores (tenant_id, nombre, obligatorio, maximo) VALUES ($1,$2,$3,$4) RETURNING id`,

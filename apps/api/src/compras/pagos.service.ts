@@ -6,6 +6,7 @@ import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { fechaIso, hoyEnChile } from '../comun/fechas';
 import { siguiente } from '../caja/lineas';
+import { anularContabilizacion, contabilizar } from '../contabilidad/automaticos';
 import { aCompra, SALDOS_SQL } from './compras.service';
 
 export const PagoSchema = z.object({
@@ -130,6 +131,7 @@ export class PagosService {
          SELECT $1, $2, x.compra_id, x.monto FROM jsonb_to_recordset($3::jsonb) AS x(compra_id uuid, monto bigint)`,
         [s.tenantId, p.id, JSON.stringify(d.aplicaciones.map((a) => ({ compra_id: a.compraId, monto: a.monto })))],
       );
+      await contabilizar(q, s.tenantId, { tipo: 'pago_proveedor', id: p.id }, s.usuarioId);
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'pago_proveedor', entidadId: p.id, accion: 'crear',
         cambios: { numero, monto, medio: d.medio, documentos: d.aplicaciones.length }, ip: s.ip,
@@ -140,10 +142,11 @@ export class PagosService {
 
   anular(s: Sesion, id: string, motivo: string) {
     return this.db.tx(s.tenantId, async (q) => {
-      const [p] = await q(`SELECT estado FROM pagos_proveedores WHERE id = $1 FOR UPDATE`, [id]);
+      const [p] = await q(`SELECT estado, numero FROM pagos_proveedores WHERE id = $1 FOR UPDATE`, [id]);
       if (!p) throw new NotFoundException('El pago no existe');
       if (p.estado === 'anulado') throw new ConflictException('El pago ya está anulado');
       await q(`UPDATE pagos_proveedores SET estado = 'anulado', anulado_por = $2, anulado_en = now(), nota = left(coalesce(nota || ' · ', '') || 'Anulado: ' || $3, 300) WHERE id = $1`, [id, s.usuarioId, motivo]);
+      await anularContabilizacion(q, s.tenantId, { tipo: 'pago_proveedor', id }, { glosa: `Anulación del pago N° ${p.numero}: ${motivo}`, usuarioId: s.usuarioId });
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'pago_proveedor', entidadId: id, accion: 'anular', cambios: { motivo }, ip: s.ip });
       return this.obtenerEn(q, id);
     });
