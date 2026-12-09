@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { formatearPesos } from '@erpia/dominio';
 import { api } from '../../api';
 import { useAuth } from '../../auth';
 import FormCliente from '../../componentes/FormCliente';
@@ -9,7 +11,8 @@ import type { Cliente } from '../../tipos';
 
 export default function Clientes() {
   const { puede } = useAuth();
-  const editable = puede('clientes.editar');
+  const editable = puede('clientes.editar') || puede('credito.autorizar');
+  const verCobranza = puede('cobranza.ver');
   const qc = useQueryClient();
   const [texto, setTexto] = useState('');
   const [buscar, setBuscar] = useState('');
@@ -31,7 +34,7 @@ export default function Clientes() {
           <h1>Clientes</h1>
           <p className="tenue">Para facturarle a un cliente se necesitan su giro, dirección y comuna.</p>
         </div>
-        {editable && !editando && <button className="boton primario" onClick={() => setEditando('nuevo')}><IconoMas tam={16} /> Nuevo cliente</button>}
+        {puede('clientes.editar') && !editando && <button className="boton primario" onClick={() => setEditando('nuevo')}><IconoMas tam={16} /> Nuevo cliente</button>}
       </header>
       {editando && (
         <section className="tarjeta">
@@ -47,14 +50,20 @@ export default function Clientes() {
           <p className="vacio tenue">{buscar ? 'No hay clientes que coincidan' : 'Todavía no hay clientes'}</p>
         ) : (
           <table className="tabla">
-            <thead><tr><th>Cliente</th><th className="solo-escritorio">Giro</th><th className="solo-escritorio">Comuna</th><th>Factura</th><th /></tr></thead>
+            <thead><tr><th>Cliente</th><th className="solo-escritorio">Giro</th><th className="solo-escritorio">Comuna</th><th>Factura</th><th className="numero">Deuda</th><th /></tr></thead>
             <tbody>
               {data?.map((c) => (
                 <tr key={c.id}>
-                  <td><strong>{c.razonSocial}</strong><div className="tenue chico">{rutVisible(c.rut)}</div></td>
+                  <td>
+                    <strong>{c.razonSocial}</strong> {c.bloqueado && <span className="insignia peligro" title={c.motivoBloqueo ?? undefined}>Bloqueado</span>}
+                    <div className="tenue chico">{rutVisible(c.rut)}{c.limiteCredito ? ` · crédito hasta ${formatearPesos(c.limiteCredito)} a ${c.diasCredito ?? 30} días` : ''}</div>
+                  </td>
                   <td className="solo-escritorio tenue">{c.giro ?? '—'}</td>
                   <td className="solo-escritorio tenue">{c.comuna ?? '—'}</td>
                   <td>{c.facturable ? <span className="insignia exito">Lista</span> : <span className="insignia neutra">Faltan datos</span>}</td>
+                  <td className="numero">
+                    {c.deuda ? (verCobranza ? <Link to={`/cobranza/clientes/${c.id}`}>{formatearPesos(c.deuda)}</Link> : formatearPesos(c.deuda)) : <span className="tenue">—</span>}
+                  </td>
                   <td className="numero">{editable && <button className="boton fantasma chico" onClick={() => setEditando(c)}>Editar</button>}</td>
                 </tr>
               ))}

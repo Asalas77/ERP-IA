@@ -7,6 +7,8 @@ import './estilos-inventario.css';
 import './estilos-pos.css';
 import './estilos-compras.css';
 import './estilos-contabilidad.css';
+import './estilos-integraciones.css';
+import './estilos-tesoreria.css';
 import { ProveedorAuth } from './auth';
 import App from './App';
 

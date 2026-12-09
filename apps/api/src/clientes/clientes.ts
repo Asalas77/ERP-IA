@@ -1,11 +1,15 @@
-import { Body, ConflictException, Controller, Get, Injectable, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, ConflictException, Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { normalizarRut, parsearRut } from '@erpia/dominio';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
-import { DbService } from '../comun/db.service';
+import { deudaDe } from '../cobranza/credito';
+import { DbService, Q } from '../comun/db.service';
 import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
 import { RutSchema } from '../empresas/empresas.esquemas';
+import { clienteIntegracion } from '../integracion/formas';
+import { OutboxService } from '../integracion/outbox.service';
+import { tienePermiso } from '../permisos/catalogo';
 
 const textoOpcional = (max: number) => z.string().trim().max(max).nullish().transform((v) => (v ? v : null));
 
@@ -19,10 +23,26 @@ export const ClienteSchema = z.object({
   ciudad: textoOpcional(20),
   email: z.string().trim().email().max(80).nullish().transform((v) => v || null),
   telefono: textoOpcional(20),
+  activo: z.boolean().optional(),
+  // Condiciones de crédito: exigen credito.autorizar.
+  limiteCredito: z.number().int().min(0).max(1e13).optional(),
+  diasCredito: z.number().int().min(0).max(365).optional(),
+  bloqueado: z.boolean().optional(),
+  motivoBloqueo: z.string().trim().max(200).nullish(),
 });
 export const ActualizarClienteSchema = ClienteSchema.omit({ rut: true }).partial();
 
-const aCliente = (c: Record<string, any>) => ({
+/** Condiciones de crédito de un cliente (PUT /cobranza/clientes/:id/credito). */
+export const CreditoClienteSchema = z.object({
+  limiteCredito: z.number().int().min(0).max(1e13),
+  diasCredito: z.number().int().min(0).max(365),
+  bloqueado: z.boolean(),
+  motivoBloqueo: textoOpcional(200),
+});
+
+const CAMPOS_CREDITO = ['limiteCredito', 'diasCredito', 'bloqueado', 'motivoBloqueo'] as const;
+
+export const aCliente = (c: Record<string, any>, deuda = 0) => ({
   id: c.id as string,
   rut: normalizarRut({ cuerpo: c.rut, dv: c.dv }),
   razonSocial: c.razon_social as string,
@@ -34,56 +54,104 @@ const aCliente = (c: Record<string, any>) => ({
   telefono: c.telefono as string | null,
   /** Tiene lo que el SII exige para facturarle. */
   facturable: Boolean(c.giro && c.direccion && c.comuna),
+  limiteCredito: Number(c.limite_credito ?? 0),
+  diasCredito: Number(c.dias_credito ?? 30),
+  bloqueado: Boolean(c.bloqueado),
+  motivoBloqueo: (c.motivo_bloqueo ?? null) as string | null,
+  activo: c.activo !== false,
+  /** Deuda vigente: ventas a crédito pendientes y cheques protestados sin regularizar. */
+  deuda,
+  /** Crédito disponible: límite menos deuda (0 si no tiene crédito o lo excede). */
+  disponible: Math.max(0, Number(c.limite_credito ?? 0) - deuda),
 });
+
+/** Clientes con su deuda vigente. */
+export async function conDeuda(q: Q, filas: Record<string, any>[]) {
+  const deudas = await deudaDe(q, filas.map((c) => c.id as string));
+  return filas.map((c) => aCliente(c, deudas.get(c.id) ?? 0));
+}
 
 @Injectable()
 export class ClientesService {
   constructor(
     private readonly db: DbService,
     private readonly auditoria: AuditoriaService,
+    private readonly outbox: OutboxService,
   ) {}
+
+  /** Avisa a los sistemas conectados (CRMV, RRHH, INVENTARIO) que el cliente cambió. */
+  private async avisar(q: Q, tenantId: string, id: string) {
+    await this.outbox.encolarEvento(q, tenantId, { evento: 'cliente.guardado', recursoId: id, cuerpo: await clienteIntegracion(q, id) });
+  }
 
   async buscar(s: Sesion, texto: string) {
     const rut = parsearRut(texto);
-    const filas = await this.db.tx(s.tenantId, (q) =>
-      q(
-        `SELECT * FROM clientes
-          WHERE $1::text = '' OR lower(razon_social) LIKE '%' || lower($1) || '%' OR rut = $2
-          ORDER BY lower(razon_social) LIMIT 20`,
-        [texto.trim(), rut?.cuerpo ?? -1],
+    return this.db.tx(s.tenantId, async (q) =>
+      conDeuda(
+        q,
+        await q(
+          `SELECT * FROM clientes
+            WHERE $1::text = '' OR lower(razon_social) LIKE '%' || lower($1) || '%' OR rut = $2
+            ORDER BY lower(razon_social) LIMIT 20`,
+          [texto.trim(), rut?.cuerpo ?? -1],
+        ),
       ),
     );
-    return filas.map(aCliente);
   }
 
   async porRut(s: Sesion, texto: string) {
     const rut = parsearRut(texto);
     if (!rut) throw new NotFoundException('RUT inválido');
-    const [c] = await this.db.tx(s.tenantId, (q) => q(`SELECT * FROM clientes WHERE rut = $1`, [rut.cuerpo]));
-    if (!c) throw new NotFoundException('No hay un cliente con ese RUT');
-    return aCliente(c);
+    return this.db.tx(s.tenantId, async (q) => {
+      const [c] = await q(`SELECT * FROM clientes WHERE rut = $1`, [rut.cuerpo]);
+      if (!c) throw new NotFoundException('No hay un cliente con ese RUT');
+      return (await conDeuda(q, [c]))[0];
+    });
+  }
+
+  obtener(s: Sesion, id: string) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const [c] = await q(`SELECT * FROM clientes WHERE id = $1`, [id]);
+      if (!c) throw new NotFoundException('El cliente no existe');
+      return (await conDeuda(q, [c]))[0];
+    });
+  }
+
+  private exigirPermisoCredito(s: Sesion, d: Record<string, unknown>) {
+    if (CAMPOS_CREDITO.some((k) => d[k] !== undefined) && !tienePermiso(s, 'credito.autorizar')) {
+      throw new ForbiddenException('Solo quien autoriza créditos puede cambiar las condiciones de crédito del cliente');
+    }
   }
 
   crear(s: Sesion, d: z.infer<typeof ClienteSchema>) {
     return this.db.tx(s.tenantId, async (q) => {
+      this.exigirPermisoCredito(s, d);
       const [existe] = await q(`SELECT 1 FROM clientes WHERE rut = $1`, [d.rut.cuerpo]);
       if (existe) throw new ConflictException('Ya hay un cliente con ese RUT');
       const [c] = await q(
-        `INSERT INTO clientes (tenant_id, rut, dv, razon_social, giro, direccion, comuna, ciudad, email, telefono)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-        [s.tenantId, d.rut.cuerpo, d.rut.dv, d.razonSocial, d.giro, d.direccion, d.comuna, d.ciudad, d.email, d.telefono],
+        `INSERT INTO clientes (tenant_id, rut, dv, razon_social, giro, direccion, comuna, ciudad, email, telefono, activo, limite_credito, dias_credito,
+                               bloqueado, motivo_bloqueo)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
+        [
+          s.tenantId, d.rut.cuerpo, d.rut.dv, d.razonSocial, d.giro, d.direccion, d.comuna, d.ciudad, d.email, d.telefono, d.activo ?? true,
+          d.limiteCredito ?? 0, d.diasCredito ?? 30, d.bloqueado ?? false, d.motivoBloqueo || null,
+        ],
       );
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'cliente', entidadId: c.id, accion: 'crear', cambios: { rut: normalizarRut(d.rut), razonSocial: d.razonSocial }, ip: s.ip });
-      return aCliente(c);
+      await this.avisar(q, s.tenantId, c.id);
+      return aCliente(c, 0);
     });
   }
 
   actualizar(s: Sesion, id: string, d: z.infer<typeof ActualizarClienteSchema>) {
     return this.db.tx(s.tenantId, async (q) => {
+      this.exigirPermisoCredito(s, d);
       const [antes] = await q(`SELECT * FROM clientes WHERE id = $1 FOR UPDATE`, [id]);
       if (!antes) throw new NotFoundException('El cliente no existe');
       const columnas: Record<string, unknown> = {
         razon_social: d.razonSocial, giro: d.giro, direccion: d.direccion, comuna: d.comuna, ciudad: d.ciudad, email: d.email, telefono: d.telefono,
+        activo: d.activo, limite_credito: d.limiteCredito, dias_credito: d.diasCredito, bloqueado: d.bloqueado,
+        motivo_bloqueo: d.motivoBloqueo === undefined ? undefined : d.motivoBloqueo || null,
       };
       const presentes = Object.entries(columnas).filter(([, v]) => v !== undefined);
       const [despues] = presentes.length
@@ -92,8 +160,9 @@ export class ClientesService {
       const cambios = this.auditoria.diferencias(aCliente(antes), d);
       if (Object.keys(cambios).length) {
         await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'cliente', entidadId: id, accion: 'editar', cambios, ip: s.ip });
+        await this.avisar(q, s.tenantId, id);
       }
-      return aCliente(despues);
+      return (await conDeuda(q, [despues]))[0];
     });
   }
 }
@@ -113,6 +182,12 @@ export class ClientesController {
   @Get('rut/:rut')
   porRut(@SesionActual() s: Sesion, @Param('rut') rut: string) {
     return this.clientes.porRut(s, rut);
+  }
+
+  @SoloSesion()
+  @Get(':id')
+  obtener(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.clientes.obtener(s, parsearId(id));
   }
 
   @Requiere('clientes.editar')

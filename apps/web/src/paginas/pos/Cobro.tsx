@@ -1,7 +1,17 @@
 import { FormEvent, useState } from 'react';
 import { calcularCobro, formatearPesos, MEDIOS_PAGO, MedioPago, parsearMonto } from '@erpia/dominio';
+import { fechaDia } from '../../formato';
 import Modal from './Modal';
 import type { PagoCarrito } from './tipos';
+
+/** Condiciones de crédito del cliente de la factura, para ofrecer la venta a crédito. */
+export interface CreditoCliente {
+  /** AAAA-MM-DD */
+  vence: string;
+  limite: number;
+  disponible: number;
+  bloqueado: boolean;
+}
 
 const BILLETES = [1000, 2000, 5000, 10000, 20000];
 const nombreMedio = (m: MedioPago) => MEDIOS_PAGO.find((x) => x.codigo === m)?.nombre ?? m;
@@ -16,6 +26,8 @@ export default function Cobro({
   propinaSugerida,
   enviando,
   error,
+  credito,
+  alAutorizar,
   alConfirmar,
   alCerrar,
 }: {
@@ -23,9 +35,16 @@ export default function Cobro({
   propinaSugerida?: number;
   enviando: boolean;
   error: string;
-  alConfirmar(pagos: PagoCarrito[], propina: number): void;
+  /** Si viene, se ofrece vender a crédito (factura a un cliente con límite de crédito). */
+  credito?: CreditoCliente;
+  /** Si viene, la API rechazó el crédito por límite o bloqueo y quien vende puede autorizarlo igual. */
+  alAutorizar?(): void;
+  alConfirmar(pagos: PagoCarrito[], propina: number, aCredito?: boolean): void;
   alCerrar(): void;
 }) {
+  const [aCredito, setACredito] = useState(false);
+  const [medioAbono, setMedioAbono] = useState<MedioPago>('efectivo');
+  const [abonoTexto, setAbonoTexto] = useState('');
   const [propina, setPropina] = useState(propinaSugerida ?? 0);
   const [propinaTexto, setPropinaTexto] = useState<string | null>(null);
   const total = totalVenta + propina;
@@ -48,8 +67,16 @@ export default function Cobro({
     setMedio('efectivo');
   };
 
+  const abono = Math.min(Math.max(parsearMonto(abonoTexto) ?? 0, 0), total);
+  const saldoCredito = total - abono;
+  const excede = credito ? saldoCredito > credito.disponible : false;
+
   const confirmar = (e?: FormEvent) => {
     e?.preventDefault();
+    if (aCredito) {
+      alConfirmar(abono > 0 ? [{ medio: medioAbono, monto: abono, ...(medioAbono === 'efectivo' ? { recibido: abono } : {}) }] : [], propina, true);
+      return;
+    }
     if (medio !== 'efectivo' && cobro.efectivoExacto > 0) {
       // Con una tarjeta elegida y sin monto, se cobra todo lo que falta con ella.
       const monto = montoTexto ? parsearMonto(montoTexto) : cobro.efectivoExacto;
@@ -100,6 +127,42 @@ export default function Cobro({
           <strong>{formatearPesos(total)}</strong>
         </div>
 
+        {credito && (
+          <div className="cobro-credito">
+            <label className="casilla">
+              <input type="checkbox" checked={aCredito} onChange={(e) => setACredito(e.target.checked)} />
+              A crédito (vence el {fechaDia(credito.vence)})
+            </label>
+            <span className="tenue chico">
+              Disponible para este cliente: {formatearPesos(Math.max(0, credito.disponible))} de {formatearPesos(credito.limite)}
+              {credito.bloqueado ? ' · el cliente está bloqueado para crédito' : ''}
+            </span>
+          </div>
+        )}
+
+        {aCredito ? (
+          <>
+            <div className="segmentos" role="radiogroup" aria-label="Medio del abono">
+              {MEDIOS_PAGO.map((m) => (
+                <button key={m.codigo} type="button" role="radio" aria-checked={medioAbono === m.codigo} className={medioAbono === m.codigo ? 'activo' : ''} onClick={() => setMedioAbono(m.codigo)}>
+                  {m.nombre}
+                </button>
+              ))}
+            </div>
+            <div className="campo">
+              <label htmlFor="abono">Abono inicial con {nombreMedio(medioAbono).toLowerCase()} (opcional)</label>
+              <input id="abono" inputMode="numeric" className="grande" placeholder="$0" value={abonoTexto} onChange={(e) => setAbonoTexto(e.target.value)} autoFocus />
+            </div>
+            <div className={`cobro-vuelto${excede || credito?.bloqueado ? ' falta' : ''}`}>
+              <span>Queda a crédito</span>
+              <strong>{formatearPesos(saldoCredito)}</strong>
+            </div>
+            {(excede || credito?.bloqueado) && (
+              <p className="tenue chico">{credito?.bloqueado ? 'El cliente está bloqueado.' : 'Supera el crédito disponible del cliente.'} Se necesita la autorización de un encargado.</p>
+            )}
+          </>
+        ) : (
+        <>
         <div className="segmentos" role="radiogroup" aria-label="Medio de pago">
           {MEDIOS_PAGO.map((m) => (
             <button key={m.codigo} type="button" role="radio" aria-checked={medio === m.codigo} className={medio === m.codigo ? 'activo' : ''} onClick={() => setMedio(m.codigo)} disabled={m.codigo !== 'efectivo' && cobro.efectivoExacto === 0}>
@@ -156,12 +219,23 @@ export default function Cobro({
             <button type="button" className="boton secundario" onClick={agregarOtro}>Pago parcial</button>
           </div>
         )}
+        </>
+        )}
 
-        {error && <div className="aviso aviso-error" role="alert">{error}</div>}
+        {error && (
+          <div className="aviso aviso-error" role="alert">
+            {error}
+            {alAutorizar && aCredito && (
+              <div className="acciones">
+                <button type="button" className="boton secundario chico" onClick={alAutorizar} disabled={enviando}>Autorizar igual</button>
+              </div>
+            )}
+          </div>
+        )}
         <div className="acciones">
           <button type="button" className="boton secundario" onClick={alCerrar}>Volver (Esc)</button>
-          <button className="boton primario grande" disabled={enviando || (medio === 'efectivo' && falta)}>
-            {enviando ? 'Registrando…' : 'Confirmar venta (Enter)'}
+          <button className="boton primario grande" disabled={enviando || (!aCredito && medio === 'efectivo' && falta)}>
+            {enviando ? 'Registrando…' : aCredito ? 'Confirmar venta a crédito (Enter)' : 'Confirmar venta (Enter)'}
           </button>
         </div>
       </form>

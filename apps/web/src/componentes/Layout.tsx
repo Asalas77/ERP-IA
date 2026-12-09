@@ -56,6 +56,24 @@ const MENU: { grupo?: string; items: ItemMenu[] }[] = [
     ],
   },
   {
+    grupo: 'Tesorería',
+    items: [
+      { a: '/tesoreria', texto: 'Bancos y cuentas', icono: <IconoCaja />, permiso: 'tesoreria.ver', exacto: false },
+      { a: '/tesoreria/flujo', texto: 'Flujo de caja', icono: <IconoCalendario />, permiso: 'tesoreria.ver' },
+      { a: '/tesoreria/cheques', texto: 'Cheques', icono: <IconoEtiqueta />, permiso: 'tesoreria.ver' },
+      { a: '/tesoreria/rendiciones', texto: 'Caja chica y rendiciones', icono: <IconoHistorial />, permiso: 'tesoreria.ver', exacto: false },
+      { a: '/tesoreria/financiamiento', texto: 'Créditos e inversiones', icono: <IconoBalanza />, permiso: 'tesoreria.ver' },
+      { a: '/tesoreria/nominas', texto: 'Nóminas de pago', icono: <IconoLibro />, permiso: 'pagos.crear', exacto: false },
+    ],
+  },
+  {
+    grupo: 'Cobranza',
+    items: [
+      { a: '/cobranza', texto: 'Cuentas por cobrar', icono: <IconoCaja />, permiso: 'cobranza.ver', exacto: false },
+      { a: '/cobranza/cobros', texto: 'Cobros', icono: <IconoHistorial />, permiso: 'cobranza.ver' },
+    ],
+  },
+  {
     grupo: 'Contabilidad',
     items: [
       { a: '/contabilidad', texto: 'Resumen', icono: <IconoInicio />, permiso: 'contabilidad.ver' },
@@ -87,13 +105,18 @@ const MENU: { grupo?: string; items: ItemMenu[] }[] = [
       { a: '/configuracion/facturacion', texto: 'Facturación electrónica', icono: <IconoEscudo />, permiso: 'configuracion.editar' },
       { a: '/configuracion/usuarios', texto: 'Usuarios', icono: <IconoUsuarios />, permiso: 'usuarios.gestionar' },
       { a: '/configuracion/roles', texto: 'Roles y permisos', icono: <IconoEscudo />, permiso: 'usuarios.gestionar' },
+      { a: '/configuracion/integraciones', texto: 'Integraciones', icono: <IconoTuerca />, permiso: 'integraciones.gestionar' },
       { a: '/configuracion/auditoria', texto: 'Auditoría', icono: <IconoHistorial />, permiso: 'auditoria.ver' },
     ],
   },
 ];
 
-/** "Productos" no se marca en Categorías ni Importar, que tienen su propio ítem. */
-const esOtraSeccion = (ruta: string) => ['/productos/categorias', '/productos/importar', '/productos/modificadores'].includes(ruta);
+/**
+ * Un ítem que también se marca en sus subpáginas ("Productos", "Bancos y cuentas") no se marca cuando la página tiene
+ * su propio ítem más específico (Categorías, Flujo de caja, Cheques…).
+ */
+const esOtraSeccion = (item: string, ruta: string) =>
+  MENU.some((g) => g.items.some((o) => o.a !== item && o.a.startsWith(`${item}/`) && (ruta === o.a || ruta.startsWith(`${o.a}/`))));
 
 export default function Layout() {
   const { yo, puede, cambiarEmpresa, cerrarSesion, cerrarTodasLasSesiones } = useAuth();
@@ -120,7 +143,7 @@ export default function Layout() {
               <div key={g.grupo ?? i} className="menu-grupo">
                 {g.grupo && <div className="menu-titulo">{g.grupo}</div>}
                 {visibles.map((it) => (
-                  <NavLink key={it.a} to={it.a} end={it.exacto ?? true} className={({ isActive }) => `menu-item${isActive && !(it.exacto === false && esOtraSeccion(ubicacion.pathname)) ? ' active' : ''}`}>
+                  <NavLink key={it.a} to={it.a} end={it.exacto ?? true} className={({ isActive }) => `menu-item${isActive && !(it.exacto === false && esOtraSeccion(it.a, ubicacion.pathname)) ? ' active' : ''}`}>
                     {it.icono}
                     <span>{it.texto}</span>
                   </NavLink>

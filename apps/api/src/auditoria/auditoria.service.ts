@@ -9,6 +9,8 @@ export interface EntradaAuditoria {
   accion: string;
   cambios?: Record<string, unknown>;
   ip?: string;
+  /** Si el cambio lo hizo otro sistema con una llave de integración (actorId null): queda su nombre en el detalle. */
+  llave?: { nombre: string; sistema: string };
 }
 
 /** Quién cambió qué, cuándo y desde dónde. Las filas solo se agregan: la API no puede editarlas ni borrarlas. */
@@ -20,7 +22,11 @@ export class AuditoriaService {
   async registrar(q: Q, e: EntradaAuditoria): Promise<void> {
     await q(
       `INSERT INTO audit_logs (tenant_id, actor_id, entidad, entidad_id, accion, cambios, ip) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
-      [e.tenantId, e.actorId, e.entidad, e.entidadId ?? null, e.accion, JSON.stringify(e.cambios ?? {}), e.ip ?? null],
+      [
+        e.tenantId, e.actorId, e.entidad, e.entidadId ?? null, e.accion,
+        JSON.stringify({ ...(e.cambios ?? {}), ...(e.llave ? { llave: e.llave.nombre, sistema: e.llave.sistema } : {}) }),
+        e.ip ?? null,
+      ],
     );
   }
 

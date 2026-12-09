@@ -4,6 +4,8 @@ import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
+import { productoIntegracion } from '../integracion/formas';
+import { OutboxService } from '../integracion/outbox.service';
 import { tienePermiso } from '../permisos/catalogo';
 import { agregarCodigos, CODIGO_BARRA, FilaProducto, formatearSku, siguienteSku, verificarCodigosLibres } from './productos.consultas';
 
@@ -82,7 +84,13 @@ export class ProductosService {
   constructor(
     private readonly db: DbService,
     private readonly auditoria: AuditoriaService,
+    private readonly outbox: OutboxService,
   ) {}
+
+  /** Avisa a los sistemas conectados que el producto o su precio cambió. */
+  private async avisar(q: Q, tenantId: string, id: string) {
+    await this.outbox.encolarEvento(q, tenantId, { evento: 'producto.guardado', recursoId: id, cuerpo: await productoIntegracion(q, id) });
+  }
 
   aRespuesta(f: FilaProducto & Record<string, unknown>, s: Sesion) {
     return {
@@ -200,6 +208,7 @@ export class ProductosService {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'producto', entidadId: fila.id, accion: 'crear',
         cambios: { sku, nombre: d.nombre, precio: d.precio }, ip: s.ip,
       });
+      await this.avisar(q, s.tenantId, fila.id);
       return { id: fila.id, sku };
     });
   }
@@ -252,6 +261,7 @@ export class ProductosService {
       if (d.gruposModificadores) cambios.gruposModificadores = { antes: null, despues: d.gruposModificadores };
       if (Object.keys(cambios).length) {
         await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'producto', entidadId: id, accion: 'editar', cambios, ip: s.ip });
+        await this.avisar(q, s.tenantId, id);
       }
       return { ok: true };
     });

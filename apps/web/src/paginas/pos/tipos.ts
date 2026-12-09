@@ -65,6 +65,11 @@ export interface VentaRegistrada {
   comandas: { estacion: 'cocina' | 'bar'; lineas: { descripcion: string; cantidad: number; modificadores: string[]; nota: string | null }[] }[];
   totalCobrado: number;
   pagos: { medio: MedioPago; monto: number; recibido: number | null; vuelto: number | null }[];
+  /** Venta a crédito (C3): lo que queda por cobrar y cuándo vence. */
+  condicion?: 'contado' | 'credito';
+  saldo?: number;
+  vencimiento?: string | null;
+  estadoCobro?: string | null;
 }
 
 export interface InformeTurno {

@@ -224,7 +224,7 @@ Los errores de integración aparecen en las alertas, como hoy las de documentos 
 
 | Hito | Contenido | Está listo cuando |
 |---|---|---|
-| I1. Contrato común | Llaves de integración, outbox con webhooks firmados, idempotencia, ids externos y la pantalla de integraciones, en ERP-IA y en los tres sistemas | Cada sistema llama a otro con una llave revocable y la RLS sigue aislando a las empresas |
+| I1. Contrato común (**listo en ERP-IA**; falta en CRMV, RRHH e INVENTARIO) | Llaves de integración, outbox con webhooks firmados, idempotencia, ids externos y la pantalla de integraciones, en ERP-IA y en los tres sistemas | Cada sistema llama a otro con una llave revocable y la RLS sigue aislando a las empresas |
 | I2. INVENTARIO | Creación de la toma desde ERP-IA, carga del stock congelado, evento de cierre y ajustes aprobados con su asiento | Una toma real de una sucursal termina con el kardex y la contabilidad ajustados sin digitar nada |
 | I3. RRHH | Centros de costo y mapeo contable hacia RRHH; cierre de remuneraciones hacia ERP-IA con su asiento, cuentas por pagar, nómina de pago, F29 y provisión de vacaciones; propinas y horas de caja hacia RRHH | El asiento de remuneraciones de un mes coincide al peso con el libro de remuneraciones de RRHH |
 | I4. CRMV | Clientes por RUT en ambos sentidos, con fusión y conflictos por campo, catálogo, precio, stock y deuda al cotizar, facturación con el emisor configurable (ERP-IA desde la orden de venta, o CRMV con su evento de factura emitida), cobranza hacia el CRM y pipeline al flujo de caja | En los dos modos de emisión, una oportunidad ganada en CRMV termina facturada, cobrada y contabilizada una sola vez, y el vendedor ve el pago en el CRM |
@@ -236,6 +236,12 @@ Los errores de integración aparecen en las alertas, como hoy las de documentos 
 - I3 reemplaza a C6 y va con C5, que trae la provisión de vacaciones;
 - I4 va con C3, que trae las cuentas por cobrar;
 - I5 puede avanzar en paralelo desde el principio, porque no depende de la contabilidad; conviene terminarlo antes de los pilotos, para que los usuarios nuevos nazcan con una sola cuenta.
+
+**Notas del hito I1 en ERP-IA:**
+- La llave se busca por su hash con una política de RLS propia (`buscar_por_hash`), sin funciones con privilegios.
+- Un cliente recibido de CRMV gana o pierde por registro completo, comparando la hora de su último cambio: hoy no se guarda la hora de cada campo. El cambio que pierde queda en la auditoría.
+- La importación masiva de productos no envía un evento por producto: los otros sistemas los leen con `GET /productos?desde=` y la cuadratura nocturna.
+- Los secretos de las conexiones se cifran con `FACTURACION_MASTER_KEY`.
 
 ## 10. Decisiones
 

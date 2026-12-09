@@ -1,5 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { api, erroresDeCampos, mensajeError } from '../api';
+import { useAuth } from '../auth';
+import CamposCredito, { cuerpoCredito, datosCreditoIniciales } from '../paginas/cobranza/CamposCredito';
 import type { Cliente } from '../tipos';
 import { Aviso, Campo, CampoRut } from './Campos';
 
@@ -27,6 +29,11 @@ export default function FormCliente({
     email: cliente?.email ?? '',
     telefono: cliente?.telefono ?? '',
   });
+  const { puede } = useAuth();
+  // Las condiciones de crédito solo las ve y cambia quien puede autorizar crédito; se guardan aparte.
+  const conCredito = puede('credito.autorizar');
+  const soloCredito = !!cliente && conCredito && !puede('clientes.editar');
+  const [credito, setCredito] = useState(datosCreditoIniciales(cliente));
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const cambiar = (p: Partial<typeof f>) => setF({ ...f, ...p });
@@ -39,7 +46,19 @@ export default function FormCliente({
     const { rut: _rut, ...resto } = f;
     const datos = { ...resto, email: resto.email.trim() || null };
     try {
-      const { data } = cliente ? await api.patch<Cliente>(`/clientes/${cliente.id}`, datos) : await api.post<Cliente>('/clientes', { ...datos, rut: f.rut });
+      let data: Cliente;
+      if (soloCredito) data = cliente;
+      else data = (cliente ? await api.patch<Cliente>(`/clientes/${cliente.id}`, datos) : await api.post<Cliente>('/clientes', { ...datos, rut: f.rut })).data;
+      if (conCredito) {
+        const cuerpo = cuerpoCredito(credito);
+        const cambio =
+          cuerpo.limiteCredito !== (cliente?.limiteCredito ?? 0) || cuerpo.diasCredito !== (cliente?.diasCredito ?? 30) ||
+          cuerpo.bloqueado !== (cliente?.bloqueado ?? false) || (cuerpo.motivoBloqueo ?? null) !== (cliente?.motivoBloqueo ?? null);
+        if (cambio) {
+          await api.put(`/cobranza/clientes/${data.id}/credito`, cuerpo);
+          data = { ...data, ...cuerpo, motivoBloqueo: cuerpo.motivoBloqueo ?? null };
+        }
+      }
       alGuardar(data);
     } catch (err) {
       setErrores(erroresDeCampos(err));
@@ -49,6 +68,7 @@ export default function FormCliente({
 
   return (
     <form className="formulario" onSubmit={guardar}>
+      <fieldset className="sin-borde" disabled={soloCredito}>
       <div className="rejilla-2">
         {cliente ? (
           <div className="campo"><span className="etiqueta">RUT</span><strong className="valor-fijo">{f.rut}</strong></div>
@@ -63,6 +83,8 @@ export default function FormCliente({
         <Campo etiqueta="Correo" type="email" maxLength={80} valor={f.email} alCambiar={(email) => cambiar({ email })} error={errores.email} />
         <Campo etiqueta="Teléfono" maxLength={20} valor={f.telefono} alCambiar={(telefono) => cambiar({ telefono })} />
       </div>
+      </fieldset>
+      {conCredito && <CamposCredito valor={credito} alCambiar={setCredito} />}
       {error && <Aviso tipo="error">{error}</Aviso>}
       <div className="acciones">
         <button type="button" className="boton secundario" onClick={alCancelar}>Cancelar</button>

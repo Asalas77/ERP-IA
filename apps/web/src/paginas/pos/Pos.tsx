@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import type { AxiosError } from 'axios';
 import { Link } from 'react-router-dom';
 import { calcularTotales, formatearPesos, leerEtiquetaBalanza, parsearCantidad, unidadAdmiteDecimales } from '@erpia/dominio';
 import { abrirPdf, api, mensajeError } from '../../api';
@@ -8,7 +9,7 @@ import { fechaDia, nombreDocumento, cantidad as textoCantidad } from '../../form
 import type { Categoria, Cliente, Cotizacion, GrupoModificadores, Producto, Sucursal } from '../../tipos';
 import { AbrirTurno, CerrarTurno, MovimientoCaja } from './Caja';
 import { useCatalogoPos } from './catalogo';
-import Cobro from './Cobro';
+import Cobro, { type CreditoCliente } from './Cobro';
 import Comprobante from './Comprobante';
 import { abrirCotizacion, BuscarCotizacion, GuardarCotizacion } from './Cotizaciones';
 import Devolucion from './Devolucion';
@@ -21,6 +22,8 @@ import type { EstadoCaja, LineaCarrito, OpcionElegida, PagoCarrito, VentaEnEsper
 
 const CLAVE_CAJA = 'erpia.caja';
 const redondear3 = (n: number) => Math.round(n * 1000) / 1000;
+/** Hoy más n días, AAAA-MM-DD en hora de Chile. */
+const sumarDias = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' });
 
 /**
  * Punto de venta. El modo de la caja decide la pantalla: rápido (lector de códigos primero), mesón (cliente, stock
@@ -127,6 +130,15 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
   const [cotizacion, setCotizacion] = useState<{ id: string; numero: number } | null>(null);
   const [cotizada, setCotizada] = useState<Cotizacion | null>(null);
   const [imprimirComandas, setImprimirComandas] = useState(false);
+  // Venta a crédito rechazada por límite o bloqueo: se guarda el intento para reenviarlo autorizado.
+  const [rechazoCredito, setRechazoCredito] = useState<{ pagos: PagoCarrito[]; propina: number } | null>(null);
+  // Condiciones de crédito y deuda del cliente de la factura, solo al abrir el cobro.
+  const creditoCliente = useQuery({
+    queryKey: ['clientes', 'credito', cliente?.id],
+    queryFn: async () => (await api.get<Cliente>(`/clientes/${cliente!.id}`)).data,
+    enabled: !!cliente && tipoDocumento === 'factura' && dialogo === 'cobro',
+    staleTime: 0,
+  });
 
   const turno = estado.turno!;
   const totales = useMemo(
@@ -138,6 +150,17 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     [lineas, tipoDocumento],
   );
   const resultados = texto.trim().length >= 2 ? catalogo.buscar(texto) : [];
+  // Factura a un cliente con límite de crédito: el cobro ofrece "A crédito". Los datos del cliente se refrescan al cobrar.
+  const datosCliente = creditoCliente.data ?? cliente;
+  const ofertaCredito: CreditoCliente | undefined =
+    tipoDocumento === 'factura' && datosCliente && (datosCliente.limiteCredito ?? 0) > 0
+      ? {
+          vence: sumarDias(datosCliente.diasCredito ?? 30),
+          limite: datosCliente.limiteCredito ?? 0,
+          disponible: (datosCliente.limiteCredito ?? 0) - (datosCliente.deuda ?? 0),
+          bloqueado: datosCliente.bloqueado ?? false,
+        }
+      : undefined;
   const grilla = useMemo(
     () => catalogo.productos.filter((p) => !categoria || p.categoria?.id === categoria).slice(0, 30),
     [catalogo.productos, categoria],
@@ -271,9 +294,10 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     setCotizacion(null);
   };
 
-  const confirmarVenta = async (pagos: PagoCarrito[], propina: number) => {
+  const confirmarVenta = async (pagos: PagoCarrito[], propina: number, aCredito = false, autorizar = false) => {
     setEnviando(true);
     setErrorCobro('');
+    setRechazoCredito(null);
     try {
       const { data } = await api.post<VentaRegistrada>('/ventas', {
         id: ventaId,
@@ -284,6 +308,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         ...(propina ? { propina } : {}),
         ...(cliente ? { clienteId: cliente.id } : {}),
         ...(cotizacion ? { cotizacionId: cotizacion.id } : {}),
+        ...(aCredito ? { condicion: 'credito', ...(autorizar ? { autorizarSobreLimite: true } : {}) } : {}),
       });
       setUltima(data);
       limpiarCarrito();
@@ -291,6 +316,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
       setDialogo('exito');
       alRefrescar();
     } catch (err) {
+      if (aCredito && (err as AxiosError).response?.status === 409) setRechazoCredito({ pagos, propina });
       setErrorCobro(mensajeError(err, 'No pudimos registrar la venta. Revisa la conexión e inténtalo de nuevo: no se cobrará dos veces.'));
     } finally {
       setEnviando(false);
@@ -571,8 +597,10 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
           propinaSugerida={esRestaurante ? Math.round(totales.total / 10) : undefined}
           enviando={enviando}
           error={errorCobro}
+          credito={ofertaCredito}
+          alAutorizar={rechazoCredito && puede('credito.autorizar') ? () => confirmarVenta(rechazoCredito.pagos, rechazoCredito.propina, true, true) : undefined}
           alConfirmar={confirmarVenta}
-          alCerrar={() => { setDialogo(null); enfocar(); }}
+          alCerrar={() => { setDialogo(null); setRechazoCredito(null); enfocar(); }}
         />
       )}
       {dialogo === 'exito' && ultima && (
@@ -584,10 +612,17 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
                 <strong>{ultima.pedido}</strong>
               </div>
             )}
-            <div className="cobro-vuelto">
-              <span>Vuelto</span>
-              <strong>{formatearPesos(ultima.pagos.reduce((t, p) => t + (p.vuelto ?? 0), 0))}</strong>
-            </div>
+            {ultima.condicion === 'credito' ? (
+              <div className="cobro-vuelto">
+                <span>Queda a crédito{ultima.vencimiento ? `, vence el ${fechaDia(ultima.vencimiento)}` : ''}</span>
+                <strong>{formatearPesos(ultima.saldo ?? 0)}</strong>
+              </div>
+            ) : (
+              <div className="cobro-vuelto">
+                <span>Vuelto</span>
+                <strong>{formatearPesos(ultima.pagos.reduce((t, p) => t + (p.vuelto ?? 0), 0))}</strong>
+              </div>
+            )}
             <p className="tenue chico">
               Total {formatearPesos(ultima.totales.total)}{ultima.propina ? ` · propina ${formatearPesos(ultima.propina)}` : ''}{ultima.redondeo ? ` · redondeo ${formatearPesos(ultima.redondeo)}` : ''}.{' '}
               {ultima.documento

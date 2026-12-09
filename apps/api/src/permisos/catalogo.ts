@@ -24,11 +24,19 @@ export const CATALOGO_PERMISOS = [
   { clave: 'contabilidad.configurar', grupo: 'Contabilidad', descripcion: 'Editar el plan de cuentas, la determinación de cuentas, los centros de costo y las dimensiones' },
   { clave: 'contabilidad.cerrar', grupo: 'Contabilidad', descripcion: 'Cerrar períodos contables' },
   { clave: 'contabilidad.reabrir', grupo: 'Contabilidad', descripcion: 'Reabrir períodos contables cerrados' },
+  { clave: 'tesoreria.ver', grupo: 'Tesorería', descripcion: 'Ver bancos, cartolas, conciliación, flujo de caja, créditos e inversiones' },
+  { clave: 'tesoreria.conciliar', grupo: 'Tesorería', descripcion: 'Importar cartolas y confirmar o deshacer conciliaciones' },
+  { clave: 'tesoreria.gestionar', grupo: 'Tesorería', descripcion: 'Administrar cuentas de tesorería, créditos, inversiones, cheques, rendiciones y caja chica' },
+  { clave: 'cobranza.ver', grupo: 'Tesorería', descripcion: 'Ver cuentas por cobrar y su antigüedad' },
+  { clave: 'cobros.crear', grupo: 'Tesorería', descripcion: 'Registrar y anular cobros, castigar, ceder facturas y cobrar intereses por mora' },
+  { clave: 'credito.autorizar', grupo: 'Tesorería', descripcion: 'Vender a crédito sobre el límite o a un cliente bloqueado, y editar las condiciones de crédito' },
+  { clave: 'nominas.aprobar', grupo: 'Tesorería', descripcion: 'Aprobar nóminas de pago a proveedores' },
   { clave: 'documentos.leer', grupo: 'Documentos y reportes', descripcion: 'Ver boletas, facturas y notas de crédito' },
   { clave: 'reportes.ver', grupo: 'Documentos y reportes', descripcion: 'Ver reportes y cierres de caja' },
   { clave: 'configuracion.editar', grupo: 'Administración', descripcion: 'Editar la empresa, sus sucursales y cajas' },
   { clave: 'usuarios.gestionar', grupo: 'Administración', descripcion: 'Administrar usuarios y roles' },
   { clave: 'auditoria.ver', grupo: 'Administración', descripcion: 'Ver el registro de auditoría' },
+  { clave: 'integraciones.gestionar', grupo: 'Administración', descripcion: 'Administrar las llaves y las conexiones con otros sistemas' },
 ] as const;
 
 export type Permiso = (typeof CATALOGO_PERMISOS)[number]['clave'];
@@ -63,10 +71,10 @@ export const ROLES_PREDETERMINADOS: { nombre: string; esDueno: boolean; permisos
     permisos: [
       'ventas.crear', 'ventas.anular', 'descuentos.aplicar', 'descuentos.sobre_tope', 'devoluciones.crear',
       'caja.abrir', 'caja.cerrar', 'caja.retirar', 'stock.ajustar', 'clientes.editar', 'documentos.leer', 'reportes.ver',
-      'compras.ver', 'compras.editar',
+      'compras.ver', 'compras.editar', 'cobranza.ver', 'cobros.crear',
     ],
   },
-  { nombre: 'Cajero', esDueno: false, permisos: ['ventas.crear', 'descuentos.aplicar', 'caja.abrir', 'caja.cerrar', 'clientes.editar'] },
+  { nombre: 'Cajero', esDueno: false, permisos: ['ventas.crear', 'descuentos.aplicar', 'caja.abrir', 'caja.cerrar', 'clientes.editar', 'cobranza.ver'] },
   { nombre: 'Bodega', esDueno: false, permisos: ['productos.editar', 'stock.ajustar', 'compras.ver'] },
   {
     nombre: 'Contador',
@@ -74,6 +82,7 @@ export const ROLES_PREDETERMINADOS: { nombre: string; esDueno: boolean; permisos
     permisos: [
       'documentos.leer', 'reportes.ver', 'compras.ver', 'compras.editar',
       'contabilidad.ver', 'contabilidad.asientos', 'contabilidad.configurar', 'contabilidad.cerrar',
+      'tesoreria.ver', 'tesoreria.conciliar', 'cobranza.ver',
     ],
   },
 ];

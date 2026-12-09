@@ -4,6 +4,8 @@ import type { Permiso } from '../permisos/catalogo';
 export const META_PUBLICO = 'erpia:publico';
 export const META_SOLO_SESION = 'erpia:solo-sesion';
 export const META_PERMISOS = 'erpia:permisos';
+/** Ruta de integración (/api/integracion/v1): se autentica con llave, nunca con sesión. Ver integracion/llave.guard.ts. */
+export const META_INTEGRACION = 'erpia:integracion';
 
 /** Ruta abierta, sin sesión. */
 export const Publico = () => SetMetadata(META_PUBLICO, true);

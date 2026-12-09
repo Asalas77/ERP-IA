@@ -15,6 +15,7 @@ import Productos from './paginas/productos/Productos';
 import ConfigAuditoria from './paginas/config/Auditoria';
 import ConfigEmpresa from './paginas/config/Empresa';
 import ConfigFacturacion from './paginas/config/Facturacion';
+import ConfigIntegraciones from './paginas/config/Integraciones';
 import Clientes from './paginas/ventas/Clientes';
 import Cotizacion from './paginas/ventas/Cotizacion';
 import Cotizaciones from './paginas/ventas/Cotizaciones';
@@ -38,6 +39,19 @@ import Mayor from './paginas/contabilidad/Mayor';
 import NuevoAsiento from './paginas/contabilidad/NuevoAsiento';
 import Periodos from './paginas/contabilidad/Periodos';
 import ResumenContable from './paginas/contabilidad/Resumen';
+import Banco from './paginas/tesoreria/Banco';
+import Cheques from './paginas/tesoreria/Cheques';
+import Conciliacion from './paginas/tesoreria/Conciliacion';
+import Financiamiento from './paginas/tesoreria/Financiamiento';
+import Flujo from './paginas/tesoreria/Flujo';
+import Nomina from './paginas/tesoreria/Nomina';
+import Nominas from './paginas/tesoreria/Nominas';
+import Rendicion from './paginas/tesoreria/Rendicion';
+import Rendiciones from './paginas/tesoreria/Rendiciones';
+import Tesoreria from './paginas/tesoreria/Tesoreria';
+import Cobros from './paginas/cobranza/Cobros';
+import CuentasPorCobrar from './paginas/cobranza/CuentasPorCobrar';
+import FichaCliente from './paginas/cobranza/FichaCliente';
 import ConfigRoles from './paginas/config/Roles';
 import ConfigSucursales from './paginas/config/Sucursales';
 import ConfigUsuarios from './paginas/config/Usuarios';
@@ -93,12 +107,26 @@ export default function App() {
         {puede('contabilidad.configurar') && <Route path="contabilidad/centros-costo" element={<CentrosCosto />} />}
         {puede('contabilidad.ver') && <Route path="contabilidad/periodos" element={<Periodos />} />}
         {puede('contabilidad.asientos') && <Route path="contabilidad/apertura" element={<Apertura />} />}
+        {puede('tesoreria.ver') && <Route path="tesoreria" element={<Tesoreria />} />}
+        {puede('tesoreria.ver') && <Route path="tesoreria/cuentas/:id" element={<Banco />} />}
+        {puede('tesoreria.ver') && <Route path="tesoreria/cuentas/:id/conciliacion" element={<Conciliacion />} />}
+        {puede('tesoreria.ver') && <Route path="tesoreria/cheques" element={<Cheques />} />}
+        {puede('tesoreria.ver') && <Route path="tesoreria/rendiciones" element={<Rendiciones />} />}
+        {puede('tesoreria.ver') && <Route path="tesoreria/rendiciones/:id" element={<Rendicion />} />}
+        {puede('tesoreria.ver') && <Route path="tesoreria/financiamiento" element={<Financiamiento />} />}
+        {puede('tesoreria.ver') && <Route path="tesoreria/flujo" element={<Flujo />} />}
+        {(puede('pagos.crear') || puede('nominas.aprobar')) && <Route path="tesoreria/nominas" element={<Nominas />} />}
+        {(puede('pagos.crear') || puede('nominas.aprobar')) && <Route path="tesoreria/nominas/:id" element={<Nomina />} />}
+        {puede('cobranza.ver') && <Route path="cobranza" element={<CuentasPorCobrar />} />}
+        {puede('cobranza.ver') && <Route path="cobranza/clientes/:id" element={<FichaCliente />} />}
+        {puede('cobranza.ver') && <Route path="cobranza/cobros" element={<Cobros />} />}
         {puede('configuracion.editar') && <Route path="configuracion/facturacion" element={<ConfigFacturacion />} />}
         <Route path="configuracion/empresa" element={<ConfigEmpresa />} />
         <Route path="configuracion/sucursales" element={<ConfigSucursales />} />
         {puede('usuarios.gestionar') && <Route path="configuracion/usuarios" element={<ConfigUsuarios />} />}
         {puede('usuarios.gestionar') && <Route path="configuracion/roles" element={<ConfigRoles />} />}
         {puede('auditoria.ver') && <Route path="configuracion/auditoria" element={<ConfigAuditoria />} />}
+        {puede('integraciones.gestionar') && <Route path="configuracion/integraciones" element={<ConfigIntegraciones />} />}
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

@@ -1,0 +1,291 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, StreamableFile } from '@nestjs/common';
+import { z } from 'zod';
+import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
+import { parsearId } from '../comun/id';
+import { ConciliacionService, ConciliarSchema, ConfirmarSchema, IgnorarSchema } from './conciliacion.service';
+import { ListarNominasSchema, NominaSchema, NominasService } from './nominas.service';
+import {
+  CerrarRendicionSchema, CreditoSchema, DepositarSchema, GastoSchema, InversionSchema, ListarChequesSchema, OperacionesTesoreriaService, PagarCuotaSchema,
+  ProtestarSchema, RendicionSchema, RendirSchema, RescatarSchema,
+} from './operaciones.service';
+import {
+  ActualizarCuentaSchema, CartolaSchema, ConciliacionInformeSchema, CuentaTesoreriaSchema, FlujoSchema, ListarMovimientosSchema, MovimientoManualSchema,
+  TesoreriaService,
+} from './tesoreria.service';
+
+const NumeroCuota = z.coerce.number().int().min(1).max(480);
+
+@Controller('tesoreria')
+export class TesoreriaController {
+  constructor(
+    private readonly tesoreria: TesoreriaService,
+    private readonly conciliacion: ConciliacionService,
+    private readonly operaciones: OperacionesTesoreriaService,
+  ) {}
+
+  /* ------------------------------------------------------------ cuentas y movimientos */
+
+  @Requiere('tesoreria.ver')
+  @Get('cuentas')
+  cuentas(@SesionActual() s: Sesion) {
+    return this.tesoreria.cuentas(s);
+  }
+
+  @Requiere('tesoreria.gestionar')
+  @Post('cuentas')
+  crearCuenta(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.tesoreria.crearCuenta(s, CuentaTesoreriaSchema.parse(cuerpo));
+  }
+
+  @Requiere('tesoreria.gestionar')
+  @Put('cuentas/:id')
+  actualizarCuenta(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.tesoreria.actualizarCuenta(s, parsearId(id), ActualizarCuentaSchema.parse(cuerpo));
+  }
+
+  @Requiere('tesoreria.ver')
+  @Get('cuentas/:id/movimientos')
+  movimientos(@SesionActual() s: Sesion, @Param('id') id: string, @Query() consulta: unknown) {
+    return this.tesoreria.movimientos(s, parsearId(id), ListarMovimientosSchema.parse(consulta));
+  }
+
+  @Requiere('tesoreria.conciliar')
+  @Post('cuentas/:id/cartolas')
+  importarCartola(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.tesoreria.importarCartola(s, parsearId(id), CartolaSchema.parse(cuerpo));
+  }
+
+  @Requiere('tesoreria.conciliar')
+  @Post('cuentas/:id/movimientos')
+  movimientoManual(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.tesoreria.movimientoManual(s, parsearId(id), MovimientoManualSchema.parse(cuerpo));
+  }
+
+  @Requiere('tesoreria.conciliar')
+  @HttpCode(200)
+  @Post('cuentas/:id/calzar')
+  calzar(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.conciliacion.calzar(s, parsearId(id));
+  }
+
+  @Requiere('tesoreria.ver')
+  @Get('cuentas/:id/conciliacion')
+  informe(@SesionActual() s: Sesion, @Param('id') id: string, @Query() consulta: unknown) {
+    return this.tesoreria.informeConciliacion(s, parsearId(id), ConciliacionInformeSchema.parse(consulta));
+  }
+
+  @Requiere('tesoreria.ver')
+  @Get('flujo')
+  flujo(@SesionActual() s: Sesion, @Query() consulta: unknown) {
+    return this.tesoreria.flujo(s, FlujoSchema.parse(consulta));
+  }
+
+  /* ------------------------------------------------------------ conciliación */
+
+  @Requiere('tesoreria.conciliar')
+  @Get('movimientos/:id/candidatos')
+  candidatos(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.conciliacion.candidatos(s, parsearId(id));
+  }
+
+  @Requiere('tesoreria.conciliar')
+  @HttpCode(200)
+  @Post('conciliaciones/confirmar')
+  confirmar(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.conciliacion.confirmar(s, ConfirmarSchema.parse(cuerpo).ids);
+  }
+
+  @Requiere('tesoreria.conciliar')
+  @HttpCode(200)
+  @Post('movimientos/:id/conciliar')
+  conciliar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.conciliacion.conciliar(s, parsearId(id), ConciliarSchema.parse(cuerpo));
+  }
+
+  @Requiere('tesoreria.conciliar')
+  @HttpCode(200)
+  @Post('conciliaciones/:id/descartar')
+  descartar(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.conciliacion.descartar(s, parsearId(id));
+  }
+
+  @Requiere('tesoreria.conciliar')
+  @HttpCode(200)
+  @Post('conciliaciones/:id/deshacer')
+  deshacer(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.conciliacion.deshacer(s, parsearId(id));
+  }
+
+  @Requiere('tesoreria.conciliar')
+  @HttpCode(200)
+  @Post('movimientos/:id/ignorar')
+  ignorar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.conciliacion.ignorar(s, parsearId(id), IgnorarSchema.parse(cuerpo).motivo);
+  }
+
+  /* ------------------------------------------------------------ cheques */
+
+  @Requiere('tesoreria.ver')
+  @Get('cheques')
+  cheques(@SesionActual() s: Sesion, @Query() consulta: unknown) {
+    return this.operaciones.cheques(s, ListarChequesSchema.parse(consulta));
+  }
+
+  @Requiere('tesoreria.gestionar')
+  @HttpCode(200)
+  @Post('cheques/:id/depositar')
+  depositar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.operaciones.depositar(s, parsearId(id), DepositarSchema.parse(cuerpo ?? {}));
+  }
+
+  @Requiere('tesoreria.gestionar')
+  @HttpCode(200)
+  @Post('cheques/:id/protestar')
+  protestar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.operaciones.protestar(s, parsearId(id), ProtestarSchema.parse(cuerpo));
+  }
+
+  /* ------------------------------------------------------------ rendiciones */
+
+  @Requiere('tesoreria.ver')
+  @Get('rendiciones')
+  rendiciones(@SesionActual() s: Sesion) {
+    return this.operaciones.rendiciones(s);
+  }
+
+  @Requiere('tesoreria.ver')
+  @Get('rendiciones/:id')
+  rendicion(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.operaciones.rendicion(s, parsearId(id));
+  }
+
+  @Requiere('tesoreria.gestionar')
+  @Post('rendiciones')
+  crearRendicion(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.operaciones.crearRendicion(s, RendicionSchema.parse(cuerpo));
+  }
+
+  @Requiere('tesoreria.gestionar')
+  @Post('rendiciones/:id/gastos')
+  agregarGasto(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.operaciones.agregarGasto(s, parsearId(id), GastoSchema.parse(cuerpo));
+  }
+
+  @Requiere('tesoreria.gestionar')
+  @Delete('rendiciones/:id/gastos/:gastoId')
+  quitarGasto(@SesionActual() s: Sesion, @Param('id') id: string, @Param('gastoId') gastoId: string) {
+    return this.operaciones.quitarGasto(s, parsearId(id), parsearId(gastoId));
+  }
+
+  @Requiere('tesoreria.gestionar')
+  @HttpCode(200)
+  @Post('rendiciones/:id/rendir')
+  rendir(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.operaciones.rendir(s, parsearId(id), RendirSchema.parse(cuerpo ?? {}));
+  }
+
+  @Requiere('tesoreria.gestionar')
+  @HttpCode(200)
+  @Post('rendiciones/:id/cerrar')
+  cerrar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.operaciones.cerrar(s, parsearId(id), CerrarRendicionSchema.parse(cuerpo ?? {}));
+  }
+
+  /** Reposición de caja chica: lo mismo que cerrar su rendición. */
+  @Requiere('tesoreria.gestionar')
+  @HttpCode(200)
+  @Post('rendiciones/:id/reponer')
+  reponer(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.operaciones.cerrar(s, parsearId(id), CerrarRendicionSchema.parse(cuerpo ?? {}));
+  }
+
+  /* ------------------------------------------------------------ créditos e inversiones */
+
+  @Requiere('tesoreria.ver')
+  @Get('creditos')
+  creditos(@SesionActual() s: Sesion) {
+    return this.operaciones.creditos(s);
+  }
+
+  @Requiere('tesoreria.ver')
+  @Get('creditos/:id')
+  credito(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.operaciones.credito(s, parsearId(id));
+  }
+
+  @Requiere('tesoreria.gestionar')
+  @Post('creditos')
+  crearCredito(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.operaciones.crearCredito(s, CreditoSchema.parse(cuerpo));
+  }
+
+  @Requiere('tesoreria.gestionar')
+  @HttpCode(200)
+  @Post('creditos/:id/cuotas/:n/pagar')
+  pagarCuota(@SesionActual() s: Sesion, @Param('id') id: string, @Param('n') n: string, @Body() cuerpo: unknown) {
+    return this.operaciones.pagarCuota(s, parsearId(id), NumeroCuota.parse(n), PagarCuotaSchema.parse(cuerpo ?? {}));
+  }
+
+  @Requiere('tesoreria.ver')
+  @Get('inversiones')
+  inversiones(@SesionActual() s: Sesion) {
+    return this.operaciones.inversiones(s);
+  }
+
+  @Requiere('tesoreria.gestionar')
+  @Post('inversiones')
+  crearInversion(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.operaciones.crearInversion(s, InversionSchema.parse(cuerpo));
+  }
+
+  @Requiere('tesoreria.gestionar')
+  @HttpCode(200)
+  @Post('inversiones/:id/rescatar')
+  rescatar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.operaciones.rescatar(s, parsearId(id), RescatarSchema.parse(cuerpo));
+  }
+}
+
+@Controller('nominas')
+export class NominasController {
+  constructor(private readonly nominas: NominasService) {}
+
+  @Requiere('pagos.crear')
+  @Get()
+  listar(@SesionActual() s: Sesion, @Query() consulta: unknown) {
+    return this.nominas.listar(s, ListarNominasSchema.parse(consulta));
+  }
+
+  @Requiere('pagos.crear')
+  @Get(':id')
+  obtener(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.nominas.obtener(s, parsearId(id));
+  }
+
+  @Requiere('pagos.crear')
+  @Post()
+  crear(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.nominas.crear(s, NominaSchema.parse(cuerpo));
+  }
+
+  @Requiere('pagos.crear')
+  @HttpCode(200)
+  @Post(':id/anular')
+  anular(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.nominas.anular(s, parsearId(id));
+  }
+
+  @Requiere('nominas.aprobar')
+  @HttpCode(200)
+  @Post(':id/aprobar')
+  aprobar(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.nominas.aprobar(s, parsearId(id));
+  }
+
+  @Requiere('pagos.crear')
+  @Get(':id/archivo')
+  async archivo(@SesionActual() s: Sesion, @Param('id') id: string, @Query('formato') formato?: string) {
+    const a = await this.nominas.archivo(s, parsearId(id), formato || 'generico');
+    return new StreamableFile(Buffer.from(a.contenido, 'utf8'), { type: a.tipoContenido, disposition: `attachment; filename="${a.nombre}"` });
+  }
+}

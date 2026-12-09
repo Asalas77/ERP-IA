@@ -38,6 +38,11 @@ export default function Inicio() {
     queryFn: async () => (await api.get<{ porEmitir: number; rechazados: number }>('/documentos/alertas')).data,
     enabled: puede('documentos.leer'),
   });
+  const alertasIntegraciones = useQuery({
+    queryKey: ['integraciones', 'alertas'],
+    queryFn: async () => (await api.get<{ fallidos: number; pendientes: number }>('/integraciones/alertas')).data,
+    enabled: puede('integraciones.gestionar'),
+  });
   if (!yo) return null;
   const { empresa } = yo;
   const problemas = alertasDocumentos.data ? alertasDocumentos.data.porEmitir + alertasDocumentos.data.rechazados : 0;
@@ -98,6 +103,13 @@ export default function Inicio() {
           {alertasDocumentos.data!.porEmitir > 0 && `${plural(alertasDocumentos.data!.porEmitir, 'documento')} sin folio hace más de 10 minutos. `}
           {alertasDocumentos.data!.rechazados > 0 && `${plural(alertasDocumentos.data!.rechazados, 'documento rechazado', 'documentos rechazados')} por el SII. `}
           <Link to="/documentos">Revisar documentos</Link>
+        </Aviso>
+      )}
+
+      {(alertasIntegraciones.data?.fallidos ?? 0) > 0 && (
+        <Aviso tipo="error">
+          {plural(alertasIntegraciones.data!.fallidos, 'aviso', 'avisos')} a otros sistemas sin entregar hace más de 24 horas.{' '}
+          <Link to="/configuracion/integraciones">Revisar integraciones</Link>
         </Aviso>
       )}
 

@@ -1,0 +1,71 @@
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
+import { formatearPesos } from '@erpia/dominio';
+import { api, mensajeError } from '../../api';
+import { useAuth } from '../../auth';
+import { Aviso } from '../../componentes/Campos';
+import { fechaDia, rutVisible } from '../../formato';
+import { MEDIOS_COBRO, type Cobro } from './tipos';
+
+/** Cobros a clientes registrados, con la opción de anularlos. */
+export default function Cobros() {
+  const { puede } = useAuth();
+  const qc = useQueryClient();
+  const [error, setError] = useState('');
+  const lista = useQuery({ queryKey: ['cobranza', 'cobros'], queryFn: async () => (await api.get<{ datos: Cobro[] }>('/cobros')).data.datos });
+
+  const anular = async (c: Cobro) => {
+    if (!window.confirm(`¿Anular el cobro N° ${c.numero} de ${formatearPesos(c.monto)} a ${c.cliente.razonSocial}? Las facturas vuelven a quedar pendientes y se reversa su asiento.`)) return;
+    setError('');
+    try {
+      await api.post(`/cobros/${c.id}/anular`);
+      await qc.invalidateQueries({ queryKey: ['cobranza'] });
+      await qc.invalidateQueries({ queryKey: ['tesoreria'] });
+    } catch (e) {
+      setError(mensajeError(e));
+    }
+  };
+
+  return (
+    <div className="pagina">
+      <header className="pagina-encabezado">
+        <p className="miga"><Link to="/cobranza">Cuentas por cobrar</Link></p>
+        <h1>Cobros</h1>
+        <p className="tenue">Pagos recibidos de clientes por sus facturas a crédito. Para registrar uno nuevo, entra a la ficha del cliente.</p>
+      </header>
+      {(error || lista.error) && <Aviso tipo="error">{error || mensajeError(lista.error)}</Aviso>}
+
+      <section className="tarjeta sin-relleno">
+        {lista.data && lista.data.length === 0 ? (
+          <p className="vacio tenue">Todavía no hay cobros registrados.</p>
+        ) : (
+          <table className="tabla">
+            <thead><tr><th>Cobro</th><th>Cliente</th><th className="numero">Monto</th><th /></tr></thead>
+            <tbody>
+              {lista.data?.map((c) => (
+                <tr key={c.id} className={c.estado === 'anulado' ? 'inactiva' : undefined}>
+                  <td>
+                    <strong>N° {c.numero}</strong> {c.estado === 'anulado' && <span className="insignia neutra">Anulado</span>}
+                    <div className="tenue chico">{fechaDia(c.fecha)} · {MEDIOS_COBRO[c.medio] ?? c.medio}{c.referencia ? ` · ${c.referencia}` : ''}</div>
+                  </td>
+                  <td>
+                    <Link to={`/cobranza/clientes/${c.cliente.id}`}>{c.cliente.razonSocial}</Link>
+                    <div className="tenue chico">{rutVisible(c.cliente.rut)}</div>
+                  </td>
+                  <td className="numero">{formatearPesos(c.monto)}</td>
+                  <td className="numero">
+                    <div className="acciones-fila">
+                      {c.asientoId && <Link to={`/contabilidad/asientos/${c.asientoId}`} className="boton fantasma chico">Asiento</Link>}
+                      {c.estado === 'vigente' && puede('cobros.crear') && <button className="boton fantasma chico" onClick={() => anular(c)}>Anular</button>}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+    </div>
+  );
+}

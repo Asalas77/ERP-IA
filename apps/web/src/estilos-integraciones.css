@@ -1,0 +1,75 @@
+/* Configuración › Integraciones: conexiones con CRMV, RRHH e INVENTARIO y llaves de integración. */
+
+.integraciones {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 16px;
+}
+
+.integraciones .tarjeta {
+  margin-bottom: 0;
+}
+
+.datos-integracion {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 6px 12px;
+  margin: 0 0 12px;
+  font-size: 14px;
+}
+
+.datos-integracion dt {
+  color: var(--tenue);
+}
+
+.datos-integracion dd {
+  margin: 0;
+  min-width: 0;
+}
+
+.texto-cortado {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.secreto-unico {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.secreto-unico code {
+  padding: 6px 8px;
+  border: 1px solid var(--borde-fuerte);
+  border-radius: var(--radio-chico);
+  background: #fff;
+  font-size: 13px;
+  word-break: break-all;
+  user-select: all;
+}
+
+.eventos-integracion {
+  margin-top: 14px;
+  border-top: 1px solid var(--borde);
+  padding-top: 10px;
+}
+
+.eventos-integracion h3 {
+  margin: 12px 0 6px;
+  font-size: 14px;
+}
+
+.eventos-integracion .tabla {
+  font-size: 13px;
+}
+
+.form-llave {
+  margin-bottom: 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--borde);
+}

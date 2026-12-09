@@ -1,0 +1,325 @@
+import { fechaIso } from '../comun/fechas';
+import type { Borrador, Contexto } from './automaticos';
+import { Partida, pesos } from './motor';
+
+/** Fecha en Chile de una columna timestamptz, como AAAA-MM-DD. */
+const FECHA_CL = (columna: string) => `(${columna} AT TIME ZONE 'America/Santiago')::date::text`;
+
+const CLIENTE = (id: string) => ({ auxiliarTipo: 'cliente' as const, auxiliarId: id });
+
+/** Cuenta contable de una cuenta de tesorería; sin ella, la del banco por defecto. */
+async function cuentaTesoreria(ctx: Contexto, id: string | null): Promise<{ cuentaId: string } | 'banco'> {
+  if (!id) return 'banco';
+  const [c] = await ctx.q<{ cuenta_id: string }>(`SELECT cuenta_id FROM cuentas_tesoreria WHERE id = $1`, [id]);
+  return c ? { cuentaId: c.cuenta_id } : 'banco';
+}
+
+/** Nota de débito por intereses por mora: Debe Clientes / Haber intereses ganados (neto) e IVA débito. */
+export async function deNotaDebito(ctx: Contexto, id: string): Promise<Borrador | null> {
+  const [v] = await ctx.q<{ numero: string; tipo_documento: string; estado: string; cliente_id: string; neto: string; iva: string; total: string; fecha: string; razon_social: string }>(
+    `SELECT v.numero, v.tipo_documento, v.estado, v.cliente_id, v.neto, v.iva, v.total, ${FECHA_CL('v.creada_en')} AS fecha, c.razon_social
+       FROM ventas v JOIN clientes c ON c.id = v.cliente_id WHERE v.id = $1`,
+    [id],
+  );
+  if (!v || v.tipo_documento !== 'nota_debito' || v.estado !== 'pagada') return null;
+  const p = ctx.partida();
+  await p.debe('clientes', Number(v.total), CLIENTE(v.cliente_id));
+  await p.haber('intereses_ganados', Number(v.neto));
+  await p.haber('iva.debito', Number(v.iva));
+  return { fecha: v.fecha, glosa: `Nota de débito por intereses por mora a ${v.razon_social} (venta N° ${v.numero})`, partida: p };
+}
+
+/**
+ * Cobro a cliente: Debe según el medio (banco de su cuenta de tesorería, caja, cheques en cartera, Transbank o
+ * proveedores por compensación); Haber Clientes por las ventas y cheques protestados por los cheques regularizados.
+ */
+export async function deCobro(ctx: Contexto, id: string): Promise<Borrador | null> {
+  const [c] = await ctx.q<{ numero: string; cliente_id: string; fecha: Date | string; medio: string; estado: string; monto: string; cuenta_tesoreria_id: string | null; razon_social: string; proveedor_id: string | null }>(
+    `SELECT c.numero, c.cliente_id, c.fecha, c.medio, c.estado, c.monto, c.cuenta_tesoreria_id, cl.razon_social,
+            (SELECT p.id FROM proveedores p WHERE p.rut = cl.rut) AS proveedor_id
+       FROM cobros c JOIN clientes cl ON cl.id = c.cliente_id WHERE c.id = $1`,
+    [id],
+  );
+  if (!c || c.estado !== 'vigente') return null;
+  const aplicaciones = await ctx.q<{ cheque: boolean; monto: string }>(
+    `SELECT cheque_id IS NOT NULL AS cheque, sum(monto) AS monto FROM cobro_aplicaciones WHERE cobro_id = $1 GROUP BY 1 ORDER BY 1`,
+    [id],
+  );
+  const p = ctx.partida();
+  const monto = Number(c.monto);
+  if (c.medio === 'efectivo') await p.debe('caja', monto);
+  else if (c.medio === 'cheque') await p.debe('cheques_cartera', monto);
+  else if (c.medio === 'tarjeta') await p.debe('transbank.credito', monto);
+  else if (c.medio === 'compensacion') {
+    if (!c.proveedor_id) throw new Error('El cliente del cobro por compensación no es proveedor');
+    await p.debe('proveedores', monto, { auxiliarTipo: 'proveedor', auxiliarId: c.proveedor_id });
+  } else await p.debe(await cuentaTesoreria(ctx, c.cuenta_tesoreria_id), monto);
+  for (const a of aplicaciones) await p.haber(a.cheque ? 'cheques_protestados' : 'clientes', Number(a.monto), CLIENTE(c.cliente_id));
+  return { fecha: fechaIso(c.fecha)!, glosa: `Cobro N° ${c.numero} a ${c.razon_social} (${c.medio})`, partida: p };
+}
+
+interface FilaCheque {
+  numero: string | null;
+  banco: string | null;
+  monto: string;
+  estado: string;
+  cliente_id: string | null;
+  cuenta_tesoreria_id: string | null;
+  fecha_deposito: string | null;
+  fecha_protesto: string | null;
+  motivo_protesto: string | null;
+}
+
+const chequeDe = async (ctx: Contexto, id: string) =>
+  (
+    await ctx.q<FilaCheque>(
+      `SELECT numero, banco, monto, estado, cliente_id, cuenta_tesoreria_id, fecha_deposito::text AS fecha_deposito, fecha_protesto::text AS fecha_protesto,
+              motivo_protesto FROM cheques WHERE id = $1 AND tipo = 'recibido'`,
+      [id],
+    )
+  )[0];
+
+/** Depósito de un cheque recibido: Debe el banco / Haber cheques en cartera. */
+export async function deDepositoCheque(ctx: Contexto, id: string): Promise<Borrador | null> {
+  const ch = await chequeDe(ctx, id);
+  if (!ch?.fecha_deposito) return null;
+  const p = ctx.partida();
+  await p.debe(await cuentaTesoreria(ctx, ch.cuenta_tesoreria_id), Number(ch.monto));
+  await p.haber('cheques_cartera', Number(ch.monto));
+  return { fecha: ch.fecha_deposito, glosa: `Depósito del cheque N° ${ch.numero ?? 's/n'}${ch.banco ? ` (${ch.banco})` : ''}`, partida: p };
+}
+
+/** Protesto: Debe cheques protestados (auxiliar: el cliente) / Haber el banco (o cheques en cartera si no se depositó). */
+export async function deProtestoCheque(ctx: Contexto, id: string): Promise<Borrador | null> {
+  const ch = await chequeDe(ctx, id);
+  if (!ch || ch.estado !== 'protestado' || !ch.fecha_protesto || !ch.cliente_id) return null;
+  const p = ctx.partida();
+  await p.debe('cheques_protestados', Number(ch.monto), CLIENTE(ch.cliente_id));
+  await p.haber(ch.fecha_deposito ? await cuentaTesoreria(ctx, ch.cuenta_tesoreria_id) : 'cheques_cartera', Number(ch.monto));
+  return { fecha: ch.fecha_protesto, glosa: `Protesto del cheque N° ${ch.numero ?? 's/n'}${ch.motivo_protesto ? `: ${ch.motivo_protesto}` : ''}`, partida: p };
+}
+
+/** Traspaso de tesorería (caja chica, fondos por rendir, reposición): Debe una cuenta / Haber la otra. */
+export async function deTraspaso(ctx: Contexto, id: string): Promise<Borrador | null> {
+  const [t] = await ctx.q<{ fecha: string; cuenta_debe_id: string; cuenta_haber_id: string; monto: string; glosa: string }>(
+    `SELECT fecha::text AS fecha, cuenta_debe_id, cuenta_haber_id, monto, glosa FROM traspasos_tesoreria WHERE id = $1`,
+    [id],
+  );
+  if (!t) return null;
+  const p = ctx.partida();
+  await p.debe({ cuentaId: t.cuenta_debe_id }, Number(t.monto), { glosa: t.glosa });
+  await p.haber({ cuentaId: t.cuenta_haber_id }, Number(t.monto), { glosa: t.glosa });
+  return { fecha: t.fecha, glosa: t.glosa, partida: p };
+}
+
+/**
+ * Rendición de gastos: Debe la cuenta de la categoría de cada gasto (con su centro de costo) e IVA crédito de las
+ * facturas; Haber la caja chica o fondos por rendir.
+ */
+export async function deRendicion(ctx: Contexto, id: string): Promise<Borrador | null> {
+  const [r] = await ctx.q<{ numero: string; tipo: string; rendida_en: string | null; cuenta_id: string; responsable_nombre: string | null }>(
+    `SELECT r.numero, r.tipo, r.rendida_en::text AS rendida_en, ct.cuenta_id, r.responsable_nombre
+       FROM rendiciones r JOIN cuentas_tesoreria ct ON ct.id = r.cuenta_tesoreria_id WHERE r.id = $1`,
+    [id],
+  );
+  if (!r?.rendida_en) return null;
+  const gastos = await ctx.q<{ categoria_gasto_id: string; tipo_documento: string; neto: string; iva: string; total: string; centro_costo_id: string | null }>(
+    `SELECT categoria_gasto_id, tipo_documento, neto, iva, total, centro_costo_id FROM rendicion_gastos WHERE rendicion_id = $1 ORDER BY fecha, id`,
+    [id],
+  );
+  if (!gastos.length) return null;
+  const p = ctx.partida();
+  let total = 0;
+  for (const g of gastos) {
+    const factura = g.tipo_documento === 'factura';
+    await p.debe('gasto', factura ? Number(g.neto) : Number(g.total), { referenciaId: g.categoria_gasto_id, centroCostoId: g.centro_costo_id });
+    if (factura) await p.debe('iva.credito', Number(g.iva));
+    total += Number(g.total);
+  }
+  if (r.tipo === 'caja_chica') await p.haber({ cuentaId: r.cuenta_id }, total);
+  else await p.haber('fondos_por_rendir', total, { glosa: r.responsable_nombre ? `Rinde: ${r.responsable_nombre}` : null });
+  const quien = r.tipo === 'caja_chica' ? 'de caja chica' : `de fondos por rendir${r.responsable_nombre ? ` de ${r.responsable_nombre}` : ''}`;
+  return { fecha: r.rendida_en, glosa: `Rendición N° ${r.numero} ${quien}`, partida: p };
+}
+
+/** Desembolso de un crédito bancario: Debe el banco / Haber préstamos bancarios. */
+export async function deCreditoBancario(ctx: Contexto, id: string): Promise<Borrador | null> {
+  const [c] = await ctx.q<{ banco: string; numero: string | null; capital: string; fecha: string; estado: string; cuenta_tesoreria_id: string }>(
+    `SELECT banco, numero, capital, fecha_inicio::text AS fecha, estado, cuenta_tesoreria_id FROM creditos_bancarios WHERE id = $1`,
+    [id],
+  );
+  if (!c || c.estado === 'anulado') return null;
+  const p = ctx.partida();
+  await p.debe(await cuentaTesoreria(ctx, c.cuenta_tesoreria_id), Number(c.capital));
+  await p.haber('creditos_bancarios', Number(c.capital));
+  return { fecha: c.fecha, glosa: `Desembolso del crédito ${c.numero ? `N° ${c.numero} ` : ''}de ${c.banco}`, partida: p };
+}
+
+/** Cuota de crédito (id = credito:numero): Debe préstamos bancarios (capital) e intereses pagados / Haber banco. */
+export async function deCuotaCredito(ctx: Contexto, id: string): Promise<Borrador | null> {
+  const [creditoId, n] = id.split(':');
+  if (!creditoId || !n || !/^\d+$/.test(n) || !/^[0-9a-f-]{36}$/i.test(creditoId)) return null;
+  const [c] = await ctx.q<{ capital: string; interes: string; cuota: string; pagada_en: string | null; banco: string; numero: string | null; cuotas: number; cuenta_tesoreria_id: string }>(
+    `SELECT cc.capital, cc.interes, cc.cuota, cc.pagada_en::text AS pagada_en, cb.banco, cb.numero, cb.cuotas, cb.cuenta_tesoreria_id
+       FROM credito_cuotas cc JOIN creditos_bancarios cb ON cb.id = cc.credito_id WHERE cc.credito_id = $1::uuid AND cc.numero = $2`,
+    [creditoId, Number(n)],
+  );
+  if (!c?.pagada_en) return null;
+  const p = ctx.partida();
+  await p.debe('creditos_bancarios', Number(c.capital));
+  await p.debe('intereses_pagados', Number(c.interes));
+  await p.haber(await cuentaTesoreria(ctx, c.cuenta_tesoreria_id), Number(c.cuota));
+  return { fecha: c.pagada_en, glosa: `Cuota ${n}/${c.cuotas} del crédito ${c.numero ? `N° ${c.numero} ` : ''}de ${c.banco}`, partida: p };
+}
+
+/** Inversión: Debe inversiones / Haber el banco de origen. */
+export async function deInversion(ctx: Contexto, id: string): Promise<Borrador | null> {
+  const [i] = await ctx.q<{ tipo: string; institucion: string; monto: string; fecha: string; estado: string; cuenta_tesoreria_id: string }>(
+    `SELECT tipo, institucion, monto, fecha_inicio::text AS fecha, estado, cuenta_tesoreria_id FROM inversiones WHERE id = $1`,
+    [id],
+  );
+  if (!i || i.estado === 'anulada') return null;
+  const p = ctx.partida();
+  await p.debe('inversiones', Number(i.monto));
+  await p.haber(await cuentaTesoreria(ctx, i.cuenta_tesoreria_id), Number(i.monto));
+  return { fecha: i.fecha, glosa: `${i.tipo === 'deposito_plazo' ? 'Depósito a plazo' : 'Fondo mutuo'} en ${i.institucion}`, partida: p };
+}
+
+/** Rescate: Debe el banco (lo recibido) / Haber inversiones (capital) e intereses ganados (o Debe intereses pagados si se perdió). */
+export async function deRescateInversion(ctx: Contexto, id: string): Promise<Borrador | null> {
+  const [i] = await ctx.q<{ institucion: string; monto: string; monto_recibido: string | null; fecha: string | null; estado: string; cuenta_tesoreria_id: string }>(
+    `SELECT institucion, monto, monto_recibido, fecha_rescate::text AS fecha, estado, cuenta_tesoreria_id FROM inversiones WHERE id = $1`,
+    [id],
+  );
+  if (!i || i.estado !== 'rescatada' || !i.fecha || i.monto_recibido === null) return null;
+  const p = ctx.partida();
+  const recibido = Number(i.monto_recibido);
+  const capital = Number(i.monto);
+  await p.debe(await cuentaTesoreria(ctx, i.cuenta_tesoreria_id), recibido);
+  await p.haber('inversiones', capital);
+  if (recibido > capital) await p.haber('intereses_ganados', recibido - capital);
+  if (recibido < capital) await p.debe('intereses_pagados', capital - recibido);
+  return { fecha: i.fecha, glosa: `Rescate de la inversión en ${i.institucion}`, partida: p };
+}
+
+/** Castigo de una deuda incobrable: Debe deudores incobrables / Haber Clientes. */
+export async function deCastigo(ctx: Contexto, id: string): Promise<Borrador | null> {
+  const [k] = await ctx.q<{ fecha: string; monto: string; motivo: string; cliente_id: string; numero: string }>(
+    `SELECT k.fecha::text AS fecha, k.monto, k.motivo, v.cliente_id, v.numero FROM castigos k JOIN ventas v ON v.id = k.venta_id WHERE k.id = $1`,
+    [id],
+  );
+  if (!k) return null;
+  const p = ctx.partida();
+  await p.debe('deudores_incobrables', Number(k.monto));
+  await p.haber('clientes', Number(k.monto), CLIENTE(k.cliente_id));
+  return { fecha: k.fecha, glosa: `Castigo de la venta N° ${k.numero}: ${k.motivo}`, partida: p };
+}
+
+interface FilaCesion {
+  fecha: string;
+  fecha_pago_deudor: string | null;
+  monto_cedido: string;
+  monto_anticipado: string;
+  costo: string;
+  con_responsabilidad: boolean;
+  factoring_nombre: string;
+  factoring_cliente_id: string | null;
+  cliente_id: string;
+  numero: string;
+  estado: string;
+  cuenta_tesoreria_id: string | null;
+}
+
+const cesionDe = async (ctx: Contexto, id: string) =>
+  (
+    await ctx.q<FilaCesion>(
+      `SELECT ce.fecha::text AS fecha, ce.fecha_pago_deudor::text AS fecha_pago_deudor, ce.monto_cedido, ce.monto_anticipado, ce.costo,
+              ce.con_responsabilidad, ce.factoring_nombre, ce.estado, ce.cuenta_tesoreria_id, v.cliente_id, v.numero,
+              (SELECT c.id FROM clientes c WHERE c.rut::text = split_part(replace(ce.factoring_rut, '.', ''), '-', 1)) AS factoring_cliente_id
+         FROM cesiones ce JOIN ventas v ON v.id = ce.venta_id WHERE ce.id = $1`,
+      [id],
+    )
+  )[0];
+
+/** Lo que el factoring retiene hasta el pago del deudor: al cliente factoring si existe, si no a gastos de factoring. */
+async function agregarRemanente(p: Partida, c: FilaCesion) {
+  const remanente = Number(c.monto_cedido) - Number(c.monto_anticipado) - Number(c.costo);
+  if (remanente <= 0) return;
+  if (c.factoring_cliente_id) await p.debe('clientes', remanente, CLIENTE(c.factoring_cliente_id));
+  else await p.debe('gastos_factoring', remanente);
+}
+
+/**
+ * Cesión a factoring. Sin responsabilidad: Debe banco (anticipo), gastos de factoring (costo) y el remanente / Haber
+ * Clientes. Con responsabilidad: Debe banco y gastos de factoring / Haber obligaciones por factoring.
+ */
+export async function deCesion(ctx: Contexto, id: string): Promise<Borrador | null> {
+  const c = await cesionDe(ctx, id);
+  if (!c) return null;
+  const p = ctx.partida();
+  const anticipado = Number(c.monto_anticipado);
+  const costo = Number(c.costo);
+  await p.debe(await cuentaTesoreria(ctx, c.cuenta_tesoreria_id), anticipado);
+  await p.debe('gastos_factoring', costo);
+  if (c.con_responsabilidad) {
+    await p.haber('factoring_por_pagar', anticipado + costo);
+  } else {
+    await agregarRemanente(p, c);
+    await p.haber('clientes', Number(c.monto_cedido), CLIENTE(c.cliente_id));
+  }
+  const tipo = c.con_responsabilidad ? 'con' : 'sin';
+  return { fecha: c.fecha, glosa: `Cesión de la venta N° ${c.numero} a ${c.factoring_nombre} (${tipo} responsabilidad)`, partida: p };
+}
+
+/** El deudor pagó al factoring una factura cedida con responsabilidad: Debe obligaciones por factoring / Haber Clientes. */
+export async function deCesionPagada(ctx: Contexto, id: string): Promise<Borrador | null> {
+  const c = await cesionDe(ctx, id);
+  if (!c || !c.con_responsabilidad || c.estado !== 'pagada_por_deudor' || !c.fecha_pago_deudor) return null;
+  const p = ctx.partida();
+  await p.debe('factoring_por_pagar', Number(c.monto_anticipado) + Number(c.costo));
+  await agregarRemanente(p, c);
+  await p.haber('clientes', Number(c.monto_cedido), CLIENTE(c.cliente_id));
+  return { fecha: c.fecha_pago_deudor, glosa: `Venta N° ${c.numero} cedida a ${c.factoring_nombre}: pagada por el deudor`, partida: p };
+}
+
+/**
+ * Conciliación que genera asiento. Transbank: Debe banco, comisión neta e IVA de la comisión / Haber Transbank por
+ * cobrar de cada medio. Depósito de efectivo: Debe banco / Haber efectivo en tránsito. Regla o cuenta elegida: la
+ * cuenta contra el banco según el signo del movimiento.
+ */
+export async function deConciliacion(ctx: Contexto, id: string): Promise<Borrador | null> {
+  const [c] = await ctx.q<{ regla: string; estado: string; detalle: Record<string, any>; cuenta_id: string | null; fecha: string; glosa: string; monto: string; banco: string }>(
+    `SELECT co.regla, co.estado, co.detalle, co.cuenta_id, mb.fecha::text AS fecha, mb.glosa, mb.monto, ct.cuenta_id AS banco
+       FROM conciliaciones co JOIN movimientos_banco mb ON mb.id = co.movimiento_id JOIN cuentas_tesoreria ct ON ct.id = mb.cuenta_tesoreria_id
+      WHERE co.id = $1`,
+    [id],
+  );
+  if (!c || c.estado !== 'confirmada') return null;
+  const p = ctx.partida();
+  const banco = { cuentaId: c.banco };
+  const monto = Number(c.monto);
+  if (c.regla === 'transbank') {
+    const d = c.detalle;
+    await p.debe(banco, monto);
+    await p.debe('comisiones_tarjetas', Number(d.comisionNeta));
+    await p.debe('iva.credito', Number(d.iva));
+    await p.haber('transbank.debito', Number(d.debito));
+    await p.haber('transbank.credito', Number(d.credito));
+    return { fecha: c.fecha, glosa: `Abono Transbank de las ventas del ${d.fechaVentas} (comisión ${pesos(Number(d.comision))})`, partida: p };
+  }
+  if (c.regla === 'deposito') {
+    await p.debe(banco, monto);
+    await p.haber('efectivo_transito', monto);
+    return { fecha: c.fecha, glosa: `Depósito de efectivo: ${c.glosa}`.slice(0, 300), partida: p };
+  }
+  if (!c.cuenta_id) return null;
+  const glosa = String(c.detalle?.glosa || c.glosa || 'Movimiento bancario').slice(0, 300);
+  if (monto > 0) {
+    await p.debe(banco, monto);
+    await p.haber({ cuentaId: c.cuenta_id }, monto, { glosa });
+  } else {
+    await p.debe({ cuentaId: c.cuenta_id }, -monto, { glosa });
+    await p.haber(banco, -monto);
+  }
+  return { fecha: c.fecha, glosa, partida: p };
+}

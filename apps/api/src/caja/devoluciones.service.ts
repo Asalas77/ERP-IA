@@ -83,8 +83,18 @@ export class DevolucionesService {
       const todoDeUnaVez = !previas.length && vendidas.every((v) => lineas.some((l) => l.linea === Number(v.linea) && Math.abs(l.cantidad - Number(v.cantidad)) < 1e-9));
       const codigoReferencia = todoDeUnaVez ? 1 : 3;
 
+      // Venta a crédito: la nota de crédito rebaja primero el saldo pendiente; solo el exceso sobre lo ya cobrado se
+      // devuelve en dinero.
+      let aplicadoSaldo = 0;
+      if (venta.condicion === 'credito' && venta.estado_cobro === 'pendiente') {
+        aplicadoSaldo = Math.min(Number(venta.saldo), totales.total);
+        const saldo = Number(venta.saldo) - aplicadoSaldo;
+        await q(`UPDATE ventas SET saldo = $2::bigint, estado_cobro = CASE WHEN $2::bigint = 0 THEN 'pagada' ELSE estado_cobro END WHERE id = $1`, [ventaId, saldo]);
+      }
+      const devuelto = totales.total - aplicadoSaldo;
+
       let turnoId: string | null = null;
-      if (d.medio === 'efectivo') {
+      if (d.medio === 'efectivo' && devuelto > 0) {
         if (!d.cajaId) throw new BadRequestException('Indica la caja de donde sale el efectivo');
         const [turno] = await q<{ id: string }>(`SELECT id FROM turnos_caja WHERE caja_id = $1 AND estado = 'abierto'`, [d.cajaId]);
         if (!turno) throw new ConflictException('La caja no tiene un turno abierto para devolver el efectivo');
@@ -92,9 +102,9 @@ export class DevolucionesService {
       }
 
       await q(
-        `INSERT INTO devoluciones (id, tenant_id, venta_id, cliente_id, codigo_referencia, motivo, total, reingresa_stock, medio, turno_id, usuario_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
-        [d.id, s.tenantId, ventaId, clienteId, codigoReferencia, d.motivo, totales.total, d.reingresaStock, d.medio, turnoId, s.usuarioId],
+        `INSERT INTO devoluciones (id, tenant_id, venta_id, cliente_id, codigo_referencia, motivo, total, reingresa_stock, medio, turno_id, usuario_id, aplicado_saldo)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+        [d.id, s.tenantId, ventaId, clienteId, codigoReferencia, d.motivo, totales.total, d.reingresaStock, d.medio, turnoId, s.usuarioId, aplicadoSaldo],
       );
       for (const [i, l] of lineas.entries()) {
         await q(`INSERT INTO devolucion_lineas (tenant_id, devolucion_id, linea, cantidad, total) VALUES ($1,$2,$3,$4,$5)`, [
@@ -110,7 +120,7 @@ export class DevolucionesService {
       if (turnoId) {
         // El efectivo devuelto sale de la caja, redondeado a $10 como todo pago en efectivo.
         await q(`INSERT INTO movimientos_caja (tenant_id, turno_id, tipo, monto, motivo, usuario_id, devolucion_id) VALUES ($1,$2,'retiro',$3,$4,$5,$6)`, [
-          s.tenantId, turnoId, redondearEfectivo(totales.total), `Devolución venta ${venta.numero}`, s.usuarioId, d.id,
+          s.tenantId, turnoId, redondearEfectivo(devuelto), `Devolución venta ${venta.numero}`, s.usuarioId, d.id,
         ]);
       }
       // Reverso de la venta por lo devuelto y del costo de lo que reingresa al stock.
@@ -135,7 +145,8 @@ export class DevolucionesService {
         id: d.id,
         ventaId: d.venta_id,
         total: Number(d.total),
-        efectivoDevuelto: d.medio === 'efectivo' ? redondearEfectivo(Number(d.total)) : null,
+        efectivoDevuelto: d.medio === 'efectivo' ? redondearEfectivo(Number(d.total) - Number(d.aplicado_saldo)) : null,
+        aplicadoSaldo: Number(d.aplicado_saldo),
         medio: d.medio,
         codigoReferencia: d.codigo_referencia,
         documento: doc ? { id: doc.id, tipoDte: Number(doc.tipo_dte), folio: doc.folio === null ? null : Number(doc.folio), estado: doc.estado, error: doc.ultimo_error } : null,

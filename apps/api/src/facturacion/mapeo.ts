@@ -109,3 +109,32 @@ export function cuerpoNotaCredito(d: {
     origen: { sistema: 'erp-ia', devolucionId: d.devolucionId },
   };
 }
+
+/**
+ * Nota de débito (56) por intereses por mora: una línea afecta con el interés neto y referencia a la factura más
+ * antigua de las que generaron el interés (código 3: corrige montos).
+ */
+export function cuerpoNotaDebito(d: {
+  ventaId: string;
+  numero: number;
+  neto: number;
+  glosa: string;
+  receptor: Receptor;
+  referencia: { tipoDte: number; folio: number; fecha: string };
+}) {
+  return {
+    idDoc: { tipoDte: 56, formaPago: 2 },
+    receptor: receptorDte(d.receptor),
+    detalle: [{ nombre: d.glosa.slice(0, 80), codigoItem: 'INTERES-MORA', unidad: 'UN', cantidad: 1, precioUnitario: d.neto }],
+    referencias: [
+      {
+        tipoDocRef: String(d.referencia.tipoDte),
+        folioRef: d.referencia.folio,
+        fechaRef: d.referencia.fecha,
+        codRef: 3,
+        razonRef: d.glosa.slice(0, 90),
+      },
+    ],
+    origen: { sistema: 'erp-ia', ventaId: d.ventaId, numero: d.numero },
+  };
+}

@@ -42,8 +42,22 @@ import { SucursalesController } from './sucursales/sucursales.controller';
 import { SucursalesService } from './sucursales/sucursales.service';
 import { TrabajosService } from './trabajos/trabajos.service';
 import { TrabajosWorker } from './trabajos/trabajos.worker';
+import { CuadraturaService } from './integracion/cuadratura.service';
+import { IntegracionController, IntegracionesController } from './integracion/integracion.controller';
+import { IntegracionService } from './integracion/integracion.service';
+import { IntegracionesService } from './integracion/integraciones.service';
+import { EntregasService, OutboxService } from './integracion/outbox.service';
+import { WebhooksService } from './integracion/webhooks.service';
 import { UsuariosController } from './usuarios/usuarios.controller';
 import { UsuariosService } from './usuarios/usuarios.service';
+import { CobranzaController } from './cobranza/cobranza.controller';
+import { CobranzaService } from './cobranza/cobranza.service';
+import { CobrosService } from './cobranza/cobros.service';
+import { ConciliacionService } from './tesoreria/conciliacion.service';
+import { NominasService } from './tesoreria/nominas.service';
+import { OperacionesTesoreriaService } from './tesoreria/operaciones.service';
+import { NominasController, TesoreriaController } from './tesoreria/tesoreria.controller';
+import { TesoreriaService } from './tesoreria/tesoreria.service';
 
 @Module({
   imports: [JwtModule.register({})],
@@ -65,6 +79,11 @@ import { UsuariosService } from './usuarios/usuarios.service';
     ComprasController,
     ContabilidadController,
     FacturacionController,
+    IntegracionController,
+    IntegracionesController,
+    TesoreriaController,
+    NominasController,
+    CobranzaController,
   ],
   providers: [
     { provide: DbService, useFactory: crearDb },
@@ -83,6 +102,12 @@ import { UsuariosService } from './usuarios/usuarios.service';
     StockService,
     TurnosService,
     VentasService,
+    CobrosService,
+    CobranzaService,
+    ConciliacionService,
+    TesoreriaService,
+    OperacionesTesoreriaService,
+    NominasService,
     DevolucionesService,
     CotizacionesService,
     RestauranteService,
@@ -95,6 +120,12 @@ import { UsuariosService } from './usuarios/usuarios.service';
     ClientesService,
     ApiSiiCliente,
     FacturacionService,
+    OutboxService,
+    EntregasService,
+    WebhooksService,
+    CuadraturaService,
+    IntegracionService,
+    IntegracionesService,
     { provide: APP_GUARD, useClass: SesionGuard },
   ],
 })

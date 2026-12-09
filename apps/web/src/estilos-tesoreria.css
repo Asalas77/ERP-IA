@@ -1,0 +1,275 @@
+/* Tesorería y cobranza: cuentas, conciliación bancaria, flujo de caja y crédito a clientes. */
+
+/* Tarjetas por cuenta */
+.tarjetas-tesoreria {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 14px;
+}
+
+.tarjeta-cuenta h2 a {
+  color: var(--texto);
+  text-decoration: none;
+}
+
+.tarjeta-cuenta h2 a:hover {
+  color: var(--acento-texto);
+  text-decoration: underline;
+}
+
+.tarjeta-cuenta .tarjeta-encabezado p {
+  margin: 2px 0 0;
+}
+
+.saldos-cuenta {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 16px;
+  margin: 0;
+}
+
+.saldos-cuenta dt {
+  color: var(--tenue);
+  font-size: 14px;
+}
+
+.saldos-cuenta dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.pie-cuenta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--borde);
+}
+
+.cifras.cifras-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
+/* Movimientos del banco: el color de la fila dice en qué va la conciliación. */
+.barra-banco {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.barra-banco p {
+  margin: 0;
+}
+
+.barra-banco .acciones-linea {
+  flex-wrap: wrap;
+}
+
+.tabla-movimientos tr.mov-conciliado td {
+  background: var(--exito-suave);
+}
+
+.tabla-movimientos tr.mov-propuesto td {
+  background: var(--aviso-suave);
+}
+
+.tabla-movimientos tr.mov-pendiente td {
+  background: var(--superficie);
+}
+
+.tabla-movimientos tr.mov-ignorado td {
+  color: var(--tenue);
+}
+
+.celda-conciliacion {
+  min-width: 220px;
+}
+
+.celda-conciliacion .chico {
+  margin-top: 4px;
+}
+
+.vista-cartola {
+  max-height: 280px;
+  overflow: auto;
+}
+
+.vista-cartola td {
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+/* Conciliación manual: candidatos como opciones grandes. */
+.lista-candidatos {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 340px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.candidato {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-chico);
+  cursor: pointer;
+}
+
+.candidato:hover {
+  border-color: var(--acento);
+}
+
+.candidato.elegido {
+  border-color: var(--acento);
+  background: var(--acento-suave);
+}
+
+/* Informe de conciliación */
+.cuadro-conciliacion {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 8px 24px;
+  margin: 0;
+}
+
+.cuadro-conciliacion dd {
+  margin: 0;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.cuadro-conciliacion .total {
+  padding-top: 8px;
+  border-top: 1px solid var(--borde);
+  font-weight: 700;
+}
+
+/* Cheques */
+.pestanas {
+  max-width: 480px;
+}
+
+/* Créditos: la tabla de cuotas se abre bajo la fila del crédito. */
+.fila-detalle > td {
+  padding: 0 16px 16px !important;
+  background: var(--gris-suave);
+}
+
+.tabla-cuotas {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+}
+
+.tabla-cuotas .tabla {
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-chico);
+  background: var(--superficie);
+}
+
+/* Flujo de caja: barras horizontales del saldo acumulado. */
+.selector-plazo {
+  min-width: 260px;
+}
+
+.barras-flujo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.barra-flujo {
+  display: grid;
+  grid-template-columns: 110px 1fr 130px;
+  align-items: center;
+  gap: 10px;
+}
+
+.barra-pista {
+  height: 14px;
+  overflow: hidden;
+  border-radius: 7px;
+  background: var(--gris-suave);
+}
+
+.barra-valor {
+  height: 100%;
+  min-width: 2px;
+  border-radius: 7px;
+  background: var(--acento);
+}
+
+.barra-valor.negativa {
+  background: var(--peligro);
+}
+
+tr.semana-negativa td {
+  background: var(--peligro-suave);
+}
+
+/* Nóminas */
+.lista-nomina {
+  max-height: 380px;
+  overflow-y: auto;
+}
+
+/* Crédito de clientes (formulario de clientes y ficha de cobranza) */
+.grupo-credito {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-chico);
+}
+
+.grupo-credito legend {
+  padding: 0 6px;
+  font-weight: 600;
+}
+
+/* POS: venta a crédito en el cobro */
+.cobro-credito {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-chico);
+  background: var(--gris-suave);
+}
+
+.cobro-credito .casilla {
+  font-weight: 600;
+}
+
+@media (max-width: 760px) {
+  .cifras.cifras-4 {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .barra-flujo {
+    grid-template-columns: 80px 1fr 100px;
+  }
+}
+
+@media print {
+  .tabla-movimientos tr td,
+  tr.semana-negativa td {
+    background: none !important;
+  }
+}

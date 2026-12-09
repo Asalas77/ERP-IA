@@ -155,6 +155,14 @@ export interface Cliente {
   telefono: string | null;
   /** Tiene giro, dirección y comuna: se le puede facturar. */
   facturable: boolean;
+  /** Crédito: 0 = solo contado. Vienen desde la tesorería (C3). */
+  limiteCredito?: number;
+  diasCredito?: number;
+  bloqueado?: boolean;
+  motivoBloqueo?: string | null;
+  activo?: boolean;
+  /** Deuda vigente: saldo de facturas a crédito pendientes más cheques protestados. */
+  deuda?: number;
 }
 
 export interface Documento {

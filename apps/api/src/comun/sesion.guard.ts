@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { Permiso, tienePermiso } from '../permisos/catalogo';
 import { DbService } from './db.service';
-import { META_PERMISOS, META_PUBLICO, META_SOLO_SESION, Sesion } from './decoradores';
+import { META_INTEGRACION, META_PERMISOS, META_PUBLICO, META_SOLO_SESION, Sesion } from './decoradores';
 import { cargarSesion } from './sesion';
 
 export interface PayloadToken {
@@ -27,6 +27,8 @@ export class SesionGuard implements CanActivate {
   async canActivate(ctx: ExecutionContext): Promise<boolean> {
     const destinos = [ctx.getHandler(), ctx.getClass()];
     if (this.reflector.getAllAndOverride<boolean>(META_PUBLICO, destinos)) return true;
+    // Las rutas de integración las autentica LlaveGuard (con llave, no con sesión), que corre después de este guard.
+    if (this.reflector.getAllAndOverride<string | undefined>(META_INTEGRACION, destinos) !== undefined) return true;
     const requeridos = this.reflector.getAllAndOverride<Permiso[] | undefined>(META_PERMISOS, destinos);
     const soloSesion = this.reflector.getAllAndOverride<boolean | undefined>(META_SOLO_SESION, destinos);
     if (!requeridos && !soloSesion) throw new ForbiddenException('Esta ruta no declara sus permisos');

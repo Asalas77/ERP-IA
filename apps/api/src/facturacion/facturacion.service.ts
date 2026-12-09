@@ -7,7 +7,7 @@ import { Sesion } from '../comun/decoradores';
 import { TrabajosService } from '../trabajos/trabajos.service';
 import { TrabajosWorker } from '../trabajos/trabajos.worker';
 import { ApiSiiCliente, DocumentoApiSii, ErrorApiSii, ItemEstadoApiSii } from './api-sii.cliente';
-import { cuerpoNotaCredito, cuerpoVenta, LineaDocumento, Receptor } from './mapeo';
+import { cuerpoNotaCredito, cuerpoNotaDebito, cuerpoVenta, LineaDocumento, Receptor } from './mapeo';
 import { cifrar, descifrar } from './secretos';
 
 export const DatosTributariosSchema = z.object({
@@ -360,6 +360,15 @@ export class FacturacionService {
   // ---------- Internos ----------
 
   private async cuerpo(q: Q, doc: Record<string, any>) {
+    if (doc.venta_id && Number(doc.tipo_dte) === 56) {
+      const [v] = await q<Record<string, any>>(`SELECT * FROM ventas WHERE id = $1`, [doc.venta_id]);
+      const [ref] = await q<Record<string, any>>(`SELECT tipo_dte, folio, fecha_emision FROM documentos WHERE id = $1`, [doc.documento_referencia_id]);
+      if (!ref?.folio) throw new ConflictException('La factura de referencia todavía no tiene folio');
+      return cuerpoNotaDebito({
+        ventaId: v.id, numero: Number(v.numero), neto: Number(v.neto), glosa: 'Intereses por mora', receptor: await this.receptor(q, v.cliente_id),
+        referencia: { tipoDte: Number(ref.tipo_dte), folio: Number(ref.folio), fecha: fechaIso(ref.fecha_emision)! },
+      });
+    }
     if (doc.venta_id) {
       const [v] = await q<Record<string, any>>(`SELECT * FROM ventas WHERE id = $1`, [doc.venta_id]);
       const lineas = await this.lineasVenta(q, doc.venta_id);

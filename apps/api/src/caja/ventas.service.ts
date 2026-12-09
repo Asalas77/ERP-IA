@@ -1,9 +1,12 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { hoyEnChile } from '../comun/fechas';
+import { fechaIso, hoyEnChile, sumarDias } from '../comun/fechas';
 import { calcularCobro } from '@erpia/dominio';
 import { z } from 'zod';
+import { AuditoriaService } from '../auditoria/auditoria.service';
+import { deudaCliente } from '../cobranza/credito';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
+import { tienePermiso } from '../permisos/catalogo';
 import { contabilizar } from '../contabilidad/automaticos';
 import { FacturacionService } from '../facturacion/facturacion.service';
 import { tipoDte } from '../facturacion/mapeo';
@@ -32,6 +35,10 @@ export const VentaSchema = z.object({
       }),
     )
     .max(6),
+  /** A crédito: solo factura con cliente; los pagos son el abono inicial (pueden faltar). */
+  condicion: z.enum(['contado', 'credito']).default('contado'),
+  /** Con el permiso credito.autorizar: vender a crédito sobre el límite o a un cliente bloqueado. */
+  autorizarSobreLimite: z.boolean().default(false),
 });
 
 const pesos = (n: number) => `$${n.toLocaleString('es-CL')}`;
@@ -42,6 +49,7 @@ export class VentasService {
   constructor(
     private readonly db: DbService,
     private readonly facturacion: FacturacionService,
+    private readonly auditoria: AuditoriaService,
   ) {}
 
   /**
@@ -75,30 +83,41 @@ export class VentasService {
       d.pagos.forEach((p) => {
         if (p.medio !== 'efectivo' && p.recibido !== undefined) throw new BadRequestException('Solo el efectivo lleva monto recibido');
       });
-      const sinEfectivo = d.pagos.filter((p) => p.medio !== 'efectivo').reduce((t, p) => t + p.monto, 0);
-      if (sinEfectivo > aCobrar) throw new BadRequestException(`Los pagos con tarjeta o transferencia superan el total de ${pesos(aCobrar)}`);
-      const cobro = calcularCobro(aCobrar, sinEfectivo);
-      if (cobro.efectivoACobrar > 0) {
-        if (!efectivo.length) throw new BadRequestException(`Falta pagar ${pesos(cobro.efectivoExacto)}`);
-        if (efectivo[0].monto !== cobro.efectivoACobrar) {
-          throw new BadRequestException(`El pago en efectivo debe ser de ${pesos(cobro.efectivoACobrar)} (redondeado a $10)`);
+      let redondeo = 0;
+      let credito: { saldo: number; vencimiento: string; estadoCobro: 'pendiente' | 'pagada' } | null = null;
+      if (d.condicion === 'credito') {
+        // A crédito los pagos son un abono: pueden faltar o cubrir solo una parte, pero nunca más que el total.
+        const pagado = d.pagos.reduce((t, p) => t + p.monto, 0);
+        if (pagado > aCobrar) throw new BadRequestException(`Los pagos superan el total de ${pesos(aCobrar)}`);
+        if (efectivo.length && (efectivo[0].recibido ?? efectivo[0].monto) < efectivo[0].monto) throw new BadRequestException('El efectivo recibido no alcanza');
+        credito = await this.validarCredito(q, s, d, aCobrar - pagado);
+      } else {
+        const sinEfectivo = d.pagos.filter((p) => p.medio !== 'efectivo').reduce((t, p) => t + p.monto, 0);
+        if (sinEfectivo > aCobrar) throw new BadRequestException(`Los pagos con tarjeta o transferencia superan el total de ${pesos(aCobrar)}`);
+        const cobro = calcularCobro(aCobrar, sinEfectivo);
+        if (cobro.efectivoACobrar > 0) {
+          if (!efectivo.length) throw new BadRequestException(`Falta pagar ${pesos(cobro.efectivoExacto)}`);
+          if (efectivo[0].monto !== cobro.efectivoACobrar) {
+            throw new BadRequestException(`El pago en efectivo debe ser de ${pesos(cobro.efectivoACobrar)} (redondeado a $10)`);
+          }
+          if ((efectivo[0].recibido ?? efectivo[0].monto) < efectivo[0].monto) throw new BadRequestException('El efectivo recibido no alcanza');
+        } else if (efectivo.length) {
+          throw new BadRequestException('La venta ya está pagada con los otros medios: quita el efectivo');
         }
-        if ((efectivo[0].recibido ?? efectivo[0].monto) < efectivo[0].monto) throw new BadRequestException('El efectivo recibido no alcanza');
-      } else if (efectivo.length) {
-        throw new BadRequestException('La venta ya está pagada con los otros medios: quita el efectivo');
+        // Cuando el redondeo a $10 deja el efectivo en cero, la diferencia (de 1 a 5 pesos) se descuenta en la caja.
+        redondeo = cobro.redondeo;
       }
-      // Cuando el redondeo a $10 deja el efectivo en cero, la diferencia (de 1 a 5 pesos) se descuenta en la caja.
-      const redondeo = cobro.redondeo;
 
       const numero = await siguiente(q, s.tenantId, 'venta');
       const pedido = turno.modo_pos === 'restaurante' ? await siguiente(q, s.tenantId, `pedido:${turno.sucursal_id}:${hoyEnChile()}`) : null;
       await q(
         `INSERT INTO ventas (id, tenant_id, numero, sucursal_id, caja_id, turno_id, vendedor_id, tipo_documento, descuento, neto, exento, iva, total, redondeo,
-                             cliente_id, propina, pedido, cotizacion_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+                             cliente_id, propina, pedido, cotizacion_id, condicion, vencimiento, saldo, estado_cobro)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
         [
           d.id, s.tenantId, numero, turno.sucursal_id, d.cajaId, turno.id, s.usuarioId, d.tipoDocumento, totales.descuento, totales.neto, totales.exento,
-          totales.iva, totales.total, redondeo, d.clienteId ?? null, d.propina, pedido, d.cotizacionId ?? null,
+          totales.iva, totales.total, redondeo, d.clienteId ?? null, d.propina, pedido, d.cotizacionId ?? null, d.condicion, credito?.vencimiento ?? null,
+          credito?.saldo ?? 0, credito?.estadoCobro ?? null,
         ],
       );
       await q(
@@ -148,6 +167,36 @@ export class VentasService {
     return this.obtener(s, d.id);
   }
 
+  /**
+   * Venta a crédito: solo factura con cliente. Si el cliente está bloqueado o la deuda vigente más este saldo supera su
+   * límite, se rechaza con 409; quien tiene credito.autorizar puede pasar con autorizarSobreLimite, y queda auditado.
+   */
+  private async validarCredito(q: Q, s: Sesion, d: z.infer<typeof VentaSchema>, saldo: number) {
+    if (d.tipoDocumento !== 'factura' || !d.clienteId) throw new BadRequestException('Solo se vende a crédito con factura y cliente');
+    const [c] = await q<{ razon_social: string; limite_credito: string; dias_credito: number; bloqueado: boolean; motivo_bloqueo: string | null; activo: boolean }>(
+      `SELECT razon_social, limite_credito, dias_credito, bloqueado, motivo_bloqueo, activo FROM clientes WHERE id = $1 FOR UPDATE`,
+      [d.clienteId],
+    );
+    if (!c.activo) throw new BadRequestException(`El cliente ${c.razon_social} está inactivo`);
+    const vencimiento = sumarDias(hoyEnChile(), Number(c.dias_credito));
+    if (saldo <= 0) return { saldo: 0, vencimiento, estadoCobro: 'pagada' as const };
+    const deuda = await deudaCliente(q, d.clienteId);
+    const limite = Number(c.limite_credito);
+    const disponible = Math.max(0, limite - deuda);
+    let problema: string | null = null;
+    if (c.bloqueado) problema = `El cliente ${c.razon_social} está bloqueado${c.motivo_bloqueo ? ` (${c.motivo_bloqueo})` : ''}: deuda ${pesos(deuda)}, disponible ${pesos(disponible)}`;
+    else if (limite === 0) problema = `El cliente ${c.razon_social} no tiene crédito aprobado: deuda ${pesos(deuda)}, disponible ${pesos(0)}`;
+    else if (deuda + saldo > limite) problema = `La venta supera el límite de crédito de ${c.razon_social}: deuda ${pesos(deuda)}, disponible ${pesos(disponible)}, esta venta deja ${pesos(saldo)} por cobrar`;
+    if (problema) {
+      if (!d.autorizarSobreLimite || !tienePermiso(s, 'credito.autorizar')) throw new ConflictException(problema);
+      await this.auditoria.registrar(q, {
+        tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'venta', entidadId: d.id, accion: 'autorizar_credito',
+        cambios: { clienteId: d.clienteId, deuda, limite, saldo, bloqueado: c.bloqueado, motivo: problema }, ip: s.ip,
+      });
+    }
+    return { saldo, vencimiento, estadoCobro: 'pendiente' as const };
+  }
+
   /** Bloquea la cotización y devuelve sus precios, si sigue vigente. */
   private async tomarCotizacion(q: Q, id: string): Promise<PreciosCotizados> {
     const [c] = await q<{ estado: string; vencida: boolean; numero: string }>(
@@ -183,7 +232,7 @@ export class VentasService {
   private async obtenerEn(q: Q, id: string) {
     const [v] = await q<Record<string, any>>(
       `SELECT v.*, u.nombre AS vendedor, c.nombre AS caja, su.nombre AS sucursal
-         FROM ventas v JOIN usuarios u ON u.id = v.vendedor_id JOIN cajas c ON c.id = v.caja_id JOIN sucursales su ON su.id = v.sucursal_id
+         FROM ventas v JOIN usuarios u ON u.id = v.vendedor_id LEFT JOIN cajas c ON c.id = v.caja_id JOIN sucursales su ON su.id = v.sucursal_id
         WHERE v.id = $1`,
       [id],
     );
@@ -226,6 +275,10 @@ export class VentasService {
       cotizacionId: v.cotizacion_id,
       comandas: comandas.map((c) => ({ estacion: c.estacion, lineas: c.lineas })),
       totalCobrado: Number(v.total) + Number(v.propina) + Number(v.redondeo),
+      condicion: v.condicion as 'contado' | 'credito',
+      vencimiento: fechaIso(v.vencimiento),
+      saldo: Number(v.saldo),
+      estadoCobro: (v.estado_cobro ?? null) as string | null,
       pagos: pagos.map((p) => ({
         medio: p.medio, monto: Number(p.monto), recibido: p.recibido === null ? null : Number(p.recibido), vuelto: p.vuelto === null ? null : Number(p.vuelto), referencia: p.referencia,
       })),

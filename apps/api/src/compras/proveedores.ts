@@ -22,6 +22,7 @@ export const ProveedorSchema = z.object({
   banco: textoOpcional(40),
   tipoCuenta: z.enum(['corriente', 'vista', 'ahorro']).nullish().transform((v) => v ?? null),
   numeroCuenta: textoOpcional(30),
+  emailPagos: z.string().trim().email().max(80).nullish().transform((v) => v || null),
   categoriaGastoId: z.string().uuid().nullish().transform((v) => v ?? null),
 });
 export const ActualizarProveedorSchema = ProveedorSchema.omit({ rut: true }).partial().extend({ activo: z.boolean().optional() });
@@ -40,6 +41,7 @@ export const aProveedor = (p: Record<string, any>) => ({
   banco: p.banco as string | null,
   tipoCuenta: p.tipo_cuenta as string | null,
   numeroCuenta: p.numero_cuenta as string | null,
+  emailPagos: (p.email_pagos ?? null) as string | null,
   categoriaGastoId: p.categoria_gasto_id as string | null,
   activo: p.activo as boolean,
 });
@@ -62,7 +64,7 @@ export async function proveedorPorRut(q: Q, tenantId: string, rut: { cuerpo: num
 const COLUMNAS: Record<string, string> = {
   razonSocial: 'razon_social', giro: 'giro', direccion: 'direccion', comuna: 'comuna', email: 'email', telefono: 'telefono',
   contacto: 'contacto', diasCredito: 'dias_credito', banco: 'banco', tipoCuenta: 'tipo_cuenta', numeroCuenta: 'numero_cuenta',
-  categoriaGastoId: 'categoria_gasto_id', activo: 'activo',
+  categoriaGastoId: 'categoria_gasto_id', activo: 'activo', emailPagos: 'email_pagos',
 };
 
 @Injectable()
@@ -98,11 +100,11 @@ export class ProveedoresService {
       if (existe) throw new ConflictException('Ya hay un proveedor con ese RUT');
       const [p] = await q(
         `INSERT INTO proveedores (tenant_id, rut, dv, razon_social, giro, direccion, comuna, email, telefono, contacto, dias_credito,
-                                  banco, tipo_cuenta, numero_cuenta, categoria_gasto_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
+                                  banco, tipo_cuenta, numero_cuenta, categoria_gasto_id, email_pagos)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
         [
           s.tenantId, d.rut.cuerpo, d.rut.dv, d.razonSocial, d.giro, d.direccion, d.comuna, d.email, d.telefono, d.contacto,
-          d.diasCredito, d.banco, d.tipoCuenta, d.numeroCuenta, d.categoriaGastoId,
+          d.diasCredito, d.banco, d.tipoCuenta, d.numeroCuenta, d.categoriaGastoId, d.emailPagos,
         ],
       );
       await this.auditoria.registrar(q, {

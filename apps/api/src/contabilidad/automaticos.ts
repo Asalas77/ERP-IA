@@ -3,9 +3,18 @@ import { Q } from '../comun/db.service';
 import { fechaIso, hoyEnChile } from '../comun/fechas';
 import { Determinacion, Partida, pesos, prorratear, registrarAsiento, reversarAsiento } from './motor';
 import { asegurarPlan, ClaveDeterminacion, crearCentrosDeSucursales } from './plan';
+import {
+  deCastigo, deCesion, deCesionPagada, deCobro, deConciliacion, deCreditoBancario, deCuotaCredito, deDepositoCheque, deInversion, deNotaDebito,
+  deProtestoCheque, deRendicion, deRescateInversion, deTraspaso,
+} from './automaticos-tesoreria';
 
 /** Hechos que generan un asiento automático. `origen` del asiento = `tipo` del hecho. */
-export const ORIGENES = ['venta', 'turno', 'movimiento_caja', 'devolucion', 'movimiento_stock', 'recepcion', 'compra', 'pago_proveedor'] as const;
+export const ORIGENES = [
+  'venta', 'turno', 'movimiento_caja', 'devolucion', 'movimiento_stock', 'recepcion', 'compra', 'pago_proveedor',
+  // Hito C3: tesorería y cobranza.
+  'nota_debito', 'cobro', 'deposito_cheque', 'protesto_cheque', 'traspaso', 'rendicion', 'credito_bancario', 'cuota_credito',
+  'inversion', 'rescate_inversion', 'castigo', 'cesion', 'cesion_pagada', 'conciliacion',
+] as const;
 export type Origen = (typeof ORIGENES)[number];
 
 export interface Hecho {
@@ -28,14 +37,14 @@ const ETIQUETA_COMPRA: Record<string, string> = {
   nota_credito: 'Nota de crédito', boleta_honorarios: 'Boleta de honorarios', boleta: 'Boleta', sin_documento: 'Gasto sin documento',
 };
 
-interface Borrador {
+export interface Borrador {
   fecha: string;
   glosa: string;
   partida: Partida;
 }
 
 /** Contexto de una contabilización: determinación con caché y centros de costo por sucursal. */
-class Contexto {
+export class Contexto {
   readonly det: Determinacion;
   private readonly centros = new Map<string, string | null>();
 
@@ -112,7 +121,7 @@ export async function anularContabilizacion(q: Q, tenantId: string, hecho: Hecho
  * producto), exentas, IVA débito y propinas. Con cliente (factura), el total pasa por Clientes con su auxiliar. El
  * redondeo del efectivo va a faltantes o sobrantes. Después, el costo de lo vendido desde el kardex.
  */
-async function agregarVentas(ctx: Contexto, p: Partida, ventaIds: string[], centroCostoId: string | null, cliente: string | null) {
+async function agregarVentas(ctx: Contexto, p: Partida, ventaIds: string[], centroCostoId: string | null, cliente: string | null, aCredito = 0) {
   const q = ctx.q;
   const [t] = await q<{ neto: string; exento: string; iva: string; propina: string }>(
     `SELECT COALESCE(sum(neto), 0) AS neto, COALESCE(sum(exento), 0) AS exento, COALESCE(sum(iva), 0) AS iva, COALESCE(sum(propina), 0) AS propina
@@ -130,8 +139,9 @@ async function agregarVentas(ctx: Contexto, p: Partida, ventaIds: string[], cent
   await p.haber('propinas', Number(t.propina));
   const documento = Number(t.neto) + Number(t.exento) + Number(t.iva) + Number(t.propina);
   if (cliente) {
+    // La factura se carga al cliente y lo pagado al vender se abona; a crédito, el saldo queda en Clientes.
     await p.debe('clientes', documento, { auxiliarTipo: 'cliente', auxiliarId: cliente });
-    await p.haber('clientes', documento, { auxiliarTipo: 'cliente', auxiliarId: cliente });
+    await p.haber('clientes', Math.max(0, documento - aCredito), { auxiliarTipo: 'cliente', auxiliarId: cliente });
   }
   const pagos = await q<{ medio: string; monto: string }>(
     `SELECT medio, sum(monto) AS monto FROM pagos WHERE venta_id = ANY($1::uuid[]) GROUP BY medio ORDER BY medio`,
@@ -183,15 +193,21 @@ async function agregarCosto(ctx: Contexto, p: Partida, origen: 'venta' | 'devolu
 
 /** Venta con factura: su propio asiento, con el cliente como auxiliar. */
 async function deVenta(ctx: Contexto, id: string): Promise<Borrador | null> {
-  const [v] = await ctx.q<{ numero: string; tipo_documento: string; estado: string; sucursal_id: string; cliente_id: string | null; fecha: string; razon_social: string | null }>(
-    `SELECT v.numero, v.tipo_documento, v.estado, v.sucursal_id, v.cliente_id, ${FECHA_CL('v.creada_en')} AS fecha, c.razon_social
+  const [v] = await ctx.q<{
+    numero: string; tipo_documento: string; estado: string; sucursal_id: string; cliente_id: string | null; fecha: string; razon_social: string | null;
+    condicion: string; a_credito: string;
+  }>(
+    `SELECT v.numero, v.tipo_documento, v.estado, v.sucursal_id, v.cliente_id, ${FECHA_CL('v.creada_en')} AS fecha, c.razon_social, v.condicion,
+            v.total + v.propina - COALESCE((SELECT sum(monto) FROM pagos WHERE venta_id = v.id), 0) AS a_credito
        FROM ventas v LEFT JOIN clientes c ON c.id = v.cliente_id WHERE v.id = $1`,
     [id],
   );
   if (!v || v.tipo_documento !== 'factura' || v.estado !== 'pagada') return null;
   const p = ctx.partida();
-  await agregarVentas(ctx, p, [id], await ctx.centroDeSucursal(v.sucursal_id), v.cliente_id);
-  return { fecha: v.fecha, glosa: `Venta N° ${v.numero} con factura${v.razon_social ? ` a ${v.razon_social}` : ''}`, partida: p };
+  const credito = v.condicion === 'credito' ? Number(v.a_credito) : 0;
+  await agregarVentas(ctx, p, [id], await ctx.centroDeSucursal(v.sucursal_id), v.cliente_id, credito);
+  const condicion = v.condicion === 'credito' ? ' a crédito' : '';
+  return { fecha: v.fecha, glosa: `Venta N° ${v.numero}${condicion} con factura${v.razon_social ? ` a ${v.razon_social}` : ''}`, partida: p };
 }
 
 /** Cierre de turno: un asiento resumido con las ventas sin factura, su costo y la diferencia de caja del cierre. */
@@ -246,8 +262,11 @@ async function deMovimientoCaja(ctx: Contexto, id: string): Promise<Borrador | n
 /** Devolución: reverso de la venta por lo devuelto (contra el medio de devolución) y del costo de lo que reingresa. */
 async function deDevolucion(ctx: Contexto, id: string): Promise<Borrador | null> {
   const q = ctx.q;
-  const [d] = await q<{ venta_id: string; total: string; medio: string; cliente_id: string | null; numero: string; tipo_documento: string; sucursal_id: string; fecha: string; con_documento: boolean }>(
-    `SELECT d.venta_id, d.total, d.medio, d.cliente_id, v.numero, v.tipo_documento, v.sucursal_id, ${FECHA_CL('d.creada_en')} AS fecha,
+  const [d] = await q<{
+    venta_id: string; total: string; medio: string; cliente_id: string | null; numero: string; tipo_documento: string; sucursal_id: string; fecha: string;
+    con_documento: boolean; aplicado_saldo: string;
+  }>(
+    `SELECT d.venta_id, d.total, d.medio, d.cliente_id, v.numero, v.tipo_documento, v.sucursal_id, ${FECHA_CL('d.creada_en')} AS fecha, d.aplicado_saldo,
             EXISTS (SELECT 1 FROM documentos doc WHERE doc.venta_id = v.id) AS con_documento
        FROM devoluciones d JOIN ventas v ON v.id = d.venta_id WHERE d.id = $1`,
     [id],
@@ -277,18 +296,21 @@ async function deDevolucion(ctx: Contexto, id: string): Promise<Borrador | null>
   await p.debe('venta.exenta', totales.exento, { centroCostoId });
   await p.debe('iva.debito', iva);
   const cliente = d.tipo_documento === 'factura' ? d.cliente_id : null;
+  // Venta a crédito: la nota de crédito rebaja primero el saldo pendiente; solo el exceso se devuelve en dinero.
+  const aplicado = cliente ? Number(d.aplicado_saldo) : 0;
+  const devuelto = total - aplicado;
   if (cliente) {
     await p.haber('clientes', total, { auxiliarTipo: 'cliente', auxiliarId: cliente });
-    await p.debe('clientes', total, { auxiliarTipo: 'cliente', auxiliarId: cliente });
+    await p.debe('clientes', devuelto, { auxiliarTipo: 'cliente', auxiliarId: cliente });
   }
-  if (d.medio === 'efectivo') {
+  if (devuelto > 0 && d.medio === 'efectivo') {
     // El efectivo sale redondeado a $10; la diferencia es redondeo.
-    await p.haber('caja', redondearEfectivo(total));
+    await p.haber('caja', redondearEfectivo(devuelto));
     const redondeo = p.diferencia();
     if (redondeo > 0) await p.haber('sobrante_caja', redondeo, { centroCostoId });
     if (redondeo < 0) await p.debe('faltante_caja', -redondeo, { centroCostoId });
-  } else {
-    await p.haber(CUENTA_MEDIO[d.medio] ?? 'banco', total);
+  } else if (devuelto > 0) {
+    await p.haber(CUENTA_MEDIO[d.medio] ?? 'banco', devuelto);
   }
   await agregarCosto(ctx, p, 'devolucion', [id], centroCostoId, -1);
   return { fecha: d.fecha, glosa: `Devolución de la venta N° ${d.numero}`, partida: p };
@@ -429,8 +451,10 @@ async function deCompra(ctx: Contexto, id: string): Promise<Borrador | null> {
 
 /** Pago a proveedor: Debe proveedores (u honorarios por pagar) / Haber banco o caja (efectivo). */
 async function dePago(ctx: Contexto, id: string): Promise<Borrador | null> {
-  const [pg] = await ctx.q<{ numero: string; proveedor_id: string; fecha: Date | string; medio: string; estado: string; razon_social: string }>(
-    `SELECT p.numero, p.proveedor_id, p.fecha, p.medio, p.estado, pr.razon_social FROM pagos_proveedores p JOIN proveedores pr ON pr.id = p.proveedor_id WHERE p.id = $1`,
+  const [pg] = await ctx.q<{ numero: string; proveedor_id: string; fecha: Date | string; medio: string; estado: string; razon_social: string; cuenta_id: string | null }>(
+    `SELECT p.numero, p.proveedor_id, p.fecha, p.medio, p.estado, pr.razon_social, ct.cuenta_id
+       FROM pagos_proveedores p JOIN proveedores pr ON pr.id = p.proveedor_id LEFT JOIN cuentas_tesoreria ct ON ct.id = p.cuenta_tesoreria_id
+      WHERE p.id = $1`,
     [id],
   );
   if (!pg || pg.estado !== 'vigente') return null;
@@ -446,7 +470,7 @@ async function dePago(ctx: Contexto, id: string): Promise<Borrador | null> {
     await p.debe(a.honorarios ? 'honorarios_por_pagar' : 'proveedores', Number(a.monto), proveedor);
     total += Number(a.monto);
   }
-  await p.haber(pg.medio === 'efectivo' ? 'caja' : 'banco', total);
+  await p.haber(pg.medio === 'efectivo' ? 'caja' : pg.cuenta_id ? { cuentaId: pg.cuenta_id } : 'banco', total);
   return { fecha: fechaIso(pg.fecha)!, glosa: `Pago N° ${pg.numero} a ${pg.razon_social} (${pg.medio})`, partida: p };
 }
 
@@ -459,6 +483,20 @@ const CONSTRUCTORES: Record<Origen, (ctx: Contexto, id: string) => Promise<Borra
   recepcion: deRecepcion,
   compra: deCompra,
   pago_proveedor: dePago,
+  nota_debito: deNotaDebito,
+  cobro: deCobro,
+  deposito_cheque: deDepositoCheque,
+  protesto_cheque: deProtestoCheque,
+  traspaso: deTraspaso,
+  rendicion: deRendicion,
+  credito_bancario: deCreditoBancario,
+  cuota_credito: deCuotaCredito,
+  inversion: deInversion,
+  rescate_inversion: deRescateInversion,
+  castigo: deCastigo,
+  cesion: deCesion,
+  cesion_pagada: deCesionPagada,
+  conciliacion: deConciliacion,
 };
 
 /* ------------------------------------------------------------------------------------------------ pendientes */
@@ -488,7 +526,37 @@ export const HECHOS_SQL = `
   UNION ALL
   SELECT 'compra', c.id::text, c.fecha_emision FROM compras c WHERE c.estado = 'aceptada' AND c.total > 0
   UNION ALL
-  SELECT 'pago_proveedor', p.id::text, p.fecha FROM pagos_proveedores p WHERE p.estado = 'vigente'`;
+  SELECT 'pago_proveedor', p.id::text, p.fecha FROM pagos_proveedores p WHERE p.estado = 'vigente'
+  UNION ALL
+  SELECT 'nota_debito', v.id::text, ${FECHA_CL('v.creada_en')}::date FROM ventas v WHERE v.tipo_documento = 'nota_debito' AND v.estado = 'pagada'
+  UNION ALL
+  SELECT 'cobro', c.id::text, c.fecha FROM cobros c WHERE c.estado = 'vigente'
+  UNION ALL
+  SELECT 'deposito_cheque', ch.id::text, ch.fecha_deposito FROM cheques ch WHERE ch.tipo = 'recibido' AND ch.fecha_deposito IS NOT NULL
+  UNION ALL
+  SELECT 'protesto_cheque', ch.id::text, ch.fecha_protesto FROM cheques ch WHERE ch.tipo = 'recibido' AND ch.estado = 'protestado'
+  UNION ALL
+  SELECT 'traspaso', t.id::text, t.fecha FROM traspasos_tesoreria t
+  UNION ALL
+  SELECT 'rendicion', r.id::text, r.rendida_en FROM rendiciones r
+   WHERE r.rendida_en IS NOT NULL AND EXISTS (SELECT 1 FROM rendicion_gastos g WHERE g.rendicion_id = r.id)
+  UNION ALL
+  SELECT 'credito_bancario', cb.id::text, cb.fecha_inicio FROM creditos_bancarios cb WHERE cb.estado <> 'anulado'
+  UNION ALL
+  SELECT 'cuota_credito', cc.credito_id::text || ':' || cc.numero, cc.pagada_en FROM credito_cuotas cc WHERE cc.pagada_en IS NOT NULL
+  UNION ALL
+  SELECT 'inversion', i.id::text, i.fecha_inicio FROM inversiones i WHERE i.estado <> 'anulada'
+  UNION ALL
+  SELECT 'rescate_inversion', i.id::text, i.fecha_rescate FROM inversiones i WHERE i.estado = 'rescatada'
+  UNION ALL
+  SELECT 'castigo', k.id::text, k.fecha FROM castigos k
+  UNION ALL
+  SELECT 'cesion', ce.id::text, ce.fecha FROM cesiones ce
+  UNION ALL
+  SELECT 'cesion_pagada', ce.id::text, ce.fecha_pago_deudor FROM cesiones ce WHERE ce.estado = 'pagada_por_deudor' AND ce.con_responsabilidad
+  UNION ALL
+  SELECT 'conciliacion', co.id::text, mb.fecha FROM conciliaciones co JOIN movimientos_banco mb ON mb.id = co.movimiento_id
+   WHERE co.estado = 'confirmada' AND (co.regla IN ('transbank', 'deposito') OR co.cuenta_id IS NOT NULL)`;
 
 /** Hechos del rango sin asiento vigente, del más antiguo al más nuevo. */
 export async function hechosSinAsiento(q: Q, desde: string, hasta: string): Promise<{ origen: Origen; id: string; fecha: string }[]> {

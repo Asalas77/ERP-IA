@@ -37,7 +37,7 @@ describe('permisos', () => {
 
     const yo = await ctx.http('GET', '/auth/yo', { token: t });
     expect(yo.cuerpo.rol).toMatchObject({ nombre: 'Cajero', esDueno: false });
-    expect(yo.cuerpo.rol.permisos).toEqual(['ventas.crear', 'descuentos.aplicar', 'caja.abrir', 'caja.cerrar', 'clientes.editar']);
+    expect(yo.cuerpo.rol.permisos).toEqual(['ventas.crear', 'descuentos.aplicar', 'caja.abrir', 'caja.cerrar', 'clientes.editar', 'cobranza.ver']);
   });
 
   it('desactivar a una persona le quita el acceso al instante', async () => {
@@ -63,6 +63,7 @@ describe('permisos', () => {
         permisos: [
           'usuarios.gestionar', 'documentos.leer', 'reportes.ver', 'compras.ver', 'compras.editar',
           'contabilidad.ver', 'contabilidad.asientos', 'contabilidad.configurar', 'contabilidad.cerrar',
+          'tesoreria.ver', 'tesoreria.conciliar', 'cobranza.ver',
         ],
       },
     });

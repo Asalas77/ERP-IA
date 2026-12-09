@@ -1,0 +1,353 @@
+import { FormEvent, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useParams } from 'react-router-dom';
+import { formatearPesos } from '@erpia/dominio';
+import { api, mensajeError } from '../../api';
+import { useAuth } from '../../auth';
+import { Aviso, Campo, CampoRut } from '../../componentes/Campos';
+import { fechaDia, rutVisible } from '../../formato';
+import { hoy } from '../compras/tipos';
+import Modal from '../pos/Modal';
+import { aEntero } from '../tesoreria/comun';
+import { ESTADOS_CHEQUE, nombreBanco } from '../tesoreria/tipos';
+import CamposCredito, { cuerpoCredito, datosCreditoIniciales } from './CamposCredito';
+import DialogoCobro from './DialogoCobro';
+import { ESTADOS_COBRO, MEDIOS_COBRO, nombreVenta, type FichaCliente as TFicha, type InteresPropuesto, type VentaCredito } from './tipos';
+
+type Dialogo = null | 'cobro' | 'credito' | 'intereses' | { ceder: VentaCredito };
+
+/** Ficha de cobranza de un cliente: lo que debe, lo que ha pagado y las acciones para cobrar. */
+export default function FichaCliente() {
+  const { id } = useParams();
+  const { puede } = useAuth();
+  const cobrar = puede('cobros.crear');
+  const qc = useQueryClient();
+  const consulta = useQuery({ queryKey: ['cobranza', 'cliente', id], queryFn: async () => (await api.get<TFicha>(`/cobranza/clientes/${id}`)).data });
+  const [dialogo, setDialogo] = useState<Dialogo>(null);
+  const [error, setError] = useState('');
+  const [verPagadas, setVerPagadas] = useState(false);
+  const f = consulta.data;
+
+  if (consulta.error) return <div className="pagina"><Aviso tipo="error">{mensajeError(consulta.error)}</Aviso></div>;
+  if (!f) return <div className="pagina tenue">Cargando…</div>;
+  const c = f.cliente;
+
+  const refrescar = async () => {
+    await qc.invalidateQueries({ queryKey: ['cobranza'] });
+    await qc.invalidateQueries({ queryKey: ['clientes'] });
+    await qc.invalidateQueries({ queryKey: ['tesoreria'] });
+  };
+  const listo = async () => {
+    setDialogo(null);
+    await refrescar();
+  };
+  const accion = async (hacer: () => Promise<unknown>) => {
+    setError('');
+    try {
+      await hacer();
+      await refrescar();
+    } catch (err) {
+      setError(mensajeError(err));
+    }
+  };
+  const castigar = (v: VentaCredito) => {
+    const motivo = window.prompt(`Castigar ${nombreVenta(v)} por ${formatearPesos(v.saldo)}: se da por incobrable y pasa a gasto. ¿Por qué?`);
+    if (!motivo) return;
+    accion(() => api.post(`/cobranza/ventas/${v.id}/castigar`, { motivo }));
+  };
+  const pagadaPorDeudor = (v: VentaCredito) => {
+    if (!v.cesion || !window.confirm(`¿El cliente le pagó ${nombreVenta(v)} a ${v.cesion.factoringNombre}? Se salda la obligación con el factoring.`)) return;
+    accion(() => api.post(`/cobranza/cesiones/${v.cesion!.id}/pagada-por-deudor`));
+  };
+  const anularCobro = (cobroId: string, numero: number) => {
+    if (!window.confirm(`¿Anular el cobro N° ${numero}? La deuda vuelve a quedar pendiente y se reversa su asiento.`)) return;
+    accion(() => api.post(`/cobros/${cobroId}/anular`));
+  };
+
+  const ventas = f.ventas.filter((v) => verPagadas || (v.estadoCobro === 'pendiente' && v.saldo > 0));
+  const protestados = f.cheques.filter((ch) => ch.tipo === 'recibido' && ch.estado === 'protestado');
+  const hayVencidas = f.ventas.some((v) => v.estadoCobro === 'pendiente' && v.diasAtraso > 0);
+
+  return (
+    <div className="pagina pagina-ancha">
+      <header className="pagina-encabezado con-accion">
+        <div>
+          <p className="miga"><Link to="/cobranza">Cuentas por cobrar</Link></p>
+          <h1>{c.razonSocial} {c.bloqueado && <span className="insignia peligro">Bloqueado</span>}</h1>
+          <p className="tenue">
+            {rutVisible(c.rut)} · {c.limiteCredito ? `Límite ${formatearPesos(c.limiteCredito)} a ${c.diasCredito} días` : 'Sin crédito: solo contado'}
+          </p>
+          {c.bloqueado && c.motivoBloqueo && <p className="texto-peligro chico">Motivo del bloqueo: {c.motivoBloqueo}</p>}
+        </div>
+        <div className="acciones-linea">
+          {puede('credito.autorizar') && <button className="boton secundario" onClick={() => setDialogo('credito')}>Condiciones de crédito</button>}
+          {cobrar && hayVencidas && <button className="boton secundario" onClick={() => setDialogo('intereses')}>Intereses por mora</button>}
+          {cobrar && <button className="boton primario" onClick={() => setDialogo('cobro')}>Registrar cobro</button>}
+        </div>
+      </header>
+      {error && <Aviso tipo="error">{error}</Aviso>}
+
+      <section className="tarjeta cifras">
+        <div><span className="tenue chico">Deuda</span><strong className={f.deuda > 0 ? undefined : 'tenue'}>{formatearPesos(f.deuda)}</strong></div>
+        <div className={f.disponible <= 0 && c.limiteCredito > 0 ? 'con-error' : undefined}><span className="tenue chico">Disponible para comprar a crédito</span><strong>{formatearPesos(Math.max(0, f.disponible))}</strong></div>
+        <div><span className="tenue chico">Límite de crédito</span><strong>{formatearPesos(c.limiteCredito)}</strong></div>
+      </section>
+
+      <section className="tarjeta sin-relleno">
+        <div className="tarjeta-encabezado encabezado-tabla">
+          <h2>Facturas a crédito</h2>
+          <label className="casilla chico"><input type="checkbox" checked={verPagadas} onChange={(e) => setVerPagadas(e.target.checked)} /> Ver también las pagadas</label>
+        </div>
+        {ventas.length === 0 ? (
+          <p className="vacio tenue">{verPagadas ? 'El cliente no tiene ventas a crédito.' : 'No tiene facturas pendientes.'}</p>
+        ) : (
+          <table className="tabla">
+            <thead><tr><th>Documento</th><th>Vence</th><th className="numero">Atraso</th><th className="numero solo-escritorio">Total</th><th className="numero">Saldo</th><th>Estado</th><th /></tr></thead>
+            <tbody>
+              {ventas.map((v) => {
+                const e = ESTADOS_COBRO[v.estadoCobro] ?? { texto: v.estadoCobro, tono: 'neutra' as const };
+                const pendiente = v.estadoCobro === 'pendiente' && v.saldo > 0;
+                return (
+                  <tr key={v.id}>
+                    <td><strong>{nombreVenta(v)}</strong><div className="tenue chico">Emitida el {fechaDia(v.fecha)}</div></td>
+                    <td>{v.vencimiento ? fechaDia(v.vencimiento) : '—'}</td>
+                    <td className={`numero${pendiente && v.diasAtraso > 0 ? ' texto-peligro' : ''}`}>{pendiente && v.diasAtraso > 0 ? `${v.diasAtraso} días` : <span className="tenue">—</span>}</td>
+                    <td className="numero solo-escritorio">{formatearPesos(v.total)}</td>
+                    <td className="numero"><strong>{formatearPesos(v.saldo)}</strong></td>
+                    <td>
+                      <span className={`insignia ${e.tono}`}>{e.texto}</span>
+                      {v.cesion && v.cesion.estado === 'vigente' && <div className="tenue chico">Cedida a {v.cesion.factoringNombre}{v.cesion.conResponsabilidad ? ' (con responsabilidad)' : ''}</div>}
+                    </td>
+                    <td className="numero">
+                      {cobrar && (
+                        <div className="acciones-fila">
+                          {pendiente && !v.cesion && <button className="boton fantasma chico" onClick={() => setDialogo({ ceder: v })}>Ceder a factoring</button>}
+                          {pendiente && v.diasAtraso > 90 && <button className="boton fantasma chico" onClick={() => castigar(v)}>Castigar</button>}
+                          {v.cesion && v.cesion.estado === 'vigente' && v.cesion.conResponsabilidad && <button className="boton fantasma chico" onClick={() => pagadaPorDeudor(v)}>Pagada al factoring</button>}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      {f.cheques.length > 0 && (
+        <section className="tarjeta sin-relleno">
+          <div className="tarjeta-encabezado encabezado-tabla"><h2>Cheques</h2></div>
+          <table className="tabla">
+            <thead><tr><th>Cheque</th><th>Para cobrar el</th><th className="numero">Monto</th><th>Estado</th></tr></thead>
+            <tbody>
+              {f.cheques.map((ch) => {
+                const e = ESTADOS_CHEQUE[ch.estado] ?? { texto: ch.estado, tono: 'neutra' as const };
+                return (
+                  <tr key={ch.id}>
+                    <td>N° {ch.numero ?? '—'} <span className="tenue chico">· {nombreBanco(ch.banco) || '—'}</span></td>
+                    <td>{ch.fechaCobro ? fechaDia(ch.fechaCobro) : '—'}</td>
+                    <td className="numero">{formatearPesos(ch.monto)}</td>
+                    <td><span className={`insignia ${e.tono}`}>{e.texto}</span></td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {protestados.length > 0 && <p className="tenue chico encabezado-tabla">Los cheques protestados son deuda del cliente: se regularizan registrando un cobro aplicado al cheque.</p>}
+        </section>
+      )}
+
+      <section className="tarjeta sin-relleno">
+        <div className="tarjeta-encabezado encabezado-tabla"><h2>Cobros</h2></div>
+        {f.cobros.length === 0 ? (
+          <p className="vacio tenue">Todavía no hay cobros a este cliente.</p>
+        ) : (
+          <table className="tabla">
+            <thead><tr><th>Cobro</th><th>Aplicado a</th><th className="numero">Monto</th><th /></tr></thead>
+            <tbody>
+              {f.cobros.map((co) => (
+                <tr key={co.id} className={co.estado === 'anulado' ? 'inactiva' : undefined}>
+                  <td>
+                    <strong>N° {co.numero}</strong> {co.estado === 'anulado' && <span className="insignia neutra">Anulado</span>}
+                    <div className="tenue chico">{fechaDia(co.fecha)} · {MEDIOS_COBRO[co.medio] ?? co.medio}</div>
+                  </td>
+                  <td className="chico">{co.aplicaciones.map((a) => a.texto ?? (a.folio || a.numero ? nombreVenta({ numero: a.numero ?? 0, folio: a.folio ?? null }) : 'Cheque protestado')).join(', ') || '—'}</td>
+                  <td className="numero">{formatearPesos(co.monto)}</td>
+                  <td className="numero">
+                    <div className="acciones-fila">
+                      {co.asientoId && <Link to={`/contabilidad/asientos/${co.asientoId}`} className="boton fantasma chico">Asiento</Link>}
+                      {cobrar && co.estado === 'vigente' && <button className="boton fantasma chico" onClick={() => anularCobro(co.id, co.numero)}>Anular</button>}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+
+      {dialogo === 'cobro' && <DialogoCobro cliente={c} ventas={f.ventas} chequesProtestados={protestados} alCerrar={() => setDialogo(null)} alCobrar={listo} />}
+      {dialogo === 'credito' && <DialogoCredito ficha={f} alCerrar={() => setDialogo(null)} alGuardar={listo} />}
+      {dialogo === 'intereses' && <DialogoIntereses clienteId={c.id} alCerrar={() => setDialogo(null)} alEmitir={listo} />}
+      {dialogo && typeof dialogo === 'object' && <DialogoCeder venta={dialogo.ceder} alCerrar={() => setDialogo(null)} alCeder={listo} />}
+    </div>
+  );
+}
+
+function DialogoCredito({ ficha, alCerrar, alGuardar }: { ficha: TFicha; alCerrar(): void; alGuardar(): Promise<void> }) {
+  const [datos, setDatos] = useState(datosCreditoIniciales(ficha.cliente));
+  const [error, setError] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const guardar = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setEnviando(true);
+    try {
+      await api.put(`/cobranza/clientes/${ficha.cliente.id}/credito`, cuerpoCredito(datos));
+      await alGuardar();
+    } catch (err) {
+      setError(mensajeError(err));
+      setEnviando(false);
+    }
+  };
+  return (
+    <Modal titulo={`Condiciones de crédito de ${ficha.cliente.razonSocial}`} alCerrar={alCerrar}>
+      <form className="formulario" onSubmit={guardar}>
+        <CamposCredito valor={datos} alCambiar={setDatos} />
+        {aEntero(datos.limiteCredito) < ficha.deuda && aEntero(datos.limiteCredito) > 0 && <Aviso tipo="practica">El cliente ya debe {formatearPesos(ficha.deuda)}, más que el nuevo límite: no podrá comprar a crédito hasta pagar.</Aviso>}
+        {error && <Aviso tipo="error">{error}</Aviso>}
+        <div className="acciones">
+          <button type="button" className="boton secundario" onClick={alCerrar}>Cancelar</button>
+          <button className="boton primario" disabled={enviando}>Guardar</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function DialogoCeder({ venta, alCerrar, alCeder }: { venta: VentaCredito; alCerrar(): void; alCeder(): Promise<void> }) {
+  const [nombre, setNombre] = useState('');
+  const [rut, setRut] = useState('');
+  const [fecha, setFecha] = useState(hoy());
+  const [anticipado, setAnticipado] = useState('');
+  const [costo, setCosto] = useState('');
+  const [conResponsabilidad, setConResponsabilidad] = useState(true);
+  const [archivo, setArchivo] = useState('');
+  const [error, setError] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const montoAnticipado = aEntero(anticipado);
+  const montoCosto = aEntero(costo);
+  const remanente = venta.saldo - montoAnticipado - montoCosto;
+
+  const ceder = async (e: FormEvent) => {
+    e.preventDefault();
+    if (montoAnticipado <= 0) return setError('Indica cuánto anticipó el factoring');
+    setError('');
+    setEnviando(true);
+    try {
+      await api.post(`/cobranza/ventas/${venta.id}/ceder`, {
+        factoringNombre: nombre.trim(),
+        factoringRut: rut,
+        fecha,
+        montoAnticipado,
+        costo: montoCosto,
+        conResponsabilidad,
+        archivoNombre: archivo.trim() || undefined,
+      });
+      await alCeder();
+    } catch (err) {
+      setError(mensajeError(err));
+      setEnviando(false);
+    }
+  };
+
+  return (
+    <Modal titulo={`Ceder ${nombreVenta(venta)} a factoring`} alCerrar={alCerrar} ancho>
+      <form className="formulario" onSubmit={ceder}>
+        <p className="tenue">Saldo de la factura: {formatearPesos(venta.saldo)}. La cesión electrónica en el SII se hace en el portal del factoring; aquí solo se registra.</p>
+        <div className="rejilla-2">
+          <Campo etiqueta="Factoring" valor={nombre} alCambiar={setNombre} required maxLength={100} />
+          <CampoRut etiqueta="RUT del factoring" valor={rut} alCambiar={setRut} required />
+          <Campo etiqueta="Fecha de la cesión" type="date" valor={fecha} alCambiar={setFecha} required max={hoy()} />
+          <Campo etiqueta="Monto anticipado (llega al banco)" inputMode="numeric" valor={anticipado} alCambiar={setAnticipado} required />
+          <Campo etiqueta="Costo (intereses y comisión)" inputMode="numeric" valor={costo} alCambiar={setCosto} required />
+          <Campo etiqueta="Archivo de la cesión (opcional)" valor={archivo} alCambiar={setArchivo} maxLength={120} placeholder="AEC-123.xml" ayuda="Solo el nombre, como referencia" />
+        </div>
+        <label className="casilla">
+          <input type="checkbox" checked={conResponsabilidad} onChange={(e) => setConResponsabilidad(e.target.checked)} />
+          Con responsabilidad: si el cliente no le paga al factoring, la empresa responde
+        </label>
+        {montoAnticipado > 0 && remanente !== 0 && (
+          <p className="tenue chico">{remanente > 0 ? `Quedan ${formatearPesos(remanente)} que el factoring pagará cuando cobre la factura.` : `El anticipo más el costo superan el saldo en ${formatearPesos(-remanente)}: revisa los montos.`}</p>
+        )}
+        {error && <Aviso tipo="error">{error}</Aviso>}
+        <div className="acciones">
+          <button type="button" className="boton secundario" onClick={alCerrar}>Cancelar</button>
+          <button className="boton primario" disabled={enviando}>Registrar cesión</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function DialogoIntereses({ clienteId, alCerrar, alEmitir }: { clienteId: string; alCerrar(): void; alEmitir(): Promise<void> }) {
+  const [hasta] = useState(hoy());
+  const calculo = useQuery({
+    queryKey: ['cobranza', 'intereses', clienteId, hasta],
+    queryFn: async () => {
+      const { data } = await api.post<{ datos: InteresPropuesto[] }>('/cobranza/intereses/calcular', null, { params: { hasta } });
+      return data.datos.find((p) => p.cliente.id === clienteId) ?? null;
+    },
+  });
+  const [monto, setMonto] = useState<string | null>(null);
+  const [error, setError] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const p = calculo.data;
+  const valor = monto === null ? p?.monto ?? 0 : aEntero(monto);
+
+  const emitir = async () => {
+    if (!p) return;
+    if (valor <= 0) return setError('Indica el monto de los intereses');
+    if (!window.confirm(`Se emitirá una nota de débito electrónica por ${formatearPesos(valor)} más IVA a nombre del cliente. ¿Seguir?`)) return;
+    setError('');
+    setEnviando(true);
+    try {
+      await api.post('/cobranza/intereses/emitir', { clienteId, ventaIds: p.ventas.map((v) => v.id), monto: valor });
+      await alEmitir();
+    } catch (err) {
+      setError(mensajeError(err));
+      setEnviando(false);
+    }
+  };
+
+  return (
+    <Modal titulo="Intereses por mora" alCerrar={alCerrar} ancho>
+      <div className="formulario">
+        <p className="tenue">Se calculan con la tasa mensual de la empresa, por los días de atraso de cada factura al {fechaDia(hasta)}. Es solo una propuesta: nada se registra hasta que emitas la nota de débito.</p>
+        {calculo.error && <Aviso tipo="error">{mensajeError(calculo.error)}</Aviso>}
+        {calculo.isLoading && <p className="tenue">Calculando…</p>}
+        {calculo.isSuccess && !p && <p className="vacio tenue">El cliente no tiene facturas vencidas con intereses.</p>}
+        {p && (
+          <>
+            <table className="tabla compacta">
+              <thead><tr><th>Factura</th><th className="numero">Saldo</th><th className="numero">Días de atraso</th><th className="numero">Interés</th></tr></thead>
+              <tbody>
+                {p.ventas.map((v) => (
+                  <tr key={v.id}><td>{nombreVenta(v)}</td><td className="numero">{formatearPesos(v.saldo)}</td><td className="numero">{v.diasAtraso}</td><td className="numero">{formatearPesos(v.interes)}</td></tr>
+                ))}
+              </tbody>
+              <tfoot><tr><th colSpan={3}>Total calculado</th><th className="numero">{formatearPesos(p.monto)}</th></tr></tfoot>
+            </table>
+            <Campo etiqueta="Monto a cobrar (neto, sin IVA)" inputMode="numeric" valor={monto ?? String(p.monto)} alCambiar={setMonto} ayuda="Puedes rebajarlo si lo conversaste con el cliente" />
+          </>
+        )}
+        {error && <Aviso tipo="error">{error}</Aviso>}
+        <div className="acciones">
+          <button type="button" className="boton secundario" onClick={alCerrar}>Cerrar</button>
+          {p && <button className="boton primario" onClick={emitir} disabled={enviando || valor <= 0}>{enviando ? 'Emitiendo…' : 'Emitir nota de débito'}</button>}
+        </div>
+      </div>
+    </Modal>
+  );
+}
