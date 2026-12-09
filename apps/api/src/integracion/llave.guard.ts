@@ -1,3 +1,4 @@
+import { Acceso } from '../comun/documentacion';
 import {
   applyDecorators,
   CanActivate,
@@ -108,7 +109,7 @@ export class LlaveGuard implements CanActivate {
 
 /** Ruta de integración: exige una llave vigente y, si se indica, ese permiso de integración. */
 export const Integracion = (permiso?: PermisoIntegracion) =>
-  applyDecorators(SetMetadata(META_INTEGRACION, permiso ?? '*'), UseGuards(LlaveGuard));
+  applyDecorators(SetMetadata(META_INTEGRACION, permiso ?? '*'), UseGuards(LlaveGuard), Acceso('integracion', permiso ? [permiso] : []));
 
 export const LlaveActual = createParamDecorator(
   (_: unknown, ctx: ExecutionContext): LlaveIntegracion => ctx.switchToHttp().getRequest().integracion,

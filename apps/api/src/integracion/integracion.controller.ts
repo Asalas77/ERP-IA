@@ -1,3 +1,5 @@
+import { Consulta, Cuerpo } from '../comun/documentacion';
+import { ApiTags } from '@nestjs/swagger';
 import { BadRequestException, Body, Controller, Get, Headers, HttpCode, Ip, Param, Post, Put, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { Publico, Requiere, Sesion, SesionActual } from '../comun/decoradores';
@@ -13,6 +15,7 @@ import { WebhooksService } from './webhooks.service';
  * API para otros sistemas (CRMV, RRHH, INVENTARIO), versionada. Se autentica con llave de integración
  * (Authorization: Bearer erpia_live_…), nunca con sesión; los webhooks entrantes, con la firma de la conexión.
  */
+@ApiTags('Integraciones')
 @Controller('integracion/v1')
 export class IntegracionController {
   constructor(
@@ -40,6 +43,7 @@ export class IntegracionController {
 
   @Integracion('clientes.leer')
   @Get('clientes')
+  @Consulta(PaginaSchema)
   clientes(@LlaveActual() l: LlaveIntegracion, @Query() query: unknown) {
     return this.integracion.clientes(l, PaginaSchema.parse(query));
   }
@@ -63,12 +67,14 @@ export class IntegracionController {
 
   @Integracion('productos.leer')
   @Get('productos')
+  @Consulta(PaginaSchema)
   productos(@LlaveActual() l: LlaveIntegracion, @Query() query: unknown) {
     return this.integracion.productos(l, PaginaSchema.parse(query));
   }
 
   @Integracion('stock.leer')
   @Get('stock')
+  @Consulta(StockSchema)
   stock(@LlaveActual() l: LlaveIntegracion, @Query() query: unknown) {
     return this.integracion.stock(l, StockSchema.parse(query));
   }
@@ -95,6 +101,7 @@ const sistemaDe = (valor: string): Sistema => {
 
 /** Configuración › Integraciones. */
 @Requiere('integraciones.gestionar')
+@ApiTags('Integraciones')
 @Controller('integraciones')
 export class IntegracionesController {
   constructor(private readonly integraciones: IntegracionesService) {}
@@ -115,6 +122,7 @@ export class IntegracionesController {
   }
 
   @Put('conexiones/:sistema')
+  @Cuerpo(ConexionSchema)
   guardarConexion(@SesionActual() s: Sesion, @Param('sistema') sistema: string, @Body() cuerpo: unknown) {
     return this.integraciones.guardarConexion(s, sistemaDe(sistema), ConexionSchema.parse(cuerpo));
   }
@@ -135,16 +143,19 @@ export class IntegracionesController {
   }
 
   @Get('conexiones/:sistema/eventos')
+  @Consulta(ListaSchema)
   eventos(@SesionActual() s: Sesion, @Param('sistema') sistema: string, @Query() query: unknown) {
     return this.integraciones.eventos(s, sistemaDe(sistema), ListaSchema.parse(query));
   }
 
   @Get('conexiones/:sistema/recibidos')
+  @Consulta(ListaSchema)
   recibidos(@SesionActual() s: Sesion, @Param('sistema') sistema: string, @Query() query: unknown) {
     return this.integraciones.recibidos(s, sistemaDe(sistema), ListaSchema.parse(query).limite);
   }
 
   @Post('llaves')
+  @Cuerpo(NuevaLlaveSchema)
   crearLlave(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.integraciones.crearLlave(s, NuevaLlaveSchema.parse(cuerpo));
   }

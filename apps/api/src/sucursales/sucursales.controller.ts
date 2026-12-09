@@ -1,3 +1,5 @@
+import { Cuerpo } from '../comun/documentacion';
+import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
@@ -9,6 +11,7 @@ import {
   SucursalSchema,
 } from './sucursales.service';
 
+@ApiTags('Sucursales y cajas')
 @Controller()
 export class SucursalesController {
   constructor(private readonly sucursales: SucursalesService) {}
@@ -22,24 +25,28 @@ export class SucursalesController {
 
   @Requiere('configuracion.editar')
   @Post('sucursales')
+  @Cuerpo(SucursalSchema)
   crear(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.sucursales.crear(s, SucursalSchema.parse(cuerpo));
   }
 
   @Requiere('configuracion.editar')
   @Patch('sucursales/:id')
+  @Cuerpo(ActualizarSucursalSchema)
   actualizar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.sucursales.actualizar(s, parsearId(id), ActualizarSucursalSchema.parse(cuerpo));
   }
 
   @Requiere('configuracion.editar')
   @Post('sucursales/:id/cajas')
+  @Cuerpo(CajaSchema)
   crearCaja(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.sucursales.crearCaja(s, parsearId(id), CajaSchema.parse(cuerpo));
   }
 
   @Requiere('configuracion.editar')
   @Patch('cajas/:id')
+  @Cuerpo(ActualizarCajaSchema)
   actualizarCaja(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.sucursales.actualizarCaja(s, parsearId(id), ActualizarCajaSchema.parse(cuerpo));
   }

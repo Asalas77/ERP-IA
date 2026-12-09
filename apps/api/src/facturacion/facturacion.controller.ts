@@ -1,3 +1,5 @@
+import { Consulta, Cuerpo } from '../comun/documentacion';
+import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, ForbiddenException, Get, HttpCode, Param, Post, Put, Query, StreamableFile } from '@nestjs/common';
 import { z } from 'zod';
 import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
@@ -12,6 +14,7 @@ const ListarSchema = z.object({
   desde: z.coerce.number().int().min(0).default(0),
 });
 
+@ApiTags('Facturación electrónica')
 @Controller()
 export class FacturacionController {
   constructor(private readonly facturacion: FacturacionService) {}
@@ -24,6 +27,7 @@ export class FacturacionController {
 
   @Requiere('configuracion.editar')
   @Put('facturacion/datos')
+  @Cuerpo(DatosTributariosSchema)
   datos(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.facturacion.guardarDatos(s, DatosTributariosSchema.parse(cuerpo));
   }
@@ -37,18 +41,21 @@ export class FacturacionController {
 
   @Requiere('configuracion.editar')
   @Post('facturacion/certificado')
+  @Cuerpo(CertificadoSchema)
   certificado(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.facturacion.subirCertificado(s, CertificadoSchema.parse(cuerpo));
   }
 
   @Requiere('configuracion.editar')
   @Post('facturacion/caf')
+  @Cuerpo(CafSchema)
   caf(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.facturacion.subirCaf(s, CafSchema.parse(cuerpo));
   }
 
   @Requiere('documentos.leer')
   @Get('documentos')
+  @Consulta(ListarSchema)
   listar(@SesionActual() s: Sesion, @Query() query: unknown) {
     return this.facturacion.listar(s, ListarSchema.parse(query));
   }

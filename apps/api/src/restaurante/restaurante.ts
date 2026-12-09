@@ -1,9 +1,13 @@
+import { Consulta, Cuerpo } from '../comun/documentacion';
+import { ApiTags } from '@nestjs/swagger';
 import { BadRequestException, Body, Controller, Get, HttpCode, Injectable, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
 import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
+
+const ComandasSchema = z.object({ sucursalId: z.string().uuid(), estacion: z.enum(['cocina', 'bar']) });
 
 const Opcion = z.object({
   /** Con id se actualiza la opción existente; sin id se crea. */
@@ -163,6 +167,7 @@ export class RestauranteService {
   }
 
   /** Comandas pendientes de una estación y las últimas despachadas, para la pantalla de cocina o bar. */
+  @Consulta(ComandasSchema)
   comandas(s: Sesion, sucursalId: string, estacion: 'cocina' | 'bar') {
     return this.db.tx(s.tenantId, async (q) => {
       const filas = await q<{ id: string; pedido: number; lineas: unknown; estado: string; creada_en: Date; lista_en: Date | null; numero: string }>(
@@ -191,6 +196,7 @@ export class RestauranteService {
   }
 }
 
+@ApiTags('Restaurante')
 @Controller()
 export class RestauranteController {
   constructor(private readonly restaurante: RestauranteService) {}
@@ -203,12 +209,14 @@ export class RestauranteController {
 
   @Requiere('productos.editar')
   @Post('modificadores')
+  @Cuerpo(GrupoModificadoresSchema)
   crear(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.restaurante.crearGrupo(s, GrupoModificadoresSchema.parse(cuerpo));
   }
 
   @Requiere('productos.editar')
   @Patch('modificadores/:id')
+  @Cuerpo(ActualizarGrupoSchema)
   actualizar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.restaurante.actualizarGrupo(s, parsearId(id), ActualizarGrupoSchema.parse(cuerpo));
   }
@@ -216,7 +224,7 @@ export class RestauranteController {
   @Requiere('ventas.crear')
   @Get('comandas')
   comandas(@SesionActual() s: Sesion, @Query() consulta: unknown) {
-    const { sucursalId, estacion } = z.object({ sucursalId: z.string().uuid(), estacion: z.enum(['cocina', 'bar']) }).parse(consulta);
+    const { sucursalId, estacion } = ComandasSchema.parse(consulta);
     return this.restaurante.comandas(s, sucursalId, estacion);
   }
 

@@ -1,3 +1,5 @@
+import { Consulta, Cuerpo } from '../comun/documentacion';
+import { ApiTags } from '@nestjs/swagger';
 import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
@@ -15,6 +17,7 @@ function periodo(anio: string, mes: string): [number, number] {
   return [a, m];
 }
 
+@ApiTags('Contabilidad')
 @Controller('contabilidad')
 export class ContabilidadController {
   constructor(
@@ -32,18 +35,21 @@ export class ContabilidadController {
 
   @Requiere('contabilidad.ver')
   @Get('cuentas')
+  @Consulta(ListarCuentasSchema)
   cuentas(@SesionActual() s: Sesion, @Query() consulta: unknown) {
     return this.contabilidad.listarCuentas(s, ListarCuentasSchema.parse(consulta));
   }
 
   @Requiere('contabilidad.configurar')
   @Post('cuentas')
+  @Cuerpo(CuentaSchema)
   crearCuenta(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.contabilidad.crearCuenta(s, CuentaSchema.parse(cuerpo));
   }
 
   @Requiere('contabilidad.configurar')
   @Patch('cuentas/:id')
+  @Cuerpo(ActualizarCuentaSchema)
   actualizarCuenta(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.contabilidad.actualizarCuenta(s, parsearId(id), ActualizarCuentaSchema.parse(cuerpo));
   }
@@ -56,6 +62,7 @@ export class ContabilidadController {
 
   @Requiere('contabilidad.configurar')
   @Put('determinacion')
+  @Cuerpo(DeterminacionSchema)
   guardarDeterminacion(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.contabilidad.guardarDeterminacion(s, DeterminacionSchema.parse(cuerpo));
   }
@@ -68,12 +75,14 @@ export class ContabilidadController {
 
   @Requiere('contabilidad.configurar')
   @Post('centros-costo')
+  @Cuerpo(CentroSchema)
   crearCentro(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.contabilidad.crearCentro(s, CentroSchema.parse(cuerpo));
   }
 
   @Requiere('contabilidad.configurar')
   @Patch('centros-costo/:id')
+  @Cuerpo(ActualizarCentroSchema)
   actualizarCentro(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.contabilidad.actualizarCentro(s, parsearId(id), ActualizarCentroSchema.parse(cuerpo));
   }
@@ -86,24 +95,28 @@ export class ContabilidadController {
 
   @Requiere('contabilidad.configurar')
   @Post('dimensiones')
+  @Cuerpo(DimensionSchema)
   crearDimension(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.contabilidad.crearDimension(s, DimensionSchema.parse(cuerpo));
   }
 
   @Requiere('contabilidad.configurar')
   @Patch('dimensiones/:id')
+  @Cuerpo(ActualizarDimensionSchema)
   actualizarDimension(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.contabilidad.actualizarDimension(s, parsearId(id), ActualizarDimensionSchema.parse(cuerpo));
   }
 
   @Requiere('contabilidad.configurar')
   @Post('dimensiones/:id/valores')
+  @Cuerpo(ValorSchema)
   crearValor(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.contabilidad.crearValor(s, parsearId(id), ValorSchema.parse(cuerpo));
   }
 
   @Requiere('contabilidad.configurar')
   @Patch('dimension-valores/:id')
+  @Cuerpo(ActualizarValorSchema)
   actualizarValor(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.contabilidad.actualizarValor(s, parsearId(id), ActualizarValorSchema.parse(cuerpo));
   }
@@ -112,6 +125,7 @@ export class ContabilidadController {
 
   @Requiere('contabilidad.ver')
   @Get('periodos')
+  @Consulta(PeriodosSchema)
   periodos(@SesionActual() s: Sesion, @Query() consulta: unknown) {
     return this.contabilidad.listarPeriodos(s, PeriodosSchema.parse(consulta));
   }
@@ -126,6 +140,7 @@ export class ContabilidadController {
   @Requiere('contabilidad.reabrir')
   @HttpCode(200)
   @Post('periodos/:anio/:mes/reabrir')
+  @Cuerpo(ReabrirSchema)
   reabrirPeriodo(@SesionActual() s: Sesion, @Param('anio') anio: string, @Param('mes') mes: string, @Body() cuerpo: unknown) {
     const [a, m] = periodo(anio, mes);
     return this.contabilidad.reabrirPeriodo(s, a, m, ReabrirSchema.parse(cuerpo ?? {}));
@@ -135,6 +150,7 @@ export class ContabilidadController {
 
   @Requiere('contabilidad.ver')
   @Get('asientos')
+  @Consulta(ListarAsientosSchema)
   asientos(@SesionActual() s: Sesion, @Query() consulta: unknown) {
     return this.contabilidad.listarAsientos(s, ListarAsientosSchema.parse(consulta));
   }
@@ -147,12 +163,14 @@ export class ContabilidadController {
 
   @Requiere('contabilidad.asientos')
   @Post('asientos')
+  @Cuerpo(AsientoManualSchema)
   crearAsiento(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.contabilidad.crearAsiento(s, AsientoManualSchema.parse(cuerpo));
   }
 
   @Requiere('contabilidad.asientos')
   @Post('asientos/:id/reversar')
+  @Cuerpo(ReversarSchema)
   reversar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.contabilidad.reversar(s, parsearId(id), ReversarSchema.parse(cuerpo ?? {}));
   }
@@ -165,6 +183,7 @@ export class ContabilidadController {
 
   @Requiere('contabilidad.asientos')
   @Post('recurrentes')
+  @Cuerpo(RecurrenteSchema)
   crearRecurrente(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.contabilidad.crearRecurrente(s, RecurrenteSchema.parse(cuerpo));
   }
@@ -178,6 +197,7 @@ export class ContabilidadController {
 
   @Requiere('contabilidad.asientos')
   @Post('apertura')
+  @Cuerpo(AperturaSchema)
   apertura(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.contabilidad.apertura(s, AperturaSchema.parse(cuerpo));
   }
@@ -185,6 +205,7 @@ export class ContabilidadController {
   @Requiere('contabilidad.asientos')
   @HttpCode(200)
   @Post('recontabilizar')
+  @Cuerpo(RecontabilizarSchema)
   recontabilizar(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.contabilidad.recontabilizar(s, RecontabilizarSchema.parse(cuerpo));
   }
@@ -193,18 +214,21 @@ export class ContabilidadController {
 
   @Requiere('contabilidad.ver')
   @Get('diario')
+  @Consulta(DiarioSchema)
   diario(@SesionActual() s: Sesion, @Query() consulta: unknown) {
     return this.libros.diario(s, DiarioSchema.parse(consulta));
   }
 
   @Requiere('contabilidad.ver')
   @Get('mayor')
+  @Consulta(MayorSchema)
   mayor(@SesionActual() s: Sesion, @Query() consulta: unknown) {
     return this.libros.mayor(s, MayorSchema.parse(consulta));
   }
 
   @Requiere('contabilidad.ver')
   @Get('balance')
+  @Consulta(BalanceSchema)
   balance(@SesionActual() s: Sesion, @Query() consulta: unknown) {
     return this.libros.balance(s, BalanceSchema.parse(consulta));
   }

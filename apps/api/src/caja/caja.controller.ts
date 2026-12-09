@@ -1,3 +1,5 @@
+import { Consulta, Cuerpo } from '../comun/documentacion';
+import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
@@ -7,6 +9,7 @@ import { DevolucionesService, DevolucionSchema } from './devoluciones.service';
 import { AbrirTurnoSchema, CerrarTurnoSchema, MovimientoCajaSchema, TurnosService } from './turnos.service';
 import { VentaSchema, VentasService } from './ventas.service';
 
+@ApiTags('Caja y ventas')
 @Controller()
 export class CajaController {
   constructor(
@@ -18,12 +21,14 @@ export class CajaController {
 
   @Requiere('ventas.crear')
   @Post('cotizaciones')
+  @Cuerpo(CotizacionSchema)
   cotizar(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.cotizaciones.crear(s, CotizacionSchema.parse(cuerpo));
   }
 
   @Requiere('ventas.crear')
   @Get('cotizaciones')
+  @Consulta(ListarCotizacionesSchema)
   listarCotizaciones(@SesionActual() s: Sesion, @Query() consulta: unknown) {
     return this.cotizaciones.listar(s, ListarCotizacionesSchema.parse(consulta));
   }
@@ -49,6 +54,7 @@ export class CajaController {
 
   @Requiere('devoluciones.crear')
   @Post('ventas/:id/devoluciones')
+  @Cuerpo(DevolucionSchema)
   devolver(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.devoluciones.registrar(s, parsearId(id), DevolucionSchema.parse(cuerpo));
   }
@@ -61,6 +67,7 @@ export class CajaController {
 
   @Requiere('caja.abrir')
   @Post('cajas/:id/turnos')
+  @Cuerpo(AbrirTurnoSchema)
   abrir(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.turnos.abrir(s, parsearId(id), AbrirTurnoSchema.parse(cuerpo));
   }
@@ -68,6 +75,7 @@ export class CajaController {
   /** Ingresos de efectivo con caja.abrir; los retiros exigen además caja.retirar (se revisa en el servicio). */
   @Requiere('caja.abrir')
   @Post('turnos/:id/movimientos')
+  @Cuerpo(MovimientoCajaSchema)
   movimiento(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.turnos.movimiento(s, parsearId(id), MovimientoCajaSchema.parse(cuerpo));
   }
@@ -75,6 +83,7 @@ export class CajaController {
   @Requiere('caja.cerrar')
   @HttpCode(200)
   @Post('turnos/:id/cerrar')
+  @Cuerpo(CerrarTurnoSchema)
   cerrar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.turnos.cerrar(s, parsearId(id), CerrarTurnoSchema.parse(cuerpo));
   }
@@ -87,6 +96,7 @@ export class CajaController {
 
   @Requiere('ventas.crear')
   @Post('ventas')
+  @Cuerpo(VentaSchema)
   vender(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.ventas.registrar(s, VentaSchema.parse(cuerpo));
   }

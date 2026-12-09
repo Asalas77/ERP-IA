@@ -1,3 +1,5 @@
+import { Cuerpo } from '../comun/documentacion';
+import { ApiTags } from '@nestjs/swagger';
 import { Body, ConflictException, Controller, Get, Injectable, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { normalizarRut, parsearRut } from '@erpia/dominio';
 import { z } from 'zod';
@@ -6,6 +8,8 @@ import { DbService, Q } from '../comun/db.service';
 import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
 import { RutSchema } from '../empresas/empresas.esquemas';
+
+const CategoriaGastoSchema = z.object({ nombre: z.string().trim().min(2).max(60) });
 
 const textoOpcional = (max: number) => z.string().trim().max(max).nullish().transform((v) => (v ? v : null));
 
@@ -149,6 +153,7 @@ export class ProveedoresService {
   }
 }
 
+@ApiTags('Compras')
 @Controller()
 export class ProveedoresController {
   constructor(private readonly proveedores: ProveedoresService) {}
@@ -167,12 +172,14 @@ export class ProveedoresController {
 
   @Requiere('compras.editar')
   @Post('proveedores')
+  @Cuerpo(ProveedorSchema)
   crear(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.proveedores.crear(s, ProveedorSchema.parse(cuerpo));
   }
 
   @Requiere('compras.editar')
   @Patch('proveedores/:id')
+  @Cuerpo(ActualizarProveedorSchema)
   actualizar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.proveedores.actualizar(s, parsearId(id), ActualizarProveedorSchema.parse(cuerpo));
   }
@@ -185,8 +192,9 @@ export class ProveedoresController {
 
   @Requiere('compras.editar')
   @Post('categorias-gasto')
+  @Cuerpo(CategoriaGastoSchema)
   crearCategoria(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
-    const { nombre } = z.object({ nombre: z.string().trim().min(2).max(60) }).parse(cuerpo);
+    const { nombre } = CategoriaGastoSchema.parse(cuerpo);
     return this.proveedores.crearCategoriaGasto(s, nombre);
   }
 }

@@ -1,3 +1,5 @@
+import { Consulta, Cuerpo } from '../comun/documentacion';
+import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, StreamableFile } from '@nestjs/common';
 import { z } from 'zod';
 import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
@@ -15,6 +17,7 @@ import {
 
 const NumeroCuota = z.coerce.number().int().min(1).max(480);
 
+@ApiTags('Tesorería')
 @Controller('tesoreria')
 export class TesoreriaController {
   constructor(
@@ -33,30 +36,35 @@ export class TesoreriaController {
 
   @Requiere('tesoreria.gestionar')
   @Post('cuentas')
+  @Cuerpo(CuentaTesoreriaSchema)
   crearCuenta(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.tesoreria.crearCuenta(s, CuentaTesoreriaSchema.parse(cuerpo));
   }
 
   @Requiere('tesoreria.gestionar')
   @Put('cuentas/:id')
+  @Cuerpo(ActualizarCuentaSchema)
   actualizarCuenta(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.tesoreria.actualizarCuenta(s, parsearId(id), ActualizarCuentaSchema.parse(cuerpo));
   }
 
   @Requiere('tesoreria.ver')
   @Get('cuentas/:id/movimientos')
+  @Consulta(ListarMovimientosSchema)
   movimientos(@SesionActual() s: Sesion, @Param('id') id: string, @Query() consulta: unknown) {
     return this.tesoreria.movimientos(s, parsearId(id), ListarMovimientosSchema.parse(consulta));
   }
 
   @Requiere('tesoreria.conciliar')
   @Post('cuentas/:id/cartolas')
+  @Cuerpo(CartolaSchema)
   importarCartola(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.tesoreria.importarCartola(s, parsearId(id), CartolaSchema.parse(cuerpo));
   }
 
   @Requiere('tesoreria.conciliar')
   @Post('cuentas/:id/movimientos')
+  @Cuerpo(MovimientoManualSchema)
   movimientoManual(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.tesoreria.movimientoManual(s, parsearId(id), MovimientoManualSchema.parse(cuerpo));
   }
@@ -70,12 +78,14 @@ export class TesoreriaController {
 
   @Requiere('tesoreria.ver')
   @Get('cuentas/:id/conciliacion')
+  @Consulta(ConciliacionInformeSchema)
   informe(@SesionActual() s: Sesion, @Param('id') id: string, @Query() consulta: unknown) {
     return this.tesoreria.informeConciliacion(s, parsearId(id), ConciliacionInformeSchema.parse(consulta));
   }
 
   @Requiere('tesoreria.ver')
   @Get('flujo')
+  @Consulta(FlujoSchema)
   flujo(@SesionActual() s: Sesion, @Query() consulta: unknown) {
     return this.tesoreria.flujo(s, FlujoSchema.parse(consulta));
   }
@@ -91,6 +101,7 @@ export class TesoreriaController {
   @Requiere('tesoreria.conciliar')
   @HttpCode(200)
   @Post('conciliaciones/confirmar')
+  @Cuerpo(ConfirmarSchema)
   confirmar(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.conciliacion.confirmar(s, ConfirmarSchema.parse(cuerpo).ids);
   }
@@ -98,6 +109,7 @@ export class TesoreriaController {
   @Requiere('tesoreria.conciliar')
   @HttpCode(200)
   @Post('movimientos/:id/conciliar')
+  @Cuerpo(ConciliarSchema)
   conciliar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.conciliacion.conciliar(s, parsearId(id), ConciliarSchema.parse(cuerpo));
   }
@@ -119,6 +131,7 @@ export class TesoreriaController {
   @Requiere('tesoreria.conciliar')
   @HttpCode(200)
   @Post('movimientos/:id/ignorar')
+  @Cuerpo(IgnorarSchema)
   ignorar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.conciliacion.ignorar(s, parsearId(id), IgnorarSchema.parse(cuerpo).motivo);
   }
@@ -127,6 +140,7 @@ export class TesoreriaController {
 
   @Requiere('tesoreria.ver')
   @Get('cheques')
+  @Consulta(ListarChequesSchema)
   cheques(@SesionActual() s: Sesion, @Query() consulta: unknown) {
     return this.operaciones.cheques(s, ListarChequesSchema.parse(consulta));
   }
@@ -134,6 +148,7 @@ export class TesoreriaController {
   @Requiere('tesoreria.gestionar')
   @HttpCode(200)
   @Post('cheques/:id/depositar')
+  @Cuerpo(DepositarSchema)
   depositar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.operaciones.depositar(s, parsearId(id), DepositarSchema.parse(cuerpo ?? {}));
   }
@@ -141,6 +156,7 @@ export class TesoreriaController {
   @Requiere('tesoreria.gestionar')
   @HttpCode(200)
   @Post('cheques/:id/protestar')
+  @Cuerpo(ProtestarSchema)
   protestar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.operaciones.protestar(s, parsearId(id), ProtestarSchema.parse(cuerpo));
   }
@@ -161,12 +177,14 @@ export class TesoreriaController {
 
   @Requiere('tesoreria.gestionar')
   @Post('rendiciones')
+  @Cuerpo(RendicionSchema)
   crearRendicion(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.operaciones.crearRendicion(s, RendicionSchema.parse(cuerpo));
   }
 
   @Requiere('tesoreria.gestionar')
   @Post('rendiciones/:id/gastos')
+  @Cuerpo(GastoSchema)
   agregarGasto(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.operaciones.agregarGasto(s, parsearId(id), GastoSchema.parse(cuerpo));
   }
@@ -180,6 +198,7 @@ export class TesoreriaController {
   @Requiere('tesoreria.gestionar')
   @HttpCode(200)
   @Post('rendiciones/:id/rendir')
+  @Cuerpo(RendirSchema)
   rendir(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.operaciones.rendir(s, parsearId(id), RendirSchema.parse(cuerpo ?? {}));
   }
@@ -187,6 +206,7 @@ export class TesoreriaController {
   @Requiere('tesoreria.gestionar')
   @HttpCode(200)
   @Post('rendiciones/:id/cerrar')
+  @Cuerpo(CerrarRendicionSchema)
   cerrar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.operaciones.cerrar(s, parsearId(id), CerrarRendicionSchema.parse(cuerpo ?? {}));
   }
@@ -195,6 +215,7 @@ export class TesoreriaController {
   @Requiere('tesoreria.gestionar')
   @HttpCode(200)
   @Post('rendiciones/:id/reponer')
+  @Cuerpo(CerrarRendicionSchema)
   reponer(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.operaciones.cerrar(s, parsearId(id), CerrarRendicionSchema.parse(cuerpo ?? {}));
   }
@@ -215,6 +236,7 @@ export class TesoreriaController {
 
   @Requiere('tesoreria.gestionar')
   @Post('creditos')
+  @Cuerpo(CreditoSchema)
   crearCredito(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.operaciones.crearCredito(s, CreditoSchema.parse(cuerpo));
   }
@@ -222,6 +244,7 @@ export class TesoreriaController {
   @Requiere('tesoreria.gestionar')
   @HttpCode(200)
   @Post('creditos/:id/cuotas/:n/pagar')
+  @Cuerpo(PagarCuotaSchema)
   pagarCuota(@SesionActual() s: Sesion, @Param('id') id: string, @Param('n') n: string, @Body() cuerpo: unknown) {
     return this.operaciones.pagarCuota(s, parsearId(id), NumeroCuota.parse(n), PagarCuotaSchema.parse(cuerpo ?? {}));
   }
@@ -234,6 +257,7 @@ export class TesoreriaController {
 
   @Requiere('tesoreria.gestionar')
   @Post('inversiones')
+  @Cuerpo(InversionSchema)
   crearInversion(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.operaciones.crearInversion(s, InversionSchema.parse(cuerpo));
   }
@@ -241,17 +265,20 @@ export class TesoreriaController {
   @Requiere('tesoreria.gestionar')
   @HttpCode(200)
   @Post('inversiones/:id/rescatar')
+  @Cuerpo(RescatarSchema)
   rescatar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.operaciones.rescatar(s, parsearId(id), RescatarSchema.parse(cuerpo));
   }
 }
 
+@ApiTags('Tesorería')
 @Controller('nominas')
 export class NominasController {
   constructor(private readonly nominas: NominasService) {}
 
   @Requiere('pagos.crear')
   @Get()
+  @Consulta(ListarNominasSchema)
   listar(@SesionActual() s: Sesion, @Query() consulta: unknown) {
     return this.nominas.listar(s, ListarNominasSchema.parse(consulta));
   }
@@ -264,6 +291,7 @@ export class NominasController {
 
   @Requiere('pagos.crear')
   @Post()
+  @Cuerpo(NominaSchema)
   crear(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.nominas.crear(s, NominaSchema.parse(cuerpo));
   }

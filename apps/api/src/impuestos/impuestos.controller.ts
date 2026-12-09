@@ -1,3 +1,5 @@
+import { Consulta, Cuerpo } from '../comun/documentacion';
+import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, StreamableFile } from '@nestjs/common';
 import { z } from 'zod';
 import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
@@ -9,6 +11,7 @@ import { ImportarHonorariosSchema, ImportarRcvSchema, PeriodoConsultaSchema, Rcv
 
 const Codigo = z.coerce.number().int().min(1).max(9999);
 
+@ApiTags('Impuestos')
 @Controller('impuestos')
 export class ImpuestosController {
   constructor(
@@ -20,6 +23,7 @@ export class ImpuestosController {
 
   @Requiere('impuestos.ver')
   @Get('libros/:tipo')
+  @Consulta(LibroConsultaSchema)
   async libro(@SesionActual() s: Sesion, @Param('tipo') tipo: string, @Query() consulta: unknown) {
     const t = TipoLibroSchema.parse(tipo);
     const c = LibroConsultaSchema.parse(consulta);
@@ -32,6 +36,7 @@ export class ImpuestosController {
 
   @Requiere('impuestos.gestionar')
   @Post('libros/:tipo/generar')
+  @Cuerpo(GenerarLibroSchema)
   generarLibro(@SesionActual() s: Sesion, @Param('tipo') tipo: string, @Body() cuerpo: unknown) {
     return this.impuestos.generarLibro(s, TipoLibroSchema.parse(tipo), GenerarLibroSchema.parse(cuerpo));
   }
@@ -65,6 +70,7 @@ export class ImpuestosController {
 
   @Requiere('impuestos.gestionar')
   @Put('f29/:periodo/remanente')
+  @Cuerpo(RemanenteSchema)
   remanente(@SesionActual() s: Sesion, @Param('periodo') periodo: string, @Body() cuerpo: unknown) {
     return this.impuestos.remanente(s, Periodo.parse(periodo), RemanenteSchema.parse(cuerpo));
   }
@@ -72,6 +78,7 @@ export class ImpuestosController {
   @Requiere('impuestos.gestionar')
   @HttpCode(200)
   @Post('f29/:periodo/presentar')
+  @Cuerpo(PresentarSchema)
   presentar(@SesionActual() s: Sesion, @Param('periodo') periodo: string, @Body() cuerpo: unknown) {
     return this.impuestos.presentar(s, Periodo.parse(periodo), PresentarSchema.parse(cuerpo));
   }
@@ -79,6 +86,7 @@ export class ImpuestosController {
   @Requiere('impuestos.gestionar')
   @HttpCode(200)
   @Post('f29/:periodo/pagar')
+  @Cuerpo(PagarSchema)
   pagar(@SesionActual() s: Sesion, @Param('periodo') periodo: string, @Body() cuerpo: unknown) {
     return this.impuestos.pagar(s, Periodo.parse(periodo), PagarSchema.parse(cuerpo));
   }
@@ -99,6 +107,7 @@ export class ImpuestosController {
 
   @Requiere('impuestos.gestionar')
   @Put('configuracion')
+  @Cuerpo(ConfiguracionSchema)
   guardarConfiguracion(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.impuestos.guardarConfiguracion(s, ConfiguracionSchema.parse(cuerpo));
   }
@@ -111,6 +120,7 @@ export class ImpuestosController {
 
   @Requiere('impuestos.gestionar')
   @Put('utm')
+  @Cuerpo(UtmSchema)
   guardarUtm(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.impuestos.guardarUtm(s, UtmSchema.parse(cuerpo));
   }
@@ -119,12 +129,14 @@ export class ImpuestosController {
 
   @Requiere('impuestos.ver')
   @Get('rcv/:tipo')
+  @Consulta(PeriodoConsultaSchema)
   ultimaCuadratura(@SesionActual() s: Sesion, @Param('tipo') tipo: string, @Query() consulta: unknown) {
     return this.rcv.ultima(s, TipoRcvSchema.parse(tipo), PeriodoConsultaSchema.parse(consulta).periodo);
   }
 
   @Requiere('impuestos.gestionar')
   @Post('rcv/:tipo')
+  @Cuerpo(ImportarRcvSchema)
   importarRcv(@SesionActual() s: Sesion, @Param('tipo') tipo: string, @Body() cuerpo: unknown) {
     return this.rcv.importar(s, TipoRcvSchema.parse(tipo), ImportarRcvSchema.parse(cuerpo));
   }
@@ -132,6 +144,7 @@ export class ImpuestosController {
   @Requiere('impuestos.gestionar')
   @HttpCode(200)
   @Post('rcv/:tipo/cuadrar')
+  @Consulta(PeriodoConsultaSchema)
   cuadrar(@SesionActual() s: Sesion, @Param('tipo') tipo: string, @Query() consulta: unknown) {
     return this.rcv.cuadrar(s, TipoRcvSchema.parse(tipo), PeriodoConsultaSchema.parse(consulta).periodo);
   }
@@ -140,12 +153,14 @@ export class ImpuestosController {
 
   @Requiere('impuestos.gestionar')
   @Post('honorarios')
+  @Cuerpo(ImportarHonorariosSchema)
   importarHonorarios(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.rcv.importarHonorarios(s, ImportarHonorariosSchema.parse(cuerpo));
   }
 
   @Requiere('impuestos.ver')
   @Get('honorarios')
+  @Consulta(PeriodoConsultaSchema)
   honorarios(@SesionActual() s: Sesion, @Query() consulta: unknown) {
     return this.rcv.honorariosDelPeriodo(s, PeriodoConsultaSchema.parse(consulta).periodo);
   }

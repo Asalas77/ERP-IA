@@ -111,45 +111,15 @@ Las pruebas de la API levantan la aplicación completa por HTTP sobre PostgreSQL
 
 ## API
 
-| Método y ruta | Exige |
-|---|---|
-| `POST /api/auth/registro` · `POST /api/auth/login` · `POST /api/auth/refrescar` | Público |
-| `GET /api/auth/yo` · `POST /api/auth/cambiar-empresa` · `POST /api/auth/cerrar-sesiones` | Sesión |
-| `GET /api/empresa` · `POST /api/empresas` (otra empresa del mismo usuario) | Sesión |
-| `PATCH /api/empresa` | `configuracion.editar` |
-| `GET /api/sucursales` | Sesión |
-| `POST /api/sucursales` · `PATCH /api/sucursales/:id` · `POST /api/sucursales/:id/cajas` · `PATCH /api/cajas/:id` | `configuracion.editar` |
-| `GET /api/permisos` | Sesión |
-| `GET/POST /api/usuarios` · `PATCH /api/usuarios/:id` · `GET/POST /api/roles` · `PATCH/DELETE /api/roles/:id` | `usuarios.gestionar` |
-| `GET /api/auditoria` | `auditoria.ver` |
-| `GET /api/categorias` · `GET /api/productos` (`buscar`, `categoriaId`, `limite`, `desde`) · `GET /api/productos/:id` | Sesión (el costo solo se ve con permisos de inventario o reportes) |
-| `POST/PATCH /api/categorias` · `POST /api/productos` · `PATCH /api/productos/:id` · `POST /api/productos/importar` | `productos.editar` (cambiar un precio exige además `precios.editar`) |
-| `POST /api/stock/movimientos` (ingreso, merma, ajuste o conteo) · `GET /api/stock/alertas` · `GET /api/productos/:id/kardex` | `stock.ajustar` |
-| `GET /api/cajas/:id/turno` · `POST /api/ventas` · `GET /api/ventas/:id` | `ventas.crear` (descuentos: `descuentos.aplicar` y, sobre el tope, `descuentos.sobre_tope`) |
-| `POST /api/cajas/:id/turnos` · `POST /api/turnos/:id/movimientos` | `caja.abrir` (los retiros exigen además `caja.retirar`) |
-| `POST /api/turnos/:id/cerrar` | `caja.cerrar` |
-| `GET /api/turnos/:id/informe` | `reportes.ver` |
-| `GET /api/ventas?numero=` · `POST /api/ventas/:id/devoluciones` | `devoluciones.crear` |
-| `GET /api/clientes` (`buscar`) · `GET /api/clientes/rut/:rut` | Sesión |
-| `POST /api/clientes` · `PATCH /api/clientes/:id` | `clientes.editar` |
-| `GET /api/facturacion` · `PUT /api/facturacion/datos` · `POST /api/facturacion/conectar` · `POST /api/facturacion/certificado` · `POST /api/facturacion/caf` | `configuracion.editar` |
-| `GET /api/documentos` · `GET /api/documentos/alertas` · `POST /api/documentos/:id/reintentar` | `documentos.leer` |
-| `GET /api/documentos/:id/pdf` | `ventas.crear` o `documentos.leer` |
-| `GET /api/proveedores` (`buscar`, `todos`) · `GET /api/proveedores/:id` · `GET /api/categorias-gasto` | `compras.ver` |
-| `POST /api/proveedores` · `PATCH /api/proveedores/:id` · `POST /api/categorias-gasto` | `compras.editar` |
-| `GET /api/compras` (`estado`, `proveedorId`, `desde`, `hasta`, `buscar`, `conSaldo`) · `GET /api/compras/resumen` · `GET /api/compras/:id` | `compras.ver` |
-| `POST /api/compras` (registro manual) · `PATCH /api/compras/:id` (clasificar) · `POST /api/compras/sincronizar` · `POST /api/compras/:id/aceptar` · `POST /api/compras/:id/acuse` · `POST /api/compras/:id/anular` | `compras.editar` (aceptar ante el SII exige además `compras.aprobar`) |
-| `POST /api/compras/:id/reclamar` · `POST /api/ordenes-compra/:id/aprobar` | `compras.aprobar` |
-| `GET /api/ordenes-compra` (`estado`, `proveedorId`) · `GET /api/ordenes-compra/:id` | `compras.ver` |
-| `POST /api/ordenes-compra` (queda aprobada si quien la crea puede aprobar) · `POST /api/ordenes-compra/:id/anular` · `POST /api/ordenes-compra/:id/cerrar` | `compras.editar` |
-| `POST /api/ordenes-compra/:id/recepciones` | `stock.ajustar` |
-| `GET /api/cuentas-por-pagar` · `GET /api/cuentas-por-pagar/:proveedorId` · `GET /api/pagos-proveedores` · `GET /api/pagos-proveedores/:id` | `compras.ver` |
-| `POST /api/pagos-proveedores` · `POST /api/pagos-proveedores/:id/anular` | `pagos.crear` |
-| `GET /api/contabilidad/resumen` · `cuentas` · `determinacion` · `centros-costo` · `dimensiones` · `periodos` · `asientos` · `asientos/:id` · `recurrentes` · `diario` · `mayor` · `balance` | `contabilidad.ver` |
-| `POST /api/contabilidad/asientos` · `POST /api/contabilidad/asientos/:id/reversar` · `POST /api/contabilidad/recurrentes` · `POST /api/contabilidad/recurrentes/:id/desactivar` · `POST /api/contabilidad/apertura` · `POST /api/contabilidad/recontabilizar` | `contabilidad.asientos` |
-| `POST/PATCH /api/contabilidad/cuentas` · `PUT /api/contabilidad/determinacion` · `POST/PATCH /api/contabilidad/centros-costo` · `POST/PATCH /api/contabilidad/dimensiones` · `POST /api/contabilidad/dimensiones/:id/valores` · `PATCH /api/contabilidad/dimension-valores/:id` | `contabilidad.configurar` |
-| `POST /api/contabilidad/periodos/:anio/:mes/cerrar` | `contabilidad.cerrar` |
-| `POST /api/contabilidad/periodos/:anio/:mes/reabrir` | `contabilidad.reabrir` |
-| `GET /api/salud` | Público |
+La documentación de la API se genera sola desde el código con OpenAPI (Swagger):
 
-Los errores responden `{ estado, mensaje, errores? }` en español, con los errores por campo en `errores` (por ejemplo, `"empresa.rut"`).
+- **Swagger UI:** http://localhost:3110/api/docs. Para probar rutas protegidas, inicia sesión con `POST /api/auth/login`, copia el `accessToken` y pégalo en **Authorize › sesion**. Las rutas de `/api/integracion/v1` usan **Authorize › llave**, con una llave de Configuración › Integraciones.
+- **Documento OpenAPI 3 (JSON):** http://localhost:3110/api/docs-json, para importarlo en Postman o Insomnia, o para generar clientes.
+
+Cada ruta trae el permiso que exige, y su cuerpo y parámetros de consulta salen de los mismos esquemas Zod que la validan. Al agregar una ruta:
+
+- **Permiso:** declara el acceso con `@Requiere`, `@SoloSesion`, `@Publico` o `@Integracion`.
+- **Cuerpo:** si recibe uno, decora el método con `@Cuerpo(Esquema)`.
+- **Consulta:** si lee `?…`, usa `@Consulta(Esquema)`. Ambos decoradores están en `apps/api/src/comun/documentacion.ts`.
+
+Una prueba (`test/documentacion.test.ts`) falla si una ruta queda sin documentar o sin esquema. En producción la documentación no se publica, salvo con `DOCS_API=true`.

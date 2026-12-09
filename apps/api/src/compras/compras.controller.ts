@@ -1,3 +1,5 @@
+import { Consulta, Cuerpo } from '../comun/documentacion';
+import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
@@ -6,6 +8,9 @@ import { AceptarSchema, AcuseSchema, ClasificarSchema, CompraManualSchema, Compr
 import { ListarOrdenesSchema, OrdenesService, OrdenSchema, RecepcionSchema } from './ordenes.service';
 import { ListarPagosSchema, PagoSchema, PagosService } from './pagos.service';
 
+const AnularPagoSchema = z.object({ motivo: z.string().trim().min(3).max(120) });
+
+@ApiTags('Compras')
 @Controller()
 export class ComprasController {
   constructor(
@@ -18,6 +23,7 @@ export class ComprasController {
 
   @Requiere('compras.ver')
   @Get('compras')
+  @Consulta(ListarComprasSchema)
   listar(@SesionActual() s: Sesion, @Query() consulta: unknown) {
     return this.compras.listar(s, ListarComprasSchema.parse(consulta));
   }
@@ -43,12 +49,14 @@ export class ComprasController {
 
   @Requiere('compras.editar')
   @Post('compras')
+  @Cuerpo(CompraManualSchema)
   registrar(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.compras.registrarManual(s, CompraManualSchema.parse(cuerpo));
   }
 
   @Requiere('compras.editar')
   @Patch('compras/:id')
+  @Cuerpo(ClasificarSchema)
   clasificar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.compras.clasificar(s, parsearId(id), ClasificarSchema.parse(cuerpo));
   }
@@ -56,6 +64,7 @@ export class ComprasController {
   @Requiere('compras.editar')
   @HttpCode(200)
   @Post('compras/:id/aceptar')
+  @Cuerpo(AceptarSchema)
   aceptar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.compras.aceptar(s, parsearId(id), AceptarSchema.parse(cuerpo ?? {}));
   }
@@ -63,6 +72,7 @@ export class ComprasController {
   @Requiere('compras.aprobar')
   @HttpCode(200)
   @Post('compras/:id/reclamar')
+  @Cuerpo(ReclamarSchema)
   reclamar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.compras.reclamar(s, parsearId(id), ReclamarSchema.parse(cuerpo));
   }
@@ -70,6 +80,7 @@ export class ComprasController {
   @Requiere('compras.editar')
   @HttpCode(200)
   @Post('compras/:id/acuse')
+  @Cuerpo(AcuseSchema)
   acuse(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.compras.acuse(s, parsearId(id), AcuseSchema.parse(cuerpo));
   }
@@ -85,6 +96,7 @@ export class ComprasController {
 
   @Requiere('compras.ver')
   @Get('ordenes-compra')
+  @Consulta(ListarOrdenesSchema)
   listarOrdenes(@SesionActual() s: Sesion, @Query() consulta: unknown) {
     return this.ordenes.listar(s, ListarOrdenesSchema.parse(consulta));
   }
@@ -97,6 +109,7 @@ export class ComprasController {
 
   @Requiere('compras.editar')
   @Post('ordenes-compra')
+  @Cuerpo(OrdenSchema)
   crearOrden(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.ordenes.crear(s, OrdenSchema.parse(cuerpo));
   }
@@ -126,6 +139,7 @@ export class ComprasController {
   @Requiere('stock.ajustar')
   @HttpCode(200)
   @Post('ordenes-compra/:id/recepciones')
+  @Cuerpo(RecepcionSchema)
   recibir(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.ordenes.recibir(s, parsearId(id), RecepcionSchema.parse(cuerpo));
   }
@@ -146,6 +160,7 @@ export class ComprasController {
 
   @Requiere('compras.ver')
   @Get('pagos-proveedores')
+  @Consulta(ListarPagosSchema)
   listarPagos(@SesionActual() s: Sesion, @Query() consulta: unknown) {
     return this.pagos.listar(s, ListarPagosSchema.parse(consulta));
   }
@@ -158,6 +173,7 @@ export class ComprasController {
 
   @Requiere('pagos.crear')
   @Post('pagos-proveedores')
+  @Cuerpo(PagoSchema)
   pagar(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.pagos.crear(s, PagoSchema.parse(cuerpo));
   }
@@ -165,8 +181,9 @@ export class ComprasController {
   @Requiere('pagos.crear')
   @HttpCode(200)
   @Post('pagos-proveedores/:id/anular')
+  @Cuerpo(AnularPagoSchema)
   anularPago(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
-    const { motivo } = z.object({ motivo: z.string().trim().min(3).max(120) }).parse(cuerpo);
+    const { motivo } = AnularPagoSchema.parse(cuerpo);
     return this.pagos.anular(s, parsearId(id), motivo);
   }
 }

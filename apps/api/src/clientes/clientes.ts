@@ -1,3 +1,5 @@
+import { Cuerpo } from '../comun/documentacion';
+import { ApiTags } from '@nestjs/swagger';
 import { Body, ConflictException, Controller, ForbiddenException, Get, Injectable, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
 import { normalizarRut, parsearRut } from '@erpia/dominio';
 import { z } from 'zod';
@@ -167,6 +169,7 @@ export class ClientesService {
   }
 }
 
+@ApiTags('Clientes')
 @Controller('clientes')
 export class ClientesController {
   constructor(private readonly clientes: ClientesService) {}
@@ -192,12 +195,14 @@ export class ClientesController {
 
   @Requiere('clientes.editar')
   @Post()
+  @Cuerpo(ClienteSchema)
   crear(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.clientes.crear(s, ClienteSchema.parse(cuerpo));
   }
 
   @Requiere('clientes.editar')
   @Patch(':id')
+  @Cuerpo(ActualizarClienteSchema)
   actualizar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.clientes.actualizar(s, parsearId(id), ActualizarClienteSchema.parse(cuerpo));
   }

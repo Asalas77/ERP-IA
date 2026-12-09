@@ -1,3 +1,5 @@
+import { Cuerpo } from '../comun/documentacion';
+import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Get, Injectable, NotFoundException, Param, Patch, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
@@ -83,6 +85,7 @@ export class CategoriasService {
   }
 }
 
+@ApiTags('Productos')
 @Controller('categorias')
 export class CategoriasController {
   constructor(private readonly categorias: CategoriasService) {}
@@ -95,12 +98,14 @@ export class CategoriasController {
 
   @Requiere('productos.editar')
   @Post()
+  @Cuerpo(CategoriaSchema)
   crear(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.categorias.crear(s, CategoriaSchema.parse(cuerpo));
   }
 
   @Requiere('productos.editar')
   @Patch(':id')
+  @Cuerpo(ActualizarCategoriaSchema)
   actualizar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.categorias.actualizar(s, parsearId(id), ActualizarCategoriaSchema.parse(cuerpo));
   }
