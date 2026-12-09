@@ -9,6 +9,7 @@ import {
 } from './automaticos-tesoreria';
 import { dePagoF29 } from './automaticos-impuestos';
 import { deAltaActivo, deBajaActivo, deDepreciacion } from './automaticos-activos';
+import { deAjusteIfrs, deIngresoDiferido } from './automaticos-ajustes';
 
 /** Hechos que generan un asiento automático. `origen` del asiento = `tipo` del hecho. */
 export const ORIGENES = [
@@ -20,6 +21,8 @@ export const ORIGENES = [
   'pago_f29',
   // Hito C5.1: activo fijo (depreciacion: id = AAAA-MM).
   'alta_activo', 'baja_activo', 'depreciacion',
+  // Hito C5.2: ajustes IFRS (ajuste_ifrs: id = «tipo:AAAA-MM») e ingresos diferidos.
+  'ajuste_ifrs', 'ingreso_diferido',
 ] as const;
 export type Origen = (typeof ORIGENES)[number];
 
@@ -512,6 +515,8 @@ const CONSTRUCTORES: Record<Origen, (ctx: Contexto, id: string) => Promise<Borra
   alta_activo: deAltaActivo,
   baja_activo: deBajaActivo,
   depreciacion: deDepreciacion,
+  ajuste_ifrs: deAjusteIfrs,
+  ingreso_diferido: deIngresoDiferido,
 };
 
 /* ------------------------------------------------------------------------------------------------ pendientes */
@@ -580,7 +585,11 @@ export const HECHOS_SQL = `
   SELECT 'baja_activo', af.id::text, af.fecha_baja FROM activos af WHERE af.estado = 'dado_de_baja'
   UNION ALL
   SELECT DISTINCT 'depreciacion', dp.periodo::text, ((dp.periodo || '-01')::date + interval '1 month' - interval '1 day')::date
-    FROM depreciaciones dp WHERE dp.monto > 0`;
+    FROM depreciaciones dp WHERE dp.monto > 0
+  UNION ALL
+  SELECT 'ingreso_diferido', i.id::text, i.fecha FROM ingresos_diferidos i WHERE i.estado <> 'anulado'`;
+// Los ajustes IFRS no son hechos: los decide el contador cada mes (no se recontabilizan solos).
+
 
 /** Hechos del rango sin asiento vigente, del más antiguo al más nuevo. */
 export async function hechosSinAsiento(q: Q, desde: string, hasta: string): Promise<{ origen: Origen; id: string; fecha: string }[]> {

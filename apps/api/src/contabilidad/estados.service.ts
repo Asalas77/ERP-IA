@@ -7,7 +7,7 @@ import { fechaIso, hoyEnChile } from '../comun/fechas';
 import {
   CuentaMapeable, esDeResultado, EstadoEeff, LINEAS_EEFF, LineaEeff, lineaEeff, Mapeo, mapeoPorDefecto, NOMBRE_ESTADO, revisarLinea, SECCIONES_SITUACION,
 } from './eeff-lineas';
-import { pesos } from './motor';
+import { pesos, prorratear } from './motor';
 import { asegurarPlan } from './plan';
 
 const Fecha = z
@@ -42,9 +42,9 @@ const TASA_POR_REGIMEN: Record<string, number> = { pro_pyme_general: 25, pro_pym
 const NO_IMPLEMENTADO = 'Aún no implementado: los estados usan el método indirecto y el modelo del costo';
 
 /** Los estados no cuentan el cierre anual: calculan los saldos desde el origen del libro. */
-const SIN_CIERRES = `a.tipo <> 'cierre' AND COALESCE(a.origen, '') NOT IN ('cierre_anual', 'apertura_anual')`;
+export const SIN_CIERRES = `a.tipo <> 'cierre' AND COALESCE(a.origen, '') NOT IN ('cierre_anual', 'apertura_anual')`;
 
-interface Politica {
+export interface Politica {
   id: string | null;
   vigenteDesde: string | null;
   norma: 'niif_pymes' | 'niif_completas';
@@ -71,6 +71,24 @@ const advertenciasPolitica = (p: Politica) => [
   ...(p.metodoFlujo === 'directo' || p.modeloPpe === 'revaluacion' ? [NO_IMPLEMENTADO] : []),
   ...(p.monedaFuncional !== 'CLP' ? ['Aún no implementado: los estados se presentan en pesos chilenos (CLP)'] : []),
 ];
+
+async function politicaPorDefecto(q: Q, tenantId: string): Promise<Politica> {
+  const [t] = await q<{ regimen_tributario: string }>(`SELECT regimen_tributario FROM tenants WHERE id = $1`, [tenantId]);
+  return {
+    id: null, vigenteDesde: null, norma: 'niif_pymes', monedaFuncional: 'CLP', presentacionGastos: 'funcion', metodoFlujo: 'indirecto', modeloPpe: 'costo',
+    formulaInventario: 'promedio_ponderado', tasaImpuestoRenta: TASA_POR_REGIMEN[t?.regimen_tributario] ?? 25, creadoPor: null, creadoEn: null, porDefecto: true,
+  };
+}
+
+/** La política vigente en una fecha: la de mayor vigente_desde que no la supere (o la por defecto). */
+export async function politicaVigente(q: Q, tenantId: string, fecha: string): Promise<Politica> {
+  const [f] = await q(
+    `SELECT p.*, u.nombre AS creado_por_nombre FROM politicas_contables p LEFT JOIN usuarios u ON u.id = p.creado_por
+      WHERE p.vigente_desde <= $1 ORDER BY p.vigente_desde DESC, p.creado_en DESC, p.id DESC LIMIT 1`,
+    [fecha],
+  );
+  return f ? aPolitica(f) : politicaPorDefecto(q, tenantId);
+}
 
 interface CuentaPlan extends CuentaMapeable {
   id: string;
@@ -110,22 +128,13 @@ export class EstadosService {
 
   /* ------------------------------------------------------------------ políticas */
 
-  private async politicaPorDefecto(q: Q, tenantId: string): Promise<Politica> {
-    const [t] = await q<{ regimen_tributario: string }>(`SELECT regimen_tributario FROM tenants WHERE id = $1`, [tenantId]);
-    return {
-      id: null, vigenteDesde: null, norma: 'niif_pymes', monedaFuncional: 'CLP', presentacionGastos: 'funcion', metodoFlujo: 'indirecto', modeloPpe: 'costo',
-      formulaInventario: 'promedio_ponderado', tasaImpuestoRenta: TASA_POR_REGIMEN[t?.regimen_tributario] ?? 25, creadoPor: null, creadoEn: null, porDefecto: true,
-    };
+  private politicaPorDefecto(q: Q, tenantId: string): Promise<Politica> {
+    return politicaPorDefecto(q, tenantId);
   }
 
   /** La política vigente en una fecha: la de mayor vigente_desde que no la supere (o la por defecto). */
-  async politicaEn(q: Q, tenantId: string, fecha: string): Promise<Politica> {
-    const [f] = await q(
-      `SELECT p.*, u.nombre AS creado_por_nombre FROM politicas_contables p LEFT JOIN usuarios u ON u.id = p.creado_por
-        WHERE p.vigente_desde <= $1 ORDER BY p.vigente_desde DESC, p.creado_en DESC, p.id DESC LIMIT 1`,
-      [fecha],
-    );
-    return f ? aPolitica(f) : this.politicaPorDefecto(q, tenantId);
+  politicaEn(q: Q, tenantId: string, fecha: string): Promise<Politica> {
+    return politicaVigente(q, tenantId, fecha);
   }
 
   politicas(s: Sesion, f: z.infer<typeof PoliticasConsultaSchema>) {
@@ -253,7 +262,8 @@ export class EstadosService {
     return this.tx(s, (q) => this.estadosEn(q, s.tenantId, f));
   }
 
-  private async estadosEn(q: Q, tenantId: string, f: z.infer<typeof EstadosSchema>) {
+  /** Los estados en una transacción ya abierta (los usan también las notas). */
+  async estadosEn(q: Q, tenantId: string, f: z.infer<typeof EstadosSchema>) {
     const hasta = f.hasta ?? hoyEnChile();
     const comparativo = f.comparativo === 'si';
     const anio = Number(hasta.slice(0, 4));
@@ -366,7 +376,19 @@ export class EstadosService {
     };
 
     /* -------------------------------------------- flujo de efectivo (indirecto) */
-    const flujo = this.flujo(cuentas, lineaDe, { B, B0, Ba, Ba0 }, comparativo);
+    // Las transacciones que no usaron efectivo salen de la inversión y del financiamiento (NIIF para las pymes 7.18):
+    // el flujo se calcula con los saldos finales sin ellas y se revelan aparte.
+    const sinEf = await this.sinEfectivo(q, f.libro, `${anio}-01-01`, hasta, cuentas, lineaDe);
+    const sinEfAnterior = comparativo ? await this.sinEfectivo(q, f.libro, `${anio - 1}-01-01`, hastaAnterior, cuentas, lineaDe) : null;
+    const sinMovimientos = (m: Map<string, number>, ajuste: Map<string, number>) => {
+      const r = new Map(m);
+      for (const [cuenta, monto] of ajuste) r.set(cuenta, (r.get(cuenta) ?? 0) - monto);
+      return r;
+    };
+    const flujo = {
+      ...this.flujo(cuentas, lineaDe, { B: sinMovimientos(B, sinEf.ajuste), B0, Ba: sinEfAnterior ? sinMovimientos(Ba, sinEfAnterior.ajuste) : Ba, Ba0 }, comparativo),
+      sinEfectivo: sinEf.items,
+    };
     if (flujo.diferencia !== 0) {
       advertencias.push(`El flujo de efectivo no cuadra con la variación del efectivo por ${pesos(flujo.diferencia)}: revisa el mapeo de las cuentas`);
     }
@@ -472,6 +494,70 @@ export class EstadosService {
     };
   }
 
+  /**
+   * Transacciones del rango que no usaron efectivo:
+   * - Altas de activo fijo sin efectivo: asientos de origen alta_activo (un activo aportado como capital, por ejemplo) o
+   *   de compra con líneas de propiedades, planta y equipo, que no tocan cuentas de efectivo. Su adición sale de la
+   *   inversión y su contrapartida (capital, proveedores) sale de la línea donde cayó.
+   * - La compra a crédito es sin efectivo hasta que se paga: la parte de activo fijo de cada pago a esos documentos
+   *   pasa de la operación (acreedores) a la inversión.
+   * Devuelve lo que hay que restar al saldo final (deudor) de cada cuenta para calcular el flujo y la revelación.
+   */
+  private async sinEfectivo(q: Q, libro: 'ifrs' | 'tributario', desde: string, hasta: string, cuentas: CuentaPlan[], lineaDe: Map<string, Mapeo>) {
+    const ajuste = new Map<string, number>();
+    const items: { concepto: string; monto: number }[] = [];
+    const sumar = (cuenta: string, monto: number) => ajuste.set(cuenta, (ajuste.get(cuenta) ?? 0) + monto);
+    const situacion = (cuenta: string) => lineaDe.get(cuenta)?.situacion ?? null;
+    const tipoDe = new Map(cuentas.map((c) => [c.id, c.tipo]));
+
+    const lineas = await q<{ id: string; origen: string; glosa: string; cuenta_id: string; neto: string }>(
+      `SELECT a.id, a.origen, a.glosa, l.cuenta_id, sum(l.debe - l.haber) AS neto FROM asientos a JOIN asiento_lineas l ON l.asiento_id = a.id
+        WHERE a.origen IN ('alta_activo', 'compra') AND a.fecha BETWEEN $1::date AND $2::date AND l.libro IN ('ambos', $3)
+        GROUP BY a.id, a.origen, a.glosa, a.numero, l.cuenta_id ORDER BY a.fecha, a.numero, l.cuenta_id`,
+      [desde, hasta, libro],
+    );
+    const porAsiento = new Map<string, typeof lineas>();
+    for (const l of lineas) porAsiento.set(l.id, [...(porAsiento.get(l.id) ?? []), l]);
+    for (const ls of porAsiento.values()) {
+      const ppe = ls.filter((l) => situacion(l.cuenta_id) === 'sf_ppe');
+      const adicion = ppe.reduce((t, l) => t + Number(l.neto), 0);
+      if (!adicion || ls.some((l) => situacion(l.cuenta_id) === 'sf_efectivo')) continue;
+      // Contrapartida: las líneas del otro lado (capital, proveedores); deben ser de balance para sacarlas del flujo.
+      const contra = ls.filter((l) => situacion(l.cuenta_id) !== 'sf_ppe' && Math.sign(Number(l.neto)) === -Math.sign(adicion));
+      if (!contra.length || contra.some((l) => esDeResultado(tipoDe.get(l.cuenta_id) ?? 'gasto'))) continue;
+      for (const l of ppe) sumar(l.cuenta_id, Number(l.neto));
+      const partes = prorratear(adicion, contra.map((l) => Math.abs(Number(l.neto))));
+      contra.forEach((l, i) => sumar(l.cuenta_id, -partes[i]));
+      items.push({ concepto: ls[0].origen === 'compra' ? `Compra a crédito de activo fijo: ${ls[0].glosa}` : ls[0].glosa, monto: adicion });
+    }
+
+    // Pagos de documentos con activo fijo: la parte del activo (neto sobre el total del documento) es inversión.
+    const pagos = await q<{ tipo: string; monto: string; total: string; base: string; activo: string; lineas: string }>(
+      `SELECT a.tipo, pa.monto, c.total, c.neto + c.exento AS base,
+              (SELECT COALESCE(sum(cl.total), 0) FROM compra_lineas cl WHERE cl.compra_id = c.id AND cl.clase_activo_id IS NOT NULL) AS activo,
+              (SELECT COALESCE(sum(cl.total), 0) FROM compra_lineas cl WHERE cl.compra_id = c.id) AS lineas
+         FROM asientos a JOIN pago_aplicaciones pa ON pa.pago_id::text = a.origen_id JOIN compras c ON c.id = pa.compra_id
+        WHERE a.origen = 'pago_proveedor' AND a.fecha BETWEEN $1::date AND $2::date
+          AND EXISTS (SELECT 1 FROM compra_lineas cl WHERE cl.compra_id = c.id AND cl.clase_activo_id IS NOT NULL)`,
+      [desde, hasta],
+    );
+    let pagado = 0;
+    for (const p of pagos) {
+      if (!Number(p.total) || !Number(p.lineas)) continue;
+      const parte = Math.round((Number(p.monto) * Number(p.base) * (Number(p.activo) / Number(p.lineas))) / Number(p.total));
+      pagado += p.tipo === 'reversa' ? -parte : parte;
+    }
+    if (pagado) {
+      const ppe = cuentas.find((c) => situacion(c.id) === 'sf_ppe' && c.tipo === 'activo');
+      const acreedores = cuentas.find((c) => situacion(c.id) === 'sf_acreedores');
+      if (ppe && acreedores) {
+        sumar(ppe.id, -pagado);
+        sumar(acreedores.id, pagado);
+      }
+    }
+    return { ajuste, items };
+  }
+
   /** Los cuatro estados en un CSV (separado por punto y coma, con BOM), un estado por bloque. */
   async estadosCsv(s: Sesion, f: z.infer<typeof EstadosSchema>) {
     const e = await this.estados(s, f);
@@ -501,6 +587,10 @@ export class EstadosService {
       for (const i of items) filas.push([nombre, i.concepto, i.actual, i.anterior]);
     }
     filas.push(['Variación del efectivo', null, e.flujo.variacion, null], ['Efectivo inicial', null, e.flujo.efectivoInicial, null], ['Efectivo final', null, e.flujo.efectivoFinal, null]);
+    if (e.flujo.sinEfectivo.length) {
+      filas.push([], ['Transacciones que no usaron efectivo'], ['Concepto', 'Monto']);
+      for (const i of e.flujo.sinEfectivo) filas.push([i.concepto, i.monto]);
+    }
     if (e.advertencias.length) {
       filas.push([], ['Advertencias']);
       for (const a of e.advertencias) filas.push([a]);

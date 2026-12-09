@@ -190,6 +190,12 @@ async function enlacesDe(q: Q, asientos: Record<string, any>[]) {
     if (a.origen === 'depreciacion' && a.origen_id) mapa.set(a.id, { ruta: '/activos/depreciacion', texto: `Depreciación de ${String(a.origen_id).slice(5, 7)}-${String(a.origen_id).slice(0, 4)}` });
     if (a.origen === 'cierre_anual' && a.origen_id) mapa.set(a.id, { ruta: '/contabilidad/cierre', texto: `Cierre del ejercicio ${a.origen_id}` });
     if (a.origen === 'apertura_anual' && a.origen_id) mapa.set(a.id, { ruta: '/contabilidad/cierre', texto: `Apertura del ejercicio ${a.origen_id}` });
+    if (a.origen === 'ajuste_ifrs' && a.origen_id) {
+      const periodo = String(a.origen_id).split(':')[1] ?? '';
+      mapa.set(a.id, { ruta: `/contabilidad/ajustes?periodo=${periodo}`, texto: `Ajustes IFRS de ${periodo.slice(5, 7)}-${periodo.slice(0, 4)}` });
+    }
+    if (a.origen === 'ingreso_diferido') mapa.set(a.id, { ruta: '/contabilidad/ingresos-diferidos', texto: 'Ingreso diferido' });
+    if (a.origen === 'transicion_ifrs') mapa.set(a.id, { ruta: '/contabilidad/transicion', texto: 'Transición a IFRS' });
   }
   for (const [origen, sql, enlace] of consultas) {
     const lista = ids(origen);

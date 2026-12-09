@@ -217,6 +217,9 @@ export const ORIGENES: Record<string, string> = {
   depreciacion: 'Depreciación',
   cierre_anual: 'Cierre del ejercicio',
   apertura_anual: 'Apertura del ejercicio',
+  ajuste_ifrs: 'Ajuste IFRS',
+  ingreso_diferido: 'Ingreso diferido',
+  transicion_ifrs: 'Transición a IFRS',
 };
 export const nombreOrigen = (o: string) => ORIGENES[o] ?? o;
 
@@ -501,6 +504,8 @@ export interface EstadosFinancieros {
     efectivoInicial: number;
     efectivoFinal: number;
     diferencia: number;
+    /** Transacciones que no usaron efectivo (NIIF para las pymes 7.18): aportes en especie, compras de activo a crédito. */
+    sinEfectivo?: { concepto: string; monto: number }[];
   };
   advertencias: string[];
 }
@@ -511,3 +516,307 @@ export const COMPONENTES_PATRIMONIO: Record<string, string> = {
   otras_reservas: 'Otras reservas',
   total: 'Total',
 };
+
+/* ------------------------------------------------------------------ ajustes IFRS del mes (C5.2) */
+
+export type TipoAjuste = 'deterioro_deudores' | 'vnr' | 'vacaciones' | 'ingresos_diferidos' | 'impuestos_diferidos';
+export type EstadoAjuste = 'pendiente' | 'registrado' | 'sin_cambios';
+export type TramoDeterioro = 'al_dia' | '1_30' | '31_60' | '61_90' | 'mas_90' | 'mas_180';
+export type OrigenTasa = 'historica' | 'manual' | 'defecto';
+
+export const TIPOS_AJUSTE: { valor: TipoAjuste; texto: string }[] = [
+  { valor: 'deterioro_deudores', texto: 'Deterioro de deudores' },
+  { valor: 'vnr', texto: 'Valor neto realizable de inventarios' },
+  { valor: 'vacaciones', texto: 'Provisión de vacaciones' },
+  { valor: 'ingresos_diferidos', texto: 'Ingresos diferidos' },
+  { valor: 'impuestos_diferidos', texto: 'Impuestos diferidos' },
+];
+
+export const TRAMOS_DETERIORO: { valor: TramoDeterioro; texto: string }[] = [
+  { valor: 'al_dia', texto: 'Al día' },
+  { valor: '1_30', texto: '1 a 30 días' },
+  { valor: '31_60', texto: '31 a 60 días' },
+  { valor: '61_90', texto: '61 a 90 días' },
+  { valor: 'mas_90', texto: '91 a 180 días' },
+  { valor: 'mas_180', texto: 'Más de 180 días' },
+];
+export const nombreTramo = (t: string) => TRAMOS_DETERIORO.find((x) => x.valor === t)?.texto ?? t;
+
+export const ORIGENES_TASA: Record<OrigenTasa, { texto: string; tono: Tono }> = {
+  historica: { texto: 'Histórica', tono: 'exito' },
+  manual: { texto: 'Manual', tono: 'neutra' },
+  defecto: { texto: 'Por defecto', tono: 'practica' },
+};
+
+export const ESTADOS_AJUSTE: Record<EstadoAjuste, { texto: string; tono: Tono }> = {
+  pendiente: { texto: 'Pendiente', tono: 'practica' },
+  registrado: { texto: 'Registrado', tono: 'exito' },
+  sin_cambios: { texto: 'Sin cambios', tono: 'neutra' },
+};
+
+export interface TramoAjuste {
+  tramo: TramoDeterioro;
+  nombre: string;
+  saldo: number;
+  tasaPct: number;
+  origen: OrigenTasa;
+  /** null si no hay historia suficiente. */
+  tasaHistoricaPct: number | null;
+  tasaDefectoPct: number;
+  estimacion: number;
+}
+
+export interface DetalleDeterioro {
+  tipo: 'deterioro_deudores';
+  /** Meses de historia de ventas a crédito (con menos de 6 se usan las tasas por defecto). */
+  historiaMeses: number;
+  tramos: TramoAjuste[];
+  totalSaldo: number;
+}
+
+export interface ProductoVnr {
+  productoId: string;
+  sku: string;
+  nombre: string;
+  stock: number;
+  costo: number;
+  precioNeto: number;
+  vnr: number;
+  ajuste: number;
+  sinRotacion: boolean;
+  manual: { monto: number; motivo: string } | null;
+}
+
+export interface DetalleVnr {
+  tipo: 'vnr';
+  gastoVentaPct: number;
+  diasSinRotacion: number;
+  /** Con VNR menor que el costo, sin rotación o con ajuste manual. */
+  productos: ProductoVnr[];
+  productosRevisados: number;
+  totalAutomatico: number;
+  totalManual: number;
+}
+
+export interface TrabajadorVacaciones {
+  nombre: string;
+  diasPendientes: number;
+  remuneracionDiaria: number;
+}
+
+export interface DetalleVacaciones {
+  tipo: 'vacaciones';
+  /** La base usada (la del período o la del último anterior con base); null si no hay ninguna. */
+  periodoBase: string | null;
+  trabajadores: (TrabajadorVacaciones & { monto: number })[] | null;
+  montoTotal: number | null;
+  nota: string | null;
+}
+
+export interface BaseGuardadaVacaciones {
+  periodo: string;
+  trabajadores: TrabajadorVacaciones[] | null;
+  montoTotal: number | null;
+  nota: string | null;
+  actualizadaEn: string;
+}
+
+/** GET /contabilidad/ajustes/vacaciones/:periodo */
+export interface BaseVacaciones {
+  periodo: string;
+  base: BaseGuardadaVacaciones | null;
+  usada: BaseGuardadaVacaciones | null;
+  objetivo: number;
+  advertencias: string[];
+}
+
+export interface DetalleIngresosDiferidos {
+  tipo: 'ingresos_diferidos';
+  ingresos: (IngresoDiferido & { reconocerHasta: number; reconocerEnPeriodo: number })[];
+  totalReconocer: number;
+}
+
+export interface DiferenciaTemporaria {
+  cuenta: CuentaCorta & { tipo: 'activo' | 'pasivo' };
+  baseIfrs: number;
+  baseTributaria: number;
+  diferencia: number;
+  tasa: number;
+  activoPasivo: 'activo' | 'pasivo';
+  monto: number;
+}
+
+export interface DetalleImpuestosDiferidos {
+  tipo: 'impuestos_diferidos';
+  tasa: number;
+  diferencias: DiferenciaTemporaria[];
+  objetivoActivo: number;
+  objetivoPasivo: number;
+  saldoActivo: number;
+  saldoPasivo: number;
+  ajusteActivo: number;
+  ajustePasivo: number;
+  /** En el cálculo sin registrar, los otros ajustes pendientes se simulan como registrados. */
+  incluyePendientes: boolean;
+}
+
+export type DetalleAjuste = DetalleDeterioro | DetalleVnr | DetalleVacaciones | DetalleIngresosDiferidos | DetalleImpuestosDiferidos;
+
+export interface TasaEfectiva {
+  desde: string;
+  hasta: string;
+  resultadoAntesImpuestos: number;
+  tasaLegalPct: number;
+  impuestoTeorico: number;
+  impuestoDiferido: number;
+  /** El impuesto corriente llega en C9. */
+  impuestoCorriente: number | null;
+  impuestoCorrienteEstado: string;
+  tasaEfectivaPct: number | null;
+  diferencia: number;
+}
+
+export interface AjusteIfrs {
+  tipo: TipoAjuste;
+  titulo: string;
+  /** Saldos en positivo de la estimación o provisión; ajuste = objetivo − saldoActual. */
+  objetivo: number;
+  saldoActual: number;
+  ajuste: number;
+  estado: EstadoAjuste;
+  asientoId: string | null;
+  asiento: { id: string; numero: number; anio: number; fecha: string } | null;
+  detalle: DetalleAjuste;
+  advertencias: string[];
+}
+
+/** GET /contabilidad/ajustes/:periodo y POST …/registrar */
+export interface RespuestaAjustes {
+  periodo: string;
+  fecha: string;
+  periodoCerrado: boolean;
+  ajustes: AjusteIfrs[];
+  tasaEfectiva: TasaEfectiva;
+  /** Solo en el POST. */
+  registrados?: TipoAjuste[];
+}
+
+/** GET /contabilidad/ajustes/parametros */
+export interface ParametrosAjustes {
+  gastoVentaPct: number;
+  diasSinRotacion: number;
+  porDefecto: boolean;
+}
+
+/* ------------------------------------------------------------------ ingresos diferidos */
+
+export type TipoIngresoDiferido = 'anticipo_cliente' | 'tarjeta_regalo' | 'otro';
+export type EstadoIngresoDiferido = 'vigente' | 'reconocido' | 'anulado';
+/** lineal: desde es AAAA-MM. */
+export type Reconocimiento = { tipo: 'fecha'; fecha: string } | { tipo: 'lineal'; desde: string; meses: number };
+
+export interface IngresoDiferido {
+  id: string;
+  descripcion: string;
+  tipo: TipoIngresoDiferido;
+  cliente: { id: string; razonSocial: string } | null;
+  monto: number;
+  fecha: string;
+  cuentaCobro: CuentaCorta;
+  cuentaIngreso: CuentaCorta;
+  reconocimiento: Reconocimiento;
+  reconocido: number;
+  pendiente: number;
+  estado: EstadoIngresoDiferido;
+  asientoId: string | null;
+  creadoEn: string;
+}
+
+export const TIPOS_INGRESO_DIFERIDO: { valor: TipoIngresoDiferido; texto: string }[] = [
+  { valor: 'anticipo_cliente', texto: 'Anticipo de cliente' },
+  { valor: 'tarjeta_regalo', texto: 'Tarjeta de regalo' },
+  { valor: 'otro', texto: 'Otro' },
+];
+export const nombreTipoIngreso = (t: string) => TIPOS_INGRESO_DIFERIDO.find((x) => x.valor === t)?.texto ?? t;
+
+export const ESTADOS_INGRESO_DIFERIDO: Record<EstadoIngresoDiferido, { texto: string; tono: Tono }> = {
+  vigente: { texto: 'Vigente', tono: 'exito' },
+  reconocido: { texto: 'Reconocido', tono: 'neutra' },
+  anulado: { texto: 'Anulado', tono: 'peligro' },
+};
+
+/* ------------------------------------------------------------------ notas a los estados financieros */
+
+export interface TablaNota {
+  titulo: string | null;
+  columnas: string[];
+  /** Texto o número (montos en pesos enteros); la primera columna suele ser el concepto. */
+  filas: (string | number | null)[][];
+  total: (string | number | null)[] | null;
+}
+
+export interface NotaEeff {
+  clave: string;
+  orden: number;
+  titulo: string;
+  datos: { tablas: TablaNota[] };
+  texto: string;
+  textoSugerido: string;
+  estado: 'borrador' | 'emitida';
+  /** false: generada al vuelo, aún no guardada. */
+  guardada: boolean;
+  editada: boolean;
+}
+
+/** GET /contabilidad/notas */
+export interface RespuestaNotas {
+  hasta: string;
+  estado: 'sin_guardar' | 'borrador' | 'emitida';
+  emitidaEn: string | null;
+  emitidaPor: string | null;
+  notas: NotaEeff[];
+}
+
+/* ------------------------------------------------------------------ transición a IFRS */
+
+export interface Exencion {
+  clave: string;
+  descripcion: string;
+  elegida: boolean;
+}
+
+export interface AjusteTransicion {
+  tipo: 'deterioro_deudores' | 'vnr' | 'vacaciones' | 'impuestos_diferidos';
+  titulo: string;
+  /** Negativo disminuye el patrimonio; positivo lo aumenta. */
+  efectoPatrimonio: number;
+  detalle: DetalleAjuste;
+  advertencias: string[];
+}
+
+export interface ConciliacionPatrimonio {
+  fecha: string;
+  patrimonioTributario: number;
+  diferenciasPrevias: number;
+  patrimonioIfrs: number;
+  filas: { concepto: string; monto: number }[];
+  cuadra: boolean;
+}
+
+/** GET /contabilidad/transicion */
+export interface RespuestaTransicion {
+  estado: 'borrador' | 'aplicada';
+  porDefecto: boolean;
+  fechaTransicion: string;
+  exenciones: Exencion[];
+  propuesta: {
+    ajustes: AjusteTransicion[];
+    lineas: { cuenta: CuentaCorta; debe: number; haber: number }[];
+    conciliacion: ConciliacionPatrimonio;
+  } | null;
+  conciliacion: ConciliacionPatrimonio | null;
+  asientoId: string | null;
+  aplicadaEn: string | null;
+  aplicadaPor: string | null;
+  advertencias: string[];
+}

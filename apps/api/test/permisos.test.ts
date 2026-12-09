@@ -64,7 +64,7 @@ describe('permisos', () => {
           'usuarios.gestionar', 'documentos.leer', 'reportes.ver', 'compras.ver', 'compras.editar',
           'contabilidad.ver', 'contabilidad.asientos', 'contabilidad.configurar', 'contabilidad.cerrar',
           'tesoreria.ver', 'tesoreria.conciliar', 'cobranza.ver', 'impuestos.ver', 'impuestos.gestionar',
-          'contabilidad.politicas', 'activos.gestionar',
+          'contabilidad.politicas', 'activos.gestionar', 'contabilidad.ajustes',
         ],
       },
     });

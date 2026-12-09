@@ -50,7 +50,7 @@ describe('cierre mensual, cierre anual, mapeo, políticas y estados (hito C5.1)'
       const r = await ctx.http('POST', `/contabilidad/periodos/${anioActual}/${mesActual}/cerrar`, { token: t });
       expect(r.estado).toBe(409);
       expect(r.cuerpo.mensaje).toMatch(/turno sigue abierto/);
-      expect(r.cuerpo.verificaciones).toHaveLength(9);
+      expect(r.cuerpo.verificaciones).toHaveLength(10);
 
       await ok('POST', `/turnos/${turnoId}/cerrar`, { declarado: { efectivo: 0, debito: 0, credito: 0, transferencia: 0 } });
       expect((await get(`/contabilidad/cierre/${anioActual}/${mesActual}`)).puedeCerrar).toBe(true);

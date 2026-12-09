@@ -1,5 +1,6 @@
 import { calcularPeriodo } from '../activos/calculo';
 import { finDeMes } from '../activos/depreciacion';
+import { calcularAjustes } from '../ajustes/calculo';
 import { Q } from '../comun/db.service';
 import type { ResultadoCuadratura } from '../impuestos/rcv';
 
@@ -107,6 +108,8 @@ export async function verificarCierre(q: Q, anio: number, mes: number): Promise<
     enlace: '/activos/depreciacion',
   });
 
+  v.push(await verificarAjustes(q, periodo));
+
   const [f29] = await q(`SELECT 1 FROM declaraciones WHERE formulario = 'F29' AND periodo = $1 AND estado IN ('presentada', 'pagada')`, [periodo]);
   v.push({
     clave: 'f29', titulo: 'F29 presentado', estado: f29 ? 'ok' : 'advertencia', bloquea: false,
@@ -116,6 +119,28 @@ export async function verificarCierre(q: Q, anio: number, mes: number): Promise<
   v.push({ clave: 'remuneraciones', titulo: 'Remuneraciones contabilizadas', estado: 'no_aplica', bloquea: false, detalle: 'Llega con la integración de RRHH (C6)', enlace: null });
   v.push({ clave: 'tipo_cambio', titulo: 'Tipo de cambio actualizado', estado: 'no_aplica', bloquea: false, detalle: 'Llega con la moneda extranjera (C7)', enlace: null });
   return v;
+}
+
+/**
+ * Ajustes IFRS del mes (hito C5.2): advertencia si algún tipo tiene un ajuste distinto de 0 sin registrar. No bloquea:
+ * el libro tributario no los necesita y el contador puede registrarlos antes de emitir los estados.
+ */
+async function verificarAjustes(q: Q, periodo: string): Promise<Verificacion> {
+  const base = { clave: 'ajustes_ifrs', titulo: 'Ajustes IFRS registrados', bloquea: false, enlace: `/contabilidad/ajustes?periodo=${periodo}` };
+  // Un punto de guardado: si el cálculo falla, la transacción del cierre sigue utilizable.
+  await q('SAVEPOINT verificar_ajustes');
+  try {
+    const [{ tenant }] = await q<{ tenant: string }>(`SELECT current_setting('app.tenant_id', true) AS tenant`);
+    const { ajustes } = await calcularAjustes(q, tenant, periodo, { simular: true });
+    await q('RELEASE SAVEPOINT verificar_ajustes');
+    const pendientes = ajustes.filter((a) => a.estado === 'pendiente');
+    if (!pendientes.length) return { ...base, estado: 'ok', detalle: 'Los ajustes IFRS del mes están registrados o no hay ajustes que hacer' };
+    return { ...base, estado: 'advertencia', detalle: `Falta registrar: ${pendientes.map((a) => a.titulo.toLowerCase()).join(', ')}` };
+  } catch (e) {
+    await q('ROLLBACK TO SAVEPOINT verificar_ajustes');
+    // Sin una cuenta configurada (o cualquier dato que impida el cálculo) no se detiene el cierre.
+    return { ...base, estado: 'advertencia', detalle: `No se pudieron calcular los ajustes IFRS: ${(e as Error).message}` };
+  }
 }
 
 /**

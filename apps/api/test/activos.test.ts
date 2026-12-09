@@ -163,7 +163,7 @@ describe('activo fijo (hito C5.1)', () => {
   it('el cierre del mes pide la depreciación; al generarla cuadra, tiene los montos esperados y repetirla responde 409', async () => {
     const [anio, mes] = mDep.split('-').map(Number);
     const antes = await get(`/contabilidad/cierre/${anio}/${mes}`);
-    expect(antes.verificaciones.map((v: any) => v.clave)).toEqual(['mes_anterior', 'turnos', 'compras', 'bancos', 'rcv', 'depreciacion', 'f29', 'remuneraciones', 'tipo_cambio']);
+    expect(antes.verificaciones.map((v: any) => v.clave)).toEqual(['mes_anterior', 'turnos', 'compras', 'bancos', 'rcv', 'depreciacion', 'ajustes_ifrs', 'f29', 'remuneraciones', 'tipo_cambio']);
     expect(antes.verificaciones.find((v: any) => v.clave === 'depreciacion')).toMatchObject({ estado: 'pendiente', bloquea: true, enlace: '/activos/depreciacion' });
     expect(antes.puedeCerrar).toBe(false);
 
@@ -245,7 +245,10 @@ describe('activo fijo (hito C5.1)', () => {
         expect(e.flujo.diferencia).toBe(0);
         expect(e.flujo.efectivoFinal - e.flujo.efectivoInicial).toBe(e.flujo.variacion);
         const ppe = e.flujo.inversion.find((i: any) => i.concepto === 'Compras de propiedades, planta y equipo');
-        expect(ppe.actual).toBe(-(1_200_000 + 840_000));
+        // Hito C5.2: solo lo pagado en efectivo es inversión: la parte del computador en el pago parcial de su factura
+        // (400.000 × 1.200.000 / 1.428.000). El aporte en especie y el saldo a crédito se revelan aparte.
+        expect(ppe.actual).toBe(-336_134);
+        expect(e.flujo.sinEfectivo.map((i: any) => i.monto)).toEqual(expect.arrayContaining([1_200_000, 840_000]));
         expect(e.patrimonio.filas.at(-1)).toMatchObject({ concepto: 'Saldo final', total: e.situacion.secciones.find((s: any) => s.clave === 'patrimonio').total.actual });
       }
       const ifrs = await get('/contabilidad/estados?libro=ifrs');

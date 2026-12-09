@@ -41,6 +41,10 @@ import Cierre from './paginas/contabilidad/Cierre';
 import Estados from './paginas/contabilidad/Estados';
 import Mapeo from './paginas/contabilidad/Mapeo';
 import Politicas from './paginas/contabilidad/Politicas';
+import Ajustes from './paginas/contabilidad/Ajustes';
+import IngresosDiferidos from './paginas/contabilidad/IngresosDiferidos';
+import Notas from './paginas/contabilidad/Notas';
+import Transicion from './paginas/contabilidad/Transicion';
 import Activo from './paginas/activos/Activo';
 import Activos from './paginas/activos/Activos';
 import ClasesActivo from './paginas/activos/Clases';
@@ -124,6 +128,10 @@ export default function App() {
         {puede('contabilidad.ver') && <Route path="contabilidad/estados" element={<Estados />} />}
         {puede('contabilidad.ver') && <Route path="contabilidad/politicas" element={<Politicas />} />}
         {puede('contabilidad.ver') && <Route path="contabilidad/mapeo" element={<Mapeo />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad/ajustes" element={<Ajustes />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad/ingresos-diferidos" element={<IngresosDiferidos />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad/notas" element={<Notas />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad/transicion" element={<Transicion />} />}
         {puede('contabilidad.ver') && <Route path="activos" element={<Activos />} />}
         {puede('contabilidad.ver') && <Route path="activos/depreciacion" element={<Depreciacion />} />}
         {puede('contabilidad.ver') && <Route path="activos/clases" element={<ClasesActivo />} />}

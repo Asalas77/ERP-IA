@@ -88,6 +88,15 @@ describe('mapeo de cuentas a los estados financieros', () => {
     expect(m('6.1.01.001', 'gasto', 'Remuneraciones')).toEqual({ situacion: null, funcion: 'rf_administracion', naturaleza: 'rn_beneficios_empleados' });
     expect(m('6.1.03.001', 'gasto').funcion).toBe('rf_costos_financieros');
     expect(m('6.1.04.001', 'gasto')).toEqual({ situacion: null, funcion: 'rf_administracion', naturaleza: 'rn_depreciacion' });
+    // Cuentas de los ajustes IFRS (hito C5.2).
+    expect(m('1.1.02.006', 'activo', 'Estimación de deudores incobrables').situacion).toBe('sf_deudores');
+    expect(m('1.1.04.003', 'activo', 'Estimación de valor neto realizable').situacion).toBe('sf_inventarios');
+    expect(m('1.2.03.001', 'activo').situacion).toBe('sf_impuestos_diferidos_activo');
+    expect(m('2.1.03.004', 'pasivo', 'Provisión de vacaciones').situacion).toBe('sf_beneficios_empleados');
+    expect(m('2.1.03.005', 'pasivo', 'Ingresos diferidos').situacion).toBe('sf_otros_pasivos_corrientes');
+    expect(m('2.2.01.001', 'pasivo').situacion).toBe('sf_impuestos_diferidos_pasivo');
+    expect(m('6.1.05.001', 'gasto', 'Vacaciones')).toEqual({ situacion: null, funcion: 'rf_administracion', naturaleza: 'rn_beneficios_empleados' });
+    expect(m('6.2.01.001', 'gasto')).toEqual({ situacion: null, funcion: 'rf_impuesto', naturaleza: 'rn_impuesto' });
   });
 
   it('rechaza las líneas incompatibles con el tipo de la cuenta', () => {

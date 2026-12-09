@@ -7,6 +7,7 @@ import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
 import { fechaDia, rutVisible } from '../../formato';
 import { descargarDesdeApi } from '../impuestos/comun';
+import { NotaLectura } from './NotaEeff';
 import {
   COMPONENTES_PATRIMONIO,
   hoy,
@@ -15,6 +16,7 @@ import {
   type EstadosFinancieros,
   type LineaEstado,
   type LineaFlujo,
+  type RespuestaNotas,
 } from './tipos';
 
 type Pestana = 'situacion' | 'resultados' | 'patrimonio' | 'flujo';
@@ -43,6 +45,7 @@ export default function Estados() {
   const hasta = parametros.get('hasta') || hoy();
   const libro = parametros.get('libro') === 'tributario' ? 'tributario' : 'ifrs';
   const comparativo = parametros.get('comparativo') !== 'no';
+  const conNotas = parametros.get('notas') === '1';
   const pestanaParam = parametros.get('ver');
   const pestana: Pestana = PESTANAS.some((p) => p.valor === pestanaParam) ? (pestanaParam as Pestana) : 'situacion';
   const [error, setError] = useState('');
@@ -61,6 +64,12 @@ export default function Estados() {
     queryFn: async () => (await api.get<EstadosFinancieros>('/contabilidad/estados', { params: { hasta, libro, comparativo: comparativo ? 'si' : 'no' } })).data,
   });
   const e = consulta.data;
+  // Con ?notas=1 se agregan al final, solo en el papel, las notas a la misma fecha.
+  const notas = useQuery({
+    queryKey: ['contabilidad', 'notas', hasta],
+    queryFn: async () => (await api.get<RespuestaNotas>('/contabilidad/notas', { params: { hasta } })).data,
+    enabled: conNotas,
+  });
   const anio = hasta.slice(0, 4);
   const anioAnterior = String(Number(anio) - 1);
 
@@ -93,7 +102,8 @@ export default function Estados() {
           <h1>Estados financieros</h1>
           <p className="tenue no-imprimir">
             Al {fechaDia(hasta)}, libro {libro === 'ifrs' ? 'IFRS' : 'tributario'}{norma ? ` · ${norma}` : ''}. Abre una línea para ver sus cuentas.{' '}
-            <Link to="/contabilidad/politicas">Políticas contables</Link> · <Link to="/contabilidad/mapeo">Mapeo a estados</Link>
+            <Link to="/contabilidad/politicas">Políticas contables</Link> · <Link to="/contabilidad/mapeo">Mapeo a estados</Link> ·{' '}
+            <Link to={`/contabilidad/notas?hasta=${hasta}`}>Notas</Link>
           </p>
         </div>
         <div className="acciones-linea no-imprimir">
@@ -115,6 +125,10 @@ export default function Estados() {
           <input type="checkbox" checked={comparativo} onChange={(ev) => cambiar({ comparativo: ev.target.checked ? '' : 'no' })} />
           <span>Comparar con {anioAnterior}</span>
         </label>
+        <label className="casilla">
+          <input type="checkbox" checked={conNotas} onChange={(ev) => cambiar({ notas: ev.target.checked ? '1' : '' })} />
+          <span>Imprimir con las notas</span>
+        </label>
       </section>
 
       {yo && (
@@ -127,6 +141,18 @@ export default function Estados() {
       {(error || consulta.error) && <Aviso tipo="error">{error || mensajeError(consulta.error)}</Aviso>}
       {e?.advertencias.map((a, i) => <Aviso key={i} tipo="practica">{a}</Aviso>)}
       {!e && !consulta.error && <p className="tenue">Cargando…</p>}
+      {conNotas && (
+        <div className="no-imprimir">
+          {notas.error && <Aviso tipo="error">No se pudieron cargar las notas: {mensajeError(notas.error)}</Aviso>}
+          {notas.isLoading && <p className="tenue chico">Cargando las notas…</p>}
+          {notas.data && (
+            <Aviso tipo="info">
+              Al imprimir se agregan al final {notas.data.notas.length} notas
+              {notas.data.estado === 'emitida' ? ' emitidas' : ', aún en borrador'}. <Link to={`/contabilidad/notas?hasta=${hasta}`}>Revisar las notas</Link>
+            </Aviso>
+          )}
+        </div>
+      )}
 
       {e && (
         <>
@@ -225,7 +251,35 @@ export default function Estados() {
                 </tfoot>
               </table>
             </div>
+            {(e.flujo.sinEfectivo?.length ?? 0) > 0 && (
+              <div className="tabla-desplazable sin-marco">
+                <table className="tabla compacta tabla-estado">
+                  <thead>
+                    <tr>
+                      <th>Transacciones que no usaron efectivo</th>
+                      <th className="numero col-monto-estado">{anio}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {e.flujo.sinEfectivo!.map((s, i) => (
+                      <tr key={`${s.concepto}-${i}`}>
+                        <td>{s.concepto}</td>
+                        <td className="numero">{monto(s.monto)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="tenue chico nota-flujo">No se incluyen en el flujo: no movieron efectivo en el período.</p>
+              </div>
+            )}
           </section>
+
+          {conNotas && notas.data && notas.data.notas.length > 0 && (
+            <section className="solo-impresion notas-impresas" aria-label="Notas a los estados financieros">
+              <h2>Notas a los estados financieros{notas.data.estado === 'emitida' ? '' : ' (borrador)'}</h2>
+              {[...notas.data.notas].sort((a, b) => a.orden - b.orden).map((n) => <NotaLectura key={n.clave} nota={n} />)}
+            </section>
+          )}
         </>
       )}
     </div>

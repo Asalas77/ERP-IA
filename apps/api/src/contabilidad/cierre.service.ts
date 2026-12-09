@@ -63,8 +63,8 @@ async function saldos(q: Q, filtro: string, params: unknown[]): Promise<Saldo[]>
     .filter((s) => s.ifrs !== 0 || s.tributario !== 0);
 }
 
-/** Habilita, solo en esta transacción, los asientos en diciembre ya cerrado (ver la migración 011). */
-const permitirCierreAnual = (q: Q) => q(`SELECT set_config('erpia.cierre_anual', 'on', true)`);
+/** Habilita, solo en esta transacción, los asientos en un período cerrado (ver la migración 011): el cierre anual y la transición a IFRS. */
+export const permitirCierreAnual = (q: Q) => q(`SELECT set_config('erpia.cierre_anual', 'on', true)`);
 
 /**
  * Cierre anual: salda las cuentas de resultado contra el resultado del ejercicio (asiento de cierre al 31-12) y abre el

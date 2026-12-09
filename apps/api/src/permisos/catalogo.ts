@@ -25,6 +25,11 @@ export const CATALOGO_PERMISOS = [
   { clave: 'contabilidad.cerrar', grupo: 'Contabilidad', descripcion: 'Cerrar meses y ejercicios contables' },
   { clave: 'contabilidad.reabrir', grupo: 'Contabilidad', descripcion: 'Reabrir meses y ejercicios contables cerrados' },
   { clave: 'contabilidad.politicas', grupo: 'Contabilidad', descripcion: 'Editar las políticas contables y el mapeo de las cuentas a los estados financieros' },
+  {
+    clave: 'contabilidad.ajustes',
+    grupo: 'Contabilidad',
+    descripcion: 'Calcular y registrar los ajustes IFRS, editar y emitir las notas a los estados financieros y aplicar la transición a IFRS',
+  },
   { clave: 'activos.gestionar', grupo: 'Activo fijo', descripcion: 'Dar de alta, modificar y dar de baja activos fijos, y generar la depreciación' },
   { clave: 'tesoreria.ver', grupo: 'Tesorería', descripcion: 'Ver bancos, cartolas, conciliación, flujo de caja, créditos e inversiones' },
   { clave: 'tesoreria.conciliar', grupo: 'Tesorería', descripcion: 'Importar cartolas y confirmar o deshacer conciliaciones' },
@@ -89,8 +94,8 @@ export const ROLES_PREDETERMINADOS: { nombre: string; esDueno: boolean; permisos
     esDueno: false,
     permisos: [
       'documentos.leer', 'reportes.ver', 'compras.ver', 'compras.editar',
-      'contabilidad.ver', 'contabilidad.asientos', 'contabilidad.configurar', 'contabilidad.cerrar', 'contabilidad.politicas', 'activos.gestionar',
-      'tesoreria.ver', 'tesoreria.conciliar', 'cobranza.ver', 'impuestos.ver', 'impuestos.gestionar',
+      'contabilidad.ver', 'contabilidad.asientos', 'contabilidad.configurar', 'contabilidad.cerrar', 'contabilidad.politicas', 'contabilidad.ajustes',
+      'activos.gestionar', 'tesoreria.ver', 'tesoreria.conciliar', 'cobranza.ver', 'impuestos.ver', 'impuestos.gestionar',
     ],
   },
 ];

@@ -131,12 +131,17 @@ export function mapeoPorDefecto(c: CuentaMapeable): Mapeo {
       else if (bajo(k, '1.1.03')) situacion = 'sf_impuestos_corrientes_activo';
       else if (bajo(k, '1.1.04')) situacion = 'sf_inventarios';
       else if (bajo(k, '1.2.01')) situacion = 'sf_ppe';
+      else if (bajo(k, '1.2.03')) situacion = 'sf_impuestos_diferidos_activo';
       else if (bajo(k, '1.2')) situacion = 'sf_otros_activos_no_corrientes';
       else situacion = 'sf_otros_activos_corrientes';
     } else if (c.tipo === 'pasivo') {
-      if (bajo(k, '2.1.01') || bajo(k, '2.1.03')) situacion = /remuneraci/i.test(c.nombre) ? 'sf_beneficios_empleados' : 'sf_acreedores';
+      // Hito C5.2: la provisión de vacaciones es un beneficio a los empleados y los ingresos diferidos, otro pasivo.
+      if (bajo(k, '2.1.03.004')) situacion = 'sf_beneficios_empleados';
+      else if (bajo(k, '2.1.03.005')) situacion = 'sf_otros_pasivos_corrientes';
+      else if (bajo(k, '2.1.01') || bajo(k, '2.1.03')) situacion = /remuneraci/i.test(c.nombre) ? 'sf_beneficios_empleados' : 'sf_acreedores';
       else if (bajo(k, '2.1.02')) situacion = 'sf_impuestos_corrientes_pasivo';
       else if (bajo(k, '2.1.04')) situacion = 'sf_obligaciones_corrientes';
+      else if (bajo(k, '2.2.01')) situacion = 'sf_impuestos_diferidos_pasivo';
       else situacion = 'sf_otros_pasivos_corrientes';
     } else {
       if (bajo(k, '3.1.01')) situacion = 'sf_capital';
@@ -157,6 +162,8 @@ export function mapeoPorDefecto(c: CuentaMapeable): Mapeo {
   }
   if (bajo(k, '6.1.03')) return { situacion: null, funcion: 'rf_costos_financieros', naturaleza: 'rn_costos_financieros' };
   if (bajo(k, '6.1.04')) return { situacion: null, funcion: 'rf_administracion', naturaleza: 'rn_depreciacion' };
+  if (bajo(k, '6.1.05')) return { situacion: null, funcion: 'rf_administracion', naturaleza: 'rn_beneficios_empleados' };
+  if (bajo(k, '6.2')) return { situacion: null, funcion: 'rf_impuesto', naturaleza: 'rn_impuesto' };
   return { situacion: null, funcion: 'rf_otros_gastos', naturaleza: 'rn_otros_gastos' };
 }
 

@@ -632,3 +632,127 @@ input.monto {
     background: none;
   }
 }
+
+/* ---------- Ajustes IFRS, notas y transición (C5.2) ---------- */
+.nota-flujo {
+  margin: 6px 12px 10px;
+}
+
+.tarjetas-ajustes {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ajuste-cifras {
+  margin-top: 4px;
+}
+
+.ajuste-cifras strong {
+  font-size: 18px;
+}
+
+.ajuste-detalle {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--borde);
+}
+
+.tasa-editable {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tasa-editable input {
+  width: 80px;
+}
+
+.tabla-ajuste {
+  min-width: 640px;
+}
+
+.form-en-linea {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px;
+}
+
+.form-en-linea .campo {
+  min-width: 140px;
+}
+
+.trabajador-base {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.parametros-ajustes {
+  margin-top: 4px;
+}
+
+.nota-eeff {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.nota-eeff h2 {
+  margin: 0;
+}
+
+.nota-eeff textarea {
+  width: 100%;
+  min-height: 120px;
+  resize: vertical;
+}
+
+.nota-texto {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+.notas-impresas {
+  margin-top: 16px;
+}
+
+.notas-impresas .nota-eeff {
+  margin-bottom: 14px;
+  break-inside: auto;
+}
+
+.pasos-transicion {
+  max-width: 760px;
+}
+
+.lista-exenciones {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.lista-exenciones .casilla {
+  align-items: flex-start;
+}
+
+@media (max-width: 760px) {
+  .trabajador-base {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@media print {
+  .notas-impresas {
+    display: block;
+    break-before: page;
+  }
+}

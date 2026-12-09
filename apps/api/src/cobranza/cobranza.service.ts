@@ -12,6 +12,7 @@ import { contabilizar } from '../contabilidad/automaticos';
 import { FacturacionService } from '../facturacion/facturacion.service';
 import { cuentaOBanco } from '../tesoreria/cuentas';
 import { CobrosService } from './cobros.service';
+import { partidasPorCobrar, Tramo, TRAMOS, tramoDe } from './antiguedad';
 import { deudaCliente, pesos, PROTESTO_PENDIENTE_SQL } from './credito';
 
 const Fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
@@ -44,9 +45,7 @@ export const CederSchema = z.object({
 });
 export const PagadaPorDeudorSchema = z.object({ fecha: Fecha.optional() });
 
-export const TRAMOS = ['al_dia', '1_30', '31_60', '61_90', 'mas_90'] as const;
-type Tramo = (typeof TRAMOS)[number];
-const tramoDe = (dias: number): Tramo => (dias <= 0 ? 'al_dia' : dias <= 30 ? '1_30' : dias <= 60 ? '31_60' : dias <= 90 ? '61_90' : 'mas_90');
+export { TRAMOS };
 const vacio = () => Object.fromEntries(TRAMOS.map((t) => [t, 0])) as Record<Tramo, number>;
 
 const IVA = 0.19;
@@ -67,14 +66,9 @@ export class CobranzaService {
   antiguedad(s: Sesion, f: z.infer<typeof AntiguedadSchema>) {
     const al = f.al ?? hoyEnChile();
     return this.db.tx(s.tenantId, async (q) => {
-      const partidas = await q<{ cliente_id: string; saldo: string; desde: string }>(
-        `SELECT v.cliente_id, v.saldo, v.vencimiento::text AS desde FROM ventas v
-          WHERE v.condicion = 'credito' AND v.estado = 'pagada' AND v.estado_cobro = 'pendiente' AND v.saldo > 0
-         UNION ALL
-         SELECT ch.cliente_id, ${PROTESTO_PENDIENTE_SQL}, ch.fecha_protesto::text FROM cheques ch
-          WHERE ch.tipo = 'recibido' AND ch.estado = 'protestado' AND ch.cliente_id IS NOT NULL`,
-      );
-      const ids = [...new Set(partidas.filter((p) => Number(p.saldo) > 0).map((p) => p.cliente_id))];
+      // La misma lógica de antigüedad que usa el deterioro de deudores IFRS (cobranza/antiguedad.ts).
+      const partidas = await partidasPorCobrar(q);
+      const ids = [...new Set(partidas.map((p) => p.clienteId))];
       const clientes = ids.length ? await q<Record<string, any>>(`SELECT * FROM clientes WHERE id = ANY($1::uuid[])`, [ids]) : [];
       const porCliente = new Map<string, { cliente: Record<string, unknown>; tramos: Record<Tramo, number>; total: number }>();
       const totales = { ...vacio(), total: 0 };
@@ -86,8 +80,8 @@ export class CobranzaService {
         });
       }
       for (const p of partidas) {
-        const saldo = Number(p.saldo);
-        const fila = porCliente.get(p.cliente_id);
+        const saldo = p.saldo;
+        const fila = porCliente.get(p.clienteId);
         if (!fila || saldo <= 0) continue;
         const tramo = tramoDe(diasEntre(p.desde ?? al, al));
         fila.tramos[tramo] += saldo;
