@@ -485,7 +485,11 @@ export class ContabilidadService {
         [s.tenantId, anio, mes, s.usuarioId],
       );
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'periodo', entidadId: null, accion: 'cerrar', cambios: { anio, mes }, ip: s.ip });
-      return (await this.periodosDe(q, anio, [mes]))[0];
+      // Aviso (sin bloquear): el F29 del mes debería estar presentado antes del cierre.
+      const periodoF29 = `${anio}-${String(mes).padStart(2, '0')}`;
+      const [f29] = await q(`SELECT 1 FROM declaraciones WHERE formulario = 'F29' AND periodo = $1 AND estado IN ('presentada', 'pagada')`, [periodoF29]);
+      const advertencias = f29 ? [] : [`El F29 de ${periodoF29.slice(5)}-${anio} no está presentado: preséntalo en sii.cl y anótalo en Impuestos`];
+      return { ...(await this.periodosDe(q, anio, [mes]))[0], advertencias };
     });
   }
 

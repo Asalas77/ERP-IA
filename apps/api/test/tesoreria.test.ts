@@ -558,8 +558,8 @@ describe('tesorería (hito C3)', () => {
 
   it('una empresa anterior a tesorería recibe las claves nuevas del plan', async () => {
     const vieja = await registrarEmpresa(ctx, { razonSocial: 'Empresa Antigua SpA' });
-    const nuevas = ['cheques_cartera', 'inversiones', 'fondos_por_rendir', 'cheques_protestados', 'creditos_bancarios', 'factoring_por_pagar', 'intereses_ganados', 'comisiones_tarjetas', 'intereses_pagados', 'gastos_factoring', 'deudores_incobrables'];
-    const codigos = ['1.1.01.005', '1.1.01.006', '1.1.02.004', '1.1.02.005', '2.1.04.001', '2.1.04.002', '2.1.04', '4.2.01.002', '6.1.02.003', '6.1.03.001', '6.1.03.002', '6.1.03.003', '6.1.03'];
+    const nuevas = ['cheques_cartera', 'inversiones', 'fondos_por_rendir', 'cheques_protestados', 'creditos_bancarios', 'factoring_por_pagar', 'intereses_ganados', 'comisiones_tarjetas', 'intereses_pagados', 'gastos_factoring', 'deudores_incobrables', 'multas_intereses_fiscales'];
+    const codigos = ['1.1.01.005', '1.1.01.006', '1.1.02.004', '1.1.02.005', '2.1.04.001', '2.1.04.002', '2.1.04', '4.2.01.002', '6.1.02.003', '6.1.03.001', '6.1.03.002', '6.1.03.003', '6.1.03.004', '6.1.03'];
     await ctx.http('GET', '/contabilidad/cuentas', { token: vieja.tokens.accessToken });
     await ctx.db.pg.query(`DELETE FROM determinacion_cuentas WHERE tenant_id = $1 AND (clave = ANY($2::text[]) OR clave = 'fondo_fijo')`, [vieja.tenantId, nuevas]);
     await ctx.db.pg.query(`DELETE FROM cuentas WHERE tenant_id = $1 AND codigo = ANY($2::text[]) AND codigo LIKE '%.%.%.%'`, [vieja.tenantId, codigos]);

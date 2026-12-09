@@ -41,3 +41,9 @@ export function proximaHoraEnChile(hora: number, desde: Date = new Date()): Date
   }
   return new Date(desde.getTime() + 86_400_000);
 }
+
+/** Instante en que en Chile son las `hora`:00 del día `fecha` (AAAA-MM-DD). */
+export function instanteEnChile(fecha: string, hora: number): Date {
+  const comoUtc = Date.parse(`${fecha}T${String(hora).padStart(2, '0')}:00:00Z`);
+  return new Date(comoUtc - desfaseChile(new Date(comoUtc)) * 60_000);
+}

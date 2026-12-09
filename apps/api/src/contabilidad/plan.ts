@@ -22,6 +22,8 @@ export const CLAVES_DETERMINACION = [
   { clave: 'iva.retenido', grupo: 'Impuestos', descripcion: 'IVA retenido en facturas de compra (46)' },
   { clave: 'iva.no_recuperable', grupo: 'Impuestos', descripcion: 'IVA de compras sin derecho a crédito (boletas, gastos rechazados)' },
   { clave: 'retencion_honorarios', grupo: 'Impuestos', descripcion: 'Retención de las boletas de honorarios' },
+  { clave: 'ppm', grupo: 'Impuestos', descripcion: 'Pagos provisionales mensuales (PPM) por recuperar, pagados con el F29' },
+  { clave: 'multas_intereses_fiscales', grupo: 'Impuestos', descripcion: 'Multas, intereses y reajustes pagados al fisco (diferencia del pago del F29)' },
   { clave: 'ila', grupo: 'Impuestos', descripcion: 'Impuesto adicional a las bebidas alcohólicas (ILA) de las ventas' },
   { clave: 'propinas', grupo: 'Ventas y costos', descripcion: 'Propinas cobradas, por repartir al personal' },
   { clave: 'garantias_envases', grupo: 'Ventas y costos', descripcion: 'Garantías de envases cobradas' },
@@ -108,7 +110,7 @@ const PLAN: CuentaPlan[] = [
   { codigo: '1.1.02.005', nombre: 'Cheques protestados', auxiliar: 'cliente', claves: ['cheques_protestados'] },
   { codigo: '1.1.03', nombre: 'Impuestos por recuperar' },
   { codigo: '1.1.03.001', nombre: 'IVA crédito fiscal', claves: ['iva.credito'] },
-  { codigo: '1.1.03.002', nombre: 'PPM por recuperar' },
+  { codigo: '1.1.03.002', nombre: 'PPM por recuperar', claves: ['ppm'] },
   { codigo: '1.1.04', nombre: 'Inventarios' },
   { codigo: '1.1.04.001', nombre: 'Inventario de mercaderías', claves: ['inventario'] },
   { codigo: '1.1.04.002', nombre: 'Inventario de insumos', rubros: ['restaurante'] },
@@ -177,6 +179,7 @@ const PLAN: CuentaPlan[] = [
   { codigo: '6.1.03.001', nombre: 'Comisiones de tarjetas', claves: ['comisiones_tarjetas'] },
   { codigo: '6.1.03.002', nombre: 'Intereses pagados', claves: ['intereses_pagados'] },
   { codigo: '6.1.03.003', nombre: 'Gastos de factoring', claves: ['gastos_factoring'] },
+  { codigo: '6.1.03.004', nombre: 'Multas e intereses fiscales', claves: ['multas_intereses_fiscales'] },
 ];
 
 /** Las cuentas imputables son las de 4.º nivel. */

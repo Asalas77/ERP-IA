@@ -1,0 +1,183 @@
+import { normalizarRut } from '@erpia/dominio';
+import { Q } from '../comun/db.service';
+import { sumarDias } from '../comun/fechas';
+import type { CompraF29, VentaF29 } from './f29';
+
+/**
+ * Lectura de las ventas y compras de un período tributario (AAAA-MM), compartida por los libros, el F29 y la
+ * cuadratura del RCV. Las fechas se leen como texto (PGlite entrega las date como medianoche UTC).
+ */
+
+export const PERIODO = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+/** Primer y último día de un período AAAA-MM. */
+export function rangoPeriodo(periodo: string): { desde: string; hasta: string } {
+  const desde = `${periodo}-01`;
+  const anio = Number(periodo.slice(0, 4));
+  const mes = Number(periodo.slice(5, 7));
+  const siguiente = mes === 12 ? `${anio + 1}-01-01` : `${anio}-${String(mes + 1).padStart(2, '0')}-01`;
+  return { desde, hasta: sumarDias(siguiente, -1) };
+}
+
+const FECHA_CL = (columna: string) => `(${columna} AT TIME ZONE 'America/Santiago')::date`;
+const rutDe = (rut: number | null, dv: string | null) => (rut === null || rut === undefined || !dv ? null : normalizarRut({ cuerpo: Number(rut), dv }));
+
+/** Un documento de venta del período, emitido o no. Montos positivos: el signo lo da el tipo (61 resta). */
+export interface VentaDoc {
+  /** Id del documento tributario, o de la venta si no tiene documento electrónico. */
+  id: string;
+  documentoId: string | null;
+  ventaId: string | null;
+  tipoDte: 33 | 34 | 39 | 41 | 56 | 61;
+  folio: number | null;
+  fecha: string;
+  rut: string | null;
+  razonSocial: string | null;
+  exento: number;
+  neto: number;
+  iva: number;
+  total: number;
+  /** Estado del documento (o 'sin_documento'). */
+  estado: string;
+  sinDocumento: boolean;
+  numeroVenta: number | null;
+}
+
+export interface VentasPeriodo {
+  documentos: VentaDoc[];
+  sinDocumento: VentaDoc[];
+  /** Anulados y rechazados: no cuentan. */
+  excluidos: VentaDoc[];
+}
+
+const DTE_VALIDOS = [33, 34, 39, 41, 56, 61];
+
+/** Tipo de documento que le corresponde a una venta sin documento electrónico. */
+function dteSinDocumento(tipoDocumento: string, neto: number, iva: number): VentaDoc['tipoDte'] {
+  const exenta = neto === 0 && iva === 0;
+  if (tipoDocumento === 'factura') return exenta ? 34 : 33;
+  if (tipoDocumento === 'nota_debito') return 56;
+  return exenta ? 41 : 39;
+}
+
+export async function ventasDelPeriodo(q: Q, periodo: string): Promise<VentasPeriodo> {
+  const { desde, hasta } = rangoPeriodo(periodo);
+  const docs = await q<Record<string, any>>(
+    `SELECT d.id, d.tipo_dte, d.folio, d.fecha_emision::text AS fecha, d.estado, d.monto_total, d.venta_id, d.devolucion_id,
+            v.neto, v.exento, v.iva, v.estado AS venta_estado, v.numero, cl.rut, cl.dv, cl.razon_social
+       FROM documentos d
+       LEFT JOIN ventas v ON v.id = d.venta_id
+       LEFT JOIN devoluciones de ON de.id = d.devolucion_id
+       LEFT JOIN clientes cl ON cl.id = COALESCE(v.cliente_id, de.cliente_id)
+      WHERE d.estado <> 'por_emitir' AND d.fecha_emision BETWEEN $1::date AND $2::date
+      ORDER BY d.fecha_emision, d.tipo_dte, d.folio`,
+    [desde, hasta],
+  );
+  // Notas de crédito: neto y exento desde las líneas devueltas (guardadas a precio neto); el IVA es el resto del total.
+  const devoluciones = docs.filter((d) => d.devolucion_id).map((d) => d.devolucion_id as string);
+  const montosNc = new Map<string, { neto: number; exento: number }>();
+  if (devoluciones.length) {
+    const filas = await q<{ devolucion_id: string; neto: string; exento: string }>(
+      `SELECT dl.devolucion_id,
+              COALESCE(sum(CASE WHEN vl.exento THEN 0 ELSE dl.total END), 0) AS neto,
+              COALESCE(sum(CASE WHEN vl.exento THEN dl.total ELSE 0 END), 0) AS exento
+         FROM devolucion_lineas dl JOIN devoluciones de ON de.id = dl.devolucion_id
+         JOIN venta_lineas vl ON vl.venta_id = de.venta_id AND vl.linea = dl.linea
+        WHERE dl.devolucion_id = ANY($1::uuid[]) GROUP BY dl.devolucion_id`,
+      [devoluciones],
+    );
+    for (const f of filas) montosNc.set(f.devolucion_id, { neto: Number(f.neto), exento: Number(f.exento) });
+  }
+  const documentos: VentaDoc[] = [];
+  const excluidos: VentaDoc[] = [];
+  for (const d of docs) {
+    const tipoDte = Number(d.tipo_dte) as VentaDoc['tipoDte'];
+    if (!DTE_VALIDOS.includes(tipoDte)) continue;
+    const total = Number(d.monto_total);
+    let neto: number, exento: number, iva: number;
+    if (d.devolucion_id) {
+      const m = montosNc.get(d.devolucion_id) ?? { neto: 0, exento: total };
+      neto = m.neto;
+      exento = m.exento;
+      iva = total - neto - exento;
+    } else {
+      neto = Number(d.neto ?? 0);
+      exento = Number(d.exento ?? 0);
+      iva = Number(d.iva ?? 0);
+    }
+    const doc: VentaDoc = {
+      id: d.id, documentoId: d.id, ventaId: d.venta_id, tipoDte, folio: d.folio === null ? null : Number(d.folio), fecha: d.fecha,
+      rut: rutDe(d.rut, d.dv), razonSocial: d.razon_social ?? null, exento, neto, iva, total, estado: d.estado, sinDocumento: false,
+      numeroVenta: d.numero === null || d.numero === undefined ? null : Number(d.numero),
+    };
+    if (d.estado === 'anulado' || d.estado === 'rechazado' || d.venta_estado === 'anulada') excluidos.push(doc);
+    else documentos.push(doc);
+  }
+  const sin = await q<Record<string, any>>(
+    `SELECT v.id, v.numero, v.tipo_documento, v.neto, v.exento, v.iva, v.total, ${FECHA_CL('v.creada_en')}::text AS fecha, cl.rut, cl.dv, cl.razon_social,
+            d.id AS documento_id
+       FROM ventas v LEFT JOIN documentos d ON d.venta_id = v.id LEFT JOIN clientes cl ON cl.id = v.cliente_id
+      WHERE v.estado = 'pagada' AND (d.id IS NULL OR d.estado = 'por_emitir')
+        AND ${FECHA_CL('v.creada_en')} BETWEEN $1::date AND $2::date
+      ORDER BY v.creada_en`,
+    [desde, hasta],
+  );
+  const sinDocumento: VentaDoc[] = sin.map((v) => ({
+    id: v.id, documentoId: v.documento_id ?? null, ventaId: v.id, tipoDte: dteSinDocumento(v.tipo_documento, Number(v.neto), Number(v.iva)), folio: null,
+    fecha: v.fecha, rut: rutDe(v.rut, v.dv), razonSocial: v.razon_social ?? null, exento: Number(v.exento), neto: Number(v.neto), iva: Number(v.iva),
+    total: Number(v.total), estado: v.documento_id ? 'por_emitir' : 'sin_documento', sinDocumento: true, numeroVenta: Number(v.numero),
+  }));
+  return { documentos, sinDocumento, excluidos };
+}
+
+/** Las ventas que cuentan para el F29: los documentos vigentes y las ventas sin documento. */
+export function ventasF29(v: VentasPeriodo): VentaF29[] {
+  return [...v.documentos, ...v.sinDocumento].map((d) => ({
+    id: d.id, tipo: d.sinDocumento ? ('venta' as const) : ('documento' as const), tipoDte: d.tipoDte, folio: d.folio, neto: d.neto, exento: d.exento, iva: d.iva,
+    total: d.total, sinDocumento: d.sinDocumento, documentoId: d.documentoId, ventaId: d.ventaId,
+  }));
+}
+
+export interface CompraDoc {
+  id: string;
+  tipo: string;
+  tipoDte: number | null;
+  folio: number | null;
+  fecha: string;
+  rut: string;
+  razonSocial: string;
+  proveedorId: string;
+  exento: number;
+  neto: number;
+  iva: number;
+  ivaNoRecuperable: number;
+  otrosImpuestos: number;
+  retencion: number;
+  total: number;
+  estado: string;
+  origen: string;
+}
+
+/** Compras cuyo período tributario es el indicado (su período explícito o el mes de su emisión). */
+export async function comprasDelPeriodo(q: Q, periodo: string, estados: string[]): Promise<CompraDoc[]> {
+  const filas = await q<Record<string, any>>(
+    `SELECT c.*, c.fecha_emision::text AS fecha, p.rut, p.dv, p.razon_social
+       FROM compras c JOIN proveedores p ON p.id = c.proveedor_id
+      WHERE COALESCE(c.periodo_tributario, to_char(c.fecha_emision, 'YYYY-MM')) = $1 AND c.estado = ANY($2::text[])
+      ORDER BY c.fecha_emision, c.tipo, c.folio`,
+    [periodo, estados],
+  );
+  return filas.map((c) => ({
+    id: c.id, tipo: c.tipo, tipoDte: c.tipo_dte === null ? null : Number(c.tipo_dte), folio: c.folio === null ? null : Number(c.folio), fecha: c.fecha,
+    rut: normalizarRut({ cuerpo: Number(c.rut), dv: c.dv }), razonSocial: c.razon_social, proveedorId: c.proveedor_id, exento: Number(c.exento),
+    neto: Number(c.neto), iva: Number(c.iva), ivaNoRecuperable: Number(c.iva_no_recuperable), otrosImpuestos: Number(c.otros_impuestos),
+    retencion: Number(c.retencion), total: Number(c.total), estado: c.estado, origen: c.origen,
+  }));
+}
+
+export function comprasF29(compras: CompraDoc[]): CompraF29[] {
+  return compras.map((c) => ({
+    id: c.id, tipo: c.tipo, tipoDte: c.tipoDte, folio: c.folio, neto: c.neto, exento: c.exento, iva: c.iva, ivaNoRecuperable: c.ivaNoRecuperable,
+    retencion: c.retencion, total: c.total, activoFijo: false,
+  }));
+}

@@ -32,6 +32,8 @@ const PERMISOS_KEY_EMPRESA = [
   'documentos.emitir', 'documentos.leer', 'envios.crear', 'envios.leer',
   // Documentos de proveedores (hito C1): leerlos, aceptarlos o reclamarlos y dar el acuse de recibo.
   'recepcion.leer', 'recepcion.responder',
+  // Libros electrónicos de compras y ventas (hito C4).
+  'libros.generar', 'libros.leer',
 ];
 const ESTADOS_EN_CURSO = ['emitido', 'encolado', 'enviado'];
 

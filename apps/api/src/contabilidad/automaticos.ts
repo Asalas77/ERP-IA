@@ -7,6 +7,7 @@ import {
   deCastigo, deCesion, deCesionPagada, deCobro, deConciliacion, deCreditoBancario, deCuotaCredito, deDepositoCheque, deInversion, deNotaDebito,
   deProtestoCheque, deRendicion, deRescateInversion, deTraspaso,
 } from './automaticos-tesoreria';
+import { dePagoF29 } from './automaticos-impuestos';
 
 /** Hechos que generan un asiento automático. `origen` del asiento = `tipo` del hecho. */
 export const ORIGENES = [
@@ -14,6 +15,8 @@ export const ORIGENES = [
   // Hito C3: tesorería y cobranza.
   'nota_debito', 'cobro', 'deposito_cheque', 'protesto_cheque', 'traspaso', 'rendicion', 'credito_bancario', 'cuota_credito',
   'inversion', 'rescate_inversion', 'castigo', 'cesion', 'cesion_pagada', 'conciliacion',
+  // Hito C4: impuestos mensuales.
+  'pago_f29',
 ] as const;
 export type Origen = (typeof ORIGENES)[number];
 
@@ -497,6 +500,7 @@ const CONSTRUCTORES: Record<Origen, (ctx: Contexto, id: string) => Promise<Borra
   cesion: deCesion,
   cesion_pagada: deCesionPagada,
   conciliacion: deConciliacion,
+  pago_f29: dePagoF29,
 };
 
 /* ------------------------------------------------------------------------------------------------ pendientes */
@@ -556,7 +560,9 @@ export const HECHOS_SQL = `
   SELECT 'cesion_pagada', ce.id::text, ce.fecha_pago_deudor FROM cesiones ce WHERE ce.estado = 'pagada_por_deudor' AND ce.con_responsabilidad
   UNION ALL
   SELECT 'conciliacion', co.id::text, mb.fecha FROM conciliaciones co JOIN movimientos_banco mb ON mb.id = co.movimiento_id
-   WHERE co.estado = 'confirmada' AND (co.regla IN ('transbank', 'deposito') OR co.cuenta_id IS NOT NULL)`;
+   WHERE co.estado = 'confirmada' AND (co.regla IN ('transbank', 'deposito') OR co.cuenta_id IS NOT NULL)
+  UNION ALL
+  SELECT 'pago_f29', d.id::text, d.pagada_en FROM declaraciones d WHERE d.formulario = 'F29' AND d.pagada_en IS NOT NULL AND d.monto_pagado IS NOT NULL`;
 
 /** Hechos del rango sin asiento vigente, del más antiguo al más nuevo. */
 export async function hechosSinAsiento(q: Q, desde: string, hasta: string): Promise<{ origen: Origen; id: string; fecha: string }[]> {

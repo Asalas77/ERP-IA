@@ -9,6 +9,7 @@ import './estilos-compras.css';
 import './estilos-contabilidad.css';
 import './estilos-integraciones.css';
 import './estilos-tesoreria.css';
+import './estilos-impuestos.css';
 import { ProveedorAuth } from './auth';
 import App from './App';
 

@@ -1,0 +1,104 @@
+/* Impuestos mensuales: formulario 29, libros, cuadratura con el RCV y honorarios. */
+
+/* Un botón que se ve como enlace (abrir el PDF de un documento, desplegar una línea del F29). */
+.enlace-boton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--acento-texto);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.enlace-boton:hover {
+  text-decoration: underline;
+}
+
+.selector-periodo {
+  align-items: center;
+}
+
+.selector-periodo input[type='month'] {
+  min-width: 160px;
+}
+
+/* Formulario 29: una tarjeta por sección, con el código en un recuadro como en el formulario del SII. */
+.formulario-29 {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.seccion-f29 .encabezado-tabla {
+  font-size: 13px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.tabla-f29 .col-codigo {
+  width: 84px;
+}
+
+.tabla-f29 .col-cantidad {
+  width: 110px;
+}
+
+.tabla-f29 .col-monto {
+  width: 160px;
+}
+
+.codigo-f29 {
+  display: inline-block;
+  min-width: 44px;
+  padding: 1px 6px;
+  border: 1px solid var(--borde);
+  border-radius: 4px;
+  background: var(--gris-suave);
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-align: center;
+}
+
+.tabla-f29 .fila-total-f29 td {
+  border-top: 2px solid var(--borde);
+  font-weight: 600;
+}
+
+.tabla-f29 .fila-informativa td {
+  color: var(--tenue);
+  font-style: italic;
+}
+
+.tabla-f29 .insignia {
+  margin-left: 6px;
+}
+
+.detalle-f29 {
+  padding-top: 10px;
+}
+
+.detalle-f29 .tabla {
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-chico);
+  background: var(--superficie);
+}
+
+.encabezado-tabla p {
+  margin: 4px 0 0;
+}
+
+@media print {
+  .seccion-f29 {
+    break-inside: avoid;
+  }
+
+  .codigo-f29 {
+    border-color: #000;
+    background: none;
+  }
+
+  .enlace-boton {
+    color: inherit;
+  }
+}

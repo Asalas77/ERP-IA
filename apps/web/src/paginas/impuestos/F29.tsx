@@ -1,0 +1,399 @@
+import { FormEvent, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
+import { Link, useParams } from 'react-router-dom';
+import { formatearPesos } from '@erpia/dominio';
+import { api, mensajeError } from '../../api';
+import { useAuth } from '../../auth';
+import { Aviso, Campo } from '../../componentes/Campos';
+import { fechaDia, fechaHora, rutVisible } from '../../formato';
+import { hoy } from '../contabilidad/tipos';
+import Modal from '../pos/Modal';
+import { aEntero, SelectorCuentaTesoreria } from '../tesoreria/comun';
+import { EncabezadoImpresion, EnlaceDocumento } from './comun';
+import {
+  CODIGO_CANTIDAD,
+  CODIGO_TASA_PPM,
+  CODIGO_TOTAL_A_PAGAR,
+  CODIGOS_QUE_RESTAN,
+  CODIGOS_TOTAL,
+  ESTADOS_DECLARACION,
+  esPeriodo,
+  nombreMes,
+  SECCIONES_F29,
+  textoAdvertencia,
+  type DeclaracionF29,
+  type DocumentoLineaF29,
+  type LineaF29,
+} from './tipos';
+
+const CODIGOS_DE_CANTIDAD = new Set(Object.values(CODIGO_CANTIDAD));
+const esCantidad = (codigo: number | null) => codigo !== null && CODIGOS_DE_CANTIDAD.has(codigo);
+const numero = (n: number) => n.toLocaleString('es-CL', { maximumFractionDigits: 3 });
+
+/** Las líneas agrupadas como en el formulario: cada sección con sus códigos en orden; lo que sobre, al final. */
+function agrupar(lineas: LineaF29[]) {
+  const usadas = new Set<LineaF29>();
+  const secciones = SECCIONES_F29.map((s) => {
+    const propias = lineas
+      .filter((l) => s.codigos.includes(l.codigo))
+      .sort((a, b) => s.codigos.indexOf(a.codigo) - s.codigos.indexOf(b.codigo));
+    propias.forEach((l) => usadas.add(l));
+    return { titulo: s.titulo, lineas: propias };
+  });
+  const otras = lineas.filter((l) => !usadas.has(l));
+  if (otras.length) secciones.push({ titulo: 'Otras líneas', lineas: otras });
+  return secciones.filter((s) => s.lineas.length > 0);
+}
+
+/**
+ * Propuesta del formulario 29 de un mes, con la apariencia del formulario del SII. Cada línea se despliega para ver
+ * los documentos de los que sale. La declaración se presenta en sii.cl: aquí se anota el folio y luego el pago.
+ */
+export default function F29() {
+  const { periodo = '' } = useParams();
+  const { yo, puede } = useAuth();
+  const qc = useQueryClient();
+  const gestionar = puede('impuestos.gestionar');
+  const [dialogo, setDialogo] = useState<'presentar' | 'pagar' | 'remanente' | null>(null);
+  const [error, setError] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const consulta = useQuery({
+    queryKey: ['impuestos', 'f29', periodo],
+    queryFn: async () => (await api.get<DeclaracionF29>(`/impuestos/f29/${periodo}`)).data,
+    enabled: esPeriodo(periodo),
+    retry: (n, e) => !(isAxiosError(e) && e.response?.status === 404) && n < 1,
+  });
+  const noExiste = isAxiosError(consulta.error) && consulta.error.response?.status === 404;
+  const d = consulta.data;
+
+  const refrescar = async () => {
+    await qc.invalidateQueries({ queryKey: ['impuestos'] });
+  };
+  const accion = async (ruta: string, confirmar?: string) => {
+    if (confirmar && !window.confirm(confirmar)) return;
+    setError('');
+    setOcupado(true);
+    try {
+      await api.post(`/impuestos/f29/${periodo}/${ruta}`);
+      await refrescar();
+    } catch (e) {
+      setError(mensajeError(e));
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  if (!esPeriodo(periodo)) return <div className="pagina"><Aviso tipo="error">El período no es válido.</Aviso></div>;
+
+  const totalAPagar = d?.lineas.find((l) => l.codigo === CODIGO_TOTAL_A_PAGAR)?.monto ?? 0;
+  const remanenteActual = d?.lineas.find((l) => l.codigo === 504)?.monto ?? 0;
+  const estado = d ? ESTADOS_DECLARACION[d.estado] ?? { texto: d.estado, tono: 'neutra' as const } : null;
+
+  return (
+    <div className="pagina pagina-ancha imprimible">
+      <header className="pagina-encabezado con-accion">
+        <div>
+          <p className="miga no-imprimir"><Link to="/impuestos">Impuestos</Link></p>
+          <h1>
+            Formulario 29 · {nombreMes(periodo)} {estado && <span className={`insignia ${estado.tono}`}>{estado.texto}</span>}
+          </h1>
+          {d?.calculadaEn && <p className="tenue chico">Calculado el {fechaHora(d.calculadaEn)}</p>}
+        </div>
+        {d && (
+          <div className="acciones-linea no-imprimir">
+            <button className="boton secundario" onClick={() => window.print()}>Imprimir</button>
+            {gestionar && d.estado === 'borrador' && (
+              <>
+                <button className="boton secundario" onClick={() => accion('calcular')} disabled={ocupado}>{ocupado ? 'Recalculando…' : 'Recalcular'}</button>
+                <button className="boton secundario" onClick={() => setDialogo('remanente')}>Ingresar remanente</button>
+                <button className="boton primario" onClick={() => setDialogo('presentar')}>Marcar como presentada</button>
+              </>
+            )}
+            {gestionar && d.estado === 'presentada' && <button className="boton primario" onClick={() => setDialogo('pagar')}>Registrar pago</button>}
+            {gestionar && (d.estado === 'presentada' || d.estado === 'pagada') && (
+              <button className="boton secundario" onClick={() => accion('rectificar', `¿Rectificar el F29 de ${nombreMes(periodo)}? Se crea una propuesta nueva para corregirla; la declaración actual queda como rectificada cuando presentes la nueva.`)} disabled={ocupado}>
+                Rectificar
+              </button>
+            )}
+          </div>
+        )}
+      </header>
+      {yo && <EncabezadoImpresion titulo="Propuesta de formulario 29" periodo={periodo} razonSocial={yo.empresa.razonSocial} rut={rutVisible(yo.empresa.rut)} />}
+      {error && <Aviso tipo="error">{error}</Aviso>}
+      {consulta.error && !noExiste && <Aviso tipo="error">{mensajeError(consulta.error)}</Aviso>}
+
+      {noExiste && (
+        <section className="tarjeta">
+          <p>Todavía no hay una propuesta de F29 para {nombreMes(periodo)}.</p>
+          {gestionar && (
+            <div className="acciones-linea">
+              <button className="boton primario" onClick={() => accion('calcular')} disabled={ocupado}>{ocupado ? 'Calculando…' : 'Calcular la propuesta'}</button>
+            </div>
+          )}
+        </section>
+      )}
+      {consulta.isLoading && <p className="tenue">Cargando…</p>}
+
+      {d && (
+        <>
+          {d.advertencias.map((a, i) => <Aviso key={i} tipo="practica">{textoAdvertencia(a)}</Aviso>)}
+          {d.rectificaId && <Aviso tipo="info">Esta propuesta rectifica una declaración ya presentada de este mes.</Aviso>}
+          {d.estado === 'borrador' && (
+            <Aviso tipo="info">
+              Revisa la propuesta y preséntala en sii.cl con tu clave tributaria. Luego vuelve y márcala como presentada con el folio que te entrega el SII.
+            </Aviso>
+          )}
+
+          {(d.presentadaEn || d.pagadaEn) && (
+            <section className="tarjeta datos-fijos">
+              {d.folio !== null && <div><span className="tenue chico">Folio SII</span><strong>{d.folio}</strong></div>}
+              {d.presentadaEn && <div><span className="tenue chico">Presentada</span><strong>{fechaDia(d.presentadaEn.slice(0, 10))}</strong>{d.presentadaPor && <span className="tenue chico">por {d.presentadaPor}</span>}</div>}
+              {d.pagadaEn && <div><span className="tenue chico">Pagada</span><strong>{fechaDia(d.pagadaEn.slice(0, 10))}</strong></div>}
+              {d.montoPagado !== null && <div><span className="tenue chico">Monto pagado</span><strong>{formatearPesos(d.montoPagado)}</strong></div>}
+              {d.asientoId && <div className="no-imprimir"><span className="tenue chico">Contabilidad</span><Link to={`/contabilidad/asientos/${d.asientoId}`}>Ver asiento del pago</Link></div>}
+            </section>
+          )}
+
+          <div className="formulario-29">
+            {agrupar(d.lineas).map((s) => (
+              <section key={s.titulo} className="tarjeta sin-relleno seccion-f29">
+                <h2 className="encabezado-tabla">{s.titulo}</h2>
+                <table className="tabla compacta tabla-f29">
+                  <thead>
+                    <tr>
+                      <th className="col-codigo">Código</th>
+                      <th>Glosa</th>
+                      <th className="numero col-cantidad">Cantidad</th>
+                      <th className="numero col-monto">Monto</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {s.lineas.map((l, i) => <FilaLinea key={`${l.codigo ?? 'x'}-${i}`} linea={l} periodo={periodo} />)}
+                  </tbody>
+                </table>
+              </section>
+            ))}
+            {d.lineas.length === 0 && <p className="vacio tenue">La propuesta no tiene líneas.</p>}
+          </div>
+        </>
+      )}
+
+      {d && dialogo === 'presentar' && <DialogoPresentar periodo={periodo} total={totalAPagar} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
+      {d && dialogo === 'pagar' && <DialogoPago periodo={periodo} total={totalAPagar} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
+      {d && dialogo === 'remanente' && <DialogoRemanente periodo={periodo} actual={remanenteActual} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
+    </div>
+  );
+}
+
+/** Una línea del formulario. Si sale de documentos, un clic despliega el detalle (que se pide aparte a la API). */
+function FilaLinea({ linea: l, periodo }: { linea: LineaF29; periodo: string }) {
+  const [abierta, setAbierta] = useState(false);
+  const conDocumentos = l.origen.tipo === 'documentos' || (l.documentos?.length ?? 0) > 0;
+  const restan = l.codigo !== null && CODIGOS_QUE_RESTAN.has(l.codigo);
+  const total = l.codigo !== null && CODIGOS_TOTAL.has(l.codigo);
+  const codigoCantidad = l.codigoCantidad ?? (l.codigo !== null ? CODIGO_CANTIDAD[l.codigo] : undefined);
+
+  let monto: string;
+  if (l.codigo === CODIGO_TASA_PPM) monto = `${numero(l.monto)} %`;
+  else if (esCantidad(l.codigo)) monto = numero(l.monto);
+  else monto = `${restan && l.monto ? '− ' : ''}${formatearPesos(Math.abs(l.monto))}`;
+
+  return (
+    <>
+      <tr className={`${total ? 'fila-total-f29' : ''}${l.codigo === null ? ' fila-informativa' : ''}`}>
+        <td className="col-codigo">{l.codigo !== null ? <span className="codigo-f29">{l.codigo}</span> : <span className="tenue">—</span>}</td>
+        <td>
+          {conDocumentos ? (
+            <button type="button" className="enlace-boton" aria-expanded={abierta} onClick={() => setAbierta(!abierta)}>
+              <span className="no-imprimir" aria-hidden="true">{abierta ? '▾' : '▸'} </span>{l.glosa}
+            </button>
+          ) : (
+            l.glosa
+          )}
+          {restan && !/resta/i.test(l.glosa) && <span className="tenue chico"> (se resta)</span>}
+          {l.origen.tipo === 'manual' && <span className="insignia neutra">Ingresado a mano</span>}
+          {l.origen.detalle && <div className="tenue chico">{l.origen.detalle}</div>}
+        </td>
+        <td className="numero col-cantidad">
+          {l.cantidad !== undefined && l.cantidad !== null ? (
+            <>
+              {numero(l.cantidad)}
+              {codigoCantidad && <div className="tenue chico">cód. {codigoCantidad}</div>}
+            </>
+          ) : null}
+        </td>
+        <td className="numero col-monto">{total ? <strong>{monto}</strong> : monto}</td>
+      </tr>
+      {abierta && (
+        <tr className="fila-detalle">
+          <td colSpan={4}><DetalleLinea linea={l} periodo={periodo} /></td>
+        </tr>
+      )}
+    </>
+  );
+}
+
+function DetalleLinea({ linea, periodo }: { linea: LineaF29; periodo: string }) {
+  const consulta = useQuery({
+    queryKey: ['impuestos', 'f29', periodo, 'linea', linea.codigo],
+    queryFn: async () => (await api.get<{ documentos: DocumentoLineaF29[] }>(`/impuestos/f29/${periodo}/lineas/${linea.codigo}`)).data.documentos,
+    enabled: linea.codigo !== null,
+  });
+  const documentos = linea.codigo === null ? linea.documentos ?? [] : consulta.data;
+  if (consulta.error) return <div className="detalle-f29"><Aviso tipo="error">{mensajeError(consulta.error)}</Aviso></div>;
+  if (!documentos) return <div className="detalle-f29"><p className="tenue chico">Cargando documentos…</p></div>;
+  if (!documentos.length) return <div className="detalle-f29"><p className="tenue chico">No hay documentos en esta línea.</p></div>;
+  const conFecha = documentos.some((x) => x.fecha);
+  const conContraparte = documentos.some((x) => x.razonSocial || x.rut);
+  const suma = documentos.reduce((t, x) => t + x.monto, 0);
+  return (
+    <div className="detalle-f29">
+      <table className="tabla compacta">
+        <thead>
+          <tr>
+            <th>Documento</th>
+            {conFecha && <th>Fecha</th>}
+            {conContraparte && <th>Cliente o proveedor</th>}
+            <th className="numero">Monto</th>
+          </tr>
+        </thead>
+        <tbody>
+          {documentos.map((x, i) => (
+            <tr key={`${x.id}-${i}`}>
+              <td>
+                <EnlaceDocumento tipo={x.tipo} id={x.id} enlace={x.enlace} tipoDte={x.tipoDte} folio={x.folio} texto={!x.tipoDte && x.tipo === 'venta' ? 'Venta sin documento electrónico' : undefined} />
+              </td>
+              {conFecha && <td>{x.fecha ? fechaDia(x.fecha.slice(0, 10)) : ''}</td>}
+              {conContraparte && <td>{x.razonSocial ?? ''} {x.rut && <span className="tenue chico">{rutVisible(x.rut)}</span>}</td>}
+              <td className="numero">{formatearPesos(x.monto)}</td>
+            </tr>
+          ))}
+        </tbody>
+        {documentos.length > 1 && (
+          <tfoot>
+            <tr>
+              <th colSpan={1 + (conFecha ? 1 : 0) + (conContraparte ? 1 : 0)}>{documentos.length.toLocaleString('es-CL')} documentos</th>
+              <th className="numero">{formatearPesos(suma)}</th>
+            </tr>
+          </tfoot>
+        )}
+      </table>
+    </div>
+  );
+}
+
+function DialogoPresentar({ periodo, total, alCerrar, alListo }: { periodo: string; total: number; alCerrar(): void; alListo(): Promise<void> }) {
+  const [folio, setFolio] = useState('');
+  const [fecha, setFecha] = useState(hoy());
+  const [error, setError] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const enviar = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setEnviando(true);
+    try {
+      await api.post(`/impuestos/f29/${periodo}/presentar`, { folio: folio.trim(), fecha });
+      await alListo();
+      alCerrar();
+    } catch (err) {
+      setError(mensajeError(err));
+      setEnviando(false);
+    }
+  };
+  return (
+    <Modal titulo={`Marcar como presentado el F29 de ${nombreMes(periodo)}`} alCerrar={alCerrar}>
+      <form className="formulario" onSubmit={enviar}>
+        <Aviso tipo="info">Preséntala en sii.cl con tu clave. ERP-IA no guarda tu clave tributaria.</Aviso>
+        <p className="tenue">Total a pagar según la propuesta (código 91): <strong>{formatearPesos(total)}</strong>. Si al presentarla cambiaste algún monto, rectifícala después para que ERP-IA quede igual que el SII.</p>
+        <div className="rejilla-2">
+          <Campo etiqueta="Folio del SII" valor={folio} alCambiar={(v) => setFolio(v.replace(/\D/g, ''))} inputMode="numeric" required maxLength={20} ayuda="Aparece en el comprobante de la declaración" />
+          <Campo etiqueta="Fecha de presentación" type="date" valor={fecha} alCambiar={setFecha} required max={hoy()} />
+        </div>
+        {error && <Aviso tipo="error">{error}</Aviso>}
+        <div className="acciones">
+          <button type="button" className="boton secundario" onClick={alCerrar}>Cancelar</button>
+          <button className="boton primario" disabled={enviando || !folio}>{enviando ? 'Guardando…' : 'Marcar como presentada'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function DialogoPago({ periodo, total, alCerrar, alListo }: { periodo: string; total: number; alCerrar(): void; alListo(): Promise<void> }) {
+  const [fecha, setFecha] = useState(hoy());
+  const [monto, setMonto] = useState(String(total));
+  const [cuentaId, setCuentaId] = useState('');
+  const [error, setError] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const valor = aEntero(monto);
+  const diferencia = valor - total;
+  const enviar = async (e: FormEvent) => {
+    e.preventDefault();
+    if (valor < 0) return setError('Indica el monto pagado');
+    if (!cuentaId) return setError('Elige la cuenta desde donde pagaste');
+    setError('');
+    setEnviando(true);
+    try {
+      await api.post(`/impuestos/f29/${periodo}/pagar`, { fecha, monto: valor, cuentaTesoreriaId: cuentaId });
+      await alListo();
+      alCerrar();
+    } catch (err) {
+      setError(mensajeError(err));
+      setEnviando(false);
+    }
+  };
+  return (
+    <Modal titulo={`Registrar el pago del F29 de ${nombreMes(periodo)}`} alCerrar={alCerrar}>
+      <form className="formulario" onSubmit={enviar}>
+        <div className="rejilla-2">
+          <Campo etiqueta="Fecha de pago" type="date" valor={fecha} alCambiar={setFecha} required max={hoy()} />
+          <Campo etiqueta="Monto pagado" inputMode="numeric" valor={monto} alCambiar={setMonto} required ayuda={`Total a pagar (código 91): ${formatearPesos(total)}`} />
+        </div>
+        <SelectorCuentaTesoreria etiqueta="Pagado desde" valor={cuentaId} alCambiar={setCuentaId} />
+        {diferencia > 0 && <Aviso tipo="practica">Pagaste {formatearPesos(diferencia)} más que el total: se registra como multas, intereses y reajustes fiscales.</Aviso>}
+        {diferencia < 0 && <Aviso tipo="practica">Pagaste {formatearPesos(-diferencia)} menos que el total: la diferencia se registra en la cuenta de multas e intereses fiscales. Revisa que el monto esté bien.</Aviso>}
+        <p className="tenue chico">Se registra el asiento del pago: se cierran el IVA débito y crédito, las retenciones y el PPM, y sale el dinero de la cuenta elegida.</p>
+        {error && <Aviso tipo="error">{error}</Aviso>}
+        <div className="acciones">
+          <button type="button" className="boton secundario" onClick={alCerrar}>Cancelar</button>
+          <button className="boton primario" disabled={enviando}>{enviando ? 'Registrando…' : `Registrar pago de ${formatearPesos(valor)}`}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function DialogoRemanente({ periodo, actual, alCerrar, alListo }: { periodo: string; actual: number; alCerrar(): void; alListo(): Promise<void> }) {
+  const [monto, setMonto] = useState(actual ? String(actual) : '');
+  const [error, setError] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const enviar = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setEnviando(true);
+    try {
+      await api.put(`/impuestos/f29/${periodo}/remanente`, { monto: aEntero(monto) });
+      await alListo();
+      alCerrar();
+    } catch (err) {
+      setError(mensajeError(err));
+      setEnviando(false);
+    }
+  };
+  return (
+    <Modal titulo="Ingresar remanente del mes anterior" alCerrar={alCerrar}>
+      <form className="formulario" onSubmit={enviar}>
+        <p className="tenue">
+          Es el remanente de crédito fiscal que quedó en tu F29 del mes anterior (código 77). Aquí se suma a los créditos como código 504. Úsalo si ese mes no lo declaraste con ERP-IA.
+        </p>
+        <Campo etiqueta="Remanente" inputMode="numeric" valor={monto} alCambiar={setMonto} required placeholder="0" />
+        {error && <Aviso tipo="error">{error}</Aviso>}
+        <div className="acciones">
+          <button type="button" className="boton secundario" onClick={alCerrar}>Cancelar</button>
+          <button className="boton primario" disabled={enviando}>{enviando ? 'Guardando…' : 'Guardar'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

@@ -52,6 +52,20 @@ export function xmlRecibido(r: RecibidoFalso): string {
   return `<?xml version="1.0" encoding="ISO-8859-1"?><EnvioDTE><SetDTE><DTE version="1.0"><Documento ID="F${r.folio}T${r.tipoDte}"><Encabezado><IdDoc><TipoDTE>${r.tipoDte}</TipoDTE><Folio>${r.folio}</Folio><FchEmis>${r.fechaEmision}</FchEmis></IdDoc><Emisor><RUTEmisor>${r.rutEmisor}</RUTEmisor><RznSoc>${escapar(r.razonSocialEmisor)}</RznSoc></Emisor><Totales><MntNeto>${r.montoNeto}</MntNeto><MntExe>${r.montoExento}</MntExe><IVA>${r.iva}</IVA><MntTotal>${r.montoTotal}</MntTotal></Totales></Encabezado>${detalle}${referencia}</Documento></DTE></SetDTE></EnvioDTE>`;
 }
 
+/** Libro electrónico generado en API_SII (POST /empresas/{rut}/libros/compras o /ventas). */
+export interface LibroFalso {
+  id: string;
+  empresa: string;
+  tipoOperacion: 'COMPRA' | 'VENTA';
+  tipoLibro: string;
+  tipoEnvio: string;
+  periodo: string;
+  cantidadDocumentos: number;
+  trackId: string | null;
+  estado: string | null;
+  cuerpo: any;
+}
+
 const hoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
 const masDias = (f: string, d: number) => new Date(Date.parse(`${f}T00:00:00Z`) + d * 86_400_000).toISOString().slice(0, 10);
 
@@ -81,6 +95,8 @@ export async function crearApiSiiFalsa(
   const porIdempotencia = new Map<string, DocumentoFalso>(documentos.filter((d) => d.idempotencia).map((d) => [d.idempotencia!, d]));
   const certificados: string[] = guardado?.certificados ?? [];
   const recibidos: RecibidoFalso[] = guardado?.recibidos ?? [];
+  /** Libros electrónicos de compras y ventas generados (hito C4). */
+  const libros: LibroFalso[] = guardado?.libros ?? [];
   const recibir = (n: NuevoRecibido): RecibidoFalso => {
     const tipoDte = n.tipoDte ?? 33;
     const neto = n.lineas.filter((l) => !l.exento).reduce((a, l) => a + Math.round(l.cantidad * l.precio), 0);
@@ -102,7 +118,7 @@ export async function crearApiSiiFalsa(
   };
   let fallas = 0;
   const guardar = () => {
-    if (opciones.archivo) writeFileSync(opciones.archivo, JSON.stringify({ empresas: [...empresas], keys: [...keys], documentos, certificados, recibidos }));
+    if (opciones.archivo) writeFileSync(opciones.archivo, JSON.stringify({ empresas: [...empresas], keys: [...keys], documentos, certificados, recibidos, libros }));
   };
 
   const responder = (res: ServerResponse, estado: number, cuerpo?: unknown) => {
@@ -225,6 +241,25 @@ export async function crearApiSiiFalsa(
         paginacion: { pagina, porPagina, total: filtrados.length, paginas: Math.max(1, Math.ceil(filtrados.length / porPagina)) },
       });
     }
+    const libro = deEmpresa ? new RegExp(`^/empresas/${deEmpresa}/libros/(ventas|compras)$`).exec(ruta) : null;
+    if (req.method === 'POST' && libro) {
+      // Mismas validaciones básicas que el DTO de API_SII (libros.dto.ts): período AAAA-MM y documentos en compras.
+      if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(String(json?.periodo ?? ''))) return responder(res, 400, { code: 'VALIDACION', detail: 'periodo debe tener formato AAAA-MM' });
+      if (libro[1] === 'compras' && !json.desdeRecibidos && !Array.isArray(json.documentos)) {
+        return responder(res, 400, { code: 'VALIDACION', detail: 'documentos es obligatorio (o use desdeRecibidos: true)' });
+      }
+      const cantidad = libro[1] === 'compras'
+        ? (json.documentos ?? []).length
+        : documentos.filter((d) => d.rut === deEmpresa && [33, 34, 56, 61].includes(d.tipoDte)).length;
+      const l: LibroFalso = {
+        id: randomUUID(), empresa: deEmpresa!, tipoOperacion: libro[1] === 'compras' ? 'COMPRA' : 'VENTA', tipoLibro: json.tipoLibro ?? 'MENSUAL',
+        tipoEnvio: json.tipoEnvio ?? 'TOTAL', periodo: json.periodo, cantidadDocumentos: cantidad, trackId: json.enviar ? '456' : null,
+        estado: json.enviar ? 'REC' : null, cuerpo: json,
+      };
+      libros.push(l);
+      const { cuerpo: _c, ...resto } = l;
+      return responder(res, 201, { ...resto, esFinal: false, intentos: 0, enlaces: { xml: `/v1/libros/${l.id}/xml` } });
+    }
     const recibido = /^\/dte-recibidos\/([^/]+)(?:\/([a-z-]+))?$/.exec(ruta);
     if (recibido) {
       const r = recibidos.find((x) => x.id === recibido[1]);
@@ -265,6 +300,7 @@ export async function crearApiSiiFalsa(
     documentos,
     certificados,
     recibidos,
+    libros,
     /** Simula que un proveedor envía un documento a la empresa. */
     recibir,
     fallarProximas(n: number) {

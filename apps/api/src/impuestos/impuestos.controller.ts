@@ -1,0 +1,152 @@
+import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, StreamableFile } from '@nestjs/common';
+import { z } from 'zod';
+import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
+import {
+  ConfiguracionSchema, GenerarLibroSchema, ImpuestosService, LibroConsultaSchema, PagarSchema, Periodo, PresentarSchema, RemanenteSchema, TipoLibroSchema,
+  UtmSchema,
+} from './impuestos.service';
+import { ImportarHonorariosSchema, ImportarRcvSchema, PeriodoConsultaSchema, RcvService, TipoRcvSchema } from './rcv.service';
+
+const Codigo = z.coerce.number().int().min(1).max(9999);
+
+@Controller('impuestos')
+export class ImpuestosController {
+  constructor(
+    private readonly impuestos: ImpuestosService,
+    private readonly rcv: RcvService,
+  ) {}
+
+  /* ------------------------------------------------------------ libros */
+
+  @Requiere('impuestos.ver')
+  @Get('libros/:tipo')
+  async libro(@SesionActual() s: Sesion, @Param('tipo') tipo: string, @Query() consulta: unknown) {
+    const t = TipoLibroSchema.parse(tipo);
+    const c = LibroConsultaSchema.parse(consulta);
+    if (c.formato === 'csv') {
+      const a = await this.impuestos.libroCsv(s, t, c.periodo);
+      return new StreamableFile(Buffer.from(a.contenido, 'utf8'), { type: 'text/csv; charset=utf-8', disposition: `attachment; filename="${a.nombre}"` });
+    }
+    return this.impuestos.libro(s, t, c.periodo);
+  }
+
+  @Requiere('impuestos.gestionar')
+  @Post('libros/:tipo/generar')
+  generarLibro(@SesionActual() s: Sesion, @Param('tipo') tipo: string, @Body() cuerpo: unknown) {
+    return this.impuestos.generarLibro(s, TipoLibroSchema.parse(tipo), GenerarLibroSchema.parse(cuerpo));
+  }
+
+  /* ------------------------------------------------------------ F29 */
+
+  @Requiere('impuestos.ver')
+  @Get('f29')
+  listarF29(@SesionActual() s: Sesion) {
+    return this.impuestos.listarF29(s);
+  }
+
+  @Requiere('impuestos.ver')
+  @Get('f29/:periodo')
+  obtenerF29(@SesionActual() s: Sesion, @Param('periodo') periodo: string) {
+    return this.impuestos.obtenerF29(s, Periodo.parse(periodo));
+  }
+
+  @Requiere('impuestos.ver')
+  @Get('f29/:periodo/lineas/:codigo')
+  lineaF29(@SesionActual() s: Sesion, @Param('periodo') periodo: string, @Param('codigo') codigo: string) {
+    return this.impuestos.documentosLinea(s, Periodo.parse(periodo), Codigo.parse(codigo));
+  }
+
+  @Requiere('impuestos.gestionar')
+  @HttpCode(200)
+  @Post('f29/:periodo/calcular')
+  calcularF29(@SesionActual() s: Sesion, @Param('periodo') periodo: string) {
+    return this.impuestos.calcularF29(s, Periodo.parse(periodo));
+  }
+
+  @Requiere('impuestos.gestionar')
+  @Put('f29/:periodo/remanente')
+  remanente(@SesionActual() s: Sesion, @Param('periodo') periodo: string, @Body() cuerpo: unknown) {
+    return this.impuestos.remanente(s, Periodo.parse(periodo), RemanenteSchema.parse(cuerpo));
+  }
+
+  @Requiere('impuestos.gestionar')
+  @HttpCode(200)
+  @Post('f29/:periodo/presentar')
+  presentar(@SesionActual() s: Sesion, @Param('periodo') periodo: string, @Body() cuerpo: unknown) {
+    return this.impuestos.presentar(s, Periodo.parse(periodo), PresentarSchema.parse(cuerpo));
+  }
+
+  @Requiere('impuestos.gestionar')
+  @HttpCode(200)
+  @Post('f29/:periodo/pagar')
+  pagar(@SesionActual() s: Sesion, @Param('periodo') periodo: string, @Body() cuerpo: unknown) {
+    return this.impuestos.pagar(s, Periodo.parse(periodo), PagarSchema.parse(cuerpo));
+  }
+
+  @Requiere('impuestos.gestionar')
+  @Post('f29/:periodo/rectificar')
+  rectificar(@SesionActual() s: Sesion, @Param('periodo') periodo: string) {
+    return this.impuestos.rectificar(s, Periodo.parse(periodo));
+  }
+
+  /* ------------------------------------------------------------ configuración */
+
+  @Requiere('impuestos.ver')
+  @Get('configuracion')
+  configuracion(@SesionActual() s: Sesion) {
+    return this.impuestos.configuracion(s);
+  }
+
+  @Requiere('impuestos.gestionar')
+  @Put('configuracion')
+  guardarConfiguracion(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.impuestos.guardarConfiguracion(s, ConfiguracionSchema.parse(cuerpo));
+  }
+
+  @Requiere('impuestos.ver')
+  @Get('utm')
+  utm(@SesionActual() s: Sesion) {
+    return this.impuestos.utm(s);
+  }
+
+  @Requiere('impuestos.gestionar')
+  @Put('utm')
+  guardarUtm(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.impuestos.guardarUtm(s, UtmSchema.parse(cuerpo));
+  }
+
+  /* ------------------------------------------------------------ RCV */
+
+  @Requiere('impuestos.ver')
+  @Get('rcv/:tipo')
+  ultimaCuadratura(@SesionActual() s: Sesion, @Param('tipo') tipo: string, @Query() consulta: unknown) {
+    return this.rcv.ultima(s, TipoRcvSchema.parse(tipo), PeriodoConsultaSchema.parse(consulta).periodo);
+  }
+
+  @Requiere('impuestos.gestionar')
+  @Post('rcv/:tipo')
+  importarRcv(@SesionActual() s: Sesion, @Param('tipo') tipo: string, @Body() cuerpo: unknown) {
+    return this.rcv.importar(s, TipoRcvSchema.parse(tipo), ImportarRcvSchema.parse(cuerpo));
+  }
+
+  @Requiere('impuestos.gestionar')
+  @HttpCode(200)
+  @Post('rcv/:tipo/cuadrar')
+  cuadrar(@SesionActual() s: Sesion, @Param('tipo') tipo: string, @Query() consulta: unknown) {
+    return this.rcv.cuadrar(s, TipoRcvSchema.parse(tipo), PeriodoConsultaSchema.parse(consulta).periodo);
+  }
+
+  /* ------------------------------------------------------------ honorarios */
+
+  @Requiere('impuestos.gestionar')
+  @Post('honorarios')
+  importarHonorarios(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.rcv.importarHonorarios(s, ImportarHonorariosSchema.parse(cuerpo));
+  }
+
+  @Requiere('impuestos.ver')
+  @Get('honorarios')
+  honorarios(@SesionActual() s: Sesion, @Query() consulta: unknown) {
+    return this.rcv.honorariosDelPeriodo(s, PeriodoConsultaSchema.parse(consulta).periodo);
+  }
+}

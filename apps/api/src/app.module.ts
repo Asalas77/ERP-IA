@@ -58,6 +58,9 @@ import { NominasService } from './tesoreria/nominas.service';
 import { OperacionesTesoreriaService } from './tesoreria/operaciones.service';
 import { NominasController, TesoreriaController } from './tesoreria/tesoreria.controller';
 import { TesoreriaService } from './tesoreria/tesoreria.service';
+import { ImpuestosController } from './impuestos/impuestos.controller';
+import { ImpuestosService } from './impuestos/impuestos.service';
+import { RcvService } from './impuestos/rcv.service';
 
 @Module({
   imports: [JwtModule.register({})],
@@ -84,6 +87,7 @@ import { TesoreriaService } from './tesoreria/tesoreria.service';
     TesoreriaController,
     NominasController,
     CobranzaController,
+    ImpuestosController,
   ],
   providers: [
     { provide: DbService, useFactory: crearDb },
@@ -126,6 +130,8 @@ import { TesoreriaService } from './tesoreria/tesoreria.service';
     CuadraturaService,
     IntegracionService,
     IntegracionesService,
+    ImpuestosService,
+    RcvService,
     { provide: APP_GUARD, useClass: SesionGuard },
   ],
 })

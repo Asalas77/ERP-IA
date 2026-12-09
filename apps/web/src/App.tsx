@@ -52,6 +52,12 @@ import Tesoreria from './paginas/tesoreria/Tesoreria';
 import Cobros from './paginas/cobranza/Cobros';
 import CuentasPorCobrar from './paginas/cobranza/CuentasPorCobrar';
 import FichaCliente from './paginas/cobranza/FichaCliente';
+import ConfigTributaria from './paginas/impuestos/Configuracion';
+import F29 from './paginas/impuestos/F29';
+import F29Lista from './paginas/impuestos/F29Lista';
+import Honorarios from './paginas/impuestos/Honorarios';
+import LibrosImpuestos from './paginas/impuestos/Libros';
+import Rcv from './paginas/impuestos/Rcv';
 import ConfigRoles from './paginas/config/Roles';
 import ConfigSucursales from './paginas/config/Sucursales';
 import ConfigUsuarios from './paginas/config/Usuarios';
@@ -120,6 +126,12 @@ export default function App() {
         {puede('cobranza.ver') && <Route path="cobranza" element={<CuentasPorCobrar />} />}
         {puede('cobranza.ver') && <Route path="cobranza/clientes/:id" element={<FichaCliente />} />}
         {puede('cobranza.ver') && <Route path="cobranza/cobros" element={<Cobros />} />}
+        {puede('impuestos.ver') && <Route path="impuestos" element={<F29Lista />} />}
+        {puede('impuestos.ver') && <Route path="impuestos/f29/:periodo" element={<F29 />} />}
+        {puede('impuestos.ver') && <Route path="impuestos/libros" element={<LibrosImpuestos />} />}
+        {puede('impuestos.ver') && <Route path="impuestos/rcv" element={<Rcv />} />}
+        {puede('impuestos.ver') && <Route path="impuestos/honorarios" element={<Honorarios />} />}
+        {puede('impuestos.ver') && <Route path="impuestos/configuracion" element={<ConfigTributaria />} />}
         {puede('configuracion.editar') && <Route path="configuracion/facturacion" element={<ConfigFacturacion />} />}
         <Route path="configuracion/empresa" element={<ConfigEmpresa />} />
         <Route path="configuracion/sucursales" element={<ConfigSucursales />} />

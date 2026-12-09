@@ -177,6 +177,11 @@ async function enlacesDe(q: Q, asientos: Record<string, any>[]) {
       (f) => ({ ruta: `/compras/${f.id}`, texto: `Documento de proveedor${f.folio ? ` N° ${f.folio}` : ''}` }),
     ],
     ['pago_proveedor', `SELECT id::text AS id, numero FROM pagos_proveedores WHERE id = ANY($1::uuid[])`, (f) => ({ ruta: '/cuentas-por-pagar', texto: `Pago N° ${f.numero}` })],
+    [
+      'pago_f29',
+      `SELECT id::text AS id, periodo FROM declaraciones WHERE id = ANY($1::uuid[])`,
+      (f) => ({ ruta: `/impuestos/f29/${f.periodo}`, texto: `F29 de ${String(f.periodo).slice(5, 7)}-${String(f.periodo).slice(0, 4)}` }),
+    ],
   ];
   for (const [origen, sql, enlace] of consultas) {
     const lista = ids(origen);

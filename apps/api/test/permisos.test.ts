@@ -63,7 +63,7 @@ describe('permisos', () => {
         permisos: [
           'usuarios.gestionar', 'documentos.leer', 'reportes.ver', 'compras.ver', 'compras.editar',
           'contabilidad.ver', 'contabilidad.asientos', 'contabilidad.configurar', 'contabilidad.cerrar',
-          'tesoreria.ver', 'tesoreria.conciliar', 'cobranza.ver',
+          'tesoreria.ver', 'tesoreria.conciliar', 'cobranza.ver', 'impuestos.ver', 'impuestos.gestionar',
         ],
       },
     });

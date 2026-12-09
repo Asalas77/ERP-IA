@@ -74,6 +74,16 @@ const MENU: { grupo?: string; items: ItemMenu[] }[] = [
     ],
   },
   {
+    grupo: 'Impuestos',
+    items: [
+      { a: '/impuestos', texto: 'IVA y PPM (F29)', icono: <IconoCalendario />, permiso: 'impuestos.ver', exacto: false },
+      { a: '/impuestos/libros', texto: 'Libros de compras y ventas', icono: <IconoLibro />, permiso: 'impuestos.ver' },
+      { a: '/impuestos/rcv', texto: 'Cuadratura con el RCV', icono: <IconoBalanza />, permiso: 'impuestos.ver' },
+      { a: '/impuestos/honorarios', texto: 'Boletas de honorarios', icono: <IconoUsuarios />, permiso: 'impuestos.ver' },
+      { a: '/impuestos/configuracion', texto: 'Configuración tributaria', icono: <IconoTuerca />, permiso: 'impuestos.ver' },
+    ],
+  },
+  {
     grupo: 'Contabilidad',
     items: [
       { a: '/contabilidad', texto: 'Resumen', icono: <IconoInicio />, permiso: 'contabilidad.ver' },
