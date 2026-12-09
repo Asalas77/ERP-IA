@@ -35,10 +35,16 @@ export interface AsientoNuevo {
 export const pesos = (n: number) => `$${Math.round(n).toLocaleString('es-CL')}`;
 const periodoTexto = (fecha: string) => `${fecha.slice(5, 7)}-${fecha.slice(0, 4)}`;
 
-/** Lanza 409 si el mes de la fecha está cerrado. */
+/**
+ * Lanza 409 si el mes de la fecha está cerrado. El cierre anual y su reapertura registran asientos en diciembre ya
+ * cerrado: lo permiten fijando erpia.cierre_anual solo dentro de su transacción (igual que el trigger de la base).
+ */
 export async function exigirPeriodoAbierto(q: Q, fecha: string): Promise<void> {
-  const [p] = await q<{ estado: string }>(`SELECT estado FROM periodos WHERE anio = $1 AND mes = $2`, [Number(fecha.slice(0, 4)), Number(fecha.slice(5, 7))]);
-  if (p?.estado === 'cerrado') {
+  const [p] = await q<{ estado: string; cierre_anual: boolean }>(
+    `SELECT estado, COALESCE(current_setting('erpia.cierre_anual', true), '') = 'on' AS cierre_anual FROM periodos WHERE anio = $1 AND mes = $2`,
+    [Number(fecha.slice(0, 4)), Number(fecha.slice(5, 7))],
+  );
+  if (p?.estado === 'cerrado' && !p.cierre_anual) {
     throw new ConflictException(`El período ${periodoTexto(fecha)} está cerrado: no admite asientos con esa fecha. Reábrelo o usa una fecha de un período abierto.`);
   }
 }
@@ -228,8 +234,11 @@ export async function reversarAsiento(q: Q, tenantId: string, asientoId: string,
   return id;
 }
 
-/** Para reversas: el asiento original ya fue validado; solo se revisa el período. */
-async function registrarSinValidarCuentas(q: Q, tenantId: string, a: AsientoNuevo): Promise<string> {
+/**
+ * Para reversas y para el cierre anual: las líneas ya fueron validadas (o vienen de saldos del libro, que pueden estar
+ * en cuentas desactivadas después); solo se revisa el período. La base de datos verifica el cuadre.
+ */
+export async function registrarSinValidarCuentas(q: Q, tenantId: string, a: AsientoNuevo): Promise<string> {
   await exigirPeriodoAbierto(q, a.fecha);
   const anio = Number(a.fecha.slice(0, 4));
   const numero = await siguiente(q, tenantId, `asiento:${anio}`);
@@ -271,6 +280,8 @@ export class Determinacion {
 }
 
 export interface Extras {
+  /** Sin indicar: la línea vale para los dos libros. */
+  libro?: 'ifrs' | 'tributario';
   centroCostoId?: string | null;
   auxiliarTipo?: TipoAuxiliar | null;
   auxiliarId?: string | null;
@@ -298,7 +309,7 @@ export class Partida {
     if (!monto) return;
     const cuentaId = typeof clave === 'string' ? await this.det.cuenta(clave, extras.referenciaId) : clave.cuentaId;
     const lado = monto > 0 ? 'D' : 'H';
-    const llave = [cuentaId, lado, extras.centroCostoId ?? '', extras.auxiliarTipo ?? '', extras.auxiliarId ?? ''].join('|');
+    const llave = [cuentaId, lado, extras.libro ?? 'ambos', extras.centroCostoId ?? '', extras.auxiliarTipo ?? '', extras.auxiliarId ?? ''].join('|');
     const previa = this.lineas.get(llave);
     if (previa) {
       if (lado === 'D') previa.debe += monto;
@@ -306,15 +317,15 @@ export class Partida {
       return;
     }
     this.lineas.set(llave, {
-      cuentaId, debe: lado === 'D' ? monto : 0, haber: lado === 'H' ? -monto : 0, centroCostoId: extras.centroCostoId ?? null,
+      cuentaId, debe: lado === 'D' ? monto : 0, haber: lado === 'H' ? -monto : 0, libro: extras.libro ?? 'ambos', centroCostoId: extras.centroCostoId ?? null,
       auxiliarTipo: extras.auxiliarTipo ?? null, auxiliarId: extras.auxiliarId ?? null, glosa: extras.glosa ?? null,
     });
   }
 
-  /** Debe menos haber: lo que falta para cuadrar (positivo si falta haber). */
-  diferencia(): number {
+  /** Debe menos haber en un libro (por defecto el IFRS): lo que falta para cuadrar (positivo si falta haber). */
+  diferencia(libro: 'ifrs' | 'tributario' = 'ifrs'): number {
     let d = 0;
-    for (const l of this.lineas.values()) d += l.debe - l.haber;
+    for (const l of this.lineas.values()) if ((l.libro ?? 'ambos') === 'ambos' || l.libro === libro) d += l.debe - l.haber;
     return d;
   }
 

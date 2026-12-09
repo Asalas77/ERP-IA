@@ -101,6 +101,9 @@ export interface LineaCompra {
   producto: { nombre: string; sku: string; unidad: string } | null;
   categoriaGastoId: string | null;
   categoria: string | null;
+  /** Línea de activo fijo: la clase (hito C5.1). Producto, gasto o activo: una de las tres. */
+  claseActivoId?: string | null;
+  claseActivo?: string | null;
   cantidad: number;
   factor: number;
   costoUnitario: number;

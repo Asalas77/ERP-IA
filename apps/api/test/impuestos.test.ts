@@ -96,24 +96,26 @@ describe('impuestos: funciones puras', () => {
       compras: [
         c('factura', 50000, 9500), c('factura_compra', 20000, 3800, { retencion: 3800 }), c('nota_credito', 5000, 950), c('nota_debito', 2000, 380),
         c('boleta', 10000, 1900, { ivaNoRecuperable: 1900 }), c('boleta_honorarios', 0, 0, { exento: 100000, retencion: 15250 }),
+        { ...c('factura', 526, 100), activoFijo: true },
       ],
       remanente: { anterior: { periodo: '2026-10', monto77: 10000 }, utmActual: 66660, utmAnterior: 66000, manual: null },
     };
     const r = calcularF29(e);
     const esperado: Record<number, number> = {
       502: 19000, 111: 5700, 513: 190, 509: 1900, 538: 22990,
-      520: 13300, 525: 0, 528: 950, 532: 380, 504: 10100, 537: 22830,
-      89: 160, 77: 0, 563: 126000, 115: 0.25, 62: 315, 151: 15250, 39: 3800, 48: 0, 91: 19525,
+      520: 13300, 525: 100, 528: 950, 532: 380, 504: 10100, 537: 22930,
+      89: 60, 77: 0, 563: 126000, 115: 0.25, 62: 315, 151: 15250, 39: 3800, 48: 0, 91: 19425,
     };
     for (const [codigo, monto] of Object.entries(esperado)) expect([codigo, m(r.lineas, Number(codigo))]).toEqual([codigo, monto]);
     expect(r.lineas.find((l) => l.codigo === 502)).toMatchObject({ cantidad: 1, codigoCantidad: 503 });
     expect(r.lineas.find((l) => l.codigo === 111)).toMatchObject({ cantidad: 2, codigoCantidad: 110 });
+    expect(r.lineas.find((l) => l.codigo === 525)).toMatchObject({ cantidad: 1, codigoCantidad: 524 });
+    expect(r.advertencias).not.toContain('Las compras de activo fijo aún no se separan');
     expect(r.lineas.find((l) => l.codigo === null)).toMatchObject({ glosa: 'IVA no recuperable (no da crédito)', monto: 1900 });
     expect(r.lineas.find((l) => l.codigo === 48)!.origen).toEqual({ tipo: 'calculo', detalle: 'Llega desde RRHH (hito C6)' });
     expect(r.advertencias).toEqual(
       expect.arrayContaining([
         expect.stringMatching(/^Hay 1 venta sin documento electrónico por \$23\.800/),
-        'Las compras de activo fijo aún no se separan',
         'Hubo ventas exentas y afectas: el crédito de las compras de uso común debe ser proporcional; revísalo con tu contador',
         'El ILA aún no se calcula: decláralo aparte',
       ]),
@@ -387,7 +389,7 @@ describe('impuestos mensuales (hito C4)', () => {
     it('cerrar un período con el F29 sin presentar avisa sin bloquear', async () => {
       const [anio, mes] = A.split('-').map(Number);
       const r = await ok('POST', `/contabilidad/periodos/${anio}/${mes}/cerrar`);
-      expect(r.advertencias).toEqual([expect.stringMatching(/no está presentado/)]);
+      expect(r.advertencias).toEqual(expect.arrayContaining([expect.stringMatching(/no está presentado/)]));
       await ok('POST', `/contabilidad/periodos/${anio}/${mes}/reabrir`, { motivo: 'Prueba de impuestos' });
     });
   });

@@ -8,9 +8,10 @@ import { fechaIso, hoyEnChile } from '../comun/fechas';
 import { TrabajosService } from '../trabajos/trabajos.service';
 import { TrabajosWorker } from '../trabajos/trabajos.worker';
 import { contabilizar, contarSinAsiento, Hecho, hechosSinAsiento, Origen } from './automaticos';
+import { pasa, verificarCierre } from './cierre';
 import { aCuenta, aResumen, Asiento, cargarAsientos, CUENTA_SQL } from './consultas';
 import { Libro, LIBROS, periodoCerrado, registrarAsiento, reversarAsiento, totalDe, validarLineas } from './motor';
-import { asegurarPlan, AUXILIARES, CLAVES_DETERMINACION, TIPOS_CUENTA } from './plan';
+import { asegurarPlan, AUXILIARES, CLAVES_DETERMINACION, TABLA_REFERENCIA, TipoReferencia, TIPOS_CUENTA } from './plan';
 
 const Fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa el formato AAAA-MM-DD').refine((f) => !Number.isNaN(Date.parse(`${f}T00:00:00Z`)), 'La fecha no es válida');
 const Monto = z.number().int('Los montos son pesos enteros').min(0).max(1e13);
@@ -188,7 +189,7 @@ export class ContabilidadService {
       const hoy = hoyEnChile();
       const anio = Number(hoy.slice(0, 4)), mes = Number(hoy.slice(5, 7));
       const [ultimo] = await q(`SELECT * FROM asientos ORDER BY creado_en DESC, anio DESC, numero DESC LIMIT 1`);
-      const [{ n }] = await q<{ n: number }>(`SELECT count(*)::int AS n FROM asientos WHERE anio = $1 AND extract(month FROM fecha) = $2`, [anio, mes]);
+      const [{ n }] = await q<{ n: number }>(`SELECT count(*)::int AS n FROM asientos WHERE anio = $1 AND extract(month FROM fecha) = $2 AND tipo <> 'cierre' AND COALESCE(origen, '') <> 'cierre_anual'`, [anio, mes]);
       const hace24 = `${anio - 2}${hoy.slice(4)}`;
       return {
         periodoActual: (await this.periodosDe(q, anio, [mes]))[0],
@@ -287,16 +288,19 @@ export class ContabilidadService {
       const f = filas.find((x) => x.clave === clave && x.referencia_id === ref);
       return f ? { id: f.id, codigo: f.codigo, nombre: f.nombre } : null;
     };
-    const categorias = await q<{ id: string; nombre: string }>(`SELECT id, nombre FROM categorias ORDER BY orden, nombre`);
-    const categoriasGasto = await q<{ id: string; nombre: string }>(`SELECT id, nombre FROM categorias_gasto ORDER BY nombre`);
-    const salida: { clave: string; descripcion: string; grupo: string; referencia: { tipo: 'categoria' | 'categoria_gasto'; id: string; nombre: string } | null; cuenta: { id: string; codigo: string; nombre: string } | null }[] = [];
+    const referencias: Record<TipoReferencia, { id: string; nombre: string }[]> = {
+      categoria: await q<{ id: string; nombre: string }>(`SELECT id, nombre FROM categorias ORDER BY orden, nombre`),
+      categoria_gasto: await q<{ id: string; nombre: string }>(`SELECT id, nombre FROM categorias_gasto ORDER BY nombre`),
+      clase_activo: await q<{ id: string; nombre: string }>(`SELECT id, nombre FROM clases_activo ORDER BY nombre`),
+    };
+    const salida: { clave: string; descripcion: string; grupo: string; referencia: { tipo: TipoReferencia; id: string; nombre: string } | null; cuenta: { id: string; codigo: string; nombre: string } | null }[] = [];
     for (const c of CLAVES_DETERMINACION) {
       if (!filtro || (filtro.clave === c.clave && !filtro.referenciaId)) {
         salida.push({ clave: c.clave, descripcion: c.descripcion, grupo: c.grupo, referencia: null, cuenta: cuenta(c.clave, null) });
       }
       const tipo = 'referencia' in c ? c.referencia : null;
       if (!tipo) continue;
-      for (const r of tipo === 'categoria' ? categorias : categoriasGasto) {
+      for (const r of referencias[tipo]) {
         if (filtro && !(filtro.clave === c.clave && filtro.referenciaId === r.id)) continue;
         salida.push({ clave: c.clave, descripcion: c.descripcion, grupo: c.grupo, referencia: { tipo, id: r.id, nombre: r.nombre }, cuenta: cuenta(c.clave, r.id) });
       }
@@ -312,8 +316,8 @@ export class ContabilidadService {
       const tipo = 'referencia' in def ? def.referencia : null;
       if (referenciaId) {
         if (!tipo) throw new BadRequestException('Esta clave no admite una cuenta por categoría');
-        const [existe] = await q(`SELECT 1 FROM ${tipo === 'categoria' ? 'categorias' : 'categorias_gasto'} WHERE id = $1`, [referenciaId]);
-        if (!existe) throw new BadRequestException('La categoría no existe');
+        const [existe] = await q(`SELECT 1 FROM ${TABLA_REFERENCIA[tipo]} WHERE id = $1`, [referenciaId]);
+        if (!existe) throw new BadRequestException(tipo === 'clase_activo' ? 'La clase de activo no existe' : 'La categoría no existe');
       }
       const [antes] = await q<{ cuenta_id: string }>(
         `SELECT cuenta_id FROM determinacion_cuentas WHERE clave = $1 AND referencia_id IS NOT DISTINCT FROM $2::uuid`,
@@ -463,32 +467,44 @@ export class ContabilidadService {
     });
   }
 
+  /** Lista de verificación del cierre del mes: estado del período, si se puede cerrar y cada verificación. */
+  estadoCierre(s: Sesion, anio: number, mes: number) {
+    return this.tx(s, async (q) => {
+      const [p] = await q<{ estado: string }>(`SELECT estado FROM periodos WHERE anio = $1 AND mes = $2`, [anio, mes]);
+      const estado = (p?.estado ?? 'abierto') as 'abierto' | 'cerrado';
+      const verificaciones = await verificarCierre(q, anio, mes);
+      const hoy = hoyEnChile();
+      const futuro = anio * 100 + mes > Number(hoy.slice(0, 4)) * 100 + Number(hoy.slice(5, 7));
+      const puedeCerrar = estado === 'abierto' && !futuro && verificaciones.filter((v) => v.bloquea).every(pasa);
+      return { anio, mes, estado, puedeCerrar, verificaciones };
+    });
+  }
+
+  /**
+   * Cierra el mes si pasan las verificaciones que bloquean (409 con `verificaciones` si no). Las que no bloquean y no
+   * están ok vuelven como `advertencias`.
+   */
   cerrarPeriodo(s: Sesion, anio: number, mes: number) {
     return this.tx(s, async (q) => {
       const hoy = hoyEnChile();
       if (anio * 100 + mes > Number(hoy.slice(0, 4)) * 100 + Number(hoy.slice(5, 7))) throw new BadRequestException('No se puede cerrar un mes que todavía no empieza');
       const [p] = await q<{ estado: string }>(`SELECT estado FROM periodos WHERE anio = $1 AND mes = $2 FOR UPDATE`, [anio, mes]);
       if (p?.estado === 'cerrado') throw new ConflictException('El período ya está cerrado');
-      const [abierto] = await q<{ anio: number; mes: number }>(
-        `SELECT p.anio, p.mes FROM periodos p
-          WHERE p.estado = 'abierto' AND (p.anio * 100 + p.mes) < $1
-            AND EXISTS (SELECT 1 FROM asientos a WHERE a.anio = p.anio AND extract(month FROM a.fecha) = p.mes)
-          ORDER BY p.anio, p.mes LIMIT 1`,
-        [anio * 100 + mes],
-      );
-      if (abierto) {
-        throw new ConflictException(`Antes cierra ${String(abierto.mes).padStart(2, '0')}-${abierto.anio}: tiene asientos y sigue abierto`);
+      const verificaciones = await verificarCierre(q, anio, mes);
+      const bloqueos = verificaciones.filter((v) => v.bloquea && !pasa(v));
+      if (bloqueos.length) {
+        throw new ConflictException({
+          message: `No se puede cerrar ${String(mes).padStart(2, '0')}-${anio}: ${bloqueos.map((v) => v.detalle).join('; ')}`,
+          verificaciones,
+        });
       }
       await q(
         `INSERT INTO periodos (tenant_id, anio, mes, estado, cerrado_por, cerrado_en) VALUES ($1,$2,$3,'cerrado',$4,now())
          ON CONFLICT (tenant_id, anio, mes) DO UPDATE SET estado = 'cerrado', cerrado_por = EXCLUDED.cerrado_por, cerrado_en = EXCLUDED.cerrado_en`,
         [s.tenantId, anio, mes, s.usuarioId],
       );
-      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'periodo', entidadId: null, accion: 'cerrar', cambios: { anio, mes }, ip: s.ip });
-      // Aviso (sin bloquear): el F29 del mes debería estar presentado antes del cierre.
-      const periodoF29 = `${anio}-${String(mes).padStart(2, '0')}`;
-      const [f29] = await q(`SELECT 1 FROM declaraciones WHERE formulario = 'F29' AND periodo = $1 AND estado IN ('presentada', 'pagada')`, [periodoF29]);
-      const advertencias = f29 ? [] : [`El F29 de ${periodoF29.slice(5)}-${anio} no está presentado: preséntalo en sii.cl y anótalo en Impuestos`];
+      const advertencias = verificaciones.filter((v) => !v.bloquea && !pasa(v)).map((v) => v.detalle);
+      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'periodo', entidadId: null, accion: 'cerrar', cambios: { anio, mes, advertencias }, ip: s.ip });
       return { ...(await this.periodosDe(q, anio, [mes]))[0], advertencias };
     });
   }
@@ -497,6 +513,8 @@ export class ContabilidadService {
     return this.tx(s, async (q) => {
       const [p] = await q<{ estado: string }>(`SELECT estado FROM periodos WHERE anio = $1 AND mes = $2 FOR UPDATE`, [anio, mes]);
       if (p?.estado !== 'cerrado') throw new ConflictException('El período no está cerrado');
+      const [ejercicio] = await q(`SELECT 1 FROM ejercicios WHERE anio = $1 AND estado = 'cerrado'`, [anio]);
+      if (ejercicio) throw new ConflictException(`Reabre primero el ejercicio ${anio}`);
       await q(`UPDATE periodos SET estado = 'abierto', cerrado_por = NULL, cerrado_en = NULL WHERE anio = $1 AND mes = $2`, [anio, mes]);
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'periodo', entidadId: null, accion: 'reabrir', cambios: { anio, mes, motivo: d.motivo }, ip: s.ip });
       return (await this.periodosDe(q, anio, [mes]))[0];

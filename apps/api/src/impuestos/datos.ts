@@ -156,12 +156,19 @@ export interface CompraDoc {
   total: number;
   estado: string;
   origen: string;
+  /**
+   * La factura es de activo fijo (línea 525 del F29): la mayor parte de su neto viene de líneas clasificadas como
+   * activo fijo. Una factura mixta va completa a una sola línea (525 si es mayoritariamente activo, 520 si no).
+   * Regla pendiente de validar con un contador.
+   */
+  activoFijo: boolean;
 }
 
 /** Compras cuyo período tributario es el indicado (su período explícito o el mes de su emisión). */
 export async function comprasDelPeriodo(q: Q, periodo: string, estados: string[]): Promise<CompraDoc[]> {
   const filas = await q<Record<string, any>>(
-    `SELECT c.*, c.fecha_emision::text AS fecha, p.rut, p.dv, p.razon_social
+    `SELECT c.*, c.fecha_emision::text AS fecha, p.rut, p.dv, p.razon_social,
+            COALESCE((SELECT sum(l.total) FILTER (WHERE l.clase_activo_id IS NOT NULL) * 2 > sum(l.total) FROM compra_lineas l WHERE l.compra_id = c.id), false) AS activo_fijo
        FROM compras c JOIN proveedores p ON p.id = c.proveedor_id
       WHERE COALESCE(c.periodo_tributario, to_char(c.fecha_emision, 'YYYY-MM')) = $1 AND c.estado = ANY($2::text[])
       ORDER BY c.fecha_emision, c.tipo, c.folio`,
@@ -171,13 +178,13 @@ export async function comprasDelPeriodo(q: Q, periodo: string, estados: string[]
     id: c.id, tipo: c.tipo, tipoDte: c.tipo_dte === null ? null : Number(c.tipo_dte), folio: c.folio === null ? null : Number(c.folio), fecha: c.fecha,
     rut: normalizarRut({ cuerpo: Number(c.rut), dv: c.dv }), razonSocial: c.razon_social, proveedorId: c.proveedor_id, exento: Number(c.exento),
     neto: Number(c.neto), iva: Number(c.iva), ivaNoRecuperable: Number(c.iva_no_recuperable), otrosImpuestos: Number(c.otros_impuestos),
-    retencion: Number(c.retencion), total: Number(c.total), estado: c.estado, origen: c.origen,
+    retencion: Number(c.retencion), total: Number(c.total), estado: c.estado, origen: c.origen, activoFijo: c.activo_fijo === true,
   }));
 }
 
 export function comprasF29(compras: CompraDoc[]): CompraF29[] {
   return compras.map((c) => ({
     id: c.id, tipo: c.tipo, tipoDte: c.tipoDte, folio: c.folio, neto: c.neto, exento: c.exento, iva: c.iva, ivaNoRecuperable: c.ivaNoRecuperable,
-    retencion: c.retencion, total: c.total, activoFijo: false,
+    retencion: c.retencion, total: c.total, activoFijo: c.activoFijo,
   }));
 }

@@ -91,11 +91,22 @@ const MENU: { grupo?: string; items: ItemMenu[] }[] = [
       { a: '/contabilidad/diario', texto: 'Libro diario', icono: <IconoLibro />, permiso: 'contabilidad.ver' },
       { a: '/contabilidad/mayor', texto: 'Libro mayor', icono: <IconoLibro />, permiso: 'contabilidad.ver' },
       { a: '/contabilidad/balance', texto: 'Balance de 8 columnas', icono: <IconoBalanza />, permiso: 'contabilidad.ver' },
+      { a: '/contabilidad/estados', texto: 'Estados financieros', icono: <IconoLibro />, permiso: 'contabilidad.ver' },
       { a: '/contabilidad/cuentas', texto: 'Plan de cuentas', icono: <IconoEtiqueta />, permiso: 'contabilidad.ver' },
       { a: '/contabilidad/determinacion', texto: 'Determinación de cuentas', icono: <IconoTuerca />, permiso: 'contabilidad.configurar' },
       { a: '/contabilidad/centros-costo', texto: 'Centros de costo', icono: <IconoSucursal />, permiso: 'contabilidad.configurar' },
-      { a: '/contabilidad/periodos', texto: 'Períodos', icono: <IconoCalendario />, permiso: 'contabilidad.ver' },
+      { a: '/contabilidad/cierre', texto: 'Cierre de mes', icono: <IconoCalendario />, permiso: 'contabilidad.ver' },
+      { a: '/contabilidad/politicas', texto: 'Políticas contables', icono: <IconoEscudo />, permiso: 'contabilidad.ver' },
+      { a: '/contabilidad/mapeo', texto: 'Mapeo a estados', icono: <IconoTuerca />, permiso: 'contabilidad.ver' },
       { a: '/contabilidad/apertura', texto: 'Saldos de apertura', icono: <IconoSubir />, permiso: 'contabilidad.asientos' },
+    ],
+  },
+  {
+    grupo: 'Activo fijo',
+    items: [
+      { a: '/activos', texto: 'Activos', icono: <IconoCaja />, permiso: 'contabilidad.ver', exacto: false },
+      { a: '/activos/depreciacion', texto: 'Depreciación', icono: <IconoCalendario />, permiso: 'contabilidad.ver' },
+      { a: '/activos/clases', texto: 'Clases de activo', icono: <IconoEtiqueta />, permiso: 'contabilidad.ver' },
     ],
   },
   {

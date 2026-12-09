@@ -363,7 +363,7 @@ Las tres brechas se agregan a API_SII como parte de los hitos C3 y C4. Mientras 
 | C2. Núcleo contable (**listo**) | Plan de cuentas y determinación por rubro, asientos automáticos de todo lo existente, asientos manuales, recurrentes y reversas, libros financiero y tributario, centros de costo y dimensiones, períodos, libros diario y mayor, balance de 8 columnas, saldos de apertura y recontabilización | Un mes de ventas y compras de prueba produce un balance que cuadra, y cada saldo se abre hasta el documento de origen |
 | C3. Tesorería y cobranza (**listo**, salvo lo indicado en sus notas) | Caja chica y rendiciones de gastos (movidas desde C1), ventas a crédito con límite, cobros, cheques, conexión con bancos y cartolas, conciliación automática (incluida Transbank), nóminas de pago, créditos e inversiones, intereses por mora, castigos, factoring (con la cesión en API_SII) y flujo de caja proyectado | Con un mes real de movimientos, el sistema calza solo al menos el 80 % y el saldo conciliado cuadra |
 | C4. Impuestos mensuales (**listo**, salvo lo indicado en sus notas) | Cuadratura con el RCV (archivo y luego API_SII), honorarios electrónicos recibidos, propuesta de F29 completa y libros | La propuesta de F29 de un mes de prueba coincide con la que calcula un contador |
-| C5. Cierre, IFRS y reportes | Cierre mensual y anual, activo fijo por componentes con depreciación IFRS y tributaria, políticas contables, mapeo a los estados IFRS, impuestos diferidos, deterioro de deudores, valor neto realizable, provisión de vacaciones, ingresos diferidos, estados IFRS con notas y comparativos, primera adopción, indicadores, margen por producto, panel del dueño y bandeja del contador | Un contador cierra un mes de una empresa piloto sin salir de ERP-IA, y sus estados IFRS con notas salen sin ajustes fuera del sistema |
+| C5. Cierre, IFRS y reportes (C5.1 **listo**: cierre, activo fijo, políticas y estados; faltan C5.2 y C5.3) | Cierre mensual y anual, activo fijo por componentes con depreciación IFRS y tributaria, políticas contables, mapeo a los estados IFRS, impuestos diferidos, deterioro de deudores, valor neto realizable, provisión de vacaciones, ingresos diferidos, estados IFRS con notas y comparativos, primera adopción, indicadores, margen por producto, panel del dueño y bandeja del contador | Un contador cierra un mes de una empresa piloto sin salir de ERP-IA, y sus estados IFRS con notas salen sin ajustes fuera del sistema |
 | C6. Remuneraciones vía RRHH | El hito I3 de `diseno-integraciones.md`: cierre de remuneraciones desde RRHH con su asiento, cuentas por pagar, nómina de pago, F29 y provisiones; propinas y horas de caja hacia RRHH | El asiento de remuneraciones de un mes coincide al peso con el libro de remuneraciones de RRHH |
 | C7. Multimoneda e importaciones | Monedas y UF, tipos de cambio diarios, documentos en moneda extranjera, diferencias de cambio, importaciones con DIN y costeo, y exportaciones | Una importación de la ferretería queda con el costo correcto por producto y la diferencia de cambio del pago se contabiliza sola |
 | C8. Presupuestos y producción | Presupuestos con versiones, real contra presupuesto, compromisos de órdenes de compra, recetas, descuento de insumos, órdenes de producción, costo estándar contra real y compras sugeridas | El restaurante piloto ve el costo real de cada plato y su margen, y el presupuesto bloquea una orden que lo excede |
@@ -388,6 +388,17 @@ Las tres brechas se agregan a API_SII como parte de los hitos C3 y C4. Mientras 
 - La UTM se ingresa por empresa en la configuración tributaria. Sin ella, el remanente pasa sin reajuste y con advertencia.
 - Las devoluciones de ventas sin documento electrónico no rebajan los libros ni el F29.
 - Leer el RCV desde API_SII sigue siendo una brecha: hoy se sube el CSV del sitio del SII. Las empresas conectadas a API_SII antes de C4 deben reconectarse para generar libros electrónicos.
+
+**Notas del hito C5.1, para revisar con el contador:**
+- C5 se divide en tres partes:
+  - **C5.1:** cierre, activo fijo, políticas, mapeo y estados.
+  - **C5.2:** deterioro de deudores, VNR, vacaciones, ingresos diferidos, impuestos diferidos, notas y primera adopción.
+  - **C5.3:** indicadores, margen por producto, panel del dueño y bandeja del contador.
+- Las vidas útiles tributarias de las clases de activo vienen de la tabla del SII y deben validarse. La depreciación parte el mes siguiente al alta y no se calcula en el mes de la baja.
+- Una factura con líneas de activo y de otro tipo va entera a la línea 525/524 del F29 si la mayor parte del neto es activo.
+- La venta de un activo con factura aún no existe; solo la baja.
+- El flujo de efectivo indirecto todavía no excluye las transacciones sin efectivo: un activo aportado como capital aparece como inversión y financiamiento. La línea de dividendos y retiros es aproximada. El método directo y el modelo de revaluación se aceptan en las políticas, pero aún no se aplican.
+- Solo se cierran ejercicios de años anteriores al actual. Reabrir un ejercicio reversa sus asientos de cierre y apertura, y los meses siguen cerrados.
 
 **Orden sugerido:**
 - C1 y C2 antes de los pilotos del MVP (hito 6), porque un negocio real necesita registrar sus compras desde el primer día.

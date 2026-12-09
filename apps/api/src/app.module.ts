@@ -17,6 +17,10 @@ import { ComprasController } from './compras/compras.controller';
 import { ContabilidadController } from './contabilidad/contabilidad.controller';
 import { ContabilidadService } from './contabilidad/contabilidad.service';
 import { LibrosService } from './contabilidad/libros.service';
+import { CierreService } from './contabilidad/cierre.service';
+import { EstadosService } from './contabilidad/estados.service';
+import { ActivosController } from './activos/activos.controller';
+import { ActivosService } from './activos/activos.service';
 import { ComprasService } from './compras/compras.service';
 import { OrdenesService } from './compras/ordenes.service';
 import { PagosService } from './compras/pagos.service';
@@ -88,6 +92,7 @@ import { RcvService } from './impuestos/rcv.service';
     NominasController,
     CobranzaController,
     ImpuestosController,
+    ActivosController,
   ],
   providers: [
     { provide: DbService, useFactory: crearDb },
@@ -121,6 +126,9 @@ import { RcvService } from './impuestos/rcv.service';
     PagosService,
     ContabilidadService,
     LibrosService,
+    CierreService,
+    EstadosService,
+    ActivosService,
     ClientesService,
     ApiSiiCliente,
     FacturacionService,

@@ -212,6 +212,11 @@ export const ORIGENES: Record<string, string> = {
   compra: 'Compra',
   recepcion: 'Recepción de mercadería',
   pago_proveedor: 'Pago a proveedor',
+  alta_activo: 'Alta de activo fijo',
+  baja_activo: 'Baja de activo fijo',
+  depreciacion: 'Depreciación',
+  cierre_anual: 'Cierre del ejercicio',
+  apertura_anual: 'Apertura del ejercicio',
 };
 export const nombreOrigen = (o: string) => ORIGENES[o] ?? o;
 
@@ -269,3 +274,240 @@ export function descargarCsv(nombre: string, filas: (string | number | null | un
   enlace.remove();
   setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
+
+/* ------------------------------------------------------------------ cierre mensual y anual (C5.1) */
+
+export type EstadoVerificacion = 'ok' | 'pendiente' | 'advertencia' | 'no_aplica';
+
+export interface Verificacion {
+  clave: string;
+  titulo: string;
+  estado: EstadoVerificacion;
+  /** Si no está ok ni no_aplica, impide cerrar el mes. */
+  bloquea: boolean;
+  detalle: string | null;
+  /** Ruta de la web donde se resuelve, p. ej. '/turnos'. */
+  enlace: string | null;
+}
+
+/** GET /contabilidad/cierre/:anio/:mes */
+export interface CierreMes {
+  anio: number;
+  mes: number;
+  estado: 'abierto' | 'cerrado';
+  puedeCerrar: boolean;
+  verificaciones: Verificacion[];
+}
+
+/** Semáforo de la lista de verificación: verde, amarillo, rojo y gris. */
+export const ESTADOS_VERIFICACION: Record<EstadoVerificacion, { texto: string; clase: string }> = {
+  ok: { texto: 'Listo', clase: 'semaforo-ok' },
+  advertencia: { texto: 'Advertencia', clase: 'semaforo-advertencia' },
+  pendiente: { texto: 'Pendiente', clase: 'semaforo-pendiente' },
+  no_aplica: { texto: 'No aplica', clase: 'semaforo-no-aplica' },
+};
+
+/** Un ejercicio (año) en GET /contabilidad/ejercicios. */
+export interface Ejercicio {
+  anio: number;
+  estado: 'abierto' | 'cerrado';
+  asientoCierreId: string | null;
+  asientoAperturaId: string | null;
+  cerradoPor: string | null;
+  cerradoEn: string | null;
+}
+
+/** POST /contabilidad/ejercicios/:anio/cerrar: el ejercicio con sus dos asientos y los totales. */
+export interface ResultadoCierreEjercicio extends Partial<Ejercicio> {
+  asientoCierre?: AsientoResumen | null;
+  asientoApertura?: AsientoResumen | null;
+  resultadoIfrs?: number;
+  resultadoTributario?: number;
+  cuentas?: number;
+}
+
+/* ------------------------------------------------------------------ políticas contables */
+
+export type Norma = 'niif_pymes' | 'niif_completas';
+export type PresentacionGastos = 'funcion' | 'naturaleza';
+export type MetodoFlujo = 'indirecto' | 'directo';
+export type ModeloPpe = 'costo' | 'revaluacion';
+export type FormulaInventario = 'promedio_ponderado';
+
+export interface Politica {
+  id: string | null;
+  /** AAAA-MM-DD */
+  vigenteDesde: string;
+  norma: Norma;
+  monedaFuncional: string;
+  presentacionGastos: PresentacionGastos;
+  metodoFlujo: MetodoFlujo;
+  modeloPpe: ModeloPpe;
+  formulaInventario: FormulaInventario;
+  /** En porcentaje: 25 es 25 %. */
+  tasaImpuestoRenta: number;
+  creadoPor: string | null;
+  creadoEn: string | null;
+  porDefecto?: boolean;
+}
+
+/** GET /contabilidad/politicas */
+export interface RespuestaPoliticas {
+  vigente: Politica;
+  historial: Politica[];
+  porDefecto?: boolean;
+}
+
+export const NORMAS: { valor: Norma; texto: string; ayuda: string }[] = [
+  { valor: 'niif_pymes', texto: 'NIIF para las pymes', ayuda: 'La norma de la mayoría de las pymes chilenas: más simple y con menos revelaciones.' },
+  { valor: 'niif_completas', texto: 'NIIF completas', ayuda: 'Para empresas que la exige un banco, un inversionista o la CMF.' },
+];
+export const PRESENTACIONES: { valor: PresentacionGastos; texto: string; ayuda: string }[] = [
+  { valor: 'funcion', texto: 'Por función', ayuda: 'Agrupa los gastos según para qué sirven: costo de ventas, distribución, administración.' },
+  { valor: 'naturaleza', texto: 'Por naturaleza', ayuda: 'Agrupa los gastos según qué son: mercaderías, remuneraciones, depreciación, otros.' },
+];
+export const METODOS_FLUJO: { valor: MetodoFlujo; texto: string; ayuda: string; pendiente?: boolean }[] = [
+  { valor: 'indirecto', texto: 'Indirecto', ayuda: 'Parte del resultado y lo ajusta por lo que no es caja (depreciación, variación de deudores…).' },
+  { valor: 'directo', texto: 'Directo', ayuda: 'Muestra los cobros a clientes y los pagos a proveedores y empleados.', pendiente: true },
+];
+export const MODELOS_PPE: { valor: ModeloPpe; texto: string; ayuda: string; pendiente?: boolean }[] = [
+  { valor: 'costo', texto: 'Modelo del costo', ayuda: 'El activo fijo se muestra a su costo menos la depreciación acumulada.' },
+  { valor: 'revaluacion', texto: 'Modelo de revaluación', ayuda: 'El activo fijo se lleva a su valor razonable con tasaciones periódicas.', pendiente: true },
+];
+export const FORMULAS_INVENTARIO: { valor: FormulaInventario; texto: string; ayuda: string }[] = [
+  { valor: 'promedio_ponderado', texto: 'Costo promedio ponderado', ayuda: 'Es la fórmula que usa el inventario de ERP-IA.' },
+];
+
+export const AVISO_NO_IMPLEMENTADO = 'Aún no implementado: los estados usan el método indirecto y el modelo del costo';
+
+/* ------------------------------------------------------------------ mapeo a los estados financieros */
+
+export type EstadoEeff = 'situacion' | 'funcion' | 'naturaleza';
+
+/** Una línea del catálogo fijo de los estados (contabilidad/eeff-lineas.ts en la API). */
+export interface LineaEeff {
+  codigo: string;
+  estado: EstadoEeff;
+  nombre: string;
+  orden: number;
+  seccion: string;
+  signo: number;
+  /** Solo en la situación financiera. */
+  corriente?: boolean | null;
+  /** Las líneas calculadas (ganancia bruta, resultado…) no reciben cuentas. */
+  calculada?: boolean;
+}
+
+/** Línea efectiva de una cuenta en un estado. */
+export interface LineaAsignada {
+  linea: string;
+  /** true si el contador la eligió; false si es la por defecto. */
+  personalizada: boolean;
+}
+
+export interface CuentaMapeo {
+  id: string;
+  codigo: string;
+  nombre: string;
+  tipo: TipoCuenta;
+  saldoIfrs: number;
+  /** null en los estados que no corresponden al tipo de la cuenta. */
+  situacion: LineaAsignada | null;
+  funcion: LineaAsignada | null;
+  naturaleza: LineaAsignada | null;
+}
+
+/** GET /contabilidad/mapeo-eeff */
+export interface RespuestaMapeo {
+  lineas: LineaEeff[];
+  cuentas: CuentaMapeo[];
+}
+
+export const ESTADOS_EEFF: { valor: EstadoEeff; texto: string; campo: 'lineaSituacion' | 'lineaFuncion' | 'lineaNaturaleza' }[] = [
+  { valor: 'situacion', texto: 'Situación financiera', campo: 'lineaSituacion' },
+  { valor: 'funcion', texto: 'Resultados por función', campo: 'lineaFuncion' },
+  { valor: 'naturaleza', texto: 'Resultados por naturaleza', campo: 'lineaNaturaleza' },
+];
+
+const SECCIONES_EEFF: Record<string, string> = {
+  activo_corriente: 'Activos corrientes',
+  activo_no_corriente: 'Activos no corrientes',
+  pasivo_corriente: 'Pasivos corrientes',
+  pasivo_no_corriente: 'Pasivos no corrientes',
+  patrimonio: 'Patrimonio',
+};
+/** "activo_no_corriente" -> "Activos no corrientes"; una sección desconocida se muestra legible. */
+export const nombreSeccion = (s: string) => SECCIONES_EEFF[s] ?? (s.charAt(0).toUpperCase() + s.slice(1)).replace(/_/g, ' ');
+
+/* ------------------------------------------------------------------ estados financieros */
+
+export interface Comparativo {
+  actual: number;
+  anterior: number | null;
+}
+
+export interface CuentaEstado extends Comparativo {
+  id: string;
+  codigo: string;
+  nombre: string;
+}
+
+export interface LineaEstado extends Comparativo {
+  codigo: string;
+  nombre: string;
+  calculada?: boolean;
+  cuentas?: CuentaEstado[];
+}
+
+export interface SeccionSituacion {
+  clave: string;
+  nombre: string;
+  lineas: LineaEstado[];
+  total: Comparativo;
+}
+
+export interface FilaPatrimonio {
+  concepto: string;
+  [componente: string]: number | string | null;
+}
+
+export interface LineaFlujo {
+  concepto?: string;
+  nombre?: string;
+  codigo?: string;
+  actual?: number;
+  monto?: number;
+  anterior?: number | null;
+}
+
+/** GET /contabilidad/estados */
+export interface EstadosFinancieros {
+  hasta: string;
+  libro: 'ifrs' | 'tributario';
+  politica: Politica;
+  situacion: {
+    secciones: SeccionSituacion[];
+    totalActivos: Comparativo;
+    totalPasivosPatrimonio: Comparativo;
+  };
+  resultados: { presentacion: PresentacionGastos; lineas: LineaEstado[] };
+  patrimonio: { componentes: string[]; filas: FilaPatrimonio[] };
+  flujo: {
+    metodo: MetodoFlujo;
+    operacion: LineaFlujo[];
+    inversion: LineaFlujo[];
+    financiamiento: LineaFlujo[];
+    variacion: number;
+    efectivoInicial: number;
+    efectivoFinal: number;
+    diferencia: number;
+  };
+  advertencias: string[];
+}
+
+export const COMPONENTES_PATRIMONIO: Record<string, string> = {
+  capital: 'Capital',
+  resultados_acumulados: 'Resultados acumulados',
+  otras_reservas: 'Otras reservas',
+  total: 'Total',
+};

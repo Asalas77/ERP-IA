@@ -131,13 +131,15 @@ export class LibrosService {
     const hasta = f.hasta ?? hoy;
     // Siempre acumulado del ejercicio: si empezara a mitad de año, el activo y el pasivo perderían los movimientos
     // anteriores. Los movimientos de un rango parcial se ven en el diario y el mayor. Los saldos de años anteriores
-    // entran con el asiento de apertura (y desde el hito C5, con el cierre anual).
+    // entran con el asiento de apertura (y desde el hito C5, con el cierre anual). El asiento de cierre (y su reversa)
+    // no se cuenta: dejaría en cero los resultados del año.
     const desde = `${hasta.slice(0, 4)}-01-01`;
     return this.tx(s, async (q) => {
       const cuentas = await q<{ id: string; codigo: string; nombre: string; tipo: TipoCuenta; debitos: string; creditos: string }>(
         `SELECT c.id, c.codigo, c.nombre, c.tipo, sum(l.debe) AS debitos, sum(l.haber) AS creditos
            FROM asiento_lineas l JOIN asientos a ON a.id = l.asiento_id JOIN cuentas c ON c.id = l.cuenta_id
           WHERE a.fecha BETWEEN $1 AND $2 AND l.libro IN ('ambos', $3) AND ($4::uuid IS NULL OR l.centro_costo_id = $4)
+            AND a.tipo <> 'cierre' AND COALESCE(a.origen, '') <> 'cierre_anual'
           GROUP BY c.id, c.codigo, c.nombre, c.tipo
           ORDER BY c.codigo`,
         [desde, hasta, f.libro, f.centroCostoId ?? null],

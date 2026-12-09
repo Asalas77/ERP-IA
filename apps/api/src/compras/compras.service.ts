@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
+import { altaDesdeCompra, quitarActivosDeCompra } from '../activos/activos.service';
 import { anularContabilizacion, contabilizar } from '../contabilidad/automaticos';
 import { diasEntre, fechaIso, hoyEnChile, sumarDias } from '../comun/fechas';
 import { ApiSiiCliente, ErrorApiSii } from '../facturacion/api-sii.cliente';
@@ -41,6 +42,8 @@ const LineaCompraSchema = z
     descripcion: z.string().trim().min(1).max(200),
     productoId: z.string().uuid().nullish(),
     categoriaGastoId: z.string().uuid().nullish(),
+    /** Activo fijo: la clase del activo que se da de alta al aceptar el documento. */
+    claseActivoId: z.string().uuid().nullish(),
     cantidad: z.number().positive().max(1e9),
     /** Unidades del producto por cada unidad del documento. */
     factor: z.number().positive().max(100000).default(1),
@@ -48,7 +51,7 @@ const LineaCompraSchema = z
     costoUnitario: z.number().min(0).max(1e10),
     exento: z.boolean().default(false),
   })
-  .refine((l) => !(l.productoId && l.categoriaGastoId), { message: 'Una línea es mercadería o gasto, no ambas' });
+  .refine((l) => [l.productoId, l.categoriaGastoId, l.claseActivoId].filter(Boolean).length <= 1, { message: 'Una línea es mercadería, gasto o activo fijo: solo una' });
 
 export const CompraManualSchema = z.object({
   proveedorId: z.string().uuid(),
@@ -251,8 +254,10 @@ export class ComprasService {
     );
     if (!c) throw new NotFoundException('El documento no existe');
     const lineas = await q(
-      `SELECT l.*, pr.nombre AS producto, pr.sku, pr.unidad, cg.nombre AS categoria
+      `SELECT l.*, pr.nombre AS producto, pr.sku, pr.unidad, cg.nombre AS categoria, ca.nombre AS clase_activo,
+              (SELECT a.id FROM activos a WHERE a.compra_id = l.compra_id AND a.linea = l.linea) AS activo_id
          FROM compra_lineas l LEFT JOIN productos pr ON pr.id = l.producto_id LEFT JOIN categorias_gasto cg ON cg.id = l.categoria_gasto_id
+              LEFT JOIN clases_activo ca ON ca.id = l.clase_activo_id
         WHERE l.compra_id = $1 ORDER BY l.linea`,
       [id],
     );
@@ -271,6 +276,8 @@ export class ComprasService {
         linea: Number(l.linea), descripcion: l.descripcion as string, codigo: l.codigo as string | null,
         productoId: l.producto_id as string | null, producto: l.producto ? { nombre: l.producto as string, sku: l.sku as string, unidad: l.unidad as string } : null,
         categoriaGastoId: l.categoria_gasto_id as string | null, categoria: l.categoria as string | null,
+        claseActivoId: l.clase_activo_id as string | null, claseActivo: l.clase_activo_id ? { id: l.clase_activo_id as string, nombre: l.clase_activo as string } : null,
+        activoId: (l.activo_id ?? null) as string | null,
         cantidad: Number(l.cantidad), factor: Number(l.factor), costoUnitario: Number(l.costo_unitario), total: Number(l.total), exento: l.exento as boolean,
       })),
       pagos: pagos.map((p) => ({ id: p.id as string, numero: Number(p.numero), fecha: fechaIso(p.fecha), medio: p.medio as string, monto: Number(p.monto) })),
@@ -344,7 +351,7 @@ export class ComprasService {
     });
   }
 
-  private async validarLineas(q: Q, lineas: { productoId?: string | null; categoriaGastoId?: string | null }[]) {
+  private async validarLineas(q: Q, lineas: { productoId?: string | null; categoriaGastoId?: string | null; claseActivoId?: string | null }[]) {
     const productos = [...new Set(lineas.map((l) => l.productoId).filter((v): v is string => !!v))];
     if (productos.length) {
       const filas = await q<{ id: string; tipo: string; nombre: string }>(`SELECT id, tipo, nombre FROM productos WHERE id = ANY($1::uuid[])`, [productos]);
@@ -357,28 +364,35 @@ export class ComprasService {
       const [{ n }] = await q<{ n: string }>(`SELECT count(*) AS n FROM categorias_gasto WHERE id = ANY($1::uuid[])`, [categorias]);
       if (Number(n) !== categorias.length) throw new BadRequestException('Una de las categorías de gasto no existe');
     }
+    const clases = [...new Set(lineas.map((l) => l.claseActivoId).filter((v): v is string => !!v))];
+    if (clases.length) {
+      const filas = await q<{ nombre: string; activa: boolean }>(`SELECT nombre, activa FROM clases_activo WHERE id = ANY($1::uuid[])`, [clases]);
+      if (filas.length !== clases.length) throw new BadRequestException('Una de las clases de activo no existe');
+      const inactiva = filas.find((c) => !c.activa);
+      if (inactiva) throw new BadRequestException(`La clase de activo ${inactiva.nombre} está inactiva`);
+    }
   }
 
   private async guardarLineas(
     q: Q,
     tenantId: string,
     compraId: string,
-    lineas: { descripcion: string; productoId?: string | null; categoriaGastoId?: string | null; cantidad: number; factor: number; costoUnitario: number; exento: boolean; codigo?: string | null }[],
+    lineas: { descripcion: string; productoId?: string | null; categoriaGastoId?: string | null; claseActivoId?: string | null; cantidad: number; factor: number; costoUnitario: number; exento: boolean; codigo?: string | null }[],
     totales: number[],
   ) {
     await q(`DELETE FROM compra_lineas WHERE compra_id = $1`, [compraId]);
     await q(
-      `INSERT INTO compra_lineas (tenant_id, compra_id, linea, descripcion, codigo, producto_id, categoria_gasto_id, cantidad, factor, costo_unitario, total, exento)
-       SELECT $1, $2, x.linea, x.descripcion, x.codigo, x.producto_id, x.categoria_gasto_id, x.cantidad, x.factor, x.costo, x.total, x.exento
+      `INSERT INTO compra_lineas (tenant_id, compra_id, linea, descripcion, codigo, producto_id, categoria_gasto_id, clase_activo_id, cantidad, factor, costo_unitario, total, exento)
+       SELECT $1, $2, x.linea, x.descripcion, x.codigo, x.producto_id, x.categoria_gasto_id, x.clase_activo_id, x.cantidad, x.factor, x.costo, x.total, x.exento
          FROM jsonb_to_recordset($3::jsonb)
-           AS x(linea int, descripcion text, codigo text, producto_id uuid, categoria_gasto_id uuid, cantidad numeric, factor numeric, costo numeric, total bigint, exento boolean)`,
+           AS x(linea int, descripcion text, codigo text, producto_id uuid, categoria_gasto_id uuid, clase_activo_id uuid, cantidad numeric, factor numeric, costo numeric, total bigint, exento boolean)`,
       [
         tenantId,
         compraId,
         JSON.stringify(
           lineas.map((l, i) => ({
             linea: i + 1, descripcion: l.descripcion, codigo: l.codigo ?? null, producto_id: l.productoId ?? null, categoria_gasto_id: l.categoriaGastoId ?? null,
-            cantidad: l.cantidad, factor: l.factor, costo: l.costoUnitario, total: totales[i], exento: l.exento,
+            clase_activo_id: l.claseActivoId ?? null, cantidad: l.cantidad, factor: l.factor, costo: l.costoUnitario, total: totales[i], exento: l.exento,
           })),
         ),
       ],
@@ -480,9 +494,11 @@ export class ComprasService {
       );
       // Queda por pagar: su asiento contra proveedores, con el IVA crédito y la mercadería o el gasto.
       await contabilizar(q, s.tenantId, { tipo: 'compra', id }, s.usuarioId);
+      // Las líneas de activo fijo quedan dadas de alta como activos en uso (su asiento es el de la compra).
+      const activos = await altaDesdeCompra(q, s.tenantId, id, s.usuarioId);
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'compra', entidadId: id, accion: 'aceptar',
-        cambios: { total: Number(c.total), productosIngresados: ingresos, avisoSii: previa.avisarSii }, ip: s.ip,
+        cambios: { total: Number(c.total), productosIngresados: ingresos, avisoSii: previa.avisarSii, activos }, ip: s.ip,
       });
       return this.obtenerEn(q, id);
     });
@@ -492,9 +508,14 @@ export class ComprasService {
     const [c] = await q(`SELECT * FROM compras WHERE id = $1`, [id]);
     if (!c) throw new NotFoundException('El documento no existe');
     if (c.estado !== 'por_revisar') throw new ConflictException('El documento ya fue revisado');
-    const lineas = await q<{ producto_id: string | null; categoria_gasto_id: string | null }>(`SELECT producto_id, categoria_gasto_id FROM compra_lineas WHERE compra_id = $1`, [id]);
+    const lineas = await q<{ producto_id: string | null; categoria_gasto_id: string | null; clase_activo_id: string | null }>(
+      `SELECT producto_id, categoria_gasto_id, clase_activo_id FROM compra_lineas WHERE compra_id = $1`,
+      [id],
+    );
     if (!lineas.length && !d.categoriaGastoId) throw new BadRequestException('El documento no tiene líneas: indica la categoría de gasto');
-    if (lineas.some((l) => !l.producto_id && !l.categoria_gasto_id)) throw new BadRequestException('Clasifica todas las líneas como producto o como gasto antes de aceptar');
+    if (lineas.some((l) => !l.producto_id && !l.categoria_gasto_id && !l.clase_activo_id)) {
+      throw new BadRequestException('Clasifica todas las líneas como producto, gasto o activo fijo antes de aceptar');
+    }
     if (c.tipo === 'nota_credito' && !c.referencia_id) {
       // Una nota de crédito sin factura asociada queda como saldo a favor con el proveedor; se permite.
     }
@@ -581,6 +602,8 @@ export class ComprasService {
         [id],
       );
       if (Number(pagos) > 0) throw new ConflictException('El documento tiene pagos: anula primero los pagos');
+      // Sus activos fijos se borran si aún no tienen depreciación ni baja.
+      if (c.estado === 'aceptada') await quitarActivosDeCompra(q, id);
       if (c.estado === 'aceptada') {
         const movimientos = await q<{ producto_id: string; sucursal_id: string; cantidad: string }>(
           `SELECT producto_id, sucursal_id, cantidad FROM movimientos_stock WHERE origen_tipo = 'compra' AND origen_id = $1`,

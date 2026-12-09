@@ -54,9 +54,18 @@ export const CLAVES_DETERMINACION = [
   { clave: 'intereses_pagados', grupo: 'Tesorería', descripcion: 'Intereses de los créditos bancarios' },
   { clave: 'gastos_factoring', grupo: 'Tesorería', descripcion: 'Costo de ceder facturas a un factoring' },
   { clave: 'deudores_incobrables', grupo: 'Tesorería', descripcion: 'Castigo de deudas incobrables de clientes' },
+  { clave: 'activo_fijo', grupo: 'Activo fijo', descripcion: 'Propiedades, planta y equipo al costo, por clase de activo', referencia: 'clase_activo' },
+  { clave: 'depreciacion_acumulada', grupo: 'Activo fijo', descripcion: 'Depreciación acumulada, por clase de activo', referencia: 'clase_activo' },
+  { clave: 'depreciacion', grupo: 'Activo fijo', descripcion: 'Gasto por la depreciación del mes' },
+  { clave: 'perdida_activos', grupo: 'Activo fijo', descripcion: 'Pérdida por el valor libro de los activos dados de baja' },
+  { clave: 'ganancia_activos', grupo: 'Activo fijo', descripcion: 'Ganancia en la venta de activos fijos' },
   { clave: 'resultado_ejercicio', grupo: 'Resultados', descripcion: 'Resultado del ejercicio' },
   { clave: 'resultados_acumulados', grupo: 'Resultados', descripcion: 'Resultados acumulados de ejercicios anteriores' },
-] as const satisfies readonly { clave: string; grupo: string; descripcion: string; referencia?: 'categoria' | 'categoria_gasto' }[];
+] as const satisfies readonly { clave: string; grupo: string; descripcion: string; referencia?: TipoReferencia }[];
+
+/** Tablas a las que puede apuntar la referencia de una fila de la determinación. */
+export type TipoReferencia = 'categoria' | 'categoria_gasto' | 'clase_activo';
+export const TABLA_REFERENCIA: Record<TipoReferencia, string> = { categoria: 'categorias', categoria_gasto: 'categorias_gasto', clase_activo: 'clases_activo' };
 
 export type ClaveDeterminacion = (typeof CLAVES_DETERMINACION)[number]['clave'];
 
@@ -116,8 +125,8 @@ const PLAN: CuentaPlan[] = [
   { codigo: '1.1.04.002', nombre: 'Inventario de insumos', rubros: ['restaurante'] },
   { codigo: '1.2', nombre: 'Activo no corriente' },
   { codigo: '1.2.01', nombre: 'Propiedades, planta y equipo' },
-  { codigo: '1.2.01.001', nombre: 'Muebles, equipos e instalaciones' },
-  { codigo: '1.2.01.002', nombre: 'Depreciación acumulada' },
+  { codigo: '1.2.01.001', nombre: 'Muebles, equipos e instalaciones', claves: ['activo_fijo'] },
+  { codigo: '1.2.01.002', nombre: 'Depreciación acumulada', claves: ['depreciacion_acumulada'] },
   { codigo: '1.2.02', nombre: 'Otros activos no corrientes' },
   { codigo: '1.2.02.001', nombre: 'Garantías de arriendo entregadas' },
 
@@ -158,6 +167,7 @@ const PLAN: CuentaPlan[] = [
   { codigo: '4.2.01', nombre: 'Otros ingresos' },
   { codigo: '4.2.01.001', nombre: 'Otros ingresos' },
   { codigo: '4.2.01.002', nombre: 'Intereses ganados', claves: ['intereses_ganados'] },
+  { codigo: '4.2.01.003', nombre: 'Ganancia en venta de activo fijo', claves: ['ganancia_activos'] },
 
   { codigo: '5', nombre: 'Costos' },
   { codigo: '5.1', nombre: 'Costo de explotación' },
@@ -180,7 +190,34 @@ const PLAN: CuentaPlan[] = [
   { codigo: '6.1.03.002', nombre: 'Intereses pagados', claves: ['intereses_pagados'] },
   { codigo: '6.1.03.003', nombre: 'Gastos de factoring', claves: ['gastos_factoring'] },
   { codigo: '6.1.03.004', nombre: 'Multas e intereses fiscales', claves: ['multas_intereses_fiscales'] },
+  { codigo: '6.1.04', nombre: 'Depreciación y bajas' },
+  { codigo: '6.1.04.001', nombre: 'Depreciación del ejercicio', claves: ['depreciacion'] },
+  { codigo: '6.1.04.002', nombre: 'Pérdida en bajas de activo fijo', claves: ['perdida_activos'] },
 ];
+
+/**
+ * Clases de activo iniciales. La vida útil tributaria es la de la tabla de vidas útiles del SII (en años normales); la
+ * financiera parte igual y el valor residual en 0. Son valores de partida: deben validarse con un contador, que puede
+ * cambiarlos en Activo fijo › Clases de activo.
+ */
+export const CLASES_ACTIVO_INICIALES: { codigo: string; nombre: string; anios: number }[] = [
+  { codigo: 'MUE', nombre: 'Muebles y enseres', anios: 7 },
+  { codigo: 'COMP', nombre: 'Equipos computacionales', anios: 6 },
+  { codigo: 'MAQ', nombre: 'Maquinarias y equipos', anios: 15 },
+  { codigo: 'VEH', nombre: 'Vehículos', anios: 7 },
+  { codigo: 'INS', nombre: 'Instalaciones', anios: 10 },
+  { codigo: 'CONS', nombre: 'Construcciones', anios: 40 },
+];
+
+/** Crea las clases de activo iniciales que falten (por código). */
+export async function crearClasesActivo(q: Q, tenantId: string): Promise<void> {
+  await q(
+    `INSERT INTO clases_activo (tenant_id, codigo, nombre, vida_util_financiera_meses, vida_util_tributaria_meses, valor_residual_pct)
+     SELECT $1, x.codigo, x.nombre, x.meses, x.meses, 0 FROM jsonb_to_recordset($2::jsonb) AS x(codigo text, nombre text, meses int)
+     ON CONFLICT (tenant_id, codigo) DO NOTHING`,
+    [tenantId, JSON.stringify(CLASES_ACTIVO_INICIALES.map((c) => ({ codigo: c.codigo, nombre: c.nombre, meses: c.anios * 12 })))],
+  );
+}
 
 /** Las cuentas imputables son las de 4.º nivel. */
 const nivelDe = (codigo: string) => codigo.split('.').length;
@@ -245,6 +282,7 @@ export async function crearPlanInicial(q: Q, tenantId: string, rubro: string): P
     [tenantId, JSON.stringify(defecto)],
   );
   await crearCentrosDeSucursales(q, tenantId);
+  await crearClasesActivo(q, tenantId);
 }
 
 /** Completa padre_id según el código: el padre de 1.1.01.001 es 1.1.01. */
@@ -284,7 +322,8 @@ export async function asegurarPlan(q: Q, tenantId: string): Promise<void> {
     const conDefecto = await q<{ clave: string }>(`SELECT DISTINCT clave FROM determinacion_cuentas WHERE referencia_id IS NULL`);
     const tiene = new Set(conDefecto.map((f) => f.clave));
     const delRubro = PLAN.filter((c) => !c.rubros || c.rubros.includes(rubro as Rubro)).flatMap((c) => c.claves ?? []);
-    if (delRubro.every((clave) => tiene.has(clave))) return;
+    const [clases] = await q(`SELECT 1 FROM clases_activo LIMIT 1`);
+    if (delRubro.every((clave) => tiene.has(clave)) && clases) return;
   }
   await crearPlanInicial(q, tenantId, rubro);
 }

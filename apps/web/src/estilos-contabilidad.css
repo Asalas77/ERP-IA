@@ -364,3 +364,271 @@ input.monto {
     margin: 12mm;
   }
 }
+
+/* ---------- Cierre de mes y del ejercicio (C5.1) ---------- */
+.cierre-columnas {
+  display: grid;
+  grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.tabla-meses .fila-elegida td {
+  background: var(--acento-suave);
+}
+
+.tabla-meses .fila-elegida .enlace-boton {
+  font-weight: 700;
+}
+
+.lista-verificacion {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lista-verificacion li {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--borde);
+}
+
+.lista-verificacion li:first-child {
+  border-top: 0;
+}
+
+.verificacion-texto {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* Semáforo: verde listo, amarillo advertencia, rojo pendiente y gris no aplica. El texto del estado acompaña al color. */
+.semaforo {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: var(--borde-fuerte);
+}
+
+.semaforo-ok .semaforo {
+  background: var(--exito);
+}
+
+.semaforo-advertencia .semaforo {
+  background: #f5b40b;
+}
+
+.semaforo-pendiente .semaforo {
+  background: var(--peligro);
+}
+
+.semaforo-no-aplica .semaforo {
+  background: #c4ccd2;
+}
+
+.semaforo-no-aplica .verificacion-texto {
+  color: var(--tenue);
+}
+
+.lista-advertencias {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding-left: 18px;
+  font-size: 14px;
+}
+
+/* ---------- Estados financieros ---------- */
+.pestanas-estados {
+  max-width: 760px;
+}
+
+.oculto-en-pantalla {
+  display: none;
+}
+
+.tabla-estado {
+  min-width: 560px;
+}
+
+.tabla-estado .col-monto-estado {
+  width: 180px;
+}
+
+.tabla-estado .fila-seccion th {
+  padding-top: 14px;
+  background: var(--superficie);
+  color: var(--texto);
+  font-size: 13px;
+}
+
+.tabla-estado .fila-cuenta-estado td {
+  background: var(--gris-suave);
+  font-size: 13px;
+}
+
+.tabla-estado .fila-cuenta-estado td:first-child {
+  padding-left: 36px;
+}
+
+.tabla-estado .fila-calculada td {
+  border-top: 1px solid var(--borde-fuerte);
+  font-weight: 600;
+}
+
+.tabla-estado .fila-total-estado th {
+  background: #fafbfb;
+  color: var(--texto);
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.tabla-estado .fila-total-estado.fuerte th {
+  border-top: 1px solid var(--borde-fuerte);
+  font-weight: 700;
+}
+
+.tabla-estado .fila-diferencia th {
+  background: var(--peligro-suave);
+  color: var(--peligro);
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* ---------- Políticas y mapeo ---------- */
+.fieldset-plano {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.tabla-mapeo {
+  min-width: 900px;
+}
+
+.tabla-mapeo .celda-mapeo {
+  min-width: 220px;
+}
+
+.tabla-mapeo select {
+  max-width: 280px;
+}
+
+.linea-mapeo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.linea-mapeo .chico {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+/* ---------- Activo fijo ---------- */
+.tabla-activos {
+  min-width: 980px;
+}
+
+.tabla-activos tfoot th,
+.tabla-depreciacion tfoot th {
+  border-top: 1px solid var(--borde-fuerte);
+  color: var(--texto);
+  font-size: 14px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.tabla-depreciacion-alta {
+  max-height: 520px;
+  overflow-y: auto;
+}
+
+.tabla-depreciacion .fila-proyeccion td {
+  color: #98a2b3;
+  font-style: italic;
+}
+
+.componentes {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.componente {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr)) auto;
+  align-items: end;
+  gap: 10px;
+  min-width: 0;
+  margin: 0;
+  padding: 0 0 10px;
+  border: 0;
+  border-bottom: 1px solid var(--borde);
+}
+
+.modal .componente {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+
+.componentes-pie {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.tabla-clases .fila-edicion td {
+  vertical-align: bottom;
+  background: var(--acento-suave);
+}
+
+.form-clase {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(80px, 1fr);
+  gap: 8px;
+}
+
+.tabla-clases input {
+  min-width: 80px;
+}
+
+@media (max-width: 900px) {
+  .cierre-columnas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .componente {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+}
+
+@media print {
+  .oculto-en-pantalla {
+    display: flex;
+  }
+
+  .estado-financiero {
+    margin-bottom: 12px;
+  }
+
+  .tabla-estado {
+    min-width: 0;
+  }
+
+  .tabla-estado .fila-cuenta-estado td {
+    background: none;
+  }
+}

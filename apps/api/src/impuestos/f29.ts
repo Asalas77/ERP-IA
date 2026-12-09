@@ -57,7 +57,7 @@ export interface CompraF29 {
   ivaNoRecuperable: number;
   retencion: number;
   total: number;
-  /** Hoy no existe la marca de activo fijo: siempre false. */
+  /** Factura mayoritariamente de activo fijo (ver CompraDoc en datos.ts). */
   activoFijo: boolean;
 }
 
@@ -136,7 +136,6 @@ export function calcularF29(e: EntradaF29): ResultadoF29 {
   const l520 = deDocumentos(C.facturasRecibidas, delGiro.map((c) => docCompra(c, ivaCredito(c))), 'IVA recuperable de las facturas (33) y facturas de compra (46) aceptadas');
   const activo = e.compras.filter((c) => (c.tipo === 'factura' || c.tipo === 'factura_compra') && c.activoFijo);
   const l525 = deDocumentos(C.activoFijo, activo.map((c) => docCompra(c, ivaCredito(c))));
-  advertencias.push('Las compras de activo fijo aún no se separan');
   const l528 = deDocumentos(C.notasCreditoRecibidas, e.compras.filter((c) => c.tipo === 'nota_credito').map((c) => docCompra(c, ivaCredito(c))));
   const l532 = deDocumentos(C.notasDebitoRecibidas, e.compras.filter((c) => c.tipo === 'nota_debito').map((c) => docCompra(c, ivaCredito(c))));
 

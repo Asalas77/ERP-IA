@@ -15,7 +15,9 @@ const ACCESOS: { a: string; texto: string; detalle: string; permiso?: string }[]
   { a: '/contabilidad/mayor', texto: 'Libro mayor', detalle: 'Movimientos y saldo de una cuenta' },
   { a: '/contabilidad/balance', texto: 'Balance de 8 columnas', detalle: 'Sumas, saldos, inventario y resultados' },
   { a: '/contabilidad/cuentas', texto: 'Plan de cuentas', detalle: 'Las cuentas de la empresa' },
-  { a: '/contabilidad/periodos', texto: 'Períodos', detalle: 'Cierre y reapertura de meses' },
+  { a: '/contabilidad/estados', texto: 'Estados financieros', detalle: 'Situación, resultados, patrimonio y flujo' },
+  { a: '/contabilidad/cierre', texto: 'Cierre de mes', detalle: 'Lista de verificación, cierre del mes y del ejercicio' },
+  { a: '/activos', texto: 'Activos fijos', detalle: 'Altas, bajas y depreciación' },
 ];
 
 /** Estado de la contabilidad: período en curso, último asiento y lo que falta llevar al libro. */

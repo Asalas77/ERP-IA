@@ -182,7 +182,15 @@ async function enlacesDe(q: Q, asientos: Record<string, any>[]) {
       `SELECT id::text AS id, periodo FROM declaraciones WHERE id = ANY($1::uuid[])`,
       (f) => ({ ruta: `/impuestos/f29/${f.periodo}`, texto: `F29 de ${String(f.periodo).slice(5, 7)}-${String(f.periodo).slice(0, 4)}` }),
     ],
+    ['alta_activo', `SELECT id::text AS id, codigo FROM activos WHERE id = ANY($1::uuid[])`, (f) => ({ ruta: `/activos/${f.id}`, texto: `Alta del activo ${f.codigo}` })],
+    ['baja_activo', `SELECT id::text AS id, codigo FROM activos WHERE id = ANY($1::uuid[])`, (f) => ({ ruta: `/activos/${f.id}`, texto: `Baja del activo ${f.codigo}` })],
   ];
+  // Orígenes sin tabla propia: el origen_id es el período o el año.
+  for (const a of asientos) {
+    if (a.origen === 'depreciacion' && a.origen_id) mapa.set(a.id, { ruta: '/activos/depreciacion', texto: `Depreciación de ${String(a.origen_id).slice(5, 7)}-${String(a.origen_id).slice(0, 4)}` });
+    if (a.origen === 'cierre_anual' && a.origen_id) mapa.set(a.id, { ruta: '/contabilidad/cierre', texto: `Cierre del ejercicio ${a.origen_id}` });
+    if (a.origen === 'apertura_anual' && a.origen_id) mapa.set(a.id, { ruta: '/contabilidad/cierre', texto: `Apertura del ejercicio ${a.origen_id}` });
+  }
   for (const [origen, sql, enlace] of consultas) {
     const lista = ids(origen);
     if (!lista.length) continue;

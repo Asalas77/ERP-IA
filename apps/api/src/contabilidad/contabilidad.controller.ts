@@ -1,6 +1,6 @@
 import { Consulta, Cuerpo } from '../comun/documentacion';
 import { ApiTags } from '@nestjs/swagger';
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Put, Query, StreamableFile } from '@nestjs/common';
 import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
 import {
@@ -8,6 +8,8 @@ import {
   ContabilidadService, CuentaSchema, DeterminacionSchema, DimensionSchema, ListarAsientosSchema, ListarCuentasSchema, PeriodosSchema, ReabrirSchema,
   RecontabilizarSchema, RecurrenteSchema, ReversarSchema, ValorSchema,
 } from './contabilidad.service';
+import { CierreService, ReabrirEjercicioSchema } from './cierre.service';
+import { EstadosSchema, EstadosService, MapeoSchema, PoliticaSchema, PoliticasConsultaSchema } from './estados.service';
 import { BalanceSchema, DiarioSchema, LibrosService, MayorSchema } from './libros.service';
 
 /** Año y mes de la ruta de un período. */
@@ -23,7 +25,16 @@ export class ContabilidadController {
   constructor(
     private readonly contabilidad: ContabilidadService,
     private readonly libros: LibrosService,
+    private readonly cierre: CierreService,
+    private readonly estadosFinancieros: EstadosService,
   ) {}
+
+  /** Año de la ruta de un ejercicio. */
+  private anio(anio: string): number {
+    const a = Number(anio);
+    if (!Number.isInteger(a) || a < 2000 || a > 2100) throw new BadRequestException('El año no es válido');
+    return a;
+  }
 
   @Requiere('contabilidad.ver')
   @Get('resumen')
@@ -144,6 +155,79 @@ export class ContabilidadController {
   reabrirPeriodo(@SesionActual() s: Sesion, @Param('anio') anio: string, @Param('mes') mes: string, @Body() cuerpo: unknown) {
     const [a, m] = periodo(anio, mes);
     return this.contabilidad.reabrirPeriodo(s, a, m, ReabrirSchema.parse(cuerpo ?? {}));
+  }
+
+  @Requiere('contabilidad.ver')
+  @Get('cierre/:anio/:mes')
+  estadoCierre(@SesionActual() s: Sesion, @Param('anio') anio: string, @Param('mes') mes: string) {
+    return this.contabilidad.estadoCierre(s, ...periodo(anio, mes));
+  }
+
+  /* ------------------------------------------------------------ ejercicios (cierre anual) */
+
+  @Requiere('contabilidad.ver')
+  @Get('ejercicios')
+  ejercicios(@SesionActual() s: Sesion) {
+    return this.cierre.listar(s);
+  }
+
+  @Requiere('contabilidad.cerrar')
+  @HttpCode(200)
+  @Post('ejercicios/:anio/cerrar')
+  cerrarEjercicio(@SesionActual() s: Sesion, @Param('anio') anio: string) {
+    return this.cierre.cerrar(s, this.anio(anio));
+  }
+
+  @Requiere('contabilidad.reabrir')
+  @HttpCode(200)
+  @Post('ejercicios/:anio/reabrir')
+  @Cuerpo(ReabrirEjercicioSchema)
+  reabrirEjercicio(@SesionActual() s: Sesion, @Param('anio') anio: string, @Body() cuerpo: unknown) {
+    return this.cierre.reabrir(s, this.anio(anio), ReabrirEjercicioSchema.parse(cuerpo ?? {}));
+  }
+
+  /* ------------------------------------------------------------ políticas, mapeo y estados financieros */
+
+  @Requiere('contabilidad.ver')
+  @Get('politicas')
+  @Consulta(PoliticasConsultaSchema)
+  politicas(@SesionActual() s: Sesion, @Query() consulta: unknown) {
+    return this.estadosFinancieros.politicas(s, PoliticasConsultaSchema.parse(consulta));
+  }
+
+  @Requiere('contabilidad.politicas')
+  @Put('politicas')
+  @Cuerpo(PoliticaSchema)
+  guardarPolitica(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.estadosFinancieros.guardarPolitica(s, PoliticaSchema.parse(cuerpo));
+  }
+
+  @Requiere('contabilidad.ver')
+  @Get('mapeo-eeff')
+  mapeo(@SesionActual() s: Sesion) {
+    return this.estadosFinancieros.mapeo(s);
+  }
+
+  @Requiere('contabilidad.politicas')
+  @Put('mapeo-eeff/:cuentaId')
+  @Cuerpo(MapeoSchema)
+  guardarMapeo(@SesionActual() s: Sesion, @Param('cuentaId') cuentaId: string, @Body() cuerpo: unknown) {
+    return this.estadosFinancieros.guardarMapeo(s, parsearId(cuentaId), MapeoSchema.parse(cuerpo));
+  }
+
+  @Requiere('contabilidad.ver')
+  @Get('estados')
+  @Consulta(EstadosSchema)
+  estados(@SesionActual() s: Sesion, @Query() consulta: unknown) {
+    return this.estadosFinancieros.estados(s, EstadosSchema.parse(consulta));
+  }
+
+  @Requiere('contabilidad.ver')
+  @Get('estados.csv')
+  @Consulta(EstadosSchema)
+  async estadosCsv(@SesionActual() s: Sesion, @Query() consulta: unknown) {
+    const a = await this.estadosFinancieros.estadosCsv(s, EstadosSchema.parse(consulta));
+    return new StreamableFile(Buffer.from(a.contenido, 'utf8'), { type: 'text/csv; charset=utf-8', disposition: `attachment; filename="${a.nombre}"` });
   }
 
   /* ------------------------------------------------------------ asientos */

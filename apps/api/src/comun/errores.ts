@@ -9,8 +9,8 @@ export interface CuerpoError {
   errores?: Record<string, string[]>;
 }
 
-function respuesta(estado: number, mensaje: string, errores?: Record<string, string[]>) {
-  return { estado, cuerpo: { estado, mensaje, ...(errores ? { errores } : {}) } satisfies CuerpoError };
+function respuesta(estado: number, mensaje: string, errores?: Record<string, string[]>, extra: Record<string, unknown> = {}) {
+  return { estado, cuerpo: { ...extra, estado, mensaje, ...(errores ? { errores } : {}) } satisfies CuerpoError };
 }
 
 function erroresPorCampo(err: ZodError): Record<string, string[]> {
@@ -39,7 +39,10 @@ export class FiltroErrores implements ExceptionFilter {
     if (err instanceof HttpException) {
       const r = err.getResponse() as string | { message?: string | string[] };
       const mensaje = typeof r === 'string' ? r : Array.isArray(r.message) ? r.message.join(', ') : (r.message ?? err.message);
-      return respuesta(err.getStatus(), mensaje);
+      // Datos adicionales del error (por ejemplo, las verificaciones de un cierre de mes que no pasó). Se omiten los
+      // campos que agrega Nest a sus excepciones.
+      const { message: _m, error: _e, statusCode: _s, ...extra } = typeof r === 'string' ? ({} as Record<string, unknown>) : (r as Record<string, unknown>);
+      return respuesta(err.getStatus(), mensaje, undefined, extra);
     }
     const e = err as { code?: string; type?: string; status?: number };
     if (e?.type === 'entity.parse.failed') return respuesta(400, 'El cuerpo de la petición no es un JSON válido');

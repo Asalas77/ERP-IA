@@ -8,6 +8,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { SelectorProducto } from '../../componentes/SelectorProducto';
 import { fechaDia, rutVisible } from '../../formato';
 import Modal from '../pos/Modal';
+import { SelectorClasificacion, useClasesActivo } from './SelectorClasificacion';
 import { ESTADOS_COMPRA, MEDIOS_PAGO, nombreCompra, type CategoriaGasto, type CompraDetalle, type LineaCompra, type Orden } from './tipos';
 
 interface Borrador {
@@ -15,6 +16,7 @@ interface Borrador {
   codigo: string | null;
   producto: { id: string; nombre: string | null } | null;
   categoriaGastoId: string;
+  claseActivoId: string;
   cantidad: number;
   factor: number;
   costoUnitario: number;
@@ -27,6 +29,7 @@ const aBorrador = (l: LineaCompra): Borrador => ({
   codigo: l.codigo,
   producto: l.productoId ? { id: l.productoId, nombre: l.producto?.nombre ?? null } : null,
   categoriaGastoId: l.categoriaGastoId ?? '',
+  claseActivoId: l.claseActivoId ?? '',
   cantidad: l.cantidad,
   factor: l.factor,
   costoUnitario: l.costoUnitario,
@@ -42,6 +45,7 @@ export default function Compra() {
   const consulta = useQuery({ queryKey: ['compra', id], queryFn: async () => (await api.get<CompraDetalle>(`/compras/${id}`)).data });
   const c = consulta.data;
   const categorias = useQuery({ queryKey: ['categorias-gasto'], queryFn: async () => (await api.get<CategoriaGasto[]>('/categorias-gasto')).data });
+  const clases = useClasesActivo();
   const ordenes = useQuery({
     queryKey: ['ordenes-compra', 'abiertas', c?.proveedor.id],
     queryFn: async () => (await api.get<Orden[]>('/ordenes-compra', { params: { estado: 'abiertas', proveedorId: c!.proveedor.id } })).data,
@@ -70,14 +74,14 @@ export default function Compra() {
   const estado = ESTADOS_COMPRA[c.estado] ?? { texto: c.estado, tono: 'neutra' as const };
   const pendienteSii = c.origen === 'api_sii' && c.estadoSii === 'pendiente';
   const plazoVencido = !!c.plazoReclamo && c.plazoReclamo < new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' });
-  const sinClasificar = lineas.filter((l) => !l.producto && !l.categoriaGastoId).length;
+  const sinClasificar = lineas.filter((l) => !l.producto && !l.categoriaGastoId && !l.claseActivoId).length;
 
   const cambiarLinea = (i: number, p: Partial<Borrador>) => {
     setLineas(lineas.map((l, j) => (j === i ? { ...l, ...p } : l)));
     setCambiado(true);
   };
   const todasA = (categoriaGastoId: string) => {
-    setLineas(lineas.map((l) => (l.producto || l.categoriaGastoId ? l : { ...l, categoriaGastoId })));
+    setLineas(lineas.map((l) => (l.producto || l.categoriaGastoId || l.claseActivoId ? l : { ...l, categoriaGastoId })));
     setCambiado(true);
   };
 
@@ -101,6 +105,7 @@ export default function Compra() {
     api.patch(`/compras/${c.id}`, {
       lineas: lineas.map((l) => ({
         descripcion: l.descripcion, productoId: l.producto?.id ?? null, categoriaGastoId: l.producto ? null : l.categoriaGastoId || null,
+        claseActivoId: l.producto ? null : l.claseActivoId || null,
         cantidad: l.cantidad, factor: l.factor, costoUnitario: l.costoUnitario, exento: l.exento,
       })),
       ordenCompraId: ordenId || null,
@@ -156,6 +161,9 @@ export default function Compra() {
           <Aviso tipo="practica">Tienes hasta el {fechaDia(c.plazoReclamo)} para reclamarlo ante el SII si no corresponde. Al aceptarlo se avisa al SII.</Aviso>
         )
       )}
+      {editable && lineas.some((l) => !l.producto && l.claseActivoId) && (
+        <Aviso tipo="info">Al aceptar el documento se crea un activo fijo por cada línea clasificada como activo. Podrás ajustarlo en Activos fijos mientras no tenga depreciación.</Aviso>
+      )}
       {c.estadoSii === 'rechazado' && <Aviso tipo="info">Reclamado ante el SII: no se paga ni da crédito fiscal.</Aviso>}
       {c.referencia && (
         <Aviso tipo="info">Corrige a <Link to={`/compras/${c.referencia.id}`}>{nombreCompra(c.referencia.tipo, c.referencia.folio)}</Link> y rebaja su saldo.</Aviso>
@@ -189,12 +197,15 @@ export default function Compra() {
                 <td className="celda-clasificar">
                   {editable ? (
                     <>
-                      <SelectorProducto etiqueta="Producto" valor={l.producto} alCambiar={(p) => cambiarLinea(i, { producto: p, categoriaGastoId: '' })} tipos={['simple', 'pesable']} />
+                      <SelectorProducto etiqueta="Producto" valor={l.producto} alCambiar={(p) => cambiarLinea(i, { producto: p, categoriaGastoId: '', claseActivoId: '' })} tipos={['simple', 'pesable']} />
                       {!l.producto && (
-                        <select aria-label="Categoría de gasto" value={l.categoriaGastoId} onChange={(e) => cambiarLinea(i, { categoriaGastoId: e.target.value })}>
-                          <option value="">…o es un gasto de</option>
-                          {categorias.data?.map((g) => <option key={g.id} value={g.id}>{g.nombre}</option>)}
-                        </select>
+                        <SelectorClasificacion
+                          valor={{ categoriaGastoId: l.categoriaGastoId, claseActivoId: l.claseActivoId }}
+                          alCambiar={(x) => cambiarLinea(i, x)}
+                          categorias={categorias.data}
+                          clases={clases.data}
+                          vacio="…o es un gasto o un activo fijo"
+                        />
                       )}
                       {l.producto && (
                         <label className="chico">
@@ -205,6 +216,10 @@ export default function Compra() {
                     </>
                   ) : c.lineas[i]?.producto ? (
                     <span>{c.lineas[i].producto!.nombre}{l.factor !== 1 ? <span className="tenue chico"> · ×{l.factor}</span> : null}</span>
+                  ) : c.lineas[i]?.claseActivoId ? (
+                    <span className="tenue">
+                      Activo fijo: {c.lineas[i].claseActivo ?? clases.data?.find((x) => x.id === c.lineas[i].claseActivoId)?.nombre ?? 'clase sin nombre'}
+                    </span>
                   ) : c.lineas[i]?.categoria ? (
                     <span className="tenue">Gasto: {c.lineas[i].categoria}</span>
                   ) : (

@@ -8,6 +8,7 @@ import {
   deProtestoCheque, deRendicion, deRescateInversion, deTraspaso,
 } from './automaticos-tesoreria';
 import { dePagoF29 } from './automaticos-impuestos';
+import { deAltaActivo, deBajaActivo, deDepreciacion } from './automaticos-activos';
 
 /** Hechos que generan un asiento automático. `origen` del asiento = `tipo` del hecho. */
 export const ORIGENES = [
@@ -17,6 +18,8 @@ export const ORIGENES = [
   'inversion', 'rescate_inversion', 'castigo', 'cesion', 'cesion_pagada', 'conciliacion',
   // Hito C4: impuestos mensuales.
   'pago_f29',
+  // Hito C5.1: activo fijo (depreciacion: id = AAAA-MM).
+  'alta_activo', 'baja_activo', 'depreciacion',
 ] as const;
 export type Origen = (typeof ORIGENES)[number];
 
@@ -92,8 +95,10 @@ export async function contabilizar(q: Q, tenantId: string, hecho: Hecho, usuario
   if (!borrador) return null;
   const lineas = borrador.partida.resultado();
   if (!lineas.length) return null;
-  const diferencia = borrador.partida.diferencia();
-  if (diferencia !== 0) throw new Error(`El asiento automático de ${hecho.tipo} ${hecho.id} no cuadra por ${diferencia}`);
+  for (const libro of ['ifrs', 'tributario'] as const) {
+    const diferencia = borrador.partida.diferencia(libro);
+    if (diferencia !== 0) throw new Error(`El asiento automático de ${hecho.tipo} ${hecho.id} no cuadra por ${diferencia} en el libro ${libro}`);
+  }
   return registrarAsiento(
     q,
     tenantId,
@@ -394,8 +399,8 @@ async function deCompra(ctx: Contexto, id: string): Promise<Borrador | null> {
   const tipo = c.tipo as string;
   const s = tipo === 'nota_credito' ? -1 : 1;
   const centroCostoId = await ctx.centroDeSucursal(c.sucursal_id);
-  const lineas = await q<{ producto_id: string | null; categoria_gasto_id: string | null; cantidad: string; factor: string; total: string; categoria_id: string | null }>(
-    `SELECT l.producto_id, l.categoria_gasto_id, l.cantidad, l.factor, l.total, pr.categoria_id
+  const lineas = await q<{ producto_id: string | null; categoria_gasto_id: string | null; clase_activo_id: string | null; cantidad: string; factor: string; total: string; categoria_id: string | null }>(
+    `SELECT l.producto_id, l.categoria_gasto_id, l.clase_activo_id, l.cantidad, l.factor, l.total, pr.categoria_id
        FROM compra_lineas l LEFT JOIN productos pr ON pr.id = l.producto_id WHERE l.compra_id = $1 ORDER BY l.linea`,
     [id],
   );
@@ -435,6 +440,9 @@ async function deCompra(ctx: Contexto, id: string): Promise<Borrador | null> {
       } else {
         await cargar('inventario', monto, l.categoria_id);
       }
+    } else if (l.clase_activo_id) {
+      // Activo fijo: la cuenta de su clase en lugar del gasto (el activo se da de alta al aceptar la compra).
+      await cargar('activo_fijo', monto, l.clase_activo_id);
     } else {
       await cargar('gasto', monto, l.categoria_gasto_id);
     }
@@ -501,6 +509,9 @@ const CONSTRUCTORES: Record<Origen, (ctx: Contexto, id: string) => Promise<Borra
   cesion_pagada: deCesionPagada,
   conciliacion: deConciliacion,
   pago_f29: dePagoF29,
+  alta_activo: deAltaActivo,
+  baja_activo: deBajaActivo,
+  depreciacion: deDepreciacion,
 };
 
 /* ------------------------------------------------------------------------------------------------ pendientes */
@@ -562,7 +573,14 @@ export const HECHOS_SQL = `
   SELECT 'conciliacion', co.id::text, mb.fecha FROM conciliaciones co JOIN movimientos_banco mb ON mb.id = co.movimiento_id
    WHERE co.estado = 'confirmada' AND (co.regla IN ('transbank', 'deposito') OR co.cuenta_id IS NOT NULL)
   UNION ALL
-  SELECT 'pago_f29', d.id::text, d.pagada_en FROM declaraciones d WHERE d.formulario = 'F29' AND d.pagada_en IS NOT NULL AND d.monto_pagado IS NOT NULL`;
+  SELECT 'pago_f29', d.id::text, d.pagada_en FROM declaraciones d WHERE d.formulario = 'F29' AND d.pagada_en IS NOT NULL AND d.monto_pagado IS NOT NULL
+  UNION ALL
+  SELECT 'alta_activo', af.id::text, af.fecha_alta FROM activos af WHERE af.compra_id IS NULL
+  UNION ALL
+  SELECT 'baja_activo', af.id::text, af.fecha_baja FROM activos af WHERE af.estado = 'dado_de_baja'
+  UNION ALL
+  SELECT DISTINCT 'depreciacion', dp.periodo::text, ((dp.periodo || '-01')::date + interval '1 month' - interval '1 day')::date
+    FROM depreciaciones dp WHERE dp.monto > 0`;
 
 /** Hechos del rango sin asiento vigente, del más antiguo al más nuevo. */
 export async function hechosSinAsiento(q: Q, desde: string, hasta: string): Promise<{ origen: Origen; id: string; fecha: string }[]> {

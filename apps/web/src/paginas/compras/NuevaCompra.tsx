@@ -7,6 +7,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';
 import { SelectorProducto } from '../../componentes/SelectorProducto';
 import type { Sucursal } from '../../tipos';
+import { SelectorClasificacion, useClasesActivo } from './SelectorClasificacion';
 import { SelectorProveedor } from './SelectorProveedor';
 import { hoy, TIPOS_COMPRA, type CategoriaGasto, type Compra, type Proveedor, type TipoCompra } from './tipos';
 
@@ -14,11 +15,12 @@ interface Linea {
   descripcion: string;
   producto: { id: string; nombre: string | null } | null;
   categoriaGastoId: string;
+  claseActivoId: string;
   cantidad: string;
   costoUnitario: string;
   exento: boolean;
 }
-const lineaVacia = (): Linea => ({ descripcion: '', producto: null, categoriaGastoId: '', cantidad: '1', costoUnitario: '', exento: false });
+const lineaVacia = (): Linea => ({ descripcion: '', producto: null, categoriaGastoId: '', claseActivoId: '', cantidad: '1', costoUnitario: '', exento: false });
 
 /** Tasa de retención de honorarios por año (la API calcula la definitiva). */
 const RETENCION: Record<number, number> = { 2024: 13.75, 2025: 14.5, 2026: 15.25, 2027: 16, 2028: 17 };
@@ -32,6 +34,7 @@ export default function NuevaCompra() {
   const qc = useQueryClient();
   const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
   const categorias = useQuery({ queryKey: ['categorias-gasto'], queryFn: async () => (await api.get<CategoriaGasto[]>('/categorias-gasto')).data });
+  const clases = useClasesActivo();
   const [proveedor, setProveedor] = useState<Proveedor | null>(null);
   const [tipo, setTipo] = useState<TipoCompra>('boleta');
   const [folio, setFolio] = useState('');
@@ -54,7 +57,7 @@ export default function NuevaCompra() {
   const elegirProveedor = (p: Proveedor | null) => {
     setProveedor(p);
     // La categoría habitual del proveedor se propone para las líneas que aún no la tienen.
-    if (p?.categoriaGastoId) setLineas(lineas.map((l) => (l.producto || l.categoriaGastoId ? l : { ...l, categoriaGastoId: p.categoriaGastoId! })));
+    if (p?.categoriaGastoId) setLineas(lineas.map((l) => (l.producto || l.categoriaGastoId || l.claseActivoId ? l : { ...l, categoriaGastoId: p.categoriaGastoId! })));
   };
 
   const enviar = async (e: FormEvent) => {
@@ -67,7 +70,7 @@ export default function NuevaCompra() {
         proveedorId: proveedor.id, tipo, folio: folio ? Number(folio) : undefined, fechaEmision, sucursalId: sucursal, nota: nota.trim() || undefined,
         lineas: lineas.map((l) => ({
           descripcion: l.descripcion.trim() || l.producto?.nombre || 'Sin descripción', productoId: l.producto?.id ?? null,
-          categoriaGastoId: l.producto ? null : l.categoriaGastoId || null, cantidad: Number(l.cantidad), costoUnitario: Number(l.costoUnitario), exento: l.exento,
+          categoriaGastoId: l.producto ? null : l.categoriaGastoId || null, claseActivoId: l.producto ? null : l.claseActivoId || null, cantidad: Number(l.cantidad), costoUnitario: Number(l.costoUnitario), exento: l.exento,
         })),
       });
       await qc.invalidateQueries({ queryKey: ['compras'] });
@@ -115,12 +118,16 @@ export default function NuevaCompra() {
             <div key={i} className="linea-compra">
               <Campo etiqueta="Descripción" valor={l.descripcion} alCambiar={(descripcion) => cambiar(i, { descripcion })} maxLength={200} placeholder={l.producto?.nombre ?? ''} />
               <div>
-                <SelectorProducto etiqueta="Producto (si es mercadería)" valor={l.producto} alCambiar={(producto) => cambiar(i, { producto, categoriaGastoId: '' })} tipos={['simple', 'pesable']} />
+                <SelectorProducto etiqueta="Producto (si es mercadería)" valor={l.producto} alCambiar={(producto) => cambiar(i, { producto, categoriaGastoId: '', claseActivoId: '' })} tipos={['simple', 'pesable']} />
                 {!l.producto && (
-                  <select aria-label="Categoría de gasto" value={l.categoriaGastoId} onChange={(e) => cambiar(i, { categoriaGastoId: e.target.value })} required>
-                    <option value="">…o elige la categoría de gasto</option>
-                    {categorias.data?.map((g) => <option key={g.id} value={g.id}>{g.nombre}</option>)}
-                  </select>
+                  <SelectorClasificacion
+                    valor={{ categoriaGastoId: l.categoriaGastoId, claseActivoId: l.claseActivoId }}
+                    alCambiar={(x) => cambiar(i, x)}
+                    categorias={categorias.data}
+                    clases={clases.data}
+                    vacio="…o elige la categoría de gasto o la clase de activo"
+                    requerido
+                  />
                 )}
               </div>
               <Campo etiqueta="Cantidad" type="number" min={0.001} step="any" valor={l.cantidad} alCambiar={(cantidad) => cambiar(i, { cantidad })} required />

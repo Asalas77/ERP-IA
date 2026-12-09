@@ -37,7 +37,14 @@ import Determinacion from './paginas/contabilidad/Determinacion';
 import Diario from './paginas/contabilidad/Diario';
 import Mayor from './paginas/contabilidad/Mayor';
 import NuevoAsiento from './paginas/contabilidad/NuevoAsiento';
-import Periodos from './paginas/contabilidad/Periodos';
+import Cierre from './paginas/contabilidad/Cierre';
+import Estados from './paginas/contabilidad/Estados';
+import Mapeo from './paginas/contabilidad/Mapeo';
+import Politicas from './paginas/contabilidad/Politicas';
+import Activo from './paginas/activos/Activo';
+import Activos from './paginas/activos/Activos';
+import ClasesActivo from './paginas/activos/Clases';
+import Depreciacion from './paginas/activos/Depreciacion';
 import ResumenContable from './paginas/contabilidad/Resumen';
 import Banco from './paginas/tesoreria/Banco';
 import Cheques from './paginas/tesoreria/Cheques';
@@ -111,7 +118,16 @@ export default function App() {
         {puede('contabilidad.ver') && <Route path="contabilidad/cuentas" element={<Cuentas />} />}
         {puede('contabilidad.configurar') && <Route path="contabilidad/determinacion" element={<Determinacion />} />}
         {puede('contabilidad.configurar') && <Route path="contabilidad/centros-costo" element={<CentrosCosto />} />}
-        {puede('contabilidad.ver') && <Route path="contabilidad/periodos" element={<Periodos />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad/cierre" element={<Cierre />} />}
+        {/* «Períodos» pasó a ser la página de cierre de mes. */}
+        {puede('contabilidad.ver') && <Route path="contabilidad/periodos" element={<Navigate to="/contabilidad/cierre" replace />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad/estados" element={<Estados />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad/politicas" element={<Politicas />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad/mapeo" element={<Mapeo />} />}
+        {puede('contabilidad.ver') && <Route path="activos" element={<Activos />} />}
+        {puede('contabilidad.ver') && <Route path="activos/depreciacion" element={<Depreciacion />} />}
+        {puede('contabilidad.ver') && <Route path="activos/clases" element={<ClasesActivo />} />}
+        {puede('contabilidad.ver') && <Route path="activos/:id" element={<Activo />} />}
         {puede('contabilidad.asientos') && <Route path="contabilidad/apertura" element={<Apertura />} />}
         {puede('tesoreria.ver') && <Route path="tesoreria" element={<Tesoreria />} />}
         {puede('tesoreria.ver') && <Route path="tesoreria/cuentas/:id" element={<Banco />} />}
