@@ -36,7 +36,7 @@ interface FilaTurno {
 const MEDIOS = MEDIOS_PAGO.map((m) => m.codigo);
 
 /** Lo que el sistema espera en la caja: fondo + efectivo cobrado + ingresos - retiros, y lo cobrado con cada medio. */
-async function calcularEsperado(q: Q, turno: FilaTurno) {
+export async function calcularEsperado(q: Q, turno: Pick<FilaTurno, 'id' | 'fondo_inicial'>) {
   const porMedio = await q<{ medio: MedioPago; total: string }>(
     `SELECT p.medio, sum(p.monto) AS total FROM pagos p JOIN ventas v ON v.id = p.venta_id
       WHERE v.turno_id = $1 AND v.estado = 'pagada' GROUP BY p.medio`,

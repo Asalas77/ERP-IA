@@ -70,6 +70,10 @@ import { TesoreriaService } from './tesoreria/tesoreria.service';
 import { ImpuestosController } from './impuestos/impuestos.controller';
 import { ImpuestosService } from './impuestos/impuestos.service';
 import { RcvService } from './impuestos/rcv.service';
+import { BandejaService } from './reportes/bandeja.service';
+import { PanelService } from './reportes/panel.service';
+import { ReportesController } from './reportes/reportes.controller';
+import { ReportesService } from './reportes/reportes.service';
 
 @Module({
   imports: [JwtModule.register({})],
@@ -101,6 +105,7 @@ import { RcvService } from './impuestos/rcv.service';
     AjustesController,
     NotasController,
     TransicionController,
+    ReportesController,
   ],
   providers: [
     { provide: DbService, useFactory: crearDb },
@@ -151,6 +156,9 @@ import { RcvService } from './impuestos/rcv.service';
     IntegracionesService,
     ImpuestosService,
     RcvService,
+    ReportesService,
+    PanelService,
+    BandejaService,
     { provide: APP_GUARD, useClass: SesionGuard },
   ],
 })

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
-import { hoyEnChile, sumarDias } from '../comun/fechas';
+import { diasEntre, hoyEnChile, sumarDias } from '../comun/fechas';
 import { contabilizar } from '../contabilidad/automaticos';
 import { parsearCartola, huellas } from './cartola';
 import { ConciliacionService, movimientosCompletos, SELECT_MOVIMIENTO } from './conciliacion.service';
@@ -346,62 +346,93 @@ export class TesoreriaService {
    * cuotas de créditos y vencimientos de inversiones. `crm` queda en 0 hasta el hito del CRM.
    */
   flujo(s: Sesion, f: z.infer<typeof FlujoSchema>) {
-    const hoy = hoyEnChile();
-    const fin = sumarDias(hoy, f.dias - 1);
     return this.db.tx(s.tenantId, async (q) => {
-      await asegurarCuentasTesoreria(q, s.tenantId);
-      const cuentas = await q<{ cuenta_id: string }>(`SELECT DISTINCT cuenta_id FROM cuentas_tesoreria WHERE activa AND tipo IN ('banco', 'caja_chica', 'inversion')`);
-      const saldos = await saldosContables(q, cuentas.map((c) => c.cuenta_id));
-      const saldoInicial = [...saldos.values()].reduce((t, v) => t + v, 0);
-
-      const cobros = await q<{ fecha: string; monto: string }>(
-        `SELECT vencimiento::text AS fecha, sum(saldo) AS monto FROM ventas
-          WHERE condicion = 'credito' AND estado = 'pagada' AND estado_cobro = 'pendiente' AND saldo > 0 AND vencimiento <= $1 GROUP BY 1`,
-        [fin],
-      );
-      const pagos = await q<{ fecha: string; monto: string }>(
-        `WITH saldos AS (SELECT c.id, c.fecha_vencimiento, c.tipo, c.estado,
-                                c.total - c.retencion
-                                - COALESCE((SELECT sum(a.monto) FROM pago_aplicaciones a JOIN pagos_proveedores p ON p.id = a.pago_id
-                                             WHERE a.compra_id = c.id AND p.estado = 'vigente'), 0)
-                                - COALESCE((SELECT sum(n.total) FROM compras n WHERE n.referencia_id = c.id AND n.tipo = 'nota_credito' AND n.estado = 'aceptada'), 0) AS saldo
-                           FROM compras c)
-         SELECT fecha_vencimiento::text AS fecha, sum(saldo) AS monto FROM saldos
-          WHERE tipo <> 'nota_credito' AND estado = 'aceptada' AND saldo > 0 AND fecha_vencimiento <= $1 GROUP BY 1`,
-        [fin],
-      );
-      const cuotas = await q<{ fecha: string; monto: string }>(
-        `SELECT cc.vencimiento::text AS fecha, sum(cc.cuota) AS monto FROM credito_cuotas cc JOIN creditos_bancarios cb ON cb.id = cc.credito_id
-          WHERE cb.estado = 'vigente' AND cc.pagada_en IS NULL AND cc.vencimiento <= $1 GROUP BY 1`,
-        [fin],
-      );
-      const inversiones = await q<{ fecha: string; monto: string }>(
-        `SELECT fecha_vencimiento::text AS fecha, sum(monto_al_vencer) AS monto FROM inversiones
-          WHERE estado = 'vigente' AND fecha_vencimiento IS NOT NULL AND fecha_vencimiento <= $1 GROUP BY 1`,
-        [fin],
-      );
-      const semanas: {
-        desde: string; hasta: string; cobros: number; vencidoPorCobrar: number; pagos: number; cuotas: number; inversiones: number; crm: number; neto: number; saldo: number;
-      }[] = [];
-      for (let desde = hoy; desde <= fin; desde = sumarDias(desde, 7)) {
-        const h = sumarDias(desde, 6) < fin ? sumarDias(desde, 6) : fin;
-        semanas.push({ desde, hasta: h, cobros: 0, vencidoPorCobrar: 0, pagos: 0, cuotas: 0, inversiones: 0, crm: 0, neto: 0, saldo: 0 });
-      }
-      const semanaDe = (fecha: string) => semanas.find((w) => fecha >= w.desde && fecha <= w.hasta) ?? semanas[0];
-      for (const c of cobros) {
-        if (c.fecha < hoy) semanas[0].vencidoPorCobrar += Number(c.monto);
-        else semanaDe(c.fecha).cobros += Number(c.monto);
-      }
-      for (const p of pagos) semanaDe(p.fecha < hoy ? hoy : p.fecha).pagos += Number(p.monto);
-      for (const c of cuotas) semanaDe(c.fecha < hoy ? hoy : c.fecha).cuotas += Number(c.monto);
-      for (const i of inversiones) semanaDe(i.fecha < hoy ? hoy : i.fecha).inversiones += Number(i.monto);
-      let saldo = saldoInicial;
-      for (const w of semanas) {
-        w.neto = w.cobros + w.vencidoPorCobrar + w.inversiones + w.crm - w.pagos - w.cuotas;
-        saldo += w.neto;
-        w.saldo = saldo;
+      const { saldoInicial, dias } = await flujoDiario(q, s.tenantId, f.dias);
+      const semanas: (Omit<DiaFlujo, 'fecha'> & { desde: string; hasta: string })[] = [];
+      for (let i = 0; i < dias.length; i += 7) {
+        const grupo = dias.slice(i, i + 7);
+        const suma = (k: keyof Omit<DiaFlujo, 'fecha' | 'saldo'>) => grupo.reduce((t, d) => t + d[k], 0);
+        semanas.push({
+          desde: grupo[0].fecha, hasta: grupo[grupo.length - 1].fecha, cobros: suma('cobros'), vencidoPorCobrar: suma('vencidoPorCobrar'), pagos: suma('pagos'),
+          cuotas: suma('cuotas'), inversiones: suma('inversiones'), crm: suma('crm'), neto: suma('neto'), saldo: grupo[grupo.length - 1].saldo,
+        });
       }
       return { saldoInicial, semanas };
     });
   }
+}
+
+/** Un día del flujo de caja proyectado. */
+export interface DiaFlujo {
+  fecha: string;
+  cobros: number;
+  vencidoPorCobrar: number;
+  pagos: number;
+  cuotas: number;
+  inversiones: number;
+  crm: number;
+  neto: number;
+  /** Saldo proyectado al final del día. */
+  saldo: number;
+}
+
+/**
+ * Flujo de caja proyectado día a día, desde hoy y por `dias` días: el saldo contable de las cuentas de banco, caja chica e
+ * inversión, más los cobros esperados (lo vencido va a hoy), menos los pagos a proveedores y las cuotas de créditos
+ * (lo vencido también va a hoy), más los vencimientos de inversiones. Lo usan el flujo semanal de tesorería y el panel
+ * del dueño (hito C5.3).
+ */
+export async function flujoDiario(q: Q, tenantId: string, dias: number): Promise<{ saldoInicial: number; dias: DiaFlujo[] }> {
+  const hoy = hoyEnChile();
+  const fin = sumarDias(hoy, dias - 1);
+  await asegurarCuentasTesoreria(q, tenantId);
+  const cuentas = await q<{ cuenta_id: string }>(`SELECT DISTINCT cuenta_id FROM cuentas_tesoreria WHERE activa AND tipo IN ('banco', 'caja_chica', 'inversion')`);
+  const saldos = await saldosContables(q, cuentas.map((c) => c.cuenta_id));
+  const saldoInicial = [...saldos.values()].reduce((t, v) => t + v, 0);
+
+  const cobros = await q<{ fecha: string; monto: string }>(
+    `SELECT vencimiento::text AS fecha, sum(saldo) AS monto FROM ventas
+      WHERE condicion = 'credito' AND estado = 'pagada' AND estado_cobro = 'pendiente' AND saldo > 0 AND vencimiento <= $1 GROUP BY 1`,
+    [fin],
+  );
+  const pagos = await q<{ fecha: string; monto: string }>(
+    `WITH saldos AS (SELECT c.id, c.fecha_vencimiento, c.tipo, c.estado,
+                            c.total - c.retencion
+                            - COALESCE((SELECT sum(a.monto) FROM pago_aplicaciones a JOIN pagos_proveedores p ON p.id = a.pago_id
+                                         WHERE a.compra_id = c.id AND p.estado = 'vigente'), 0)
+                            - COALESCE((SELECT sum(n.total) FROM compras n WHERE n.referencia_id = c.id AND n.tipo = 'nota_credito' AND n.estado = 'aceptada'), 0) AS saldo
+                       FROM compras c)
+     SELECT fecha_vencimiento::text AS fecha, sum(saldo) AS monto FROM saldos
+      WHERE tipo <> 'nota_credito' AND estado = 'aceptada' AND saldo > 0 AND fecha_vencimiento <= $1 GROUP BY 1`,
+    [fin],
+  );
+  const cuotas = await q<{ fecha: string; monto: string }>(
+    `SELECT cc.vencimiento::text AS fecha, sum(cc.cuota) AS monto FROM credito_cuotas cc JOIN creditos_bancarios cb ON cb.id = cc.credito_id
+      WHERE cb.estado = 'vigente' AND cc.pagada_en IS NULL AND cc.vencimiento <= $1 GROUP BY 1`,
+    [fin],
+  );
+  const inversiones = await q<{ fecha: string; monto: string }>(
+    `SELECT fecha_vencimiento::text AS fecha, sum(monto_al_vencer) AS monto FROM inversiones
+      WHERE estado = 'vigente' AND fecha_vencimiento IS NOT NULL AND fecha_vencimiento <= $1 GROUP BY 1`,
+    [fin],
+  );
+  const lista: DiaFlujo[] = [];
+  for (let fecha = hoy; fecha <= fin; fecha = sumarDias(fecha, 1)) {
+    lista.push({ fecha, cobros: 0, vencidoPorCobrar: 0, pagos: 0, cuotas: 0, inversiones: 0, crm: 0, neto: 0, saldo: 0 });
+  }
+  const dia = (fecha: string) => lista[Math.max(0, Math.min(lista.length - 1, diasEntre(hoy, fecha)))];
+  for (const c of cobros) {
+    if (c.fecha < hoy) lista[0].vencidoPorCobrar += Number(c.monto);
+    else dia(c.fecha).cobros += Number(c.monto);
+  }
+  for (const p of pagos) dia(p.fecha).pagos += Number(p.monto);
+  for (const c of cuotas) dia(c.fecha).cuotas += Number(c.monto);
+  for (const i of inversiones) dia(i.fecha).inversiones += Number(i.monto);
+  let saldo = saldoInicial;
+  for (const d of lista) {
+    d.neto = d.cobros + d.vencidoPorCobrar + d.inversiones + d.crm - d.pagos - d.cuotas;
+    saldo += d.neto;
+    d.saldo = saldo;
+  }
+  return { saldoInicial, dias: lista };
 }

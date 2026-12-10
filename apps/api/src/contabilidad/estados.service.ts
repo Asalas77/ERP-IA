@@ -102,7 +102,7 @@ interface Par {
 }
 
 /** El mismo día del año anterior (el 29 de febrero pasa al 28). */
-function haceUnAnio(fecha: string): string {
+export function haceUnAnio(fecha: string): string {
   const anio = Number(fecha.slice(0, 4)) - 1;
   const md = fecha.slice(5);
   return md === '02-29' ? `${anio}-02-28` : `${anio}-${md}`;

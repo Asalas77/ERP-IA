@@ -69,6 +69,9 @@ import F29Lista from './paginas/impuestos/F29Lista';
 import Honorarios from './paginas/impuestos/Honorarios';
 import LibrosImpuestos from './paginas/impuestos/Libros';
 import Rcv from './paginas/impuestos/Rcv';
+import Bandeja from './paginas/reportes/Bandeja';
+import Indicadores from './paginas/reportes/Indicadores';
+import Margen from './paginas/reportes/Margen';
 import ConfigRoles from './paginas/config/Roles';
 import ConfigSucursales from './paginas/config/Sucursales';
 import ConfigUsuarios from './paginas/config/Usuarios';
@@ -95,6 +98,10 @@ export default function App() {
       <Route element={<Layout />}>
         <Route index element={<Inicio />} />
         <Route path="nueva-empresa" element={<NuevaEmpresa />} />
+        {puede('reportes.ver') && <Route path="reportes/indicadores" element={<Indicadores />} />}
+        {puede('reportes.ver') && <Route path="reportes/margen" element={<Margen />} />}
+        {/* La bandeja solo exige sesión: la API filtra las empresas donde el rol tiene contabilidad.ver. */}
+        <Route path="reportes/bandeja" element={<Bandeja />} />
         <Route path="productos" element={<Productos />} />
         <Route path="productos/categorias" element={<Categorias />} />
         <Route path="productos/modificadores" element={<Modificadores />} />

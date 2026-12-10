@@ -1,7 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../auth';
 import { nombreRubro } from '../formato';
+import { consultaBandeja } from '../paginas/reportes/Bandeja';
 import {
   IconoBalanza,
   IconoCaja,
@@ -32,10 +34,20 @@ interface ItemMenu {
   exacto?: boolean;
   /** Si se indica, el ítem solo aparece en empresas de esos rubros. */
   rubros?: string[];
+  /** La bandeja del contador no depende del rol en la empresa activa, sino de las demás empresas del usuario. */
+  bandeja?: boolean;
 }
 
 const MENU: { grupo?: string; items: ItemMenu[] }[] = [
   { items: [{ a: '/', texto: 'Inicio', icono: <IconoInicio /> }] },
+  {
+    grupo: 'Reportes',
+    items: [
+      { a: '/reportes/indicadores', texto: 'Indicadores', icono: <IconoBalanza />, permiso: 'reportes.ver' },
+      { a: '/reportes/margen', texto: 'Margen por producto', icono: <IconoEtiqueta />, permiso: 'reportes.ver' },
+      { a: '/reportes/bandeja', texto: 'Bandeja del contador', icono: <IconoHistorial />, bandeja: true },
+    ],
+  },
   {
     grupo: 'Ventas',
     items: [
@@ -148,6 +160,10 @@ export default function Layout() {
   const [menuAbierto, setMenuAbierto] = useState(false);
   const ubicacion = useLocation();
   useEffect(() => setMenuAbierto(false), [ubicacion.pathname]);
+  // Con contabilidad.ver en la empresa activa basta; si no, y hay otras empresas, se pregunta a la bandeja (una vez).
+  const verContabilidad = puede('contabilidad.ver');
+  const bandeja = useQuery({ ...consultaBandeja, enabled: !!yo && !verContabilidad && yo.empresas.length > 1, retry: false });
+  const verBandeja = verContabilidad || (bandeja.data?.empresas.length ?? 0) > 0;
   if (!yo) return null;
 
   const empresa = yo.empresa;
@@ -162,7 +178,7 @@ export default function Layout() {
         </Link>
         <nav>
           {MENU.map((g, i) => {
-            const visibles = g.items.filter((it) => (!it.permiso || puede(it.permiso)) && (!it.rubros || it.rubros.includes(empresa.rubro)));
+            const visibles = g.items.filter((it) => (!it.permiso || puede(it.permiso)) && (!it.bandeja || verBandeja) && (!it.rubros || it.rubros.includes(empresa.rubro)));
             if (!visibles.length) return null;
             return (
               <div key={g.grupo ?? i} className="menu-grupo">

@@ -6,6 +6,7 @@ import { Aviso } from '../componentes/Campos';
 import { IconoCheck } from '../componentes/Iconos';
 import { cantidad, nombreRubro, plural, primerNombre, rutVisible } from '../formato';
 import type { AlertaStock, Miembro, Sucursal } from '../tipos';
+import PanelDueno from './reportes/PanelDueno';
 
 interface Paso {
   titulo: string;
@@ -17,6 +18,8 @@ interface Paso {
 
 export default function Inicio() {
   const { yo, puede } = useAuth();
+  // Con reportes.ver, el panel del negocio ocupa la parte de arriba: ya trae las alertas de documentos y de stock.
+  const conPanel = puede('reportes.ver');
   const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
   const puedeEquipo = puede('usuarios.gestionar');
   const miembros = useQuery({
@@ -31,12 +34,12 @@ export default function Inicio() {
   const alertas = useQuery({
     queryKey: ['alertas-stock'],
     queryFn: async () => (await api.get<AlertaStock[]>('/stock/alertas')).data,
-    enabled: puede('stock.ajustar'),
+    enabled: puede('stock.ajustar') && !conPanel,
   });
   const alertasDocumentos = useQuery({
     queryKey: ['documentos', 'alertas'],
     queryFn: async () => (await api.get<{ porEmitir: number; rechazados: number }>('/documentos/alertas')).data,
-    enabled: puede('documentos.leer'),
+    enabled: puede('documentos.leer') && !conPanel,
   });
   const alertasIntegraciones = useQuery({
     queryKey: ['integraciones', 'alertas'],
@@ -82,9 +85,34 @@ export default function Inicio() {
     },
   ];
   const hechos = pasos.filter((p) => p.hecho).length;
+  const completa = hechos === pasos.length;
+
+  const puestaEnMarcha = (
+    <>
+      <div className="progreso" role="progressbar" aria-label="Avance de la puesta en marcha" aria-valuemin={0} aria-valuemax={pasos.length} aria-valuenow={hechos}>
+        <span style={{ width: `${(hechos / pasos.length) * 100}%` }} />
+      </div>
+      <ol className="pasos">
+        {pasos.map((p) => (
+          <li key={p.titulo} className={p.hecho ? 'hecho' : p.proximamente ? 'pronto' : ''}>
+            <span className="paso-marca" aria-hidden="true">{p.hecho ? <IconoCheck tam={16} /> : null}</span>
+            <div className="paso-texto">
+              <strong>{p.titulo}</strong>
+              <small>{p.detalle}</small>
+            </div>
+            {p.proximamente ? (
+              <span className="insignia neutra">Próximamente</span>
+            ) : p.enlace ? (
+              <Link to={p.enlace} className="boton secundario chico">{p.hecho ? 'Revisar' : 'Empezar'}</Link>
+            ) : null}
+          </li>
+        ))}
+      </ol>
+    </>
+  );
 
   return (
-    <div className="pagina">
+    <div className={`pagina${conPanel ? ' pagina-ancha' : ''}`}>
       <header className="pagina-encabezado">
         <h1>Hola, {primerNombre(yo.usuario.nombre)}</h1>
         <p className="tenue">
@@ -98,7 +126,7 @@ export default function Inicio() {
         </Aviso>
       )}
 
-      {problemas > 0 && (
+      {!conPanel && problemas > 0 && (
         <Aviso tipo="error">
           {alertasDocumentos.data!.porEmitir > 0 && `${plural(alertasDocumentos.data!.porEmitir, 'documento')} sin folio hace más de 10 minutos. `}
           {alertasDocumentos.data!.rechazados > 0 && `${plural(alertasDocumentos.data!.rechazados, 'documento rechazado', 'documentos rechazados')} por el SII. `}
@@ -113,33 +141,30 @@ export default function Inicio() {
         </Aviso>
       )}
 
-      <section className="tarjeta">
-        <div className="tarjeta-encabezado">
-          <h2>Puesta en marcha</h2>
-          <span className="tenue">{hechos} de {pasos.length} listos</span>
-        </div>
-        <div className="progreso" role="progressbar" aria-valuemin={0} aria-valuemax={pasos.length} aria-valuenow={hechos}>
-          <span style={{ width: `${(hechos / pasos.length) * 100}%` }} />
-        </div>
-        <ol className="pasos">
-          {pasos.map((p) => (
-            <li key={p.titulo} className={p.hecho ? 'hecho' : p.proximamente ? 'pronto' : ''}>
-              <span className="paso-marca" aria-hidden="true">{p.hecho ? <IconoCheck tam={16} /> : null}</span>
-              <div className="paso-texto">
-                <strong>{p.titulo}</strong>
-                <small>{p.detalle}</small>
-              </div>
-              {p.proximamente ? (
-                <span className="insignia neutra">Próximamente</span>
-              ) : p.enlace ? (
-                <Link to={p.enlace} className="boton secundario chico">{p.hecho ? 'Revisar' : 'Empezar'}</Link>
-              ) : null}
-            </li>
-          ))}
-        </ol>
-      </section>
+      {conPanel ? (
+        <>
+          <PanelDueno />
+          {/* La puesta en marcha queda plegada abajo mientras no esté completa. */}
+          {!completa && (
+            <details className="tarjeta puesta-plegada">
+              <summary>
+                Puesta en marcha <span className="tenue chico">· {hechos} de {pasos.length} listos</span>
+              </summary>
+              {puestaEnMarcha}
+            </details>
+          )}
+        </>
+      ) : (
+        <section className="tarjeta">
+          <div className="tarjeta-encabezado">
+            <h2>Puesta en marcha</h2>
+            <span className="tenue">{hechos} de {pasos.length} listos</span>
+          </div>
+          {puestaEnMarcha}
+        </section>
+      )}
 
-      {alertas.data && alertas.data.length > 0 && (
+      {!conPanel && alertas.data && alertas.data.length > 0 && (
         <section className="tarjeta">
           <div className="tarjeta-encabezado">
             <h2>Stock bajo el mínimo</h2>

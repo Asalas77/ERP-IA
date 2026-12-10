@@ -1,7 +1,7 @@
 import { normalizarRut } from '@erpia/dominio';
 import { Q } from '../comun/db.service';
 import { sumarDias } from '../comun/fechas';
-import type { CompraF29, VentaF29 } from './f29';
+import { CompraF29, EntradaF29, LineaF29, montoDe, periodoAnterior, VentaF29 } from './f29';
 
 /**
  * Lectura de las ventas y compras de un período tributario (AAAA-MM), compartida por los libros, el F29 y la
@@ -187,4 +187,34 @@ export function comprasF29(compras: CompraDoc[]): CompraF29[] {
     id: c.id, tipo: c.tipo, tipoDte: c.tipoDte, folio: c.folio, neto: c.neto, exento: c.exento, iva: c.iva, ivaNoRecuperable: c.ivaNoRecuperable,
     retencion: c.retencion, total: c.total, activoFijo: c.activoFijo,
   }));
+}
+
+/**
+ * Datos del período para el cálculo del F29. `manual`: remanente ingresado a mano (null si no hay). Lo usan la propuesta
+ * de F29 y el IVA estimado del panel del dueño (hito C5.3), que calcula sin guardar nada.
+ */
+export async function entradaF29(q: Q, tenantId: string, periodo: string, manual: number | null): Promise<EntradaF29> {
+  const [t] = await q<{ tasa_ppm: string; rubro: string }>(`SELECT tasa_ppm, rubro FROM tenants WHERE id = $1`, [tenantId]);
+  const anterior = periodoAnterior(periodo);
+  const [decAnterior] = await q<{ lineas: LineaF29[] }>(
+    `SELECT lineas FROM declaraciones WHERE formulario = 'F29' AND periodo = $1 AND estado <> 'rectificada'
+      ORDER BY CASE estado WHEN 'borrador' THEN 1 ELSE 0 END LIMIT 1`,
+    [anterior],
+  );
+  const utm = new Map(
+    (await q<{ periodo: string; valor: string }>(`SELECT periodo, valor FROM utm_empresa WHERE periodo = ANY($1::text[])`, [[periodo, anterior]])).map((u) => [u.periodo, Number(u.valor)]),
+  );
+  return {
+    periodo,
+    tasaPpm: Number(t.tasa_ppm),
+    rubro: t.rubro,
+    ventas: ventasF29(await ventasDelPeriodo(q, periodo)),
+    compras: comprasF29(await comprasDelPeriodo(q, periodo, ['aceptada'])),
+    remanente: {
+      anterior: decAnterior ? { periodo: anterior, monto77: montoDe(decAnterior.lineas, 77) } : null,
+      utmActual: utm.get(periodo) ?? null,
+      utmAnterior: utm.get(anterior) ?? null,
+      manual,
+    },
+  };
 }

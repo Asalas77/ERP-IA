@@ -9,7 +9,7 @@ import { ApiSiiCliente, ErrorApiSii } from '../facturacion/api-sii.cliente';
 import { FacturacionService } from '../facturacion/facturacion.service';
 import { TrabajosService } from '../trabajos/trabajos.service';
 import { TrabajosWorker } from '../trabajos/trabajos.worker';
-import { comprasDelPeriodo, comprasF29, PERIODO, ventasDelPeriodo, ventasF29 } from './datos';
+import { comprasDelPeriodo, entradaF29, PERIODO, ventasDelPeriodo } from './datos';
 import { calcularF29, EntradaF29, LineaF29, montoDe, periodoAnterior } from './f29';
 import { Libro, libroCompras, libroCsv, libroVentas, TipoLibro } from './libros';
 
@@ -397,30 +397,8 @@ export class ImpuestosService implements OnApplicationBootstrap {
   }
 
   /** Datos del período para el cálculo. `manual`: remanente ingresado a mano (null si no hay). */
-  private async entrada(q: Q, tenantId: string, periodo: string, manual: number | null): Promise<EntradaF29> {
-    const [t] = await q<{ tasa_ppm: string; rubro: string }>(`SELECT tasa_ppm, rubro FROM tenants WHERE id = $1`, [tenantId]);
-    const anterior = periodoAnterior(periodo);
-    const [decAnterior] = await q<{ lineas: LineaF29[] }>(
-      `SELECT lineas FROM declaraciones WHERE formulario = 'F29' AND periodo = $1 AND estado <> 'rectificada'
-        ORDER BY CASE estado WHEN 'borrador' THEN 1 ELSE 0 END LIMIT 1`,
-      [anterior],
-    );
-    const utm = new Map(
-      (await q<{ periodo: string; valor: string }>(`SELECT periodo, valor FROM utm_empresa WHERE periodo = ANY($1::text[])`, [[periodo, anterior]])).map((u) => [u.periodo, Number(u.valor)]),
-    );
-    return {
-      periodo,
-      tasaPpm: Number(t.tasa_ppm),
-      rubro: t.rubro,
-      ventas: ventasF29(await ventasDelPeriodo(q, periodo)),
-      compras: comprasF29(await comprasDelPeriodo(q, periodo, ['aceptada'])),
-      remanente: {
-        anterior: decAnterior ? { periodo: anterior, monto77: montoDe(decAnterior.lineas, 77) } : null,
-        utmActual: utm.get(periodo) ?? null,
-        utmAnterior: utm.get(anterior) ?? null,
-        manual,
-      },
-    };
+  private entrada(q: Q, tenantId: string, periodo: string, manual: number | null): Promise<EntradaF29> {
+    return entradaF29(q, tenantId, periodo, manual);
   }
 
   /**
