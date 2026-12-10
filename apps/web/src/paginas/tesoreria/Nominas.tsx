@@ -71,7 +71,7 @@ export default function Nominas() {
   );
 }
 
-type CompraConProveedor = Compra & { proveedorNombre: string; proveedorRut: string };
+type CompraConProveedor = Compra & { proveedorNombre: string; proveedorRut: string | null };
 
 function NuevaNomina({ alCerrar, alCrear }: { alCerrar(): void; alCrear(id: string): Promise<void> }) {
   // Las compras por pagar se traen por proveedor, igual que en Cuentas por pagar.

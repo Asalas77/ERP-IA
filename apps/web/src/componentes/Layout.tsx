@@ -111,6 +111,7 @@ const MENU: { grupo?: string; items: ItemMenu[] }[] = [
       { a: '/contabilidad/politicas', texto: 'Políticas contables', icono: <IconoEscudo />, permiso: 'contabilidad.ver' },
       { a: '/contabilidad/mapeo', texto: 'Mapeo a estados', icono: <IconoTuerca />, permiso: 'contabilidad.ver' },
       { a: '/contabilidad/ajustes', texto: 'Ajustes IFRS', icono: <IconoBalanza />, permiso: 'contabilidad.ver' },
+      { a: '/contabilidad/diferencias-cambio', texto: 'Diferencias de cambio', icono: <IconoBalanza />, permiso: 'contabilidad.ver' },
       { a: '/contabilidad/ingresos-diferidos', texto: 'Ingresos diferidos', icono: <IconoCalendario />, permiso: 'contabilidad.ver' },
       { a: '/contabilidad/notas', texto: 'Notas a los estados', icono: <IconoLibro />, permiso: 'contabilidad.ver' },
       { a: '/contabilidad/transicion', texto: 'Transición a IFRS', icono: <IconoEscudo />, permiso: 'contabilidad.ver' },
@@ -139,6 +140,7 @@ const MENU: { grupo?: string; items: ItemMenu[] }[] = [
     items: [
       { a: '/configuracion/empresa', texto: 'Empresa', icono: <IconoEmpresa /> },
       { a: '/configuracion/sucursales', texto: 'Sucursales y cajas', icono: <IconoSucursal /> },
+      { a: '/configuracion/monedas', texto: 'Monedas y tipos de cambio', icono: <IconoEtiqueta /> },
       { a: '/configuracion/facturacion', texto: 'Facturación electrónica', icono: <IconoEscudo />, permiso: 'configuracion.editar' },
       { a: '/configuracion/usuarios', texto: 'Usuarios', icono: <IconoUsuarios />, permiso: 'usuarios.gestionar' },
       { a: '/configuracion/roles', texto: 'Roles y permisos', icono: <IconoEscudo />, permiso: 'usuarios.gestionar' },

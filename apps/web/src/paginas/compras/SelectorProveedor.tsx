@@ -1,8 +1,7 @@
 import { useEffect, useId, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '../../api';
-import { rutVisible } from '../../formato';
-import type { Proveedor } from './tipos';
+import { identificacionProveedor, type Proveedor } from './tipos';
 
 /** Busca y elige un proveedor por nombre o RUT. */
 export function SelectorProveedor({ valor, alCambiar }: { valor: Proveedor | null; alCambiar(p: Proveedor | null): void }) {
@@ -24,7 +23,7 @@ export function SelectorProveedor({ valor, alCambiar }: { valor: Proveedor | nul
       <div className="campo">
         <span className="etiqueta">Proveedor</span>
         <div className="elegido-linea">
-          <strong>{valor.razonSocial}</strong> <span className="tenue chico">{rutVisible(valor.rut)}</span>
+          <strong>{valor.razonSocial}</strong> <span className="tenue chico">{identificacionProveedor(valor)}</span>
           <button type="button" className="boton fantasma chico" onClick={() => alCambiar(null)}>Cambiar</button>
         </div>
       </div>
@@ -40,7 +39,7 @@ export function SelectorProveedor({ valor, alCambiar }: { valor: Proveedor | nul
             resultados.data.map((p) => (
               <li key={p.id}>
                 <button type="button" onClick={() => { alCambiar(p); setTexto(''); }}>
-                  {p.razonSocial} <span className="tenue chico">{rutVisible(p.rut)}</span>
+                  {p.razonSocial} <span className="tenue chico">{identificacionProveedor(p)}</span>
                 </button>
               </li>
             ))

@@ -203,7 +203,7 @@ function aOrden(o: Record<string, any>) {
     id: o.id as string,
     numero: Number(o.numero),
     estado: o.estado as string,
-    proveedor: { id: o.proveedor_id as string, rut: normalizarRut({ cuerpo: o.rut, dv: o.dv }), razonSocial: o.razon_social as string },
+    proveedor: { id: o.proveedor_id as string, rut: o.rut === null ? null : normalizarRut({ cuerpo: o.rut, dv: o.dv }), razonSocial: o.razon_social as string },
     sucursal: { id: o.sucursal_id as string, nombre: o.sucursal as string },
     fechaEntrega: fechaIso(o.fecha_entrega),
     nota: o.nota as string | null,

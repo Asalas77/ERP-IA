@@ -11,8 +11,8 @@ import {
   ProtestarSchema, RendicionSchema, RendirSchema, RescatarSchema,
 } from './operaciones.service';
 import {
-  ActualizarCuentaSchema, CartolaSchema, ConciliacionInformeSchema, CuentaTesoreriaSchema, FlujoSchema, ListarMovimientosSchema, MovimientoManualSchema,
-  TesoreriaService,
+  ActualizarCuentaSchema, CartolaSchema, ConciliacionInformeSchema, CuentaTesoreriaSchema, FlujoSchema, ListarMovimientosSchema, ListarTraspasosSchema,
+  MovimientoManualSchema, TesoreriaService, TraspasoSchema,
 } from './tesoreria.service';
 
 const NumeroCuota = z.coerce.number().int().min(1).max(480);
@@ -67,6 +67,21 @@ export class TesoreriaController {
   @Cuerpo(MovimientoManualSchema)
   movimientoManual(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.tesoreria.movimientoManual(s, parsearId(id), MovimientoManualSchema.parse(cuerpo));
+  }
+
+  /** Hito C7.1: traspasos entre cuentas (por ejemplo, compra o venta de dólares). */
+  @Requiere('tesoreria.ver')
+  @Get('traspasos')
+  @Consulta(ListarTraspasosSchema)
+  traspasos(@SesionActual() s: Sesion, @Query() consulta: unknown) {
+    return this.tesoreria.traspasos(s, ListarTraspasosSchema.parse(consulta));
+  }
+
+  @Requiere('tesoreria.gestionar')
+  @Post('traspasos')
+  @Cuerpo(TraspasoSchema)
+  crearTraspaso(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.tesoreria.crearTraspaso(s, TraspasoSchema.parse(cuerpo));
   }
 
   @Requiere('tesoreria.conciliar')

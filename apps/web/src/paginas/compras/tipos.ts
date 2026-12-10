@@ -1,6 +1,8 @@
 /** Tipos y textos del módulo de compras: documentos de proveedores, órdenes de compra y pagos. */
+import { rutVisible, type CodigoMoneda } from '../../formato';
 
-export type TipoCompra = 'factura' | 'factura_exenta' | 'factura_compra' | 'nota_debito' | 'nota_credito' | 'boleta_honorarios' | 'boleta' | 'sin_documento';
+export type TipoCompra =
+  | 'factura' | 'factura_exenta' | 'factura_compra' | 'nota_debito' | 'nota_credito' | 'boleta_honorarios' | 'boleta' | 'sin_documento' | 'factura_extranjera';
 
 export const TIPOS_COMPRA: { valor: TipoCompra; texto: string; ayuda: string }[] = [
   { valor: 'factura', texto: 'Factura', ayuda: 'Precios netos, sin IVA' },
@@ -13,7 +15,10 @@ export const TIPOS_COMPRA: { valor: TipoCompra; texto: string; ayuda: string }[]
   { valor: 'sin_documento', texto: 'Sin documento', ayuda: 'Compra informal, sin respaldo tributario' },
 ];
 
-export const nombreTipo = (t: string) => TIPOS_COMPRA.find((x) => x.valor === t)?.texto ?? t;
+/** Solo para proveedores extranjeros: sin DTE ni IVA, en la moneda del proveedor (hito C7.1). */
+export const TIPO_FACTURA_EXTRANJERA = { valor: 'factura_extranjera' as const, texto: 'Factura extranjera', ayuda: 'Sin IVA; montos en la moneda del documento' };
+
+export const nombreTipo = (t: string) => (t === TIPO_FACTURA_EXTRANJERA.valor ? TIPO_FACTURA_EXTRANJERA.texto : TIPOS_COMPRA.find((x) => x.valor === t)?.texto ?? t);
 export const nombreCompra = (t: string, folio: number | null) => `${nombreTipo(t)}${folio ? ` N° ${folio}` : ''}`;
 
 type Tono = 'exito' | 'neutra' | 'practica' | 'peligro';
@@ -37,7 +42,13 @@ export const MEDIOS_PAGO: Record<string, string> = { transferencia: 'Transferenc
 
 export interface Proveedor {
   id: string;
-  rut: string;
+  /** null para los proveedores extranjeros. */
+  rut: string | null;
+  extranjero?: boolean;
+  /** ISO-2, para los extranjeros. */
+  pais?: string | null;
+  identificadorFiscal?: string | null;
+  moneda?: CodigoMoneda;
   razonSocial: string;
   giro: string | null;
   direccion: string | null;
@@ -60,8 +71,26 @@ export interface CategoriaGasto {
 
 export interface ProveedorCorto {
   id: string;
-  rut: string;
+  rut: string | null;
   razonSocial: string;
+  extranjero?: boolean;
+  pais?: string | null;
+  identificadorFiscal?: string | null;
+  moneda?: CodigoMoneda;
+}
+
+/** Países más comunes para proveedores extranjeros (ISO-2). */
+export const PAISES: Record<string, string> = {
+  US: 'Estados Unidos', CN: 'China', DE: 'Alemania', ES: 'España', AR: 'Argentina', BR: 'Brasil', PE: 'Perú', MX: 'México', CO: 'Colombia',
+  UY: 'Uruguay', PY: 'Paraguay', BO: 'Bolivia', EC: 'Ecuador', CA: 'Canadá', GB: 'Reino Unido', FR: 'Francia', IT: 'Italia', NL: 'Países Bajos',
+  CH: 'Suiza', SE: 'Suecia', JP: 'Japón', KR: 'Corea del Sur', TW: 'Taiwán', IN: 'India', VN: 'Vietnam', AU: 'Australia',
+};
+export const nombrePais = (codigo: string | null | undefined) => (codigo ? PAISES[codigo] ?? codigo : '');
+
+/** RUT para los chilenos; país e identificador fiscal para los extranjeros. */
+export function identificacionProveedor(p: { rut: string | null; extranjero?: boolean; pais?: string | null; identificadorFiscal?: string | null }): string {
+  if (p.rut) return rutVisible(p.rut);
+  return [nombrePais(p.pais) || 'Extranjero', p.identificadorFiscal].filter(Boolean).join(' · ');
 }
 
 export interface Compra {
@@ -79,6 +108,13 @@ export interface Compra {
   retencion: number;
   total: number;
   saldo?: number;
+  /** Moneda del documento (C7.1). Sin informar o CLP: en pesos, como siempre. */
+  moneda?: CodigoMoneda;
+  tipoCambio?: number | null;
+  netoOrigen?: number | null;
+  exentoOrigen?: number | null;
+  totalOrigen?: number | null;
+  saldoOrigen?: number | null;
   origen: 'api_sii' | 'manual';
   estado: string;
   estadoSii: string | null;
@@ -107,6 +143,8 @@ export interface LineaCompra {
   cantidad: number;
   factor: number;
   costoUnitario: number;
+  /** Precio unitario en la moneda del documento (C7.1). */
+  costoUnitarioOrigen?: number | null;
   total: number;
   exento: boolean;
 }
@@ -122,7 +160,7 @@ export interface DocumentoCorto {
 export interface CompraDetalle extends Omit<Compra, 'proveedor'> {
   proveedor: Proveedor;
   lineas: LineaCompra[];
-  pagos: { id: string; numero: number; fecha: string; medio: string; monto: number }[];
+  pagos: { id: string; numero: number; fecha: string; medio: string; monto: number; moneda?: CodigoMoneda; montoOrigen?: number | null; tipoCambio?: number | null }[];
   notas: DocumentoCorto[];
   referencia: DocumentoCorto | null;
   cruce: {
@@ -172,7 +210,18 @@ export const TRAMOS: { clave: Tramo; texto: string }[] = [
 
 export interface CuentasPorPagar {
   totales: { saldo: number; vencido: number; venceEstaSemana: number; tramos: Record<Tramo, number> };
-  proveedores: { proveedor: ProveedorCorto; saldo: number; vencido: number; proximoVencimiento: string | null; tramos: Record<Tramo, number> }[];
+  proveedores: {
+    proveedor: ProveedorCorto;
+    saldo: number;
+    vencido: number;
+    proximoVencimiento: string | null;
+    tramos: Record<Tramo, number>;
+    /** Saldo en la moneda de origen, para los proveedores en moneda extranjera (C7.1). */
+    moneda?: CodigoMoneda;
+    saldoOrigen?: number | null;
+    /** Si el proveedor tiene documentos en varias monedas. */
+    saldosOrigen?: { moneda: CodigoMoneda; saldo: number }[];
+  }[];
 }
 
 export interface Pago {
@@ -181,6 +230,10 @@ export interface Pago {
   fecha: string;
   medio: string;
   monto: number;
+  moneda?: CodigoMoneda;
+  montoOrigen?: number | null;
+  tipoCambio?: number | null;
+  diferenciaCambio?: number | null;
   referencia: string | null;
   nota: string | null;
   estado: string;

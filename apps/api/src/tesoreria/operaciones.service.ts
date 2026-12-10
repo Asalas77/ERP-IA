@@ -9,6 +9,9 @@ import { contabilizar } from '../contabilidad/automaticos';
 import { Determinacion } from '../contabilidad/motor';
 import { asegurarPlan } from '../contabilidad/plan';
 import { bancoPorDefecto, cuentaOBanco, cuentaTesoreria } from './cuentas';
+import { aPesos, datosMoneda, Moneda } from '@erpia/dominio';
+import { partePesos, valoresCreditos } from '../monedas/saldos';
+import { nombreCorto, tipoCambioDe } from '../monedas/tipos-cambio';
 
 const Fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const Monto = z.number().int().positive().max(1e13);
@@ -46,13 +49,22 @@ export const CreditoSchema = z.object({
   cuentaTesoreriaId: z.string().uuid(),
   banco: z.string().trim().min(2).max(60),
   numero: z.string().trim().max(30).nullish().transform((v) => v || null),
-  capital: Monto,
+  /** En la moneda del crédito (en pesos, sin decimales). */
+  capital: z.number().positive().max(1e13),
+  /** Hito C7.1: crédito en pesos, en UF (CLF) o en dólares. */
+  moneda: z.enum(['CLP', 'CLF', 'USD']).default('CLP'),
+  /** Valor de la UF o del dólar al desembolso; por defecto, el vigente a la fecha de inicio. */
+  tipoCambio: z.number().positive().max(1e11).optional(),
   tasaMensual: z.number().min(0).max(100),
   cuotas: z.number().int().min(1).max(480),
   fechaInicio: Fecha,
   diaPago: z.number().int().min(1).max(28),
 });
-export const PagarCuotaSchema = z.object({ fecha: Fecha.optional() });
+export const PagarCuotaSchema = z.object({
+  fecha: Fecha.optional(),
+  /** Créditos en UF o dólares: valor del día del pago; por defecto, el vigente. */
+  tipoCambio: z.number().positive().max(1e11).optional(),
+});
 
 export const InversionSchema = z.object({
   cuentaTesoreriaId: z.string().uuid(),
@@ -68,17 +80,22 @@ export const RescatarSchema = z.object({ fecha: Fecha.optional(), montoRecibido:
 const asientoDe = async (q: Q, origen: string, origenId: string): Promise<string | null> =>
   (await q<{ id: string }>(`SELECT id FROM asientos WHERE origen = $1 AND origen_id = $2 AND vigente AND tipo <> 'reversa' LIMIT 1`, [origen, origenId]))[0]?.id ?? null;
 
-/** Tabla de amortización francesa (cuota fija). La última cuota absorbe el redondeo. */
-export function tablaFrancesa(capital: number, tasaMensual: number, cuotas: number): { numero: number; capital: number; interes: number; cuota: number }[] {
+/**
+ * Tabla de amortización francesa (cuota fija). La última cuota absorbe el redondeo. Con `decimales` (hito C7.1: 4 en
+ * UF, 2 en dólares) se calcula en la moneda de origen; en pesos (0 decimales) es la de siempre.
+ */
+export function tablaFrancesa(capital: number, tasaMensual: number, cuotas: number, decimales = 0): { numero: number; capital: number; interes: number; cuota: number }[] {
+  const f = 10 ** decimales;
+  const r = (n: number) => Math.round(n * f) / f;
   const i = tasaMensual / 100;
   const fija = i === 0 ? capital / cuotas : (capital * i) / (1 - Math.pow(1 + i, -cuotas));
   let saldo = capital;
   const tabla = [];
   for (let n = 1; n <= cuotas; n++) {
-    const interes = Math.round(saldo * i);
-    const amortiza = n === cuotas ? saldo : Math.min(saldo, Math.max(0, Math.round(fija) - interes));
-    saldo -= amortiza;
-    tabla.push({ numero: n, capital: amortiza, interes, cuota: amortiza + interes });
+    const interes = r(saldo * i);
+    const amortiza = n === cuotas ? saldo : Math.min(saldo, Math.max(0, r(r(fija) - interes)));
+    saldo = r(saldo - amortiza);
+    tabla.push({ numero: n, capital: amortiza, interes, cuota: r(amortiza + interes) });
   }
   return tabla;
 }
@@ -432,12 +449,16 @@ export class OperacionesTesoreriaService {
       [ids],
     );
     const porId = new Map(filas.map((c) => [c.id as string, c]));
+    const valores = await valoresCreditos(q, filas.filter((c) => c.moneda !== 'CLP').map((c) => c.id as string), '9999-12-31');
     return ids
       .map((id) => porId.get(id))
       .filter((c): c is Record<string, any> => Boolean(c))
       .map((c) => {
         const propias = cuotas.filter((x) => x.credito_id === c.id);
         const pagadas = propias.filter((x) => x.pagada);
+        const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+        const enMoneda = c.moneda && c.moneda !== 'CLP';
+        const valor = valores.get(c.id as string);
         return {
           id: c.id as string,
           cuentaTesoreria: { id: c.cuenta_tesoreria_id as string, nombre: c.cuenta_nombre as string },
@@ -450,7 +471,12 @@ export class OperacionesTesoreriaService {
           diaPago: Number(c.dia_pago),
           estado: c.estado as string,
           cuotasPagadas: pagadas.length,
-          saldoCapital: Number(c.capital) - pagadas.reduce((t, x) => t + Number(x.capital), 0),
+          // En UF o dólares, el valor registrado del capital (con los ajustes mensuales registrados).
+          saldoCapital: valor ? valor.saldoPesos : Number(c.capital) - pagadas.reduce((t, x) => t + Number(x.capital), 0),
+          moneda: (c.moneda ?? 'CLP') as Moneda,
+          capitalOrigen: num(c.capital_origen),
+          tipoCambio: num(c.tipo_cambio),
+          saldoCapitalOrigen: enMoneda ? (valor?.saldoOrigen ?? null) : null,
           proximoVencimiento: (propias.find((x) => !x.pagada)?.venc ?? null) as string | null,
           asientoId: desembolsos.find((a) => a.origen_id === c.id)?.id ?? null,
           cuotas: propias.map((x) => ({
@@ -461,6 +487,11 @@ export class OperacionesTesoreriaService {
             cuota: Number(x.cuota),
             pagadaEn: (x.pagada ?? null) as string | null,
             asientoId: (x.pago_asiento_id ?? null) as string | null,
+            capitalOrigen: num(x.capital_origen),
+            interesOrigen: num(x.interes_origen),
+            cuotaOrigen: num(x.cuota_origen),
+            tipoCambio: num(x.tipo_cambio),
+            reajuste: Number(x.reajuste ?? 0),
           })),
         };
       });
@@ -469,22 +500,43 @@ export class OperacionesTesoreriaService {
   crearCredito(s: Sesion, d: z.infer<typeof CreditoSchema>) {
     return this.db.tx(s.tenantId, async (q) => {
       const cuenta = await cuentaTesoreria(q, d.cuentaTesoreriaId, ['banco']);
+      const moneda = d.moneda ?? 'CLP';
+      const enMoneda = moneda !== 'CLP';
+      if (!enMoneda && !Number.isInteger(d.capital)) throw new BadRequestException('El capital en pesos va sin decimales');
+      if (!enMoneda && d.tipoCambio !== undefined) throw new BadRequestException('Un crédito en pesos no lleva tipo de cambio');
+      // Hito C7.1: se desembolsa en pesos o en la cuenta de su misma moneda.
+      if (cuenta.moneda !== 'CLP' && cuenta.moneda !== moneda) {
+        throw new BadRequestException(`La cuenta ${cuenta.nombre} es en ${nombreCorto(cuenta.moneda)}: el crédito debe ser en esa moneda o desembolsarse en una cuenta en pesos`);
+      }
+      const decimales = enMoneda ? datosMoneda(moneda).decimales : 0;
+      const capitalOrigen = enMoneda ? Math.round(d.capital * 10 ** decimales) / 10 ** decimales : null;
+      const tc = enMoneda ? await tipoCambioDe(q, moneda, d.fechaInicio, d.tipoCambio) : null;
+      const capital = enMoneda ? aPesos(capitalOrigen!, tc!) : d.capital;
       const [c] = await q<{ id: string }>(
-        `INSERT INTO creditos_bancarios (tenant_id, cuenta_tesoreria_id, banco, numero, capital, tasa_mensual, cuotas, fecha_inicio, dia_pago, creado_por)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-        [s.tenantId, cuenta.id, d.banco, d.numero, d.capital, d.tasaMensual, d.cuotas, d.fechaInicio, d.diaPago, s.usuarioId],
+        `INSERT INTO creditos_bancarios (tenant_id, cuenta_tesoreria_id, banco, numero, capital, tasa_mensual, cuotas, fecha_inicio, dia_pago, creado_por, moneda, capital_origen, tipo_cambio)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+        [s.tenantId, cuenta.id, d.banco, d.numero, capital, d.tasaMensual, d.cuotas, d.fechaInicio, d.diaPago, s.usuarioId, moneda, capitalOrigen, tc],
       );
-      const tabla = tablaFrancesa(d.capital, d.tasaMensual, d.cuotas);
+      const tabla = tablaFrancesa(enMoneda ? capitalOrigen! : d.capital, d.tasaMensual, d.cuotas, decimales);
+      // En moneda de origen, los pesos de cada cuota son una estimación al tipo de cambio del desembolso hasta pagarla.
+      const filasCuotas = tabla.map((t) => {
+        const base = { numero: t.numero, vencimiento: vencimientoCuota(d.fechaInicio, d.diaPago, t.numero) };
+        if (!enMoneda) return { ...base, capital: t.capital, interes: t.interes, cuota: t.cuota };
+        const capitalP = aPesos(t.capital, tc!);
+        const interesP = aPesos(t.interes, tc!);
+        return { ...base, capital: capitalP, interes: interesP, cuota: capitalP + interesP, capital_origen: t.capital, interes_origen: t.interes, cuota_origen: t.cuota };
+      });
       await q(
-        `INSERT INTO credito_cuotas (tenant_id, credito_id, numero, vencimiento, capital, interes, cuota)
-         SELECT $1, $2, x.numero, x.vencimiento, x.capital, x.interes, x.cuota
-           FROM jsonb_to_recordset($3::jsonb) AS x(numero int, vencimiento date, capital bigint, interes bigint, cuota bigint)`,
-        [s.tenantId, c.id, JSON.stringify(tabla.map((t) => ({ ...t, vencimiento: vencimientoCuota(d.fechaInicio, d.diaPago, t.numero) })))],
+        `INSERT INTO credito_cuotas (tenant_id, credito_id, numero, vencimiento, capital, interes, cuota, capital_origen, interes_origen, cuota_origen)
+         SELECT $1, $2, x.numero, x.vencimiento, x.capital, x.interes, x.cuota, x.capital_origen, x.interes_origen, x.cuota_origen
+           FROM jsonb_to_recordset($3::jsonb)
+             AS x(numero int, vencimiento date, capital bigint, interes bigint, cuota bigint, capital_origen numeric, interes_origen numeric, cuota_origen numeric)`,
+        [s.tenantId, c.id, JSON.stringify(filasCuotas)],
       );
       await contabilizar(q, s.tenantId, { tipo: 'credito_bancario', id: c.id }, s.usuarioId);
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'credito_bancario', entidadId: c.id, accion: 'crear',
-        cambios: { banco: d.banco, capital: d.capital, tasaMensual: d.tasaMensual, cuotas: d.cuotas }, ip: s.ip,
+        cambios: { banco: d.banco, capital, tasaMensual: d.tasaMensual, cuotas: d.cuotas, ...(enMoneda ? { moneda, capitalOrigen, tipoCambio: tc } : {}) }, ip: s.ip,
       });
       return this.creditoEn(q, c.id);
     });
@@ -492,14 +544,33 @@ export class OperacionesTesoreriaService {
 
   pagarCuota(s: Sesion, id: string, numero: number, d: z.infer<typeof PagarCuotaSchema>) {
     return this.db.tx(s.tenantId, async (q) => {
-      const [c] = await q<{ estado: string }>(`SELECT estado FROM creditos_bancarios WHERE id = $1 FOR UPDATE`, [id]);
+      const [c] = await q<{ estado: string; moneda: Moneda }>(`SELECT estado, moneda FROM creditos_bancarios WHERE id = $1 FOR UPDATE`, [id]);
       if (!c) throw new NotFoundException('El crédito no existe');
       if (c.estado !== 'vigente') throw new ConflictException(`El crédito está ${c.estado}`);
-      const [cuota] = await q<{ pagada_en: string | null }>(`SELECT pagada_en FROM credito_cuotas WHERE credito_id = $1 AND numero = $2`, [id, numero]);
+      const [cuota] = await q<{ pagada_en: string | null; capital_origen: string | null; interes_origen: string | null; cuota_origen: string | null }>(
+        `SELECT pagada_en, capital_origen, interes_origen, cuota_origen FROM credito_cuotas WHERE credito_id = $1 AND numero = $2`,
+        [id, numero],
+      );
       if (!cuota) throw new NotFoundException(`El crédito no tiene la cuota ${numero}`);
       if (cuota.pagada_en) throw new ConflictException(`La cuota ${numero} ya está pagada`);
       const fecha = d.fecha ?? hoyEnChile();
-      await q(`UPDATE credito_cuotas SET pagada_en = $3 WHERE credito_id = $1 AND numero = $2`, [id, numero, fecha]);
+      if (c.moneda === 'CLP') {
+        if (d.tipoCambio !== undefined) throw new BadRequestException('Un crédito en pesos no lleva tipo de cambio');
+        await q(`UPDATE credito_cuotas SET pagada_en = $3 WHERE credito_id = $1 AND numero = $2`, [id, numero, fecha]);
+      } else {
+        // Hito C7.1: se paga al valor del día. El capital se rebaja a su valor registrado y la diferencia es reajuste.
+        const tc = await tipoCambioDe(q, c.moneda, fecha, d.tipoCambio);
+        const v = (await valoresCreditos(q, [id], fecha)).get(id)!;
+        const capitalOrigen = Number(cuota.capital_origen);
+        const pagado = aPesos(Number(cuota.cuota_origen), tc);
+        const interes = aPesos(Number(cuota.interes_origen), tc);
+        const registrado = partePesos(v.saldoPesos, v.saldoOrigen, capitalOrigen);
+        const reajuste = pagado - interes - registrado;
+        await q(
+          `UPDATE credito_cuotas SET pagada_en = $3, capital = $4, interes = $5, reajuste = $6, cuota = $7, tipo_cambio = $8 WHERE credito_id = $1 AND numero = $2`,
+          [id, numero, fecha, registrado, interes, reajuste, pagado, tc],
+        );
+      }
       const asientoId = await contabilizar(q, s.tenantId, { tipo: 'cuota_credito', id: `${id}:${numero}` }, s.usuarioId);
       await q(`UPDATE credito_cuotas SET pago_asiento_id = $3 WHERE credito_id = $1 AND numero = $2`, [id, numero, asientoId]);
       const [{ quedan }] = await q<{ quedan: string }>(`SELECT count(*) AS quedan FROM credito_cuotas WHERE credito_id = $1 AND pagada_en IS NULL`, [id]);

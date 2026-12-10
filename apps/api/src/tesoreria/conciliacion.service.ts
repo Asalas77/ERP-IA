@@ -43,6 +43,8 @@ export async function movimientosCompletos(q: Q, filas: Record<string, any>[]) {
       glosa: m.glosa as string,
       documento: (m.documento ?? null) as string | null,
       monto: Number(m.monto),
+      montoOrigen: m.monto_origen === null || m.monto_origen === undefined ? null : Number(m.monto_origen),
+      tipoCambio: m.tipo_cambio === null || m.tipo_cambio === undefined ? null : Number(m.tipo_cambio),
       saldo: m.saldo === null ? null : Number(m.saldo),
       estado: m.estado as string,
       motivoIgnorado: (m.motivo_ignorado ?? null) as string | null,
@@ -112,7 +114,7 @@ async function documentosDe(q: Q, cuentaId: string, desde: string, hasta: string
   for (const p of pagos) {
     docs.push({
       tipo: 'pago_proveedor', id: p.id, fecha: p.fecha, monto: -Number(p.monto), texto: `Pago N° ${p.numero} a ${p.razon_social}`,
-      claves: [p.referencia, String(p.numero), String(p.rut)].filter(Boolean),
+      claves: [p.referencia, String(p.numero), p.rut === null ? null : String(p.rut)].filter(Boolean),
     });
   }
   const cobros = await q<Record<string, any>>(

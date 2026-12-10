@@ -242,7 +242,7 @@ export class RcvService {
         });
         if (!datos.sucursalId) throw new Error('La empresa no tiene sucursales activas');
         const compra = await this.compras.registrarManual(s, {
-          proveedorId: datos.proveedorId, tipo: 'boleta_honorarios', folio: b.folio, fechaEmision: b.fecha!, sucursalId: datos.sucursalId,
+          proveedorId: datos.proveedorId, tipo: 'boleta_honorarios', folio: b.folio, fechaEmision: b.fecha!, sucursalId: datos.sucursalId, moneda: 'CLP',
           nota: `Importada del informe de honorarios del SII (${d.nombreArchivo})`.slice(0, 500),
           lineas: [{ descripcion: `Boleta de honorarios N° ${b.folio}`, categoriaGastoId: datos.categoriaId, cantidad: 1, factor: 1, costoUnitario: b.bruto, exento: false }],
         });

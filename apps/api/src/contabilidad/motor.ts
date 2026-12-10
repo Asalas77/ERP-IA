@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
+import type { Moneda } from '@erpia/dominio';
 import { Q } from '../comun/db.service';
 import { fechaIso, hoyEnChile } from '../comun/fechas';
 import { siguiente } from '../caja/lineas';
@@ -19,6 +20,10 @@ export interface LineaNueva {
   auxiliarTipo?: TipoAuxiliar | null;
   auxiliarId?: string | null;
   glosa?: string | null;
+  /** Línea en moneda de origen (hito C7.1): los tres datos o ninguno. El monto de origen va positivo. */
+  moneda?: Moneda | null;
+  montoOrigen?: number | null;
+  tipoCambio?: number | null;
 }
 
 export interface AsientoNuevo {
@@ -91,10 +96,13 @@ export function totalDe(lineas: LineaNueva[]): number {
 
 async function insertarLineas(q: Q, tenantId: string, asientoId: string, lineas: LineaNueva[]) {
   await q(
-    `INSERT INTO asiento_lineas (tenant_id, asiento_id, linea, cuenta_id, debe, haber, libro, centro_costo_id, dimensiones, auxiliar_tipo, auxiliar_id, glosa)
-     SELECT $1, $2, x.linea, x.cuenta_id, x.debe, x.haber, x.libro, x.centro_costo_id, COALESCE(x.dimensiones, '{}'), x.auxiliar_tipo, x.auxiliar_id, x.glosa
+    `INSERT INTO asiento_lineas (tenant_id, asiento_id, linea, cuenta_id, debe, haber, libro, centro_costo_id, dimensiones, auxiliar_tipo, auxiliar_id, glosa,
+                                 moneda, monto_origen, tipo_cambio)
+     SELECT $1, $2, x.linea, x.cuenta_id, x.debe, x.haber, x.libro, x.centro_costo_id, COALESCE(x.dimensiones, '{}'), x.auxiliar_tipo, x.auxiliar_id, x.glosa,
+            x.moneda, x.monto_origen, x.tipo_cambio
        FROM jsonb_to_recordset($3::jsonb)
-         AS x(linea int, cuenta_id uuid, debe bigint, haber bigint, libro text, centro_costo_id uuid, dimensiones jsonb, auxiliar_tipo text, auxiliar_id uuid, glosa text)`,
+         AS x(linea int, cuenta_id uuid, debe bigint, haber bigint, libro text, centro_costo_id uuid, dimensiones jsonb, auxiliar_tipo text, auxiliar_id uuid, glosa text,
+              moneda text, monto_origen numeric, tipo_cambio numeric)`,
     [
       tenantId,
       asientoId,
@@ -102,6 +110,9 @@ async function insertarLineas(q: Q, tenantId: string, asientoId: string, lineas:
         lineas.map((l, i) => ({
           linea: i + 1, cuenta_id: l.cuentaId, debe: l.debe, haber: l.haber, libro: l.libro ?? 'ambos', centro_costo_id: l.centroCostoId ?? null,
           dimensiones: l.dimensiones ?? {}, auxiliar_tipo: l.auxiliarTipo ?? null, auxiliar_id: l.auxiliarId ?? null, glosa: l.glosa ? l.glosa.slice(0, 300) : null,
+          ...(l.moneda && l.moneda !== 'CLP' && l.montoOrigen != null && l.tipoCambio
+            ? { moneda: l.moneda, monto_origen: l.montoOrigen, tipo_cambio: l.tipoCambio }
+            : { moneda: null, monto_origen: null, tipo_cambio: null }),
         })),
       ),
     ],
@@ -212,8 +223,8 @@ export async function reversarAsiento(q: Q, tenantId: string, asientoId: string,
   const original = fechaIso(a.fecha)!;
   const fecha = o.fecha ?? ((await periodoCerrado(q, original)) ? hoyEnChile() : original);
   if (fecha < original) throw new BadRequestException('La reversa no puede tener una fecha anterior al asiento que reversa');
-  const lineas = await q<{ cuenta_id: string; debe: string; haber: string; libro: Libro; centro_costo_id: string | null; dimensiones: Record<string, string>; auxiliar_tipo: TipoAuxiliar | null; auxiliar_id: string | null; glosa: string | null }>(
-    `SELECT cuenta_id, debe, haber, libro, centro_costo_id, dimensiones, auxiliar_tipo, auxiliar_id, glosa FROM asiento_lineas WHERE asiento_id = $1 ORDER BY linea`,
+  const lineas = await q<{ cuenta_id: string; debe: string; haber: string; libro: Libro; centro_costo_id: string | null; dimensiones: Record<string, string>; auxiliar_tipo: TipoAuxiliar | null; auxiliar_id: string | null; glosa: string | null; moneda: Moneda | null; monto_origen: string | null; tipo_cambio: string | null }>(
+    `SELECT cuenta_id, debe, haber, libro, centro_costo_id, dimensiones, auxiliar_tipo, auxiliar_id, glosa, moneda, monto_origen, tipo_cambio FROM asiento_lineas WHERE asiento_id = $1 ORDER BY linea`,
     [asientoId],
   );
   // Las cuentas pueden haberse desactivado después: la reversa debe poder registrarse igual.
@@ -228,6 +239,7 @@ export async function reversarAsiento(q: Q, tenantId: string, asientoId: string,
     lineas: lineas.map((l) => ({
       cuentaId: l.cuenta_id, debe: Number(l.haber), haber: Number(l.debe), libro: l.libro, centroCostoId: l.centro_costo_id, dimensiones: l.dimensiones,
       auxiliarTipo: l.auxiliar_tipo, auxiliarId: l.auxiliar_id, glosa: l.glosa,
+      moneda: l.moneda, montoOrigen: l.monto_origen === null ? null : Number(l.monto_origen), tipoCambio: l.tipo_cambio === null ? null : Number(l.tipo_cambio),
     })),
   });
   await q(`UPDATE asientos SET vigente = false, reversado_por = $2 WHERE id = $1`, [asientoId, id]);
@@ -286,6 +298,11 @@ export interface Extras {
   auxiliarTipo?: TipoAuxiliar | null;
   auxiliarId?: string | null;
   glosa?: string | null;
+  /**
+   * Hito C7.1: la línea en moneda de origen (positivo). Las líneas de la misma cuenta y moneda se juntan sumando el
+   * monto de origen; el tipo de cambio que queda es el de la primera, o pesos / origen si se juntaron con otro distinto.
+   */
+  origen?: { moneda: Moneda; monto: number; tipoCambio: number } | null;
 }
 
 /**
@@ -309,16 +326,24 @@ export class Partida {
     if (!monto) return;
     const cuentaId = typeof clave === 'string' ? await this.det.cuenta(clave, extras.referenciaId) : clave.cuentaId;
     const lado = monto > 0 ? 'D' : 'H';
-    const llave = [cuentaId, lado, extras.libro ?? 'ambos', extras.centroCostoId ?? '', extras.auxiliarTipo ?? '', extras.auxiliarId ?? ''].join('|');
+    const origen = extras.origen && extras.origen.moneda !== 'CLP' ? extras.origen : null;
+    const llave = [cuentaId, lado, extras.libro ?? 'ambos', extras.centroCostoId ?? '', extras.auxiliarTipo ?? '', extras.auxiliarId ?? '', origen?.moneda ?? ''].join('|');
     const previa = this.lineas.get(llave);
     if (previa) {
       if (lado === 'D') previa.debe += monto;
       else previa.haber += -monto;
+      if (origen && previa.montoOrigen != null) {
+        previa.montoOrigen = Math.round((previa.montoOrigen + origen.monto) * 10_000) / 10_000;
+        if (previa.tipoCambio !== origen.tipoCambio && previa.montoOrigen > 0) {
+          previa.tipoCambio = Math.round(((previa.debe + previa.haber) / previa.montoOrigen) * 1e6) / 1e6;
+        }
+      }
       return;
     }
     this.lineas.set(llave, {
       cuentaId, debe: lado === 'D' ? monto : 0, haber: lado === 'H' ? -monto : 0, libro: extras.libro ?? 'ambos', centroCostoId: extras.centroCostoId ?? null,
       auxiliarTipo: extras.auxiliarTipo ?? null, auxiliarId: extras.auxiliarId ?? null, glosa: extras.glosa ?? null,
+      ...(origen ? { moneda: origen.moneda, montoOrigen: Math.abs(origen.monto), tipoCambio: origen.tipoCambio } : {}),
     });
   }
 

@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { Aviso } from '../../componentes/Campos';
-import { fechaDia } from '../../formato';
+import { fechaDia, formatearMoneda, siglaMoneda, textoTipoCambio } from '../../formato';
 import { BarraFiltros, BotonesInforme, consultaLibro, EncabezadoImpresion, rutaCon, SelectorCuenta, textoCuenta, useCuentas, useFiltrosLibro } from './comun';
 import { descargarCsv, hoy, inicioAnio, nombreTipoAsiento, nombreTipoCuenta, type LibroMayor } from './tipos';
 
@@ -16,25 +16,48 @@ export default function Mayor() {
   const { filtros, parametros, cambiar } = useFiltrosLibro({ desde: inicioAnio(), hasta: hoy() });
   const cuentaId = parametros.get('cuentaId') ?? '';
   const auxiliarId = parametros.get('auxiliarId') ?? '';
+  // Moneda de origen (C7.1): solo se pide a la API cuando la persona activa el filtro.
+  const enOrigen = parametros.get('enOrigen') === '1';
+  const monedaParam = parametros.get('moneda') ?? '';
   const cuentas = useCuentas(true);
   const cuenta = cuentas.data?.find((c) => c.id === cuentaId) ?? null;
   const consulta = useQuery({
-    queryKey: ['contabilidad', 'mayor', cuentaId, auxiliarId, filtros],
-    queryFn: async () => (await api.get<LibroMayor>('/contabilidad/mayor', { params: { ...consultaLibro(filtros), cuentaId, auxiliarId: auxiliarId || undefined } })).data,
+    queryKey: ['contabilidad', 'mayor', cuentaId, auxiliarId, filtros, enOrigen, monedaParam],
+    queryFn: async () =>
+      (
+        await api.get<LibroMayor>('/contabilidad/mayor', {
+          params: { ...consultaLibro(filtros), cuentaId, auxiliarId: auxiliarId || undefined, ...(enOrigen ? { enOrigen: 1, moneda: monedaParam || undefined } : {}) },
+        })
+      ).data,
     enabled: !!cuentaId,
   });
   const m = consulta.data;
   const c = m?.cuenta ?? cuenta;
+  const monedas = m?.monedas ?? [];
+  const origen = enOrigen ? m?.origen ?? null : null;
+  const conColumnaOrigen = !origen && monedas.length > 0;
+  const columnas = origen ? 9 : conColumnaOrigen ? 7 : 6;
+  const textoOrigen = (x: { moneda?: string | null; montoOrigen?: number | null; tipoCambio?: number | null }) =>
+    x.moneda && x.montoOrigen != null ? `${formatearMoneda(Math.abs(x.montoOrigen), x.moneda)}${x.tipoCambio ? ` a ${textoTipoCambio(x.tipoCambio)}` : ''}` : '';
 
   const exportar = () => {
     if (!m) return;
-    const filas: (string | number)[][] = [
-      [`Cuenta ${textoCuenta(m.cuenta)}`],
-      ['Fecha', 'Asiento', 'Tipo', 'Glosa', 'Auxiliar', 'Debe', 'Haber', 'Saldo'],
-      ['', '', '', 'Saldo inicial', '', '', '', m.saldoInicial],
-      ...m.movimientos.map((x) => [x.fecha, x.numero, nombreTipoAsiento(x.tipo), x.glosa, x.auxiliar ?? '', x.debe, x.haber, x.saldo]),
-      ['', '', '', 'Totales', '', m.totalDebe, m.totalHaber, m.saldoFinal],
-    ];
+    const o = enOrigen ? m.origen ?? null : null;
+    const filas: (string | number)[][] = o
+      ? [
+          [`Cuenta ${textoCuenta(m.cuenta)} en ${siglaMoneda(o.moneda)}`],
+          ['Fecha', 'Asiento', 'Tipo', 'Glosa', 'Auxiliar', 'Debe', 'Haber', `Monto ${siglaMoneda(o.moneda)}`, 'Tipo de cambio', `Saldo ${siglaMoneda(o.moneda)}`, 'Saldo'],
+          ['', '', '', 'Saldo inicial', '', '', '', '', '', o.saldoInicial, m.saldoInicial],
+          ...m.movimientos.map((x) => [x.fecha, x.numero, nombreTipoAsiento(x.tipo), x.glosa, x.auxiliar ?? '', x.debe, x.haber, x.montoOrigen ?? '', x.tipoCambio ?? '', x.saldoOrigen ?? '', x.saldo]),
+          ['', '', '', 'Totales', '', m.totalDebe, m.totalHaber, '', '', o.saldoFinal, m.saldoFinal],
+        ]
+      : [
+          [`Cuenta ${textoCuenta(m.cuenta)}`],
+          ['Fecha', 'Asiento', 'Tipo', 'Glosa', 'Auxiliar', 'Debe', 'Haber', 'Saldo'],
+          ['', '', '', 'Saldo inicial', '', '', '', m.saldoInicial],
+          ...m.movimientos.map((x) => [x.fecha, x.numero, nombreTipoAsiento(x.tipo), x.glosa, x.auxiliar ?? '', x.debe, x.haber, x.saldo]),
+          ['', '', '', 'Totales', '', m.totalDebe, m.totalHaber, m.saldoFinal],
+        ];
     descargarCsv(`mayor-${m.cuenta.codigo}-${filtros.desde}-al-${filtros.hasta}`, filas);
   };
 
@@ -63,6 +86,23 @@ export default function Mayor() {
           />
         </div>
       </BarraFiltros>
+      {(monedas.length > 0 || enOrigen) && (
+        <section className="tarjeta filtros no-imprimir">
+          <label className="casilla">
+            <input type="checkbox" checked={enOrigen} onChange={(e) => cambiar({ enOrigen: e.target.checked ? '1' : '', moneda: '' })} />
+            <span>Ver en moneda de origen</span>
+          </label>
+          {enOrigen && monedas.length > 1 && (
+            <label className="filtro-fecha">
+              <span>Moneda</span>
+              <select value={monedaParam || origen?.moneda || ''} onChange={(e) => cambiar({ moneda: e.target.value })}>
+                {monedas.map((x) => <option key={x} value={x}>{siglaMoneda(x)}</option>)}
+              </select>
+            </label>
+          )}
+          {origen && <span className="tenue chico">Solo los movimientos en {siglaMoneda(origen.moneda)}, con su monto, tipo de cambio y saldo en esa moneda.</span>}
+        </section>
+      )}
       {c && <EncabezadoImpresion titulo={`Libro mayor ${textoCuenta(c)}`} filtros={filtros} />}
       {consulta.error && <Aviso tipo="error">{mensajeError(consulta.error)}</Aviso>}
       {auxiliarId && (
@@ -79,15 +119,27 @@ export default function Mayor() {
             <div className="tabla-desplazable sin-marco">
               <table className="tabla compacta tabla-libro">
                 <thead>
-                  <tr><th>Fecha</th><th>Asiento</th><th>Glosa</th><th className="numero">Debe</th><th className="numero">Haber</th><th className="numero">Saldo</th></tr>
+                  <tr>
+                    <th>Fecha</th><th>Asiento</th><th>Glosa</th><th className="numero">Debe</th><th className="numero">Haber</th>
+                    {conColumnaOrigen && <th className="numero">En moneda de origen</th>}
+                    {origen && (
+                      <>
+                        <th className="numero">Monto {siglaMoneda(origen.moneda)}</th>
+                        <th className="numero">Tipo de cambio</th>
+                        <th className="numero">Saldo {siglaMoneda(origen.moneda)}</th>
+                      </>
+                    )}
+                    <th className="numero">Saldo</th>
+                  </tr>
                 </thead>
                 <tbody>
                   <tr className="fila-saldo">
-                    <td colSpan={5}>Saldo inicial al {fechaDia(filtros.desde)}</td>
+                    <td colSpan={columnas - (origen ? 2 : 1)}>Saldo inicial al {fechaDia(filtros.desde)}</td>
+                    {origen && <td className="numero">{formatearMoneda(origen.saldoInicial, origen.moneda)}</td>}
                     <td className="numero">{saldoVisible(m.saldoInicial)}</td>
                   </tr>
                   {m.movimientos.length === 0 && (
-                    <tr><td colSpan={6} className="tenue centrado">Sin movimientos en esas fechas.</td></tr>
+                    <tr><td colSpan={columnas} className="tenue centrado">Sin movimientos en esas fechas.</td></tr>
                   )}
                   {m.movimientos.map((x, i) => (
                     <tr key={`${x.asientoId}-${i}`} className="fila-enlace" onClick={() => navegar(`/contabilidad/asientos/${x.asientoId}`)}>
@@ -102,6 +154,14 @@ export default function Mayor() {
                       </td>
                       <td className="numero">{x.debe ? formatearPesos(x.debe) : ''}</td>
                       <td className="numero">{x.haber ? formatearPesos(x.haber) : ''}</td>
+                      {conColumnaOrigen && <td className="numero tenue chico">{textoOrigen(x)}</td>}
+                      {origen && (
+                        <>
+                          <td className="numero">{x.montoOrigen != null ? formatearMoneda(x.montoOrigen, origen.moneda) : ''}</td>
+                          <td className="numero">{x.tipoCambio ? textoTipoCambio(x.tipoCambio) : ''}</td>
+                          <td className="numero">{x.saldoOrigen !== undefined ? formatearMoneda(x.saldoOrigen, origen.moneda) : ''}</td>
+                        </>
+                      )}
                       <td className="numero">{saldoVisible(x.saldo)}</td>
                     </tr>
                   ))}
@@ -111,6 +171,14 @@ export default function Mayor() {
                     <th colSpan={3}>Totales y saldo final</th>
                     <th className="numero">{formatearPesos(m.totalDebe)}</th>
                     <th className="numero">{formatearPesos(m.totalHaber)}</th>
+                    {conColumnaOrigen && <th />}
+                    {origen && (
+                      <>
+                        <th />
+                        <th />
+                        <th className="numero">{formatearMoneda(origen.saldoFinal, origen.moneda)}</th>
+                      </>
+                    )}
                     <th className="numero">{saldoVisible(m.saldoFinal)}</th>
                   </tr>
                 </tfoot>

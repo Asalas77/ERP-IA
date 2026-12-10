@@ -1,4 +1,4 @@
-import { calcularTotales, redondearEfectivo } from '@erpia/dominio';
+import { calcularTotales, Moneda, redondearEfectivo, redondearTipoCambio } from '@erpia/dominio';
 import { Q } from '../comun/db.service';
 import { fechaIso, hoyEnChile } from '../comun/fechas';
 import { Determinacion, Partida, pesos, prorratear, registrarAsiento, reversarAsiento } from './motor';
@@ -10,6 +10,7 @@ import {
 import { dePagoF29 } from './automaticos-impuestos';
 import { deAltaActivo, deBajaActivo, deDepreciacion } from './automaticos-activos';
 import { deAjusteIfrs, deIngresoDiferido } from './automaticos-ajustes';
+import { deDiferenciaCambio } from '../monedas/automaticos-moneda';
 
 /** Hechos que generan un asiento automático. `origen` del asiento = `tipo` del hecho. */
 export const ORIGENES = [
@@ -23,6 +24,8 @@ export const ORIGENES = [
   'alta_activo', 'baja_activo', 'depreciacion',
   // Hito C5.2: ajustes IFRS (ajuste_ifrs: id = «tipo:AAAA-MM») e ingresos diferidos.
   'ajuste_ifrs', 'ingreso_diferido',
+  // Hito C7.1: ajuste mensual de diferencias de cambio no realizadas (id = AAAA-MM).
+  'diferencia_cambio',
 ] as const;
 export type Origen = (typeof ORIGENES)[number];
 
@@ -44,6 +47,7 @@ const CUENTA_MEDIO: Record<string, ClaveDeterminacion> = {
 const ETIQUETA_COMPRA: Record<string, string> = {
   factura: 'Factura', factura_exenta: 'Factura exenta', factura_compra: 'Factura de compra', nota_debito: 'Nota de débito',
   nota_credito: 'Nota de crédito', boleta_honorarios: 'Boleta de honorarios', boleta: 'Boleta', sin_documento: 'Gasto sin documento',
+  factura_extranjera: 'Factura extranjera',
 };
 
 export interface Borrador {
@@ -452,7 +456,9 @@ async function deCompra(ctx: Contexto, id: string): Promise<Borrador | null> {
   }
   await p.debe('iva.credito', s * (iva - noRecuperable));
   await p.debe('iva.no_recuperable', s * noRecuperable, { centroCostoId });
-  const proveedor = { auxiliarTipo: 'proveedor' as const, auxiliarId: c.proveedor_id as string };
+  // En moneda extranjera (hito C7.1) la línea del proveedor lleva el monto de origen y el tipo de cambio del documento.
+  const origen = c.moneda && c.moneda !== 'CLP' ? { moneda: c.moneda as Moneda, monto: Number(c.total_origen), tipoCambio: Number(c.tipo_cambio) } : null;
+  const proveedor = { auxiliarTipo: 'proveedor' as const, auxiliarId: c.proveedor_id as string, origen };
   const honorarios = tipo === 'boleta_honorarios';
   await p.haber(honorarios ? 'honorarios_por_pagar' : 'proveedores', s * (total - retencion), proveedor);
   if (retencion) await p.haber(tipo === 'factura_compra' ? 'iva.retenido' : 'retencion_honorarios', s * retencion);
@@ -463,28 +469,52 @@ async function deCompra(ctx: Contexto, id: string): Promise<Borrador | null> {
   return { fecha: fechaIso(c.fecha_emision)!, glosa: `${ETIQUETA_COMPRA[tipo] ?? tipo}${folio} de ${c.razon_social}`, partida: p };
 }
 
-/** Pago a proveedor: Debe proveedores (u honorarios por pagar) / Haber banco o caja (efectivo). */
+/**
+ * Pago a proveedor: Debe proveedores (u honorarios por pagar) / Haber banco o caja (efectivo).
+ *
+ * En moneda extranjera (hito C7.1): Debe proveedores por lo rebajado de los documentos a su valor registrado (el del
+ * documento o el último ajustado), en moneda de origen; Haber la tesorería por lo pagado al tipo de cambio del pago
+ * (en origen si la cuenta es de la misma moneda). La diferencia es la diferencia de cambio realizada.
+ */
 async function dePago(ctx: Contexto, id: string): Promise<Borrador | null> {
-  const [pg] = await ctx.q<{ numero: string; proveedor_id: string; fecha: Date | string; medio: string; estado: string; razon_social: string; cuenta_id: string | null }>(
-    `SELECT p.numero, p.proveedor_id, p.fecha, p.medio, p.estado, pr.razon_social, ct.cuenta_id
+  const [pg] = await ctx.q<{
+    numero: string; proveedor_id: string; fecha: Date | string; medio: string; estado: string; razon_social: string; cuenta_id: string | null;
+    monto: string; moneda: Moneda; monto_origen: string | null; tipo_cambio: string | null; moneda_cuenta: string | null;
+  }>(
+    `SELECT p.numero, p.proveedor_id, p.fecha, p.medio, p.estado, pr.razon_social, ct.cuenta_id, p.monto, p.moneda, p.monto_origen, p.tipo_cambio,
+            ct.moneda AS moneda_cuenta
        FROM pagos_proveedores p JOIN proveedores pr ON pr.id = p.proveedor_id LEFT JOIN cuentas_tesoreria ct ON ct.id = p.cuenta_tesoreria_id
       WHERE p.id = $1`,
     [id],
   );
   if (!pg || pg.estado !== 'vigente') return null;
-  const aplicaciones = await ctx.q<{ honorarios: boolean; monto: string }>(
-    `SELECT c.tipo = 'boleta_honorarios' AS honorarios, sum(a.monto) AS monto FROM pago_aplicaciones a JOIN compras c ON c.id = a.compra_id
-      WHERE a.pago_id = $1 GROUP BY 1 ORDER BY 1`,
+  const aplicaciones = await ctx.q<{ honorarios: boolean; moneda: Moneda; monto: string; monto_origen: string | null }>(
+    `SELECT c.tipo = 'boleta_honorarios' AS honorarios, c.moneda, sum(a.monto) AS monto, sum(a.monto_origen) AS monto_origen
+       FROM pago_aplicaciones a JOIN compras c ON c.id = a.compra_id
+      WHERE a.pago_id = $1 GROUP BY 1, 2 ORDER BY 1, 2`,
     [id],
   );
   const p = ctx.partida();
-  const proveedor = { auxiliarTipo: 'proveedor' as const, auxiliarId: pg.proveedor_id };
   let total = 0;
   for (const a of aplicaciones) {
-    await p.debe(a.honorarios ? 'honorarios_por_pagar' : 'proveedores', Number(a.monto), proveedor);
-    total += Number(a.monto);
+    const monto = Number(a.monto);
+    const origen = a.moneda !== 'CLP' && a.monto_origen !== null
+      ? { moneda: a.moneda, monto: Number(a.monto_origen), tipoCambio: redondearTipoCambio(monto / Number(a.monto_origen)) }
+      : null;
+    await p.debe(a.honorarios ? 'honorarios_por_pagar' : 'proveedores', monto, { auxiliarTipo: 'proveedor', auxiliarId: pg.proveedor_id, origen });
+    total += monto;
   }
-  await p.haber(pg.medio === 'efectivo' ? 'caja' : pg.cuenta_id ? { cuentaId: pg.cuenta_id } : 'banco', total);
+  const tesoreria = pg.medio === 'efectivo' ? 'caja' : pg.cuenta_id ? { cuentaId: pg.cuenta_id } : 'banco';
+  if (pg.moneda === 'CLP') {
+    await p.haber(tesoreria, total);
+  } else {
+    const pagado = Number(pg.monto);
+    const enOrigen = pg.medio !== 'efectivo' && pg.moneda_cuenta === pg.moneda;
+    await p.haber(tesoreria, pagado, enOrigen ? { origen: { moneda: pg.moneda, monto: Number(pg.monto_origen), tipoCambio: Number(pg.tipo_cambio) } } : {});
+    // Se pagó más pesos de lo registrado: pérdida; menos: ganancia.
+    if (pagado > total) await p.debe('diferencia_cambio_perdida', pagado - total);
+    if (pagado < total) await p.haber('diferencia_cambio_ganancia', total - pagado);
+  }
   return { fecha: fechaIso(pg.fecha)!, glosa: `Pago N° ${pg.numero} a ${pg.razon_social} (${pg.medio})`, partida: p };
 }
 
@@ -517,6 +547,7 @@ const CONSTRUCTORES: Record<Origen, (ctx: Contexto, id: string) => Promise<Borra
   depreciacion: deDepreciacion,
   ajuste_ifrs: deAjusteIfrs,
   ingreso_diferido: deIngresoDiferido,
+  diferencia_cambio: deDiferenciaCambio,
 };
 
 /* ------------------------------------------------------------------------------------------------ pendientes */
@@ -588,7 +619,7 @@ export const HECHOS_SQL = `
     FROM depreciaciones dp WHERE dp.monto > 0
   UNION ALL
   SELECT 'ingreso_diferido', i.id::text, i.fecha FROM ingresos_diferidos i WHERE i.estado <> 'anulado'`;
-// Los ajustes IFRS no son hechos: los decide el contador cada mes (no se recontabilizan solos).
+// Los ajustes IFRS y las diferencias de cambio no son hechos: los decide el contador cada mes (no se recontabilizan solos).
 
 
 /** Hechos del rango sin asiento vigente, del más antiguo al más nuevo. */

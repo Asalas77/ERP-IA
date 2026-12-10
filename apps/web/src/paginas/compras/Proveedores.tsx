@@ -5,8 +5,8 @@ import { api, erroresDeCampos, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo, CampoRut } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';
-import { rutVisible } from '../../formato';
-import type { CategoriaGasto, Proveedor } from './tipos';
+import { MONEDAS_RESPALDO, rutVisible } from '../../formato';
+import { identificacionProveedor, PAISES, type CategoriaGasto, type Proveedor } from './tipos';
 
 export default function Proveedores() {
   const { puede } = useAuth();
@@ -71,7 +71,8 @@ export default function Proveedores() {
                 <tr key={p.id} className={p.activo ? undefined : 'inactiva'}>
                   <td>
                     <strong>{p.razonSocial}</strong> {!p.activo && <span className="insignia neutra">Inactivo</span>}
-                    <div className="tenue chico">{rutVisible(p.rut)}{p.contacto ? ` · ${p.contacto}` : ''}</div>
+                    {p.extranjero && <span className="insignia neutra">Extranjero{p.moneda && p.moneda !== 'CLP' ? ` · ${p.moneda === 'CLF' ? 'UF' : p.moneda}` : ''}</span>}
+                    <div className="tenue chico">{identificacionProveedor(p)}{p.contacto ? ` · ${p.contacto}` : ''}</div>
                   </td>
                   <td className="solo-escritorio tenue">{nombreCategoria(p.categoriaGastoId) ?? '—'}</td>
                   <td className="numero">{p.diasCredito ? `${p.diasCredito} días` : 'Contado'}</td>
@@ -101,6 +102,10 @@ function FormProveedor({
 }) {
   const [f, setF] = useState({
     rut: proveedor ? rutVisible(proveedor.rut) : '',
+    extranjero: proveedor?.extranjero ?? false,
+    pais: proveedor?.pais ?? '',
+    identificadorFiscal: proveedor?.identificadorFiscal ?? '',
+    moneda: proveedor?.moneda ?? 'CLP',
     razonSocial: proveedor?.razonSocial ?? '',
     giro: proveedor?.giro ?? '',
     direccion: proveedor?.direccion ?? '',
@@ -123,15 +128,18 @@ function FormProveedor({
     e.preventDefault();
     setErrores({});
     setError('');
-    const { rut, activo, ...resto } = f;
+    const { rut, activo, extranjero, pais, identificadorFiscal, moneda, ...resto } = f;
     const datos = {
       ...Object.fromEntries(Object.entries(resto).map(([k, v]) => [k, typeof v === 'string' ? v.trim() || null : v])),
       razonSocial: f.razonSocial.trim(),
       diasCredito: Number(f.diasCredito) || 0,
     };
+    // Los campos de moneda extranjera solo se envían para los extranjeros: un proveedor chileno se guarda igual que antes.
+    const datosExtranjero = extranjero ? { pais, identificadorFiscal: identificadorFiscal.trim(), moneda } : {};
     try {
-      if (proveedor) await api.patch(`/proveedores/${proveedor.id}`, { ...datos, activo });
-      else await api.post('/proveedores', { ...datos, rut });
+      // El RUT y la condición de extranjero no cambian después de crearlo.
+      if (proveedor) await api.patch(`/proveedores/${proveedor.id}`, { ...datos, ...datosExtranjero, activo });
+      else await api.post('/proveedores', { ...datos, ...(extranjero ? { extranjero: true, ...datosExtranjero } : { rut }) });
       alGuardar();
     } catch (err) {
       setErrores(erroresDeCampos(err));
@@ -142,8 +150,42 @@ function FormProveedor({
   return (
     <form className="formulario" onSubmit={guardar}>
       <fieldset className="sin-borde" disabled={soloLectura}>
+        {!proveedor && (
+          <label className="casilla">
+            <input type="checkbox" checked={f.extranjero} onChange={(e) => cambiar({ extranjero: e.target.checked })} />
+            <span>Proveedor extranjero<small className="tenue"> (sin RUT: no entra al RCV, al libro de compras ni al F29)</small></span>
+          </label>
+        )}
         <div className="rejilla-2">
-          {proveedor ? (
+          {f.extranjero ? (
+            <>
+              <label className="campo">
+                <span className="etiqueta">País</span>
+                <select value={f.pais} onChange={(e) => cambiar({ pais: e.target.value })} required aria-invalid={errores.pais ? true : undefined}>
+                  <option value="" disabled>Elige el país…</option>
+                  {Object.entries(PAISES).sort((a, b) => a[1].localeCompare(b[1], 'es')).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+                  {f.pais && !PAISES[f.pais] && <option value={f.pais}>{f.pais}</option>}
+                </select>
+                {errores.pais && <small className="campo-error">{errores.pais}</small>}
+              </label>
+              <Campo
+                etiqueta="Identificador fiscal"
+                required
+                maxLength={40}
+                valor={f.identificadorFiscal}
+                alCambiar={(identificadorFiscal) => cambiar({ identificadorFiscal })}
+                error={errores.identificadorFiscal}
+                ayuda="El número tributario del proveedor en su país (EIN, VAT, CUIT…)."
+              />
+              <label className="campo">
+                <span className="etiqueta">Moneda</span>
+                <select value={f.moneda} onChange={(e) => cambiar({ moneda: e.target.value as typeof f.moneda })}>
+                  {MONEDAS_RESPALDO.map((m) => <option key={m.codigo} value={m.codigo}>{m.nombre} ({m.codigo === 'CLF' ? 'UF' : m.codigo})</option>)}
+                </select>
+                <small className="campo-ayuda">La que se propone al registrar sus facturas y pagos.</small>
+              </label>
+            </>
+          ) : proveedor ? (
             <div className="campo"><span className="etiqueta">RUT</span><strong className="valor-fijo">{f.rut}</strong></div>
           ) : (
             <CampoRut valor={f.rut} alCambiar={(rut) => cambiar({ rut })} error={errores.rut} required />

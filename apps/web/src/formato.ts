@@ -1,4 +1,14 @@
-import { formatearRut, parsearRut } from '@erpia/dominio';
+import {
+  aPesos as aPesosDominio,
+  esMoneda,
+  formatearMonedaDominio,
+  formatearPesos,
+  formatearRut,
+  MONEDAS,
+  parsearRut,
+  type DatosMoneda,
+  type Moneda,
+} from '@erpia/dominio';
 import type { ModoPos, Rubro } from './tipos';
 
 export const RUBROS: { valor: Rubro; nombre: string; descripcion: string }[] = [
@@ -18,7 +28,8 @@ export const nombreRubro = (r: Rubro) => RUBROS.find((x) => x.valor === r)?.nomb
 export const nombreModo = (m: ModoPos) => MODOS_POS.find((x) => x.valor === m)?.nombre ?? m;
 
 /** "76086428-5" -> "76.086.428-5". */
-export function rutVisible(rut: string): string {
+export function rutVisible(rut: string | null | undefined): string {
+  if (!rut) return '';
   const r = parsearRut(rut);
   return r ? formatearRut(r) : rut;
 }
@@ -66,3 +77,38 @@ export const ESTADOS_DOCUMENTO: Record<string, { texto: string; tono: 'exito' | 
   rechazado: { texto: 'Rechazado', tono: 'peligro' },
   anulado: { texto: 'Anulado', tono: 'neutra' },
 };
+
+/* ------------------------------------------------------------------ monedas (C7.1) */
+
+/** Código de moneda del dominio: CLP, USD, EUR o CLF (la UF). */
+export type CodigoMoneda = Moneda;
+
+/** Catálogo de monedas del paquete de dominio (el mismo que usa la API). */
+export const MONEDAS_RESPALDO: DatosMoneda[] = [...MONEDAS];
+
+export const esPesos = (moneda: string | null | undefined) => !moneda || moneda === 'CLP';
+
+/** "USD" -> "USD"; "CLF" -> "UF": la moneda en etiquetas cortas. */
+export const siglaMoneda = (moneda: string | null | undefined) => (moneda === 'CLF' ? 'UF' : moneda || 'CLP');
+
+/** 1234.56, "USD" -> "US$ 1.234,56"; 1234.5678, "CLF" -> "UF 1.234,5678". En pesos, igual que formatearPesos. */
+export function formatearMoneda(monto: number, moneda: string | null | undefined): string {
+  if (esPesos(moneda)) return formatearPesos(monto);
+  if (!Number.isFinite(monto)) return '—';
+  return esMoneda(moneda!) ? formatearMonedaDominio(monto, moneda) : `${moneda} ${monto.toLocaleString('es-CL')}`;
+}
+
+/** Tipo de cambio en pesos por unidad: 950.25 -> "$950,25". */
+export const textoTipoCambio = (valor: number) => `$${valor.toLocaleString('es-CL', { maximumFractionDigits: 6 })}`;
+
+/** Monto en moneda de origen desde lo que escribe la persona: "1.234,56", "1234.56" o "1,5". NaN si no es un número. */
+export function leerDecimalMoneda(texto: string): number {
+  const t = texto.trim().replace(/[$\s]/g, '').replace(/^(US\$|UF|€)/i, '');
+  if (!t) return NaN;
+  const normal = t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : /^\d{1,3}(\.\d{3})+$/.test(t) ? t.replace(/\./g, '') : t;
+  return /^-?\d+(\.\d+)?$/.test(normal) ? Number(normal) : NaN;
+}
+
+/** Pesos de un monto en moneda de origen, con el redondeo del dominio (al peso, medio hacia arriba). 0 si falta el tipo de cambio. */
+export const aPesos = (montoOrigen: number, tipoCambio: number) =>
+  tipoCambio > 0 && Number.isFinite(montoOrigen) ? aPesosDominio(montoOrigen, tipoCambio) : 0;

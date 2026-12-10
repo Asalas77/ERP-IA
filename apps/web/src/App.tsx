@@ -16,6 +16,7 @@ import ConfigAuditoria from './paginas/config/Auditoria';
 import ConfigEmpresa from './paginas/config/Empresa';
 import ConfigFacturacion from './paginas/config/Facturacion';
 import ConfigIntegraciones from './paginas/config/Integraciones';
+import ConfigMonedas from './paginas/config/Monedas';
 import Clientes from './paginas/ventas/Clientes';
 import Cotizacion from './paginas/ventas/Cotizacion';
 import Cotizaciones from './paginas/ventas/Cotizaciones';
@@ -42,6 +43,7 @@ import Estados from './paginas/contabilidad/Estados';
 import Mapeo from './paginas/contabilidad/Mapeo';
 import Politicas from './paginas/contabilidad/Politicas';
 import Ajustes from './paginas/contabilidad/Ajustes';
+import DiferenciasCambio from './paginas/contabilidad/DiferenciasCambio';
 import IngresosDiferidos from './paginas/contabilidad/IngresosDiferidos';
 import Notas from './paginas/contabilidad/Notas';
 import Transicion from './paginas/contabilidad/Transicion';
@@ -136,6 +138,7 @@ export default function App() {
         {puede('contabilidad.ver') && <Route path="contabilidad/politicas" element={<Politicas />} />}
         {puede('contabilidad.ver') && <Route path="contabilidad/mapeo" element={<Mapeo />} />}
         {puede('contabilidad.ver') && <Route path="contabilidad/ajustes" element={<Ajustes />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad/diferencias-cambio" element={<DiferenciasCambio />} />}
         {puede('contabilidad.ver') && <Route path="contabilidad/ingresos-diferidos" element={<IngresosDiferidos />} />}
         {puede('contabilidad.ver') && <Route path="contabilidad/notas" element={<Notas />} />}
         {puede('contabilidad.ver') && <Route path="contabilidad/transicion" element={<Transicion />} />}
@@ -166,6 +169,9 @@ export default function App() {
         {puede('configuracion.editar') && <Route path="configuracion/facturacion" element={<ConfigFacturacion />} />}
         <Route path="configuracion/empresa" element={<ConfigEmpresa />} />
         <Route path="configuracion/sucursales" element={<ConfigSucursales />} />
+        {/* Los tipos de cambio se leen con sesión; editarlos exige configurar la contabilidad. */}
+        <Route path="configuracion/monedas" element={<ConfigMonedas />} />
+        <Route path="config/monedas" element={<Navigate to="/configuracion/monedas" replace />} />
         {puede('usuarios.gestionar') && <Route path="configuracion/usuarios" element={<ConfigUsuarios />} />}
         {puede('usuarios.gestionar') && <Route path="configuracion/roles" element={<ConfigRoles />} />}
         {puede('auditoria.ver') && <Route path="configuracion/auditoria" element={<ConfigAuditoria />} />}

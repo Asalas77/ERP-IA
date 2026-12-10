@@ -1,4 +1,4 @@
-import { normalizarRut } from '@erpia/dominio';
+import { Moneda, normalizarRut } from '@erpia/dominio';
 import { Q } from '../comun/db.service';
 import { fechaIso } from '../comun/fechas';
 import type { Libro } from './motor';
@@ -118,6 +118,7 @@ export async function cargarAsientos(q: Q, ids: string[], libro?: 'ifrs' | 'trib
         ? { tipo: l.auxiliar_tipo, id: l.auxiliar_id, ...(auxiliares.get(`${l.auxiliar_tipo}:${l.auxiliar_id}`) ?? { nombre: 'Sin nombre', rut: null }) }
         : null,
       glosa: l.glosa ?? null,
+      ...origenDeLinea(l),
     });
     porAsiento.set(l.asiento_id, lista);
   }
@@ -140,8 +141,8 @@ export async function nombresAuxiliares(q: Q, refs: { tipo: string; id: string }
   for (const [tipo, tabla] of [['cliente', 'clientes'], ['proveedor', 'proveedores']] as const) {
     const ids = [...new Set(refs.filter((r) => r.tipo === tipo).map((r) => r.id))];
     if (!ids.length) continue;
-    const filas = await q<{ id: string; rut: number; dv: string; razon_social: string }>(`SELECT id, rut, dv, razon_social FROM ${tabla} WHERE id = ANY($1::uuid[])`, [ids]);
-    for (const f of filas) mapa.set(`${tipo}:${f.id}`, { nombre: f.razon_social, rut: normalizarRut({ cuerpo: f.rut, dv: f.dv }) });
+    const filas = await q<{ id: string; rut: number | null; dv: string | null; razon_social: string }>(`SELECT id, rut, dv, razon_social FROM ${tabla} WHERE id = ANY($1::uuid[])`, [ids]);
+    for (const f of filas) mapa.set(`${tipo}:${f.id}`, { nombre: f.razon_social, rut: f.rut === null || !f.dv ? null : normalizarRut({ cuerpo: f.rut, dv: f.dv }) });
   }
   for (const r of refs) if (r.tipo === 'banco' && !mapa.has(`banco:${r.id}`)) mapa.set(`banco:${r.id}`, { nombre: 'Cuenta bancaria', rut: null });
   return mapa;
@@ -204,4 +205,11 @@ async function enlacesDe(q: Q, asientos: Record<string, any>[]) {
     asignar(origen, new Map(filas.map((f) => [f.id as string, enlace(f)])));
   }
   return mapa;
+}
+
+/** Moneda de origen de una línea (hito C7.1): monto con signo (+ debe, − haber); null en pesos. */
+export function origenDeLinea(l: Record<string, any>): { moneda: Moneda | null; montoOrigen: number | null; tipoCambio: number | null } {
+  if (!l.moneda || l.moneda === 'CLP' || l.monto_origen === null || l.monto_origen === undefined) return { moneda: null, montoOrigen: null, tipoCambio: null };
+  const monto = Number(l.monto_origen);
+  return { moneda: l.moneda as Moneda, montoOrigen: monto === 0 ? 0 : Number(l.debe) > 0 ? monto : -monto, tipoCambio: Number(l.tipo_cambio) };
 }

@@ -5,8 +5,8 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
-import { cantidad as textoCantidad, fechaDia, fechaHora, rutVisible } from '../../formato';
-import { ESTADOS_COMPRA, ESTADOS_ORDEN, nombreCompra, type OrdenDetalle } from './tipos';
+import { cantidad as textoCantidad, fechaDia, fechaHora } from '../../formato';
+import { ESTADOS_COMPRA, ESTADOS_ORDEN, identificacionProveedor, nombreCompra, type OrdenDetalle } from './tipos';
 
 /** Una orden de compra: aprobarla, recibirla en bodega (completa o por partes) y ver sus facturas. */
 export default function Orden() {
@@ -45,7 +45,7 @@ export default function Orden() {
           <Link to="/ordenes-compra" className="tenue chico">← Órdenes de compra</Link>
           <h1>Orden de compra N° {o.numero} <span className={`insignia ${estado.tono}`}>{estado.texto}</span></h1>
           <p className="tenue">
-            {o.proveedor.razonSocial} · {rutVisible(o.proveedor.rut)} · Se recibe en {o.sucursal.nombre}
+            {o.proveedor.razonSocial} · {identificacionProveedor(o.proveedor)} · Se recibe en {o.sucursal.nombre}
             {o.fechaEntrega ? ` · Entrega esperada el ${fechaDia(o.fechaEntrega)}` : ''}
           </p>
           <p className="tenue chico">

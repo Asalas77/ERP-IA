@@ -69,6 +69,9 @@ export const CLAVES_DETERMINACION = [
   { clave: 'activo_impuesto_diferido', grupo: 'Ajustes IFRS', descripcion: 'Activo por impuestos diferidos' },
   { clave: 'pasivo_impuesto_diferido', grupo: 'Ajustes IFRS', descripcion: 'Pasivo por impuestos diferidos' },
   { clave: 'impuesto_diferido', grupo: 'Ajustes IFRS', descripcion: 'Gasto (ingreso) por impuestos diferidos' },
+  { clave: 'diferencia_cambio_ganancia', grupo: 'Moneda extranjera', descripcion: 'Diferencias de cambio a favor (ingreso no operacional)' },
+  { clave: 'diferencia_cambio_perdida', grupo: 'Moneda extranjera', descripcion: 'Diferencias de cambio en contra (gasto no operacional)' },
+  { clave: 'resultado_unidades_reajuste', grupo: 'Moneda extranjera', descripcion: 'Resultado por unidades de reajuste (UF), con signo' },
   { clave: 'resultado_ejercicio', grupo: 'Resultados', descripcion: 'Resultado del ejercicio' },
   { clave: 'resultados_acumulados', grupo: 'Resultados', descripcion: 'Resultados acumulados de ejercicios anteriores' },
 ] as const satisfies readonly { clave: string; grupo: string; descripcion: string; referencia?: TipoReferencia }[];
@@ -189,6 +192,9 @@ const PLAN: CuentaPlan[] = [
   { codigo: '4.2.01.001', nombre: 'Otros ingresos' },
   { codigo: '4.2.01.002', nombre: 'Intereses ganados', claves: ['intereses_ganados'] },
   { codigo: '4.2.01.003', nombre: 'Ganancia en venta de activo fijo', claves: ['ganancia_activos'] },
+  // Hito C7.1: diferencias de cambio y reajustes de la UF (con signo: puede quedar con saldo deudor).
+  { codigo: '4.2.01.004', nombre: 'Diferencias de cambio (ganancia)', claves: ['diferencia_cambio_ganancia'] },
+  { codigo: '4.2.01.005', nombre: 'Resultado por unidades de reajuste', claves: ['resultado_unidades_reajuste'] },
 
   { codigo: '5', nombre: 'Costos' },
   { codigo: '5.1', nombre: 'Costo de explotación' },
@@ -218,6 +224,9 @@ const PLAN: CuentaPlan[] = [
   { codigo: '6.1.04.002', nombre: 'Pérdida en bajas de activo fijo', claves: ['perdida_activos'] },
   { codigo: '6.1.05', nombre: 'Beneficios a los empleados' },
   { codigo: '6.1.05.001', nombre: 'Gasto por vacaciones', claves: ['gasto_vacaciones'] },
+  // Hito C7.1 (grupo propio: las empresas antiguas lo reciben completo con asegurarPlan).
+  { codigo: '6.1.06', nombre: 'Diferencias de cambio' },
+  { codigo: '6.1.06.001', nombre: 'Diferencias de cambio (pérdida)', claves: ['diferencia_cambio_perdida'] },
   { codigo: '6.2', nombre: 'Impuesto a las ganancias' },
   { codigo: '6.2.01', nombre: 'Impuesto a las ganancias' },
   { codigo: '6.2.01.001', nombre: 'Gasto (ingreso) por impuestos diferidos', claves: ['impuesto_diferido'] },

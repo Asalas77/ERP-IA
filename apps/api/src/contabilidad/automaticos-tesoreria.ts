@@ -1,3 +1,4 @@
+import type { Moneda } from '@erpia/dominio';
 import { fechaIso } from '../comun/fechas';
 import type { Borrador, Contexto } from './automaticos';
 import { Partida, pesos } from './motor';
@@ -13,6 +14,14 @@ async function cuentaTesoreria(ctx: Contexto, id: string | null): Promise<{ cuen
   const [c] = await ctx.q<{ cuenta_id: string }>(`SELECT cuenta_id FROM cuentas_tesoreria WHERE id = $1`, [id]);
   return c ? { cuentaId: c.cuenta_id } : 'banco';
 }
+
+type Origen = { moneda: Moneda; monto: number; tipoCambio: number } | null;
+
+/** Origen de una línea de tesorería en moneda extranjera (null en pesos o sin datos). */
+const origenDe = (moneda: string | null | undefined, monto: string | number | null | undefined, tipoCambio: string | number | null | undefined): Origen =>
+  moneda && moneda !== 'CLP' && monto !== null && monto !== undefined && tipoCambio !== null && tipoCambio !== undefined
+    ? { moneda: moneda as Moneda, monto: Math.abs(Number(monto)), tipoCambio: Number(tipoCambio) }
+    : null;
 
 /** Nota de débito por intereses por mora: Debe Clientes / Haber intereses ganados (neto) e IVA débito. */
 export async function deNotaDebito(ctx: Contexto, id: string): Promise<Borrador | null> {
@@ -99,14 +108,34 @@ export async function deProtestoCheque(ctx: Contexto, id: string): Promise<Borra
   return { fecha: ch.fecha_protesto, glosa: `Protesto del cheque N° ${ch.numero ?? 's/n'}${ch.motivo_protesto ? `: ${ch.motivo_protesto}` : ''}`, partida: p };
 }
 
-/** Traspaso de tesorería (caja chica, fondos por rendir, reposición): Debe una cuenta / Haber la otra. */
+/**
+ * Traspaso de tesorería (caja chica, fondos por rendir, reposición): Debe una cuenta / Haber la otra.
+ *
+ * Entre cuentas en distinta moneda (hito C7.1): cada lado va en su moneda, a su tipo de cambio; la diferencia entre lo
+ * que entra y lo que sale en pesos es diferencia de cambio realizada.
+ */
 export async function deTraspaso(ctx: Contexto, id: string): Promise<Borrador | null> {
-  const [t] = await ctx.q<{ fecha: string; cuenta_debe_id: string; cuenta_haber_id: string; monto: string; glosa: string }>(
-    `SELECT fecha::text AS fecha, cuenta_debe_id, cuenta_haber_id, monto, glosa FROM traspasos_tesoreria WHERE id = $1`,
+  const [t] = await ctx.q<{
+    fecha: string; cuenta_debe_id: string; cuenta_haber_id: string; monto: string; glosa: string; tipo: string; monto_entrada: string | null;
+    moneda_salida: string | null; monto_origen_salida: string | null; tipo_cambio_salida: string | null;
+    moneda_entrada: string | null; monto_origen_entrada: string | null; tipo_cambio_entrada: string | null;
+  }>(
+    `SELECT fecha::text AS fecha, cuenta_debe_id, cuenta_haber_id, monto, glosa, tipo, monto_entrada, moneda_salida, monto_origen_salida, tipo_cambio_salida,
+            moneda_entrada, monto_origen_entrada, tipo_cambio_entrada
+       FROM traspasos_tesoreria WHERE id = $1`,
     [id],
   );
   if (!t) return null;
   const p = ctx.partida();
+  if (t.tipo === 'entre_cuentas') {
+    const sale = Number(t.monto);
+    const entra = Number(t.monto_entrada);
+    await p.debe({ cuentaId: t.cuenta_debe_id }, entra, { glosa: t.glosa, origen: origenDe(t.moneda_entrada, t.monto_origen_entrada, t.tipo_cambio_entrada) });
+    await p.haber({ cuentaId: t.cuenta_haber_id }, sale, { glosa: t.glosa, origen: origenDe(t.moneda_salida, t.monto_origen_salida, t.tipo_cambio_salida) });
+    if (entra > sale) await p.haber('diferencia_cambio_ganancia', entra - sale);
+    if (entra < sale) await p.debe('diferencia_cambio_perdida', sale - entra);
+    return { fecha: t.fecha, glosa: t.glosa, partida: p };
+  }
   await p.debe({ cuentaId: t.cuenta_debe_id }, Number(t.monto), { glosa: t.glosa });
   await p.haber({ cuentaId: t.cuenta_haber_id }, Number(t.monto), { glosa: t.glosa });
   return { fecha: t.fecha, glosa: t.glosa, partida: p };
@@ -142,33 +171,68 @@ export async function deRendicion(ctx: Contexto, id: string): Promise<Borrador |
   return { fecha: r.rendida_en, glosa: `Rendición N° ${r.numero} ${quien}`, partida: p };
 }
 
-/** Desembolso de un crédito bancario: Debe el banco / Haber préstamos bancarios. */
+/**
+ * Desembolso de un crédito bancario: Debe el banco / Haber préstamos bancarios. En UF o dólares (hito C7.1), el
+ * pasivo lleva el capital de origen; el banco también, si la cuenta es de esa moneda.
+ */
 export async function deCreditoBancario(ctx: Contexto, id: string): Promise<Borrador | null> {
-  const [c] = await ctx.q<{ banco: string; numero: string | null; capital: string; fecha: string; estado: string; cuenta_tesoreria_id: string }>(
-    `SELECT banco, numero, capital, fecha_inicio::text AS fecha, estado, cuenta_tesoreria_id FROM creditos_bancarios WHERE id = $1`,
+  const [c] = await ctx.q<{
+    banco: string; numero: string | null; capital: string; fecha: string; estado: string; cuenta_tesoreria_id: string;
+    moneda: string; capital_origen: string | null; tipo_cambio: string | null; moneda_cuenta: string | null;
+  }>(
+    `SELECT cb.banco, cb.numero, cb.capital, cb.fecha_inicio::text AS fecha, cb.estado, cb.cuenta_tesoreria_id, cb.moneda, cb.capital_origen, cb.tipo_cambio,
+            ct.moneda AS moneda_cuenta
+       FROM creditos_bancarios cb LEFT JOIN cuentas_tesoreria ct ON ct.id = cb.cuenta_tesoreria_id WHERE cb.id = $1`,
     [id],
   );
   if (!c || c.estado === 'anulado') return null;
   const p = ctx.partida();
-  await p.debe(await cuentaTesoreria(ctx, c.cuenta_tesoreria_id), Number(c.capital));
-  await p.haber('creditos_bancarios', Number(c.capital));
+  const origen = origenDe(c.moneda, c.capital_origen, c.tipo_cambio);
+  await p.debe(await cuentaTesoreria(ctx, c.cuenta_tesoreria_id), Number(c.capital), { origen: c.moneda_cuenta === c.moneda ? origen : null });
+  await p.haber('creditos_bancarios', Number(c.capital), { origen });
   return { fecha: c.fecha, glosa: `Desembolso del crédito ${c.numero ? `N° ${c.numero} ` : ''}de ${c.banco}`, partida: p };
 }
 
-/** Cuota de crédito (id = credito:numero): Debe préstamos bancarios (capital) e intereses pagados / Haber banco. */
+/**
+ * Cuota de crédito (id = credito:numero): Debe préstamos bancarios (capital) e intereses pagados / Haber banco.
+ *
+ * En UF o dólares (hito C7.1): el capital se rebaja a su valor registrado (con su monto de origen), el interés va al
+ * valor del día y el banco por lo pagado. La diferencia del capital contra el valor del día (`reajuste`) va a
+ * resultado por unidades de reajuste (UF) o a diferencia de cambio (dólares).
+ */
 export async function deCuotaCredito(ctx: Contexto, id: string): Promise<Borrador | null> {
   const [creditoId, n] = id.split(':');
   if (!creditoId || !n || !/^\d+$/.test(n) || !/^[0-9a-f-]{36}$/i.test(creditoId)) return null;
-  const [c] = await ctx.q<{ capital: string; interes: string; cuota: string; pagada_en: string | null; banco: string; numero: string | null; cuotas: number; cuenta_tesoreria_id: string }>(
-    `SELECT cc.capital, cc.interes, cc.cuota, cc.pagada_en::text AS pagada_en, cb.banco, cb.numero, cb.cuotas, cb.cuenta_tesoreria_id
-       FROM credito_cuotas cc JOIN creditos_bancarios cb ON cb.id = cc.credito_id WHERE cc.credito_id = $1::uuid AND cc.numero = $2`,
+  const [c] = await ctx.q<{
+    capital: string; interes: string; cuota: string; pagada_en: string | null; banco: string; numero: string | null; cuotas: number; cuenta_tesoreria_id: string;
+    moneda: string; capital_origen: string | null; cuota_origen: string | null; tipo_cambio: string | null; reajuste: string; moneda_cuenta: string | null;
+  }>(
+    `SELECT cc.capital, cc.interes, cc.cuota, cc.pagada_en::text AS pagada_en, cb.banco, cb.numero, cb.cuotas, cb.cuenta_tesoreria_id,
+            cb.moneda, cc.capital_origen, cc.cuota_origen, cc.tipo_cambio, cc.reajuste, ct.moneda AS moneda_cuenta
+       FROM credito_cuotas cc JOIN creditos_bancarios cb ON cb.id = cc.credito_id LEFT JOIN cuentas_tesoreria ct ON ct.id = cb.cuenta_tesoreria_id
+      WHERE cc.credito_id = $1::uuid AND cc.numero = $2`,
     [creditoId, Number(n)],
   );
   if (!c?.pagada_en) return null;
   const p = ctx.partida();
-  await p.debe('creditos_bancarios', Number(c.capital));
-  await p.debe('intereses_pagados', Number(c.interes));
-  await p.haber(await cuentaTesoreria(ctx, c.cuenta_tesoreria_id), Number(c.cuota));
+  if (c.moneda === 'CLP') {
+    await p.debe('creditos_bancarios', Number(c.capital));
+    await p.debe('intereses_pagados', Number(c.interes));
+    await p.haber(await cuentaTesoreria(ctx, c.cuenta_tesoreria_id), Number(c.cuota));
+  } else {
+    const capital = Number(c.capital);
+    const tc = Number(c.tipo_cambio);
+    const origenCapital = Number(c.capital_origen) > 0 ? { moneda: c.moneda as Moneda, monto: Number(c.capital_origen), tipoCambio: capital > 0 ? Math.round((capital / Number(c.capital_origen)) * 1e6) / 1e6 : tc } : null;
+    await p.debe('creditos_bancarios', capital, { origen: capital > 0 ? origenCapital : null });
+    await p.debe('intereses_pagados', Number(c.interes));
+    const reajuste = Number(c.reajuste);
+    if (reajuste) {
+      if (c.moneda === 'CLF') await p.debe('resultado_unidades_reajuste', reajuste);
+      else if (reajuste > 0) await p.debe('diferencia_cambio_perdida', reajuste);
+      else await p.haber('diferencia_cambio_ganancia', -reajuste);
+    }
+    await p.haber(await cuentaTesoreria(ctx, c.cuenta_tesoreria_id), Number(c.cuota), { origen: c.moneda_cuenta === c.moneda ? origenDe(c.moneda, c.cuota_origen, tc) : null });
+  }
   return { fecha: c.pagada_en, glosa: `Cuota ${n}/${c.cuotas} del crédito ${c.numero ? `N° ${c.numero} ` : ''}de ${c.banco}`, partida: p };
 }
 
@@ -288,8 +352,11 @@ export async function deCesionPagada(ctx: Contexto, id: string): Promise<Borrado
  * cuenta contra el banco según el signo del movimiento.
  */
 export async function deConciliacion(ctx: Contexto, id: string): Promise<Borrador | null> {
-  const [c] = await ctx.q<{ regla: string; estado: string; detalle: Record<string, any>; cuenta_id: string | null; fecha: string; glosa: string; monto: string; banco: string }>(
-    `SELECT co.regla, co.estado, co.detalle, co.cuenta_id, mb.fecha::text AS fecha, mb.glosa, mb.monto, ct.cuenta_id AS banco
+  const [c] = await ctx.q<{
+    regla: string; estado: string; detalle: Record<string, any>; cuenta_id: string | null; fecha: string; glosa: string; monto: string; banco: string;
+    moneda: string; monto_origen: string | null; tipo_cambio: string | null;
+  }>(
+    `SELECT co.regla, co.estado, co.detalle, co.cuenta_id, mb.fecha::text AS fecha, mb.glosa, mb.monto, ct.cuenta_id AS banco, ct.moneda, mb.monto_origen, mb.tipo_cambio
        FROM conciliaciones co JOIN movimientos_banco mb ON mb.id = co.movimiento_id JOIN cuentas_tesoreria ct ON ct.id = mb.cuenta_tesoreria_id
       WHERE co.id = $1`,
     [id],
@@ -314,12 +381,14 @@ export async function deConciliacion(ctx: Contexto, id: string): Promise<Borrado
   }
   if (!c.cuenta_id) return null;
   const glosa = String(c.detalle?.glosa || c.glosa || 'Movimiento bancario').slice(0, 300);
+  // Movimiento de una cuenta en moneda extranjera (hito C7.1): el banco lleva su monto de origen.
+  const origen = origenDe(c.moneda, c.monto_origen, c.tipo_cambio);
   if (monto > 0) {
-    await p.debe(banco, monto);
+    await p.debe(banco, monto, { origen });
     await p.haber({ cuentaId: c.cuenta_id }, monto, { glosa });
   } else {
     await p.debe({ cuentaId: c.cuenta_id }, -monto, { glosa });
-    await p.haber(banco, -monto);
+    await p.haber(banco, -monto, { origen });
   }
   return { fecha: c.fecha, glosa, partida: p };
 }

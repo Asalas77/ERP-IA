@@ -181,7 +181,7 @@ export default function Cierre() {
               {c && c.estado === 'abierto' && !c.puedeCerrar && puede('contabilidad.cerrar') && (
                 <p className="tenue chico">Para cerrar el mes, resuelve lo que está en rojo. Lo amarillo es un aviso: no impide cerrar.</p>
               )}
-              {c && <ListaVerificacion verificaciones={c.verificaciones} />}
+              {c && <ListaVerificacion verificaciones={c.verificaciones} periodo={`${c.anio}-${String(c.mes).padStart(2, '0')}`} />}
             </>
           )}
         </section>
@@ -216,12 +216,14 @@ export default function Cierre() {
 }
 
 /** Lista de verificación con semáforo: verde listo, amarillo advertencia, rojo pendiente y gris no aplica. */
-function ListaVerificacion({ verificaciones }: { verificaciones: Verificacion[] }) {
+function ListaVerificacion({ verificaciones, periodo }: { verificaciones: Verificacion[]; periodo: string }) {
   if (!verificaciones.length) return <p className="vacio tenue">No hay verificaciones para este mes.</p>;
   return (
     <ul className="lista-verificacion">
       {verificaciones.map((v) => {
         const e = ESTADOS_VERIFICACION[v.estado] ?? ESTADOS_VERIFICACION.no_aplica;
+        // Las diferencias de cambio (C7.1) se revisan en su página, aunque la API no traiga el enlace.
+        const enlace = v.enlace ?? ((v.clave === 'tipo_cambio' || v.clave.startsWith('diferencias_cambio')) ? `/contabilidad/diferencias-cambio?periodo=${periodo}` : null);
         return (
           <li key={v.clave} className={e.clase}>
             <span className="semaforo" aria-hidden="true" />
@@ -233,8 +235,8 @@ function ListaVerificacion({ verificaciones }: { verificaciones: Verificacion[] 
               </span>
               {v.detalle && <span className="chico">{v.detalle}</span>}
             </div>
-            {v.enlace && v.estado !== 'ok' && v.estado !== 'no_aplica' && (
-              <Link to={v.enlace} className="boton fantasma chico">Revisar</Link>
+            {enlace && v.estado !== 'ok' && v.estado !== 'no_aplica' && (
+              <Link to={enlace} className="boton fantasma chico">Revisar</Link>
             )}
           </li>
         );

@@ -11,7 +11,8 @@ export function useCuentasTesoreria() {
   });
 }
 
-export const textoCuentaTesoreria = (c: CuentaTesoreria) => `${c.nombre}${c.banco ? ` · ${nombreBanco(c.banco)}` : ''}${c.numero ? ` ${c.numero}` : ''}`;
+export const textoCuentaTesoreria = (c: CuentaTesoreria) =>
+  `${c.nombre}${c.banco ? ` · ${nombreBanco(c.banco)}` : ''}${c.numero ? ` ${c.numero}` : ''}${c.moneda && c.moneda !== 'CLP' ? ` (${c.moneda})` : ''}`;
 
 /** Lista desplegable de cuentas de tesorería activas, filtrada por tipo. */
 export function SelectorCuentaTesoreria({

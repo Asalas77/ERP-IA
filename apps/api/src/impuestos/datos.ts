@@ -171,6 +171,8 @@ export async function comprasDelPeriodo(q: Q, periodo: string, estados: string[]
             COALESCE((SELECT sum(l.total) FILTER (WHERE l.clase_activo_id IS NOT NULL) * 2 > sum(l.total) FROM compra_lineas l WHERE l.compra_id = c.id), false) AS activo_fijo
        FROM compras c JOIN proveedores p ON p.id = c.proveedor_id
       WHERE COALESCE(c.periodo_tributario, to_char(c.fecha_emision, 'YYYY-MM')) = $1 AND c.estado = ANY($2::text[])
+        -- Hito C7.1: los documentos de proveedores extranjeros no van al RCV, a los libros ni al F29.
+        AND NOT p.extranjero
       ORDER BY c.fecha_emision, c.tipo, c.folio`,
     [periodo, estados],
   );

@@ -756,3 +756,12 @@ input.monto {
     break-before: page;
   }
 }
+
+/* Monedas: el valor de un tipo de cambio, alineado a la derecha con su botón. */
+.valor-editable {
+  justify-content: flex-end;
+}
+
+.valor-editable input {
+  width: 120px;
+}

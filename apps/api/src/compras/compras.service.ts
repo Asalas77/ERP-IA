@@ -1,11 +1,14 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { normalizarRut, parsearRut } from '@erpia/dominio';
+import { aPesos, CODIGOS_MONEDA, Moneda, normalizarRut, parsearRut, redondearMoneda } from '@erpia/dominio';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { altaDesdeCompra, quitarActivosDeCompra } from '../activos/activos.service';
 import { anularContabilizacion, contabilizar } from '../contabilidad/automaticos';
+import { prorratear } from '../contabilidad/motor';
+import { AJUSTES_SQL } from '../monedas/saldos';
+import { tipoCambioDe } from '../monedas/tipos-cambio';
 import { diasEntre, fechaIso, hoyEnChile, sumarDias } from '../comun/fechas';
 import { ApiSiiCliente, ErrorApiSii } from '../facturacion/api-sii.cliente';
 import { FacturacionService } from '../facturacion/facturacion.service';
@@ -14,16 +17,22 @@ import { registrarMovimiento } from '../stock/movimientos';
 import { TrabajosService } from '../trabajos/trabajos.service';
 import { TrabajosWorker } from '../trabajos/trabajos.worker';
 import { leerDetalleDte, LineaDte } from './dte-xml';
-import { aProveedor, proveedorPorRut } from './proveedores';
+import { aProveedor, proveedorPorRut, rutProveedor } from './proveedores';
 
-export const TIPOS_COMPRA = ['factura', 'factura_exenta', 'factura_compra', 'nota_debito', 'nota_credito', 'boleta_honorarios', 'boleta', 'sin_documento'] as const;
+export const TIPOS_COMPRA = [
+  'factura', 'factura_exenta', 'factura_compra', 'nota_debito', 'nota_credito', 'boleta_honorarios', 'boleta', 'sin_documento',
+  // Hito C7.1: factura de un proveedor extranjero (sin DTE ni IVA).
+  'factura_extranjera',
+] as const;
+/** Tipos que admiten una moneda distinta del peso: los DTE chilenos van siempre en pesos. */
+export const TIPOS_EN_MONEDA_EXTRANJERA: TipoCompra[] = ['factura_extranjera', 'sin_documento'];
 export type TipoCompra = (typeof TIPOS_COMPRA)[number];
 
 const TIPO_POR_DTE: Record<number, TipoCompra> = { 33: 'factura', 34: 'factura_exenta', 46: 'factura_compra', 56: 'nota_debito', 61: 'nota_credito' };
 const DTE_POR_TIPO: Partial<Record<TipoCompra, number>> = { factura: 33, factura_exenta: 34, factura_compra: 46, nota_debito: 56, nota_credito: 61 };
 const CON_IVA: TipoCompra[] = ['factura', 'factura_compra', 'nota_debito', 'nota_credito'];
 /** Documentos que traen mercadería al stock por defecto. */
-const INGRESAN_STOCK: TipoCompra[] = ['factura', 'factura_exenta', 'factura_compra', 'boleta', 'sin_documento'];
+const INGRESAN_STOCK: TipoCompra[] = ['factura', 'factura_exenta', 'factura_compra', 'boleta', 'sin_documento', 'factura_extranjera'];
 
 /**
  * Tasa de retención de las boletas de honorarios por año de emisión (Ley 21.133). Es un parámetro legal: en el hito
@@ -47,7 +56,7 @@ const LineaCompraSchema = z
     cantidad: z.number().positive().max(1e9),
     /** Unidades del producto por cada unidad del documento. */
     factor: z.number().positive().max(100000).default(1),
-    /** Neto en facturas y notas; con IVA incluido en boletas; bruto en honorarios. */
+    /** Neto en facturas y notas; con IVA incluido en boletas; bruto en honorarios. En la moneda del documento. */
     costoUnitario: z.number().min(0).max(1e10),
     exento: z.boolean().default(false),
   })
@@ -64,6 +73,10 @@ export const CompraManualSchema = z.object({
   referenciaId: z.string().uuid().optional(),
   nota: z.string().trim().max(500).optional(),
   lineas: z.array(LineaCompraSchema).min(1).max(300),
+  /** Hito C7.1: moneda del documento (solo factura extranjera o sin documento pueden ir en otra moneda). */
+  moneda: z.enum(CODIGOS_MONEDA).default('CLP'),
+  /** Pesos por unidad de la moneda; por defecto, el vigente a la fecha de emisión. */
+  tipoCambio: z.number().positive().max(1e11).optional(),
 });
 
 export const ClasificarSchema = z.object({
@@ -90,7 +103,11 @@ export const ReclamarSchema = z.object({ glosa: z.string().trim().min(3).max(256
 export const AcuseSchema = z.object({ recinto: z.string().trim().min(2).max(80), rutFirma: z.string().trim().min(3).max(12) });
 export const AceptarSchema = z.object({ categoriaGastoId: z.string().uuid().optional() });
 
-/** Lo que cada documento le debe al proveedor: total menos la retención (que va al SII), pagos y notas de crédito. */
+/**
+ * Lo que cada documento le debe al proveedor: total menos la retención (que va al SII), pagos y notas de crédito. En
+ * moneda extranjera (hito C7.1), `saldo` es el valor registrado en pesos (al tipo del documento más los ajustes
+ * mensuales registrados) y `saldo_origen`, lo que falta pagar en la moneda del documento (NULL en pesos).
+ */
 export const SALDOS_SQL = `
   SELECT c.id,
          CASE WHEN c.tipo = 'nota_credito' THEN
@@ -100,7 +117,13 @@ export const SALDOS_SQL = `
                    - COALESCE((SELECT sum(a.monto) FROM pago_aplicaciones a JOIN pagos_proveedores p ON p.id = a.pago_id
                                 WHERE a.compra_id = c.id AND p.estado = 'vigente'), 0)
                    - COALESCE((SELECT sum(n.total) FROM compras n WHERE n.referencia_id = c.id AND n.tipo = 'nota_credito' AND n.estado = 'aceptada'), 0)
-         END AS saldo
+                   + CASE WHEN c.moneda = 'CLP' THEN 0 ELSE ${AJUSTES_SQL('proveedor', 'c.id', "'infinity'::date")} END
+         END AS saldo,
+         CASE WHEN c.moneda = 'CLP' THEN NULL
+              WHEN c.estado <> 'aceptada' THEN 0
+              ELSE c.total_origen - COALESCE((SELECT sum(a.monto_origen) FROM pago_aplicaciones a JOIN pagos_proveedores p ON p.id = a.pago_id
+                                               WHERE a.compra_id = c.id AND p.estado = 'vigente'), 0)
+         END AS saldo_origen
     FROM compras c`;
 
 interface DteRecibido {
@@ -121,6 +144,22 @@ interface DteRecibido {
 }
 
 const redondear = (n: number) => Math.round(n);
+
+/**
+ * Totales de un documento en moneda extranjera (hito C7.1): sin IVA, todo exento. Los montos se calculan en la moneda
+ * de origen y pasan a pesos al tipo de cambio del documento; el total en pesos se reparte entre las líneas en
+ * proporción a su monto de origen, para que sumen exacto.
+ */
+export function totalesEnMoneda(moneda: Moneda, tipoCambio: number, lineas: { cantidad: number; costoUnitario: number }[]) {
+  const origen = lineas.map((l) => redondearMoneda(l.cantidad * l.costoUnitario, moneda));
+  const exentoOrigen = redondearMoneda(origen.reduce((t, m) => t + m, 0), moneda);
+  const total = aPesos(exentoOrigen, tipoCambio);
+  const pesos = lineas.length ? prorratear(total, origen) : [];
+  return {
+    neto: 0, exento: total, iva: 0, ivaNoRecuperable: 0, retencion: 0, total, lineas: pesos,
+    origen: { neto: 0, exento: exentoOrigen, total: exentoOrigen, lineas: origen, costos: lineas.map((l) => l.costoUnitario) },
+  };
+}
 
 /** Totales de un documento ingresado a mano, según su tipo (ver el comentario de cada caso). */
 export function totalesCompra(tipo: TipoCompra, fecha: string, lineas: { cantidad: number; costoUnitario: number; exento: boolean }[]) {
@@ -167,6 +206,12 @@ export function aCompra(c: Record<string, any>) {
     retencion: Number(c.retencion),
     total: Number(c.total),
     saldo: c.saldo === undefined ? undefined : Number(c.saldo),
+    moneda: (c.moneda ?? 'CLP') as Moneda,
+    tipoCambio: c.tipo_cambio === null || c.tipo_cambio === undefined ? null : Number(c.tipo_cambio),
+    netoOrigen: c.neto_origen === null || c.neto_origen === undefined ? null : Number(c.neto_origen),
+    exentoOrigen: c.exento_origen === null || c.exento_origen === undefined ? null : Number(c.exento_origen),
+    totalOrigen: c.total_origen === null || c.total_origen === undefined ? null : Number(c.total_origen),
+    saldoOrigen: c.saldo_origen === null || c.saldo_origen === undefined ? null : Number(c.saldo_origen),
     origen: c.origen as 'api_sii' | 'manual',
     estado: c.estado as string,
     estadoSii: c.estado_sii as string | null,
@@ -178,7 +223,7 @@ export function aCompra(c: Record<string, any>) {
     ingresaStock: c.ingresa_stock as boolean,
     nota: c.nota as string | null,
     creadaEn: c.creada_en as Date,
-    proveedor: c.razon_social ? { id: c.proveedor_id as string, rut: normalizarRut({ cuerpo: c.rut, dv: c.dv }), razonSocial: c.razon_social as string } : undefined,
+    proveedor: c.razon_social ? { id: c.proveedor_id as string, rut: rutProveedor(c.rut, c.dv), razonSocial: c.razon_social as string } : undefined,
   };
 }
 
@@ -211,7 +256,7 @@ export class ComprasService {
     const filas = await this.db.tx(s.tenantId, (q) =>
       q(
         `WITH saldos AS (${SALDOS_SQL})
-         SELECT c.*, sa.saldo, p.rut, p.dv, p.razon_social
+         SELECT c.*, sa.saldo, sa.saldo_origen, p.rut, p.dv, p.razon_social
            FROM compras c JOIN saldos sa ON sa.id = c.id JOIN proveedores p ON p.id = c.proveedor_id
           WHERE ($1::text IS NULL OR c.estado = $1)
             AND ($2::uuid IS NULL OR c.proveedor_id = $2)
@@ -249,7 +294,7 @@ export class ComprasService {
   async obtenerEn(q: Q, id: string) {
     const [c] = await q(
       `WITH saldos AS (${SALDOS_SQL})
-       SELECT c.*, sa.saldo, p.rut, p.dv, p.razon_social FROM compras c JOIN saldos sa ON sa.id = c.id JOIN proveedores p ON p.id = c.proveedor_id WHERE c.id = $1`,
+       SELECT c.*, sa.saldo, sa.saldo_origen, p.rut, p.dv, p.razon_social FROM compras c JOIN saldos sa ON sa.id = c.id JOIN proveedores p ON p.id = c.proveedor_id WHERE c.id = $1`,
       [id],
     );
     if (!c) throw new NotFoundException('El documento no existe');
@@ -262,7 +307,7 @@ export class ComprasService {
       [id],
     );
     const pagos = await q(
-      `SELECT p.id, p.numero, p.fecha, p.medio, a.monto FROM pago_aplicaciones a JOIN pagos_proveedores p ON p.id = a.pago_id
+      `SELECT p.id, p.numero, p.fecha, p.medio, a.monto, a.monto_origen FROM pago_aplicaciones a JOIN pagos_proveedores p ON p.id = a.pago_id
         WHERE a.compra_id = $1 AND p.estado = 'vigente' ORDER BY p.fecha`,
       [id],
     );
@@ -279,8 +324,13 @@ export class ComprasService {
         claseActivoId: l.clase_activo_id as string | null, claseActivo: l.clase_activo_id ? { id: l.clase_activo_id as string, nombre: l.clase_activo as string } : null,
         activoId: (l.activo_id ?? null) as string | null,
         cantidad: Number(l.cantidad), factor: Number(l.factor), costoUnitario: Number(l.costo_unitario), total: Number(l.total), exento: l.exento as boolean,
+        costoUnitarioOrigen: l.costo_unitario_origen === null ? null : Number(l.costo_unitario_origen),
+        totalOrigen: l.total_origen === null ? null : Number(l.total_origen),
       })),
-      pagos: pagos.map((p) => ({ id: p.id as string, numero: Number(p.numero), fecha: fechaIso(p.fecha), medio: p.medio as string, monto: Number(p.monto) })),
+      pagos: pagos.map((p) => ({
+        id: p.id as string, numero: Number(p.numero), fecha: fechaIso(p.fecha), medio: p.medio as string, monto: Number(p.monto),
+        montoOrigen: p.monto_origen === null ? null : Number(p.monto_origen),
+      })),
       notas: notas.map((n) => ({ id: n.id as string, tipo: n.tipo as string, folio: n.folio === null ? null : Number(n.folio), total: Number(n.total), estado: n.estado as string })),
       referencia: referencia ? { id: referencia.id as string, tipo: referencia.tipo as string, folio: referencia.folio === null ? null : Number(referencia.folio), total: Number(referencia.total) } : null,
       cruce: c.orden_compra_id ? await this.cruce(q, c.orden_compra_id, id) : null,
@@ -326,26 +376,42 @@ export class ComprasService {
       if (!proveedor) throw new NotFoundException('El proveedor no existe');
       if (DTE_POR_TIPO[d.tipo] && !d.folio) throw new BadRequestException('Indica el folio del documento');
       if (d.tipo === 'nota_credito' && !d.referenciaId) throw new BadRequestException('Indica la factura que corrige la nota de crédito');
+      // Hito C7.1: los proveedores extranjeros no emiten DTE chilenos; la factura extranjera es solo de ellos.
+      if (proveedor.extranjero && !TIPOS_EN_MONEDA_EXTRANJERA.includes(d.tipo)) {
+        throw new BadRequestException('Un proveedor extranjero no emite documentos tributarios chilenos: registra una factura extranjera o una compra sin documento');
+      }
+      if (d.tipo === 'factura_extranjera' && !proveedor.extranjero) throw new BadRequestException('La factura extranjera es solo para proveedores extranjeros');
+      if (d.moneda !== 'CLP' && !TIPOS_EN_MONEDA_EXTRANJERA.includes(d.tipo)) {
+        throw new BadRequestException('Los documentos tributarios chilenos van en pesos: en otra moneda solo se registran facturas extranjeras o compras sin documento');
+      }
+      if (d.moneda === 'CLP' && d.tipoCambio !== undefined) throw new BadRequestException('Un documento en pesos no lleva tipo de cambio');
+      if (d.referenciaId) {
+        const [ref] = await q<{ moneda: string }>(`SELECT moneda FROM compras WHERE id = $1`, [d.referenciaId]);
+        if (ref && ref.moneda !== 'CLP') throw new BadRequestException('Un documento en moneda extranjera no se corrige con una nota de crédito');
+      }
       await this.validarLineas(q, d.lineas);
-      const t = totalesCompra(d.tipo, d.fechaEmision, d.lineas);
+      const enMoneda = d.moneda !== 'CLP';
+      const tipoCambio = enMoneda ? await tipoCambioDe(q, d.moneda, d.fechaEmision, d.tipoCambio) : null;
+      const t = enMoneda ? totalesEnMoneda(d.moneda, tipoCambio!, d.lineas) : { ...totalesCompra(d.tipo, d.fechaEmision, d.lineas), origen: null };
       const vencimiento = d.fechaVencimiento ?? sumarDias(d.fechaEmision, Number(proveedor.dias_credito));
       const [c] = await q(
         `INSERT INTO compras (tenant_id, proveedor_id, tipo, tipo_dte, folio, fecha_emision, fecha_vencimiento, neto, exento, iva, iva_no_recuperable,
-                              retencion, total, origen, sucursal_id, orden_compra_id, referencia_id, ingresa_stock, nota, creada_por)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'manual',$14,$15,$16,$17,$18,$19) RETURNING id`,
+                              retencion, total, origen, sucursal_id, orden_compra_id, referencia_id, ingresa_stock, nota, creada_por,
+                              moneda, tipo_cambio, neto_origen, exento_origen, total_origen)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'manual',$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING id`,
         [
           s.tenantId, d.proveedorId, d.tipo, DTE_POR_TIPO[d.tipo] ?? null, d.folio ?? null, d.fechaEmision, vencimiento, t.neto, t.exento, t.iva,
           t.ivaNoRecuperable, t.retencion, t.total, d.sucursalId, d.ordenCompraId ?? null, d.referenciaId ?? null, INGRESAN_STOCK.includes(d.tipo),
-          d.nota ?? null, s.usuarioId,
+          d.nota ?? null, s.usuarioId, d.moneda, tipoCambio, t.origen?.neto ?? null, t.origen?.exento ?? null, t.origen?.total ?? null,
         ],
       ).catch((e) => {
         if (/compras_documento_idx/.test(String(e?.message))) throw new ConflictException('Ese documento de ese proveedor ya está registrado');
         throw e;
       });
-      await this.guardarLineas(q, s.tenantId, c.id, d.lineas, t.lineas);
+      await this.guardarLineas(q, s.tenantId, c.id, enMoneda ? conCostoEnPesos(d.lineas, t.lineas) : d.lineas, t.lineas, t.origen);
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'compra', entidadId: c.id, accion: 'registrar',
-        cambios: { tipo: d.tipo, folio: d.folio ?? null, total: t.total }, ip: s.ip,
+        cambios: { tipo: d.tipo, folio: d.folio ?? null, total: t.total, ...(enMoneda ? { moneda: d.moneda, tipoCambio, totalOrigen: t.origen!.total } : {}) }, ip: s.ip,
       });
       return this.obtenerEn(q, c.id);
     });
@@ -379,13 +445,17 @@ export class ComprasService {
     compraId: string,
     lineas: { descripcion: string; productoId?: string | null; categoriaGastoId?: string | null; claseActivoId?: string | null; cantidad: number; factor: number; costoUnitario: number; exento: boolean; codigo?: string | null }[],
     totales: number[],
+    origen: { costos: number[]; lineas: number[] } | null = null,
   ) {
     await q(`DELETE FROM compra_lineas WHERE compra_id = $1`, [compraId]);
     await q(
-      `INSERT INTO compra_lineas (tenant_id, compra_id, linea, descripcion, codigo, producto_id, categoria_gasto_id, clase_activo_id, cantidad, factor, costo_unitario, total, exento)
-       SELECT $1, $2, x.linea, x.descripcion, x.codigo, x.producto_id, x.categoria_gasto_id, x.clase_activo_id, x.cantidad, x.factor, x.costo, x.total, x.exento
+      `INSERT INTO compra_lineas (tenant_id, compra_id, linea, descripcion, codigo, producto_id, categoria_gasto_id, clase_activo_id, cantidad, factor, costo_unitario, total, exento,
+                                  costo_unitario_origen, total_origen)
+       SELECT $1, $2, x.linea, x.descripcion, x.codigo, x.producto_id, x.categoria_gasto_id, x.clase_activo_id, x.cantidad, x.factor, x.costo, x.total, x.exento,
+              x.costo_origen, x.total_origen
          FROM jsonb_to_recordset($3::jsonb)
-           AS x(linea int, descripcion text, codigo text, producto_id uuid, categoria_gasto_id uuid, clase_activo_id uuid, cantidad numeric, factor numeric, costo numeric, total bigint, exento boolean)`,
+           AS x(linea int, descripcion text, codigo text, producto_id uuid, categoria_gasto_id uuid, clase_activo_id uuid, cantidad numeric, factor numeric, costo numeric, total bigint, exento boolean,
+                costo_origen numeric, total_origen numeric)`,
       [
         tenantId,
         compraId,
@@ -393,6 +463,7 @@ export class ComprasService {
           lineas.map((l, i) => ({
             linea: i + 1, descripcion: l.descripcion, codigo: l.codigo ?? null, producto_id: l.productoId ?? null, categoria_gasto_id: l.categoriaGastoId ?? null,
             clase_activo_id: l.claseActivoId ?? null, cantidad: l.cantidad, factor: l.factor, costo: l.costoUnitario, total: totales[i], exento: l.exento,
+            costo_origen: origen ? origen.costos[i] : null, total_origen: origen ? origen.lineas[i] : null,
           })),
         ),
       ],
@@ -413,10 +484,20 @@ export class ComprasService {
       await this.validarLineas(q, d.lineas);
       const anteriores = await q<{ linea: number; codigo: string | null; total: string }>(`SELECT linea, codigo, total FROM compra_lineas WHERE compra_id = $1 ORDER BY linea`, [id]);
       let totales: number[];
+      let origen: { costos: number[]; lineas: number[] } | null = null;
       if (c.origen === 'api_sii') {
         // Los montos vienen del SII y no se cambian: solo la clasificación y la conversión de unidades.
         if (anteriores.length && d.lineas.length !== anteriores.length) throw new BadRequestException('Un documento del SII mantiene sus líneas: solo se clasifican');
         totales = anteriores.length ? anteriores.map((l) => Number(l.total)) : [Number(c.neto) + Number(c.exento)];
+      } else if (c.moneda !== 'CLP') {
+        // En moneda extranjera los costos de las líneas vienen en la moneda del documento, al tipo de cambio guardado.
+        const t = totalesEnMoneda(c.moneda, Number(c.tipo_cambio), d.lineas);
+        totales = t.lineas;
+        origen = t.origen;
+        await q(
+          `UPDATE compras SET neto = 0, exento = $2, iva = 0, iva_no_recuperable = 0, retencion = 0, total = $2, neto_origen = 0, exento_origen = $3, total_origen = $3 WHERE id = $1`,
+          [id, t.total, t.origen.total],
+        );
       } else {
         const t = totalesCompra(c.tipo, fechaIso(c.fecha_emision)!, d.lineas);
         totales = t.lineas;
@@ -425,7 +506,7 @@ export class ComprasService {
         ]);
       }
       const conCodigo = d.lineas.map((l, i) => ({ ...l, codigo: anteriores[i]?.codigo ?? null }));
-      await this.guardarLineas(q, s.tenantId, id, conCodigo, totales);
+      await this.guardarLineas(q, s.tenantId, id, origen ? conCostoEnPesos(conCodigo, totales) : conCodigo, totales, origen);
       for (const l of conCodigo) {
         if (l.codigo && l.productoId) {
           await q(
@@ -774,11 +855,17 @@ export async function actualizarEstadoOrden(q: Q, ordenId: string) {
   );
 }
 
+/** Líneas con el costo unitario en pesos (total en pesos / cantidad) para guardar; el de origen va aparte. */
+function conCostoEnPesos<T extends { cantidad: number; costoUnitario: number }>(lineas: T[], totales: number[]): T[] {
+  return lineas.map((l, i) => ({ ...l, costoUnitario: Math.round(((totales[i] ?? 0) / l.cantidad) * 10_000) / 10_000 }));
+}
+
 export function etiquetaTipo(tipo: string): string {
   return (
     {
       factura: 'Factura', factura_exenta: 'Factura exenta', factura_compra: 'Factura de compra', nota_debito: 'Nota de débito',
       nota_credito: 'Nota de crédito', boleta_honorarios: 'Boleta de honorarios', boleta: 'Boleta', sin_documento: 'Gasto sin documento',
+      factura_extranjera: 'Factura extranjera',
     } as Record<string, string>
   )[tipo] ?? tipo;
 }

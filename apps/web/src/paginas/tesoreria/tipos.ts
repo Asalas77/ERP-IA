@@ -36,7 +36,12 @@ export interface CuentaTesoreria {
   montoFondo: number | null;
   /** Caja chica: fondo menos gastos rendidos sin reponer. */
   disponible: number | null;
+  /** Saldo en pesos (en una cuenta en moneda extranjera, su valor registrado en la contabilidad). */
   saldoContable: number;
+  /** Moneda de la cuenta (C7.1): CLP por defecto; USD o EUR solo para bancos. */
+  moneda?: 'CLP' | 'USD' | 'EUR';
+  /** Saldo en la moneda de la cuenta (null en CLP). */
+  saldoOrigen?: number | null;
   saldoCartola: number | null;
   pendientes: number;
   activa: boolean;
@@ -86,6 +91,9 @@ export interface Movimiento {
   glosa: string;
   documento: string | null;
   monto: number;
+  /** En una cuenta en moneda extranjera: el monto en esa moneda (con signo) y su tipo de cambio. */
+  montoOrigen?: number | null;
+  tipoCambio?: number | null;
   saldo: number | null;
   estado: EstadoMovimiento;
   conciliacion: Conciliacion | null;
@@ -139,6 +147,9 @@ export interface SemanaFlujo {
 export interface Flujo {
   saldoInicial: number;
   semanas: SemanaFlujo[];
+  /** Monedas convertidas al tipo de cambio vigente (C7.1). */
+  conversiones?: { moneda: 'USD' | 'EUR' | 'CLF'; valor: number; fecha: string }[];
+  advertencias?: string[];
 }
 
 export type EstadoCheque = 'en_cartera' | 'depositado' | 'cobrado' | 'protestado' | 'anulado';
@@ -224,12 +235,23 @@ export interface RendicionDetalle extends Rendicion {
 export interface Cuota {
   numero: number;
   vencimiento: string;
+  /** En pesos: estimados al tipo de cambio inicial si no está pagada; reales si lo está. */
   capital: number;
   interes: number;
   cuota: number;
   pagadaEn: string | null;
   pagoAsientoId: string | null;
+  /** Créditos en UF o dólares (C7.1): montos en la moneda del crédito. */
+  capitalOrigen?: number | null;
+  interesOrigen?: number | null;
+  cuotaOrigen?: number | null;
+  /** Tipo de cambio del pago (null si no está pagada o es en pesos). */
+  tipoCambio?: number | null;
+  /** Reajuste o diferencia de cambio del capital al pagar (positivo = pérdida). */
+  reajuste?: number;
 }
+
+export type MonedaCredito = 'CLP' | 'CLF' | 'USD';
 
 export interface Credito {
   id: string;
@@ -242,8 +264,26 @@ export interface Credito {
   fechaInicio: string;
   diaPago: number;
   estado: 'vigente' | 'pagado' | 'anulado';
+  /** En pesos: valor registrado, con los ajustes mensuales. */
   saldoCapital?: number;
   cuotasPagadas?: number;
+  moneda?: MonedaCredito;
+  capitalOrigen?: number | null;
+  /** Al desembolso. */
+  tipoCambio?: number | null;
+  saldoCapitalOrigen?: number | null;
+}
+
+/** POST /tesoreria/traspasos: respuesta (y cada elemento de GET /tesoreria/traspasos). */
+export interface Traspaso {
+  id: string;
+  fecha: string;
+  glosa: string;
+  salida: { cuentaId: string; nombre: string; moneda: string; monto: number; pesos: number; tipoCambio: number | null };
+  entrada: { cuentaId: string; nombre: string; moneda: string; monto: number; pesos: number; tipoCambio: number | null };
+  /** Pesos de entrada − pesos de salida: positivo = ganancia, negativo = pérdida. */
+  diferenciaCambio: number;
+  asientoId: string | null;
 }
 
 /** El detalle trae la tabla de cuotas; se acepta en `cuotas` (arreglo) o en `tablaCuotas`. */

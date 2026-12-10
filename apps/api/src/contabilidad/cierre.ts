@@ -3,6 +3,7 @@ import { finDeMes } from '../activos/depreciacion';
 import { calcularAjustes } from '../ajustes/calculo';
 import { Q } from '../comun/db.service';
 import type { ResultadoCuadratura } from '../impuestos/rcv';
+import { estadoDiferencias, usaMonedaExtranjera } from '../monedas/diferencias';
 
 /**
  * Lista de verificación del cierre de un mes. Cada verificación lee las tablas reales y dice si impide cerrar
@@ -117,8 +118,32 @@ export async function verificarCierre(q: Q, anio: number, mes: number): Promise<
   });
 
   v.push({ clave: 'remuneraciones', titulo: 'Remuneraciones contabilizadas', estado: 'no_aplica', bloquea: false, detalle: 'Llega con la integración de RRHH (C6)', enlace: null });
-  v.push({ clave: 'tipo_cambio', titulo: 'Tipo de cambio actualizado', estado: 'no_aplica', bloquea: false, detalle: 'Llega con la moneda extranjera (C7)', enlace: null });
+  v.push(await verificarDiferencias(q, periodo));
   return v;
+}
+
+/**
+ * Diferencias de cambio del mes (hito C7.1): advertencia si hay un ajuste pendiente de registrar. No bloquea, como los
+ * ajustes IFRS. Sin nada en moneda extranjera no aplica. Conserva la clave `tipo_cambio` de la lista original.
+ */
+async function verificarDiferencias(q: Q, periodo: string): Promise<Verificacion> {
+  const base = { clave: 'tipo_cambio', titulo: 'Diferencias de cambio registradas', bloquea: false, enlace: `/contabilidad/diferencias-cambio?periodo=${periodo}` };
+  if (!(await usaMonedaExtranjera(q, finDeMes(periodo)))) {
+    return { ...base, estado: 'no_aplica', detalle: 'La empresa no tiene saldos en moneda extranjera ni en UF', enlace: null };
+  }
+  await q('SAVEPOINT verificar_diferencias');
+  try {
+    const r = await estadoDiferencias(q, periodo);
+    await q('RELEASE SAVEPOINT verificar_diferencias');
+    if (r.estado === 'registrado') return { ...base, estado: 'ok', detalle: `Registradas en el asiento N° ${r.asiento!.numero}/${r.asiento!.anio}` };
+    if (r.estado === 'sin_cambios') {
+      return { ...base, estado: r.advertencias.length ? 'advertencia' : 'ok', detalle: r.advertencias[0] ?? 'No hay diferencias de cambio que registrar' };
+    }
+    return { ...base, estado: 'advertencia', detalle: `Falta registrar el ajuste de diferencias de cambio del mes${r.advertencias.length ? ` (${r.advertencias[0]})` : ''}` };
+  } catch (e) {
+    await q('ROLLBACK TO SAVEPOINT verificar_diferencias');
+    return { ...base, estado: 'advertencia', detalle: `No se pudieron calcular las diferencias de cambio: ${(e as Error).message}` };
+  }
 }
 
 /**
@@ -149,7 +174,7 @@ async function verificarAjustes(q: Q, periodo: string): Promise<Verificacion> {
  */
 async function verificarRcv(q: Q, periodo: string): Promise<Verificacion> {
   const [usa] = await q<{ compras: boolean; ventas: boolean }>(
-    `SELECT EXISTS (SELECT 1 FROM compras WHERE folio IS NOT NULL AND estado <> 'anulada'
+    `SELECT EXISTS (SELECT 1 FROM compras WHERE folio IS NOT NULL AND estado <> 'anulada' AND tipo <> 'factura_extranjera'
                      AND COALESCE(periodo_tributario, to_char(fecha_emision, 'YYYY-MM')) = $1) AS compras,
             EXISTS (SELECT 1 FROM documentos WHERE estado <> 'por_emitir' AND to_char(fecha_emision, 'YYYY-MM') = $1) AS ventas`,
     [periodo],

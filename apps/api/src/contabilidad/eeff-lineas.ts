@@ -26,6 +26,8 @@ export interface LineaEeff {
   corriente?: boolean;
   /** Línea que se calcula con otras: no recibe cuentas. */
   calculada?: boolean;
+  /** Resultados: recibe cuentas de ingresos y de gastos y se presenta neta (diferencias de cambio y reajustes). */
+  neta?: boolean;
 }
 
 export const SECCIONES_SITUACION: { clave: SeccionSituacion; nombre: string; tipo: TipoCuenta }[] = [
@@ -80,6 +82,9 @@ export const LINEAS_EEFF: LineaEeff[] = [
   rf('rf_otros_gastos', 'Otros gastos', 70, -1),
   rf('rf_ingresos_financieros', 'Ingresos financieros', 80, 1),
   rf('rf_costos_financieros', 'Costos financieros', 90, -1),
+  // Hito C7.1: netas (ganancia menos pérdida).
+  { ...rf('rf_diferencias_cambio', 'Diferencias de cambio', 94, 1), neta: true },
+  { ...rf('rf_unidades_reajuste', 'Resultado por unidades de reajuste', 96, 1), neta: true },
   rf('rf_antes_impuestos', 'Resultado antes de impuestos', 100, 1, true),
   rf('rf_impuesto', 'Gasto por impuesto a las ganancias', 110, -1),
   rf('rf_resultado', 'Resultado del período', 120, 1, true),
@@ -92,6 +97,8 @@ export const LINEAS_EEFF: LineaEeff[] = [
   rn('rn_otros_gastos', 'Otros gastos por naturaleza', 60, -1),
   rn('rn_ingresos_financieros', 'Ingresos financieros', 70, 1),
   rn('rn_costos_financieros', 'Costos financieros', 80, -1),
+  { ...rn('rn_diferencias_cambio', 'Diferencias de cambio', 84, 1), neta: true },
+  { ...rn('rn_unidades_reajuste', 'Resultado por unidades de reajuste', 86, 1), neta: true },
   rn('rn_impuesto', 'Gasto por impuesto a las ganancias', 90, -1),
   rn('rn_resultado', 'Resultado del período', 100, 1, true),
 ];
@@ -150,6 +157,9 @@ export function mapeoPorDefecto(c: CuentaMapeable): Mapeo {
     }
     return { situacion, funcion: null, naturaleza: null };
   }
+  // Hito C7.1: diferencias de cambio (ganancia y pérdida) y resultado por unidades de reajuste.
+  if (bajo(k, '4.2.01.004') || bajo(k, '6.1.06')) return { situacion: null, funcion: 'rf_diferencias_cambio', naturaleza: 'rn_diferencias_cambio' };
+  if (bajo(k, '4.2.01.005')) return { situacion: null, funcion: 'rf_unidades_reajuste', naturaleza: 'rn_unidades_reajuste' };
   if (c.tipo === 'ingreso') {
     if (bajo(k, '4.1')) return { situacion: null, funcion: 'rf_ingresos', naturaleza: 'rn_ingresos' };
     if (bajo(k, '4.2.01.002')) return { situacion: null, funcion: 'rf_ingresos_financieros', naturaleza: 'rn_ingresos_financieros' };
@@ -184,6 +194,7 @@ export function revisarLinea(c: CuentaMapeable & { complementaria: boolean }, es
     return `Una cuenta de ${c.tipo} no va en una línea de ${tipoLinea}`;
   }
   if (!esDeResultado(c.tipo)) return 'Una cuenta de balance no va en el estado de resultados';
+  if (l.neta) return null;
   if (c.tipo === 'ingreso' && l.signo !== 1) return 'Una cuenta de ingresos no va en una línea de costos o gastos';
   if (c.tipo !== 'ingreso' && l.signo !== -1) return 'Una cuenta de costos o gastos no va en una línea de ingresos';
   return null;

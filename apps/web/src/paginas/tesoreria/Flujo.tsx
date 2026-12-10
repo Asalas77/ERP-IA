@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { Aviso } from '../../componentes/Campos';
-import { fechaDia } from '../../formato';
+import { fechaDia, siglaMoneda, textoTipoCambio } from '../../formato';
 import type { Flujo as TFlujo } from './tipos';
 
 const PLAZOS = [30, 60, 90] as const;
@@ -37,6 +37,7 @@ export default function Flujo() {
         </div>
       </header>
       {flujo.error && <Aviso tipo="error">{mensajeError(flujo.error)}</Aviso>}
+      {f?.advertencias?.map((t, i) => <Aviso key={i} tipo="practica">{t}</Aviso>)}
       {negativas > 0 && <Aviso tipo="practica">En {negativas === 1 ? 'una semana' : `${negativas} semanas`} el saldo proyectado queda negativo. Revisa qué cobros adelantar o qué pagos postergar.</Aviso>}
 
       {f && (
@@ -96,6 +97,12 @@ export default function Flujo() {
               </table>
             </div>
           </section>
+          {(f.conversiones?.length ?? 0) > 0 && (
+            <p className="tenue chico">
+              Las cuotas y los documentos en moneda extranjera se convirtieron a pesos al tipo de cambio vigente:{' '}
+              {f.conversiones!.map((c) => `${siglaMoneda(c.moneda)} ${textoTipoCambio(c.valor)} (${fechaDia(c.fecha)})`).join(', ')}.
+            </p>
+          )}
           <p className="tenue chico">El vencido por cobrar se suma en la primera semana, pero conviene no contar con todo. Las oportunidades de venta del CRM se sumarán cuando esté disponible.</p>
         </>
       )}

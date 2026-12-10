@@ -1,7 +1,7 @@
 import { Cuerpo } from '../comun/documentacion';
 import { ApiTags } from '@nestjs/swagger';
 import { Body, ConflictException, Controller, Get, Injectable, NotFoundException, Param, Patch, Post, Query } from '@nestjs/common';
-import { normalizarRut, parsearRut } from '@erpia/dominio';
+import { CODIGOS_MONEDA, normalizarRut, parsearRut } from '@erpia/dominio';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
@@ -13,8 +13,21 @@ const CategoriaGastoSchema = z.object({ nombre: z.string().trim().min(2).max(60)
 
 const textoOpcional = (max: number) => z.string().trim().max(max).nullish().transform((v) => (v ? v : null));
 
-export const ProveedorSchema = z.object({
-  rut: RutSchema,
+const CamposProveedor = z.object({
+  /** Obligatorio salvo en los proveedores extranjeros, que no tienen RUT (hito C7.1). */
+  rut: RutSchema.optional(),
+  extranjero: z.boolean().default(false),
+  /** País del proveedor extranjero (ISO-2, por ejemplo US o CN). */
+  pais: z
+    .string()
+    .trim()
+    .toUpperCase()
+    .regex(/^[A-Z]{2}$/, 'Usa el código de país de dos letras (ISO-2)')
+    .nullish()
+    .transform((v) => v ?? null),
+  identificadorFiscal: textoOpcional(40),
+  /** Moneda habitual de sus documentos. */
+  moneda: z.enum(CODIGOS_MONEDA).default('CLP'),
   razonSocial: z.string().trim().min(2).max(100),
   giro: textoOpcional(80),
   direccion: textoOpcional(70),
@@ -29,11 +42,29 @@ export const ProveedorSchema = z.object({
   emailPagos: z.string().trim().email().max(80).nullish().transform((v) => v || null),
   categoriaGastoId: z.string().uuid().nullish().transform((v) => v ?? null),
 });
-export const ActualizarProveedorSchema = ProveedorSchema.omit({ rut: true }).partial().extend({ activo: z.boolean().optional() });
+export const ProveedorSchema = CamposProveedor.superRefine((d, ctx) => {
+  if (d.extranjero) {
+    if (d.rut) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['rut'], message: 'Un proveedor extranjero no lleva RUT: indica su país y su identificador fiscal' });
+    if (!d.pais) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['pais'], message: 'Indica el país del proveedor extranjero' });
+  } else if (!d.rut) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['rut'], message: 'Indica el RUT del proveedor' });
+  }
+});
+export const ActualizarProveedorSchema = CamposProveedor.omit({ rut: true, extranjero: true })
+  .partial()
+  .extend({ activo: z.boolean().optional(), moneda: z.enum(CODIGOS_MONEDA).optional() });
+
+/** RUT de un proveedor para mostrar ("76086428-5"), o null si es extranjero. */
+export const rutProveedor = (rut: number | string | null | undefined, dv: string | null | undefined): string | null =>
+  rut === null || rut === undefined || !dv ? null : normalizarRut({ cuerpo: Number(rut), dv });
 
 export const aProveedor = (p: Record<string, any>) => ({
   id: p.id as string,
-  rut: normalizarRut({ cuerpo: p.rut, dv: p.dv }),
+  rut: rutProveedor(p.rut, p.dv),
+  extranjero: Boolean(p.extranjero),
+  pais: (p.pais ?? null) as string | null,
+  identificadorFiscal: (p.identificador_fiscal ?? null) as string | null,
+  moneda: (p.moneda ?? 'CLP') as string,
   razonSocial: p.razon_social as string,
   giro: p.giro as string | null,
   direccion: p.direccion as string | null,
@@ -68,7 +99,7 @@ export async function proveedorPorRut(q: Q, tenantId: string, rut: { cuerpo: num
 const COLUMNAS: Record<string, string> = {
   razonSocial: 'razon_social', giro: 'giro', direccion: 'direccion', comuna: 'comuna', email: 'email', telefono: 'telefono',
   contacto: 'contacto', diasCredito: 'dias_credito', banco: 'banco', tipoCuenta: 'tipo_cuenta', numeroCuenta: 'numero_cuenta',
-  categoriaGastoId: 'categoria_gasto_id', activo: 'activo', emailPagos: 'email_pagos',
+  categoriaGastoId: 'categoria_gasto_id', activo: 'activo', emailPagos: 'email_pagos', pais: 'pais', identificadorFiscal: 'identificador_fiscal', moneda: 'moneda',
 };
 
 @Injectable()
@@ -84,7 +115,7 @@ export class ProveedoresService {
       q(
         `SELECT * FROM proveedores
           WHERE ($3 OR activo)
-            AND ($1::text = '' OR lower(razon_social) LIKE '%' || lower($1) || '%' OR rut = $2)
+            AND ($1::text = '' OR lower(razon_social) LIKE '%' || lower($1) || '%' OR rut = $2 OR lower(identificador_fiscal) = lower($1))
           ORDER BY lower(razon_social) LIMIT 50`,
         [texto.trim(), rut?.cuerpo ?? -1, todos],
       ),
@@ -100,20 +131,26 @@ export class ProveedoresService {
 
   crear(s: Sesion, d: z.infer<typeof ProveedorSchema>) {
     return this.db.tx(s.tenantId, async (q) => {
-      const [existe] = await q(`SELECT 1 FROM proveedores WHERE rut = $1`, [d.rut.cuerpo]);
-      if (existe) throw new ConflictException('Ya hay un proveedor con ese RUT');
+      if (d.rut) {
+        const [existe] = await q(`SELECT 1 FROM proveedores WHERE rut = $1`, [d.rut.cuerpo]);
+        if (existe) throw new ConflictException('Ya hay un proveedor con ese RUT');
+      } else if (d.identificadorFiscal) {
+        const [existe] = await q(`SELECT 1 FROM proveedores WHERE extranjero AND pais = $1 AND lower(identificador_fiscal) = lower($2)`, [d.pais, d.identificadorFiscal]);
+        if (existe) throw new ConflictException('Ya hay un proveedor extranjero con ese país e identificador fiscal');
+      }
       const [p] = await q(
         `INSERT INTO proveedores (tenant_id, rut, dv, razon_social, giro, direccion, comuna, email, telefono, contacto, dias_credito,
-                                  banco, tipo_cuenta, numero_cuenta, categoria_gasto_id, email_pagos)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
+                                  banco, tipo_cuenta, numero_cuenta, categoria_gasto_id, email_pagos, extranjero, pais, identificador_fiscal, moneda)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING *`,
         [
-          s.tenantId, d.rut.cuerpo, d.rut.dv, d.razonSocial, d.giro, d.direccion, d.comuna, d.email, d.telefono, d.contacto,
-          d.diasCredito, d.banco, d.tipoCuenta, d.numeroCuenta, d.categoriaGastoId, d.emailPagos,
+          s.tenantId, d.rut?.cuerpo ?? null, d.rut?.dv ?? null, d.razonSocial, d.giro, d.direccion, d.comuna, d.email, d.telefono, d.contacto,
+          d.diasCredito, d.banco, d.tipoCuenta, d.numeroCuenta, d.categoriaGastoId, d.emailPagos, d.extranjero, d.pais, d.identificadorFiscal, d.moneda,
         ],
       );
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'proveedor', entidadId: p.id, accion: 'crear',
-        cambios: { rut: normalizarRut(d.rut), razonSocial: d.razonSocial }, ip: s.ip,
+        cambios: d.rut ? { rut: normalizarRut(d.rut), razonSocial: d.razonSocial } : { extranjero: true, pais: d.pais, identificadorFiscal: d.identificadorFiscal, razonSocial: d.razonSocial, moneda: d.moneda },
+        ip: s.ip,
       });
       return aProveedor(p);
     });

@@ -6,10 +6,10 @@ import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { SelectorProducto } from '../../componentes/SelectorProducto';
-import { fechaDia, rutVisible } from '../../formato';
+import { esPesos, fechaDia, formatearMoneda, textoTipoCambio } from '../../formato';
 import Modal from '../pos/Modal';
 import { SelectorClasificacion, useClasesActivo } from './SelectorClasificacion';
-import { ESTADOS_COMPRA, MEDIOS_PAGO, nombreCompra, type CategoriaGasto, type CompraDetalle, type LineaCompra, type Orden } from './tipos';
+import { ESTADOS_COMPRA, identificacionProveedor, MEDIOS_PAGO, nombreCompra, type CategoriaGasto, type CompraDetalle, type LineaCompra, type Orden } from './tipos';
 
 interface Borrador {
   descripcion: string;
@@ -74,6 +74,7 @@ export default function Compra() {
   const estado = ESTADOS_COMPRA[c.estado] ?? { texto: c.estado, tono: 'neutra' as const };
   const pendienteSii = c.origen === 'api_sii' && c.estadoSii === 'pendiente';
   const plazoVencido = !!c.plazoReclamo && c.plazoReclamo < new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' });
+  const enOrigen = !esPesos(c.moneda);
   const sinClasificar = lineas.filter((l) => !l.producto && !l.categoriaGastoId && !l.claseActivoId).length;
 
   const cambiarLinea = (i: number, p: Partial<Borrador>) => {
@@ -128,7 +129,7 @@ export default function Compra() {
           <Link to="/compras" className="tenue chico">← Compras</Link>
           <h1>{nombreCompra(c.tipo, c.folio)} <span className={`insignia ${estado.tono}`}>{estado.texto}</span></h1>
           <p className="tenue">
-            <Link to={`/proveedores?ver=${c.proveedor.id}`}>{c.proveedor.razonSocial}</Link> · {rutVisible(c.proveedor.rut)} · Emitida el {fechaDia(c.fechaEmision)}
+            <Link to={`/proveedores?ver=${c.proveedor.id}`}>{c.proveedor.razonSocial}</Link> · {identificacionProveedor(c.proveedor)} · Emitida el {fechaDia(c.fechaEmision)}
             {c.fechaVencimiento ? ` · Vence el ${fechaDia(c.fechaVencimiento)}` : ''}
           </p>
         </div>
@@ -227,7 +228,10 @@ export default function Compra() {
                   )}
                 </td>
                 <td className="numero">{l.cantidad.toLocaleString('es-CL')}</td>
-                <td className="numero">{formatearPesos(l.costoUnitario)}</td>
+                <td className="numero">
+                  {formatearPesos(l.costoUnitario)}
+                  {enOrigen && c.lineas[i]?.costoUnitarioOrigen != null && <div className="tenue chico">{formatearMoneda(c.lineas[i].costoUnitarioOrigen!, c.moneda)}</div>}
+                </td>
                 <td className="numero">{formatearPesos(l.total)}</td>
               </tr>
             ))}
@@ -239,8 +243,14 @@ export default function Compra() {
           {c.iva > 0 && <><dt>IVA{c.ivaNoRecuperable ? ' (no recuperable)' : ''}</dt><dd>{formatearPesos(c.iva)}</dd></>}
           {c.otrosImpuestos > 0 && <><dt>Otros impuestos</dt><dd>{formatearPesos(c.otrosImpuestos)}</dd></>}
           <dt><strong>Total</strong></dt><dd><strong>{formatearPesos(c.total)}</strong></dd>
+          {enOrigen && c.totalOrigen != null && (
+            <>
+              <dt>Total en {c.moneda === 'CLF' ? 'UF' : c.moneda}</dt><dd>{formatearMoneda(c.totalOrigen, c.moneda)}</dd>
+              {c.tipoCambio ? <><dt>Tipo de cambio del documento</dt><dd>{textoTipoCambio(c.tipoCambio)}</dd></> : null}
+            </>
+          )}
           {c.retencion > 0 && <><dt>Retención (se paga al SII)</dt><dd>−{formatearPesos(c.retencion)}</dd></>}
-          {c.saldo !== undefined && c.estado === 'aceptada' && c.tipo !== 'nota_credito' && <><dt>Saldo por pagar</dt><dd>{formatearPesos(c.saldo)}</dd></>}
+          {c.saldo !== undefined && c.estado === 'aceptada' && c.tipo !== 'nota_credito' && <><dt>Saldo por pagar</dt><dd>{formatearPesos(c.saldo)}{enOrigen && c.saldoOrigen != null ? <div className="tenue chico">{formatearMoneda(c.saldoOrigen, c.moneda)}</div> : null}</dd></>}
         </dl>
       </section>
 
@@ -292,7 +302,10 @@ export default function Compra() {
           <h2>Pagos y notas</h2>
           <ul className="lista-simple">
             {c.pagos.map((p) => (
-              <li key={p.id}>Pago N° {p.numero} · {fechaDia(p.fecha)} · {MEDIOS_PAGO[p.medio] ?? p.medio} · <strong>{formatearPesos(p.monto)}</strong></li>
+              <li key={p.id}>
+                Pago N° {p.numero} · {fechaDia(p.fecha)} · {MEDIOS_PAGO[p.medio] ?? p.medio} · <strong>{formatearPesos(p.monto)}</strong>
+                {!esPesos(p.moneda) && p.montoOrigen != null && <span className="tenue"> · {formatearMoneda(p.montoOrigen, p.moneda)}{p.tipoCambio ? ` a ${textoTipoCambio(p.tipoCambio)}` : ''}</span>}
+              </li>
             ))}
             {c.notas.map((n) => (
               <li key={n.id}><Link to={`/compras/${n.id}`}>{nombreCompra(n.tipo, n.folio)}</Link> · {formatearPesos(n.total)} · {ESTADOS_COMPRA[n.estado ?? '']?.texto ?? n.estado}</li>

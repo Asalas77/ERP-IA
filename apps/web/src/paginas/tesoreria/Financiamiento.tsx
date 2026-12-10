@@ -6,11 +6,12 @@ import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';
-import { fechaDia } from '../../formato';
+import { aPesos, esPesos, fechaDia, formatearMoneda, leerDecimalMoneda, siglaMoneda, textoTipoCambio } from '../../formato';
+import { CampoTipoCambio } from '../monedas/comun';
 import { hoy } from '../compras/tipos';
 import Modal from '../pos/Modal';
 import { aEntero, SelectorCuentaTesoreria } from './comun';
-import { BANCOS, ESTADOS_FINANCIAMIENTO, nombreBanco, tablaDe, TIPOS_INVERSION, type Credito, type CreditoDetalle, type Inversion } from './tipos';
+import { BANCOS, ESTADOS_FINANCIAMIENTO, nombreBanco, tablaDe, TIPOS_INVERSION, type Credito, type CreditoDetalle, type Cuota, type Inversion, type MonedaCredito } from './tipos';
 
 const numeroDecimal = (t: string) => Number(t.replace(',', '.')) || 0;
 
@@ -56,12 +57,23 @@ export default function Financiamiento() {
                   <tr key={c.id}>
                     <td>
                       <strong>{nombreBanco(c.banco) || 'Crédito'}{c.numero ? ` N° ${c.numero}` : ''}</strong>
+                      {!esPesos(c.moneda) && <> <span className="insignia neutra">{siglaMoneda(c.moneda)}</span></>}
                       <div className="tenue chico">Desde el {fechaDia(c.fechaInicio)} · paga el día {c.diaPago}{c.cuentaTesoreria ? ` · ${c.cuentaTesoreria.nombre}` : ''}</div>
                     </td>
-                    <td className="numero">
-                      {formatearPesos(c.capital)}
-                      {c.saldoCapital !== undefined && c.estado === 'vigente' && <div className="tenue chico">Saldo {formatearPesos(c.saldoCapital)}</div>}
-                    </td>
+                    {esPesos(c.moneda) ? (
+                      <td className="numero">
+                        {formatearPesos(c.capital)}
+                        {c.saldoCapital !== undefined && c.estado === 'vigente' && <div className="tenue chico">Saldo {formatearPesos(c.saldoCapital)}</div>}
+                      </td>
+                    ) : (
+                      <td className="numero">
+                        {formatearMoneda(c.capitalOrigen ?? 0, c.moneda)}
+                        <div className="tenue chico">{formatearPesos(c.capital)}{c.tipoCambio ? ` a ${textoTipoCambio(c.tipoCambio)}` : ''}</div>
+                        {c.estado === 'vigente' && c.saldoCapitalOrigen != null && (
+                          <div className="tenue chico">Saldo {formatearMoneda(c.saldoCapitalOrigen, c.moneda)}{c.saldoCapital !== undefined ? ` · ${formatearPesos(c.saldoCapital)}` : ''}</div>
+                        )}
+                      </td>
+                    )}
                     <td className="numero solo-escritorio">{c.tasaMensual.toLocaleString('es-CL')} %</td>
                     <td className="numero">{c.cuotasPagadas !== undefined ? `${c.cuotasPagadas} de ${c.cuotas}` : c.cuotas}</td>
                     <td><span className={`insignia ${e.tono}`}>{e.texto}</span></td>
@@ -69,7 +81,7 @@ export default function Financiamiento() {
                   </tr>,
                   verCuotas && (
                     <tr key={`${c.id}-cuotas`} className="fila-detalle">
-                      <td colSpan={6}><TablaCuotas creditoId={c.id} gestionar={gestionar && c.estado === 'vigente'} alPagar={refrescar} /></td>
+                      <td colSpan={6}><TablaCuotas creditoId={c.id} moneda={c.moneda ?? 'CLP'} gestionar={gestionar && c.estado === 'vigente'} alPagar={refrescar} /></td>
                     </tr>
                   ),
                 ];
@@ -118,7 +130,9 @@ export default function Financiamiento() {
   );
 }
 
-function TablaCuotas({ creditoId, gestionar, alPagar }: { creditoId: string; gestionar: boolean; alPagar(): Promise<void> }) {
+function TablaCuotas({ creditoId, moneda, gestionar, alPagar }: { creditoId: string; moneda: MonedaCredito; gestionar: boolean; alPagar(): Promise<void> }) {
+  const enOrigen = !esPesos(moneda);
+  const [pagandoOrigen, setPagandoOrigen] = useState<Cuota | null>(null);
   const detalle = useQuery({ queryKey: ['tesoreria', 'credito', creditoId], queryFn: async () => (await api.get<CreditoDetalle>(`/tesoreria/creditos/${creditoId}`)).data });
   const [fecha, setFecha] = useState(hoy());
   const [error, setError] = useState('');
@@ -129,6 +143,7 @@ function TablaCuotas({ creditoId, gestionar, alPagar }: { creditoId: string; ges
   const proxima = cuotas.find((q) => !q.pagadaEn)?.numero;
 
   const pagar = async (n: number, monto: number) => {
+    if (enOrigen) return setPagandoOrigen(cuotas.find((q) => q.numero === n) ?? null);
     if (!window.confirm(`Se registrará el pago de la cuota ${n} por ${formatearPesos(monto)} con fecha ${fechaDia(fecha)}. ¿Seguir?`)) return;
     setError('');
     setPagando(n);
@@ -149,15 +164,41 @@ function TablaCuotas({ creditoId, gestionar, alPagar }: { creditoId: string; ges
       )}
       {error && <Aviso tipo="error">{error}</Aviso>}
       <table className="tabla compacta">
-        <thead><tr><th className="numero">N°</th><th>Vence</th><th className="numero">Capital</th><th className="numero">Interés</th><th className="numero">Cuota</th><th>Pagada</th></tr></thead>
+        <thead>
+          <tr>
+            <th className="numero">N°</th><th>Vence</th>
+            <th className="numero">Capital{enOrigen ? ` (${siglaMoneda(moneda)})` : ''}</th>
+            <th className="numero">Interés{enOrigen ? ` (${siglaMoneda(moneda)})` : ''}</th>
+            <th className="numero">Cuota{enOrigen ? ` (${siglaMoneda(moneda)})` : ''}</th>
+            {enOrigen && <th className="numero">En pesos</th>}
+            <th>Pagada</th>
+          </tr>
+        </thead>
         <tbody>
           {cuotas.map((q) => (
             <tr key={q.numero}>
               <td className="numero">{q.numero}</td>
               <td className={!q.pagadaEn && q.vencimiento < hoy() ? 'texto-peligro' : undefined}>{fechaDia(q.vencimiento)}</td>
-              <td className="numero">{formatearPesos(q.capital)}</td>
-              <td className="numero">{formatearPesos(q.interes)}</td>
-              <td className="numero"><strong>{formatearPesos(q.cuota)}</strong></td>
+              {enOrigen ? (
+                <>
+                  <td className="numero">{formatearMoneda(q.capitalOrigen ?? 0, moneda)}</td>
+                  <td className="numero">{formatearMoneda(q.interesOrigen ?? 0, moneda)}</td>
+                  <td className="numero"><strong>{formatearMoneda(q.cuotaOrigen ?? 0, moneda)}</strong></td>
+                  <td className="numero">
+                    {formatearPesos(q.cuota)}
+                    <div className="tenue chico">
+                      {q.pagadaEn ? (q.tipoCambio ? `a ${textoTipoCambio(q.tipoCambio)}` : '') : 'estimado'}
+                      {q.reajuste ? ` · ${moneda === 'CLF' ? 'reajuste' : 'dif. de cambio'} ${formatearPesos(q.reajuste)}` : ''}
+                    </div>
+                  </td>
+                </>
+              ) : (
+                <>
+                  <td className="numero">{formatearPesos(q.capital)}</td>
+                  <td className="numero">{formatearPesos(q.interes)}</td>
+                  <td className="numero"><strong>{formatearPesos(q.cuota)}</strong></td>
+                </>
+              )}
               <td>
                 {q.pagadaEn ? (
                   <>
@@ -174,15 +215,39 @@ function TablaCuotas({ creditoId, gestionar, alPagar }: { creditoId: string; ges
           ))}
         </tbody>
         <tfoot>
-          <tr>
-            <th colSpan={2}>Total</th>
-            <th className="numero">{formatearPesos(cuotas.reduce((t, q) => t + q.capital, 0))}</th>
-            <th className="numero">{formatearPesos(cuotas.reduce((t, q) => t + q.interes, 0))}</th>
-            <th className="numero">{formatearPesos(cuotas.reduce((t, q) => t + q.cuota, 0))}</th>
-            <th />
-          </tr>
+          {enOrigen ? (
+            <tr>
+              <th colSpan={2}>Total</th>
+              <th className="numero">{formatearMoneda(cuotas.reduce((t, q) => t + (q.capitalOrigen ?? 0), 0), moneda)}</th>
+              <th className="numero">{formatearMoneda(cuotas.reduce((t, q) => t + (q.interesOrigen ?? 0), 0), moneda)}</th>
+              <th className="numero">{formatearMoneda(cuotas.reduce((t, q) => t + (q.cuotaOrigen ?? 0), 0), moneda)}</th>
+              <th />
+              <th />
+            </tr>
+          ) : (
+            <tr>
+              <th colSpan={2}>Total</th>
+              <th className="numero">{formatearPesos(cuotas.reduce((t, q) => t + q.capital, 0))}</th>
+              <th className="numero">{formatearPesos(cuotas.reduce((t, q) => t + q.interes, 0))}</th>
+              <th className="numero">{formatearPesos(cuotas.reduce((t, q) => t + q.cuota, 0))}</th>
+              <th />
+            </tr>
+          )}
         </tfoot>
       </table>
+      {pagandoOrigen && (
+        <DialogoPagoCuota
+          creditoId={creditoId}
+          cuota={pagandoOrigen}
+          moneda={moneda}
+          fecha={fecha}
+          alCerrar={() => setPagandoOrigen(null)}
+          alPagar={async () => {
+            setPagandoOrigen(null);
+            await alPagar();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -194,6 +259,66 @@ function cuotaFrancesa(capital: number, tasaMensual: number, n: number) {
   return Math.round(i === 0 ? capital / n : (capital * i) / (1 - (1 + i) ** -n));
 }
 
+/** Cuota fija en la moneda del crédito (UF o dólares), con 4 decimales. */
+function cuotaFrancesaOrigen(capital: number, tasaMensual: number, n: number) {
+  if (!capital || !n) return 0;
+  const i = tasaMensual / 100;
+  const c = i === 0 ? capital / n : (capital * i) / (1 - (1 + i) ** -n);
+  return Math.round(c * 10_000) / 10_000;
+}
+
+/** Pago de una cuota en UF o dólares: se paga en pesos al valor del día; la diferencia del capital va a reajuste o diferencia de cambio. */
+function DialogoPagoCuota({ creditoId, cuota, moneda, fecha: fechaInicial, alCerrar, alPagar }: {
+  creditoId: string; cuota: Cuota; moneda: MonedaCredito; fecha: string; alCerrar(): void; alPagar(): Promise<void>;
+}) {
+  const [fecha, setFecha] = useState(fechaInicial);
+  const [tipoCambio, setTipoCambio] = useState(NaN);
+  const [error, setError] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const cuotaOrigen = cuota.cuotaOrigen ?? 0;
+  const pesos = tipoCambio > 0 ? aPesos(cuotaOrigen, tipoCambio) : null;
+
+  const enviar = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!(tipoCambio > 0)) return setError('Indica el valor del día de pago');
+    setError('');
+    setEnviando(true);
+    try {
+      await api.post(`/tesoreria/creditos/${creditoId}/cuotas/${cuota.numero}/pagar`, { fecha, tipoCambio });
+      await alPagar();
+    } catch (err) {
+      setError(mensajeError(err));
+      setEnviando(false);
+    }
+  };
+
+  return (
+    <Modal titulo={`Pagar la cuota ${cuota.numero}`} alCerrar={alCerrar}>
+      <form className="formulario" onSubmit={enviar}>
+        <p>
+          Cuota de <strong>{formatearMoneda(cuotaOrigen, moneda)}</strong> (capital {formatearMoneda(cuota.capitalOrigen ?? 0, moneda)} e interés{' '}
+          {formatearMoneda(cuota.interesOrigen ?? 0, moneda)}), que vence el {fechaDia(cuota.vencimiento)}.
+        </p>
+        <Campo etiqueta="Fecha de pago" type="date" valor={fecha} alCambiar={setFecha} required max={hoy()} />
+        <CampoTipoCambio moneda={moneda} fecha={fecha} etiqueta="Valor del día" alCambiar={setTipoCambio} />
+        <dl className="totales">
+          <dt><strong>Se paga en pesos</strong></dt>
+          <dd><strong>{pesos === null ? <span className="tenue">Falta el valor del día</span> : formatearPesos(pesos)}</strong></dd>
+        </dl>
+        <p className="tenue chico">
+          El capital se rebaja a su valor registrado en pesos; la diferencia con el valor del día va a {moneda === 'CLF' ? 'resultado por unidades de reajuste' : 'diferencia de cambio'}. El interés
+          va en pesos al valor del día.
+        </p>
+        {error && <Aviso tipo="error">{error}</Aviso>}
+        <div className="acciones">
+          <button type="button" className="boton secundario" onClick={alCerrar}>Cancelar</button>
+          <button className="boton primario" disabled={enviando}>{enviando ? 'Pagando…' : 'Pagar cuota'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 function NuevoCredito({ alCerrar, alGuardar }: { alCerrar(): void; alGuardar(): Promise<void> }) {
   const [cuentaId, setCuentaId] = useState('');
   const [banco, setBanco] = useState('');
@@ -203,9 +328,14 @@ function NuevoCredito({ alCerrar, alGuardar }: { alCerrar(): void; alGuardar(): 
   const [cuotas, setCuotas] = useState('12');
   const [fechaInicio, setFechaInicio] = useState(hoy());
   const [diaPago, setDiaPago] = useState('5');
+  const [moneda, setMoneda] = useState<MonedaCredito>('CLP');
+  const [tipoCambio, setTipoCambio] = useState(NaN);
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const enOrigen = !esPesos(moneda);
+  const capitalOrigen = leerDecimalMoneda(capital);
   const estimada = cuotaFrancesa(aEntero(capital), numeroDecimal(tasa), Number(cuotas) || 0);
+  const estimadaOrigen = enOrigen && capitalOrigen > 0 ? cuotaFrancesaOrigen(capitalOrigen, numeroDecimal(tasa), Number(cuotas) || 0) : 0;
 
   const guardar = async (e: FormEvent) => {
     e.preventDefault();
@@ -216,7 +346,8 @@ function NuevoCredito({ alCerrar, alGuardar }: { alCerrar(): void; alGuardar(): 
         cuentaTesoreriaId: cuentaId,
         banco,
         numero: numero.trim(),
-        capital: aEntero(capital),
+        capital: enOrigen ? capitalOrigen : aEntero(capital),
+        ...(enOrigen ? { moneda, tipoCambio: tipoCambio > 0 ? tipoCambio : undefined } : {}),
         tasaMensual: numeroDecimal(tasa),
         cuotas: Number(cuotas),
         fechaInicio,
@@ -243,13 +374,34 @@ function NuevoCredito({ alCerrar, alGuardar }: { alCerrar(): void; alGuardar(): 
           </label>
           <Campo etiqueta="N° de operación" valor={numero} alCambiar={setNumero} required maxLength={40} />
           <SelectorCuentaTesoreria etiqueta="Se abona en" valor={cuentaId} alCambiar={setCuentaId} />
-          <Campo etiqueta="Capital" inputMode="numeric" valor={capital} alCambiar={setCapital} required />
+          <label className="campo">
+            <span className="etiqueta">Moneda del crédito</span>
+            <select value={moneda} onChange={(e) => setMoneda(e.target.value as MonedaCredito)}>
+              <option value="CLP">Pesos</option>
+              <option value="CLF">Unidad de fomento (UF)</option>
+              <option value="USD">Dólares</option>
+            </select>
+            {enOrigen && <small className="campo-ayuda">La tabla de cuotas se calcula en {siglaMoneda(moneda)}; cada cuota se paga en pesos al valor del día de pago.</small>}
+          </label>
+          {enOrigen ? (
+            <Campo etiqueta={`Capital (${siglaMoneda(moneda)})`} inputMode="decimal" valor={capital} alCambiar={setCapital} required
+              ayuda={tipoCambio > 0 && capitalOrigen > 0 ? `Se abonan ${formatearPesos(aPesos(capitalOrigen, tipoCambio))} al valor del desembolso` : undefined} />
+          ) : (
+            <Campo etiqueta="Capital" inputMode="numeric" valor={capital} alCambiar={setCapital} required />
+          )}
+          {enOrigen && <CampoTipoCambio moneda={moneda} fecha={fechaInicio} etiqueta="Valor al desembolso" alCambiar={setTipoCambio} />}
           <Campo etiqueta="Tasa de interés mensual (%)" inputMode="decimal" valor={tasa} alCambiar={setTasa} required placeholder="1,2" />
           <Campo etiqueta="Número de cuotas" type="number" min={1} max={360} valor={cuotas} alCambiar={setCuotas} required />
           <Campo etiqueta="Fecha del préstamo" type="date" valor={fechaInicio} alCambiar={setFechaInicio} required />
           <Campo etiqueta="Día de pago de cada mes" type="number" min={1} max={28} valor={diaPago} alCambiar={setDiaPago} required />
         </div>
-        {estimada > 0 && <p className="tenue">Cuota estimada: <strong>{formatearPesos(estimada)}</strong> al mes.</p>}
+        {!enOrigen && estimada > 0 && <p className="tenue">Cuota estimada: <strong>{formatearPesos(estimada)}</strong> al mes.</p>}
+        {enOrigen && estimadaOrigen > 0 && (
+          <p className="tenue">
+            Cuota estimada: <strong>{formatearMoneda(estimadaOrigen, moneda)}</strong> al mes
+            {tipoCambio > 0 ? ` (hoy, unos ${formatearPesos(aPesos(estimadaOrigen, tipoCambio))})` : ''}.
+          </p>
+        )}
         {error && <Aviso tipo="error">{error}</Aviso>}
         <div className="acciones">
           <button type="button" className="boton secundario" onClick={alCerrar}>Cancelar</button>

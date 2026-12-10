@@ -5,7 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
-import { fechaDia, fechaHora, rutVisible } from '../../formato';
+import { fechaDia, fechaHora, formatearMoneda, rutVisible, textoTipoCambio } from '../../formato';
 import Modal from '../pos/Modal';
 import { AUXILIARES, hoy, LIBROS, nombreOrigen, numeroAsiento, TIPOS_ASIENTO, type Asiento as TAsiento, type TipoAuxiliar } from './tipos';
 
@@ -88,7 +88,12 @@ export default function Asiento() {
                     )}
                     {l.dimensiones.map((d) => <div key={d.dimension} className="tenue">{d.dimension}: {d.valor}</div>)}
                     {l.glosa && <div className="tenue">{l.glosa}</div>}
-                    {!l.auxiliar && !l.dimensiones.length && !l.glosa && <span className="tenue">—</span>}
+                    {l.moneda && l.montoOrigen != null && (
+                      <div className="tenue">
+                        {formatearMoneda(l.montoOrigen, l.moneda)}{l.tipoCambio ? ` a ${textoTipoCambio(l.tipoCambio)}` : ''}
+                      </div>
+                    )}
+                    {!l.auxiliar && !l.dimensiones.length && !l.glosa && !(l.moneda && l.montoOrigen != null) && <span className="tenue">—</span>}
                   </td>
                   {conCentro && <td className="solo-escritorio chico">{l.centroCosto ? `${l.centroCosto.codigo} · ${l.centroCosto.nombre}` : '—'}</td>}
                   {conLibro && <td className="chico">{LIBROS.find((x) => x.valor === l.libro)?.texto ?? l.libro}</td>}

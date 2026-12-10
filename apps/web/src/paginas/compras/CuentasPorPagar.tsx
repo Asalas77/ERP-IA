@@ -5,9 +5,11 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
-import { fechaDia, rutVisible } from '../../formato';
+import { aPesos, esPesos, fechaDia, formatearMoneda, leerDecimalMoneda, siglaMoneda, textoTipoCambio } from '../../formato';
+import { CampoTipoCambio } from '../monedas/comun';
+import { SelectorCuentaTesoreria } from '../tesoreria/comun';
 import Modal from '../pos/Modal';
-import { hoy, MEDIOS_PAGO, nombreCompra, TRAMOS, type Compra, type CuentasPorPagar as TCuentas, type Pago, type ProveedorCorto } from './tipos';
+import { hoy, identificacionProveedor, MEDIOS_PAGO, nombreCompra, TRAMOS, type Compra, type CuentasPorPagar as TCuentas, type Pago, type ProveedorCorto } from './tipos';
 
 /** Lo que se debe a proveedores, por antigüedad, y el registro de los pagos. */
 export default function CuentasPorPagar() {
@@ -71,14 +73,17 @@ export default function CuentasPorPagar() {
                   <tr key={p.proveedor.id}>
                     <td>
                       <strong>{p.proveedor.razonSocial}</strong>
-                      <div className="tenue chico">{rutVisible(p.proveedor.rut)}{p.proximoVencimiento ? ` · próximo vencimiento ${fechaDia(p.proximoVencimiento)}` : ''}</div>
+                      <div className="tenue chico">{identificacionProveedor(p.proveedor)}{p.proximoVencimiento ? ` · próximo vencimiento ${fechaDia(p.proximoVencimiento)}` : ''}</div>
                     </td>
                     {TRAMOS.map((t) => (
                       <td key={t.clave} className={`numero solo-escritorio${t.clave !== 'porVencer' && p.tramos[t.clave] > 0 ? ' texto-peligro' : ''}`}>
                         {p.tramos[t.clave] ? formatearPesos(p.tramos[t.clave]) : <span className="tenue">—</span>}
                       </td>
                     ))}
-                    <td className="numero"><strong>{formatearPesos(p.saldo)}</strong></td>
+                    <td className="numero">
+                      <strong>{formatearPesos(p.saldo)}</strong>
+                      {p.saldosOrigen?.map((o) => <div key={o.moneda} className="tenue chico">{formatearMoneda(o.saldo, o.moneda)}</div>)}
+                    </td>
                     <td className="numero">{puede('pagos.crear') && p.saldo > 0 && <button className="boton secundario chico" onClick={() => setPagando(p.proveedor)}>Pagar</button>}</td>
                   </tr>
                 ))}
@@ -113,7 +118,15 @@ export default function CuentasPorPagar() {
                     <div className="tenue chico">{fechaDia(p.fecha)} · {MEDIOS_PAGO[p.medio] ?? p.medio}{p.referencia ? ` · ${p.referencia}` : ''}</div>
                   </td>
                   <td>{p.proveedor.razonSocial}</td>
-                  <td className="numero">{formatearPesos(p.monto)}</td>
+                  <td className="numero">
+                    {formatearPesos(p.monto)}
+                    {!esPesos(p.moneda) && p.montoOrigen != null && (
+                      <div className="tenue chico">
+                        {formatearMoneda(p.montoOrigen, p.moneda)}{p.tipoCambio ? ` a ${textoTipoCambio(p.tipoCambio)}` : ''}
+                        {p.diferenciaCambio ? ` · ${p.diferenciaCambio > 0 ? 'pérdida' : 'ganancia'} ${formatearPesos(Math.abs(p.diferenciaCambio))}` : ''}
+                      </div>
+                    )}
+                  </td>
                   <td className="numero">{p.estado === 'vigente' && puede('pagos.crear') && <button className="boton fantasma chico" onClick={() => anular(p)}>Anular</button>}</td>
                 </tr>
               ))}
@@ -139,18 +152,55 @@ function DialogoPago({ proveedor, alCerrar, alPagar }: { proveedor: ProveedorCor
   const [referencia, setReferencia] = useState('');
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
-  const total = Object.values(montos).reduce((t, m) => t + (Number(m) || 0), 0);
+  // Moneda extranjera (C7.1): un pago es en una sola moneda, la de los documentos elegidos; los montos van en esa moneda.
+  const [tipoCambio, setTipoCambio] = useState(NaN);
+  const [cuentaId, setCuentaId] = useState('');
+  const monedaDe = (c: Compra) => c.moneda ?? 'CLP';
+  const elegidos = (pendientes.data ?? []).filter((c) => c.id in montos);
+  const moneda = elegidos[0] ? monedaDe(elegidos[0]) : 'CLP';
+  const enOrigen = !esPesos(moneda);
+  const saldoDe = (c: Compra) => (esPesos(monedaDe(c)) ? c.saldo ?? 0 : c.saldoOrigen ?? 0);
+  const total = Object.values(montos).reduce((t, m) => t + (enOrigen ? leerDecimalMoneda(m) || 0 : Number(m) || 0), 0);
+  const totalOrigen = Math.round(total * 10_000) / 10_000;
+  const pesosPago = enOrigen && tipoCambio > 0 ? aPesos(totalOrigen, tipoCambio) : null;
+  // Diferencia estimada: lo que sale de la tesorería menos el valor registrado de lo que se rebaja (positivo = pérdida).
+  const diferencia =
+    pesosPago === null
+      ? null
+      : elegidos.reduce((t, c) => {
+          const m = leerDecimalMoneda(montos[c.id]) || 0;
+          return t + aPesos(m, tipoCambio) - (c.saldoOrigen ? Math.round((m * (c.saldo ?? 0)) / c.saldoOrigen) : 0);
+        }, 0);
 
   const marcar = (c: Compra, si: boolean) => {
     const otros = { ...montos };
-    if (si) otros[c.id] = String(c.saldo);
+    if (si) otros[c.id] = String(saldoDe(c)).replace('.', esPesos(monedaDe(c)) ? '.' : ',');
     else delete otros[c.id];
     setMontos(otros);
   };
+  const monedasPendientes = new Set((pendientes.data ?? []).map(monedaDe));
   const todo = () => setMontos(Object.fromEntries((pendientes.data ?? []).map((c) => [c.id, String(c.saldo)])));
 
   const pagar = async (e: FormEvent) => {
     e.preventDefault();
+    if (enOrigen) {
+      const aplicaciones = Object.entries(montos).map(([compraId, m]) => ({ compraId, montoOrigen: leerDecimalMoneda(m) })).filter((a) => a.montoOrigen > 0);
+      if (!aplicaciones.length) return setError('Elige al menos un documento');
+      if (!(tipoCambio > 0)) return setError('Indica el tipo de cambio del pago');
+      setError('');
+      setEnviando(true);
+      try {
+        await api.post('/pagos-proveedores', {
+          proveedorId: proveedor.id, fecha, medio, referencia: referencia.trim() || undefined, moneda, tipoCambio, cuentaTesoreriaId: cuentaId || undefined, aplicaciones,
+        });
+        await alPagar();
+        alCerrar();
+      } catch (err) {
+        setError(mensajeError(err));
+        setEnviando(false);
+      }
+      return;
+    }
     const aplicaciones = Object.entries(montos).map(([compraId, m]) => ({ compraId, monto: Math.round(Number(m)) })).filter((a) => a.monto > 0);
     if (!aplicaciones.length) return setError('Elige al menos un documento');
     setError('');
@@ -171,22 +221,37 @@ function DialogoPago({ proveedor, alCerrar, alPagar }: { proveedor: ProveedorCor
         <table className="tabla">
           <thead><tr><th /><th>Documento</th><th>Vence</th><th className="numero">Saldo</th><th className="numero">A pagar</th></tr></thead>
           <tbody>
-            {pendientes.data?.map((c) => (
-              <tr key={c.id}>
-                <td><input type="checkbox" aria-label={`Pagar ${nombreCompra(c.tipo, c.folio)}`} checked={c.id in montos} onChange={(e) => marcar(c, e.target.checked)} /></td>
-                <td><Link to={`/compras/${c.id}`} target="_blank">{nombreCompra(c.tipo, c.folio)}</Link></td>
-                <td>{c.fechaVencimiento ? fechaDia(c.fechaVencimiento) : '—'}</td>
-                <td className="numero">{formatearPesos(c.saldo ?? 0)}</td>
-                <td className="numero">
-                  {c.id in montos && (
-                    <input type="number" className="corto" min={1} max={c.saldo} aria-label="Monto a pagar" value={montos[c.id]} onChange={(e) => setMontos({ ...montos, [c.id]: e.target.value })} />
-                  )}
-                </td>
-              </tr>
-            ))}
+            {pendientes.data?.map((c) => {
+              const otraMoneda = elegidos.length > 0 && monedaDe(c) !== moneda;
+              const extranjera = !esPesos(monedaDe(c));
+              return (
+                <tr key={c.id} className={otraMoneda ? 'inactiva' : undefined}>
+                  <td>
+                    <input type="checkbox" aria-label={`Pagar ${nombreCompra(c.tipo, c.folio)}`} checked={c.id in montos} onChange={(e) => marcar(c, e.target.checked)}
+                      disabled={otraMoneda} title={otraMoneda ? `Un pago es en una sola moneda: este documento está en ${siglaMoneda(monedaDe(c))}` : undefined} />
+                  </td>
+                  <td><Link to={`/compras/${c.id}`} target="_blank">{nombreCompra(c.tipo, c.folio)}</Link></td>
+                  <td>{c.fechaVencimiento ? fechaDia(c.fechaVencimiento) : '—'}</td>
+                  <td className="numero">
+                    {extranjera ? formatearMoneda(c.saldoOrigen ?? 0, monedaDe(c)) : formatearPesos(c.saldo ?? 0)}
+                    {extranjera && <div className="tenue chico">{formatearPesos(c.saldo ?? 0)} registrado</div>}
+                  </td>
+                  <td className="numero">
+                    {c.id in montos && (extranjera ? (
+                      <input inputMode="decimal" className="corto" aria-label={`Monto a pagar en ${siglaMoneda(monedaDe(c))}`} value={montos[c.id]} onChange={(e) => setMontos({ ...montos, [c.id]: e.target.value })} />
+                    ) : (
+                      <input type="number" className="corto" min={1} max={c.saldo} aria-label="Monto a pagar" value={montos[c.id]} onChange={(e) => setMontos({ ...montos, [c.id]: e.target.value })} />
+                    ))}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
-        {pendientes.data && pendientes.data.length > 1 && <button type="button" className="boton fantasma chico" onClick={todo}>Pagar todo</button>}
+        {pendientes.isLoading && <p className="tenue">Cargando documentos…</p>}
+        {pendientes.error && <Aviso tipo="error">{mensajeError(pendientes.error)}</Aviso>}
+        {pendientes.data && pendientes.data.length > 1 && monedasPendientes.size === 1 && !enOrigen && <button type="button" className="boton fantasma chico" onClick={todo}>Pagar todo</button>}
+        {monedasPendientes.size > 1 && <p className="tenue chico">Este proveedor tiene documentos en distintas monedas: paga los de cada moneda por separado.</p>}
         <div className="rejilla-2">
           <label className="campo">
             <span className="etiqueta">Medio de pago</span>
@@ -196,11 +261,32 @@ function DialogoPago({ proveedor, alCerrar, alPagar }: { proveedor: ProveedorCor
           </label>
           <Campo etiqueta="Fecha" type="date" valor={fecha} alCambiar={setFecha} required max={hoy()} />
           <Campo etiqueta={medio === 'cheque' ? 'N° de cheque' : 'Referencia (opcional)'} valor={referencia} alCambiar={setReferencia} maxLength={60} required={medio === 'cheque'} />
+          {enOrigen && <CampoTipoCambio moneda={moneda} fecha={fecha} etiqueta="Tipo de cambio del pago" alCambiar={setTipoCambio} />}
+          {enOrigen && medio !== 'efectivo' && (
+            <SelectorCuentaTesoreria etiqueta="Sale desde" valor={cuentaId} alCambiar={setCuentaId} opcional="La cuenta bancaria principal" />
+          )}
         </div>
+        {enOrigen && (
+          <dl className="totales">
+            <dt>Total en {siglaMoneda(moneda)}</dt><dd>{formatearMoneda(totalOrigen, moneda)}</dd>
+            <dt>Equivalente en pesos</dt><dd>{pesosPago === null ? <span className="tenue">Falta el tipo de cambio</span> : formatearPesos(pesosPago)}</dd>
+            {diferencia !== null && (
+              <>
+                <dt>Diferencia de cambio estimada</dt>
+                <dd className={diferencia > 0 ? 'texto-peligro' : undefined}>
+                  {diferencia === 0 ? formatearPesos(0) : `${diferencia > 0 ? 'Pérdida' : 'Ganancia'} de ${formatearPesos(Math.abs(diferencia))}`}
+                </dd>
+              </>
+            )}
+          </dl>
+        )}
+        {enOrigen && <p className="tenue chico">El proveedor se rebaja a su valor registrado en pesos; la diferencia con lo que sale de la tesorería queda como diferencia de cambio realizada.</p>}
         {error && <Aviso tipo="error">{error}</Aviso>}
         <div className="acciones">
           <button type="button" className="boton secundario" onClick={alCerrar}>Cancelar</button>
-          <button className="boton primario" disabled={enviando || !total}>Registrar pago de {formatearPesos(total)}</button>
+          <button className="boton primario" disabled={enviando || !total}>
+            Registrar pago de {enOrigen ? `${formatearMoneda(totalOrigen, moneda)}${pesosPago !== null ? ` (${formatearPesos(pesosPago)})` : ''}` : formatearPesos(total)}
+          </button>
         </div>
       </form>
     </Modal>

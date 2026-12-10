@@ -29,6 +29,8 @@ export interface FilaCuentaTesoreria {
   sucursal_id: string | null;
   monto_fondo: string;
   activa: boolean;
+  /** Hito C7.1. */
+  moneda: 'CLP' | 'USD' | 'EUR';
 }
 
 /**
@@ -94,12 +96,13 @@ export async function cuentaOBanco(q: Q, tenantId: string, id: string | null | u
  * de tesorería la usa; si ya está usada (un segundo banco o una segunda caja chica), una subcuenta propia nueva, para
  * que cada banco se concilie contra su propio mayor.
  */
-export async function cuentaContablePara(q: Q, tenantId: string, tipo: TipoCuentaTesoreria, nombre: string): Promise<string> {
+export async function cuentaContablePara(q: Q, tenantId: string, tipo: TipoCuentaTesoreria, nombre: string, propia = false): Promise<string> {
   await asegurarPlan(q, tenantId);
   const porDefecto = await new Determinacion(q).cuenta(CLAVE_POR_TIPO[tipo]);
   const grupo = GRUPO_POR_TIPO[tipo];
+  // `propia` (hito C7.1, cuentas en moneda extranjera): siempre una subcuenta nueva, aunque la de la clave esté libre.
   const [usada] = await q(`SELECT 1 FROM cuentas_tesoreria WHERE cuenta_id = $1`, [porDefecto]);
-  if (!usada || !grupo) return porDefecto;
+  if ((!usada && !propia) || !grupo) return porDefecto;
   const [padre] = await q<{ id: string }>(`SELECT id FROM cuentas WHERE codigo = $1`, [grupo]);
   const [{ n }] = await q<{ n: number }>(
     `SELECT GREATEST(COALESCE(max(substring(codigo FROM '^${grupo.replace(/\./g, '\\.')}\\.([0-9]+)$')::int), 0), 10) + 1 AS n

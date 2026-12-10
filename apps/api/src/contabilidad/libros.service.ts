@@ -1,9 +1,10 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { fechaIso, hoyEnChile } from '../comun/fechas';
-import { aCuenta, cargarAsientos, CUENTA_SQL, nombresAuxiliares } from './consultas';
+import type { MonedaExtranjera } from '../monedas/tipos-cambio';
+import { aCuenta, cargarAsientos, CUENTA_SQL, nombresAuxiliares, origenDeLinea } from './consultas';
 import { asegurarPlan, TipoCuenta } from './plan';
 
 const Fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa el formato AAAA-MM-DD');
@@ -17,6 +18,12 @@ export const MayorSchema = z.object({
   libro: LibroConsulta,
   centroCostoId: z.string().uuid().optional(),
   auxiliarId: z.string().uuid().optional(),
+  /** Hito C7.1: mayor en moneda de origen (solo los movimientos de esa moneda, con su saldo en origen). */
+  enOrigen: z
+    .union([z.literal('1'), z.literal('0'), z.literal('true'), z.literal('false'), z.boolean()])
+    .optional()
+    .transform((v) => v === true || v === '1' || v === 'true'),
+  moneda: z.enum(['USD', 'EUR', 'CLF']).optional(),
 });
 export const BalanceSchema = z.object({ desde: Fecha.optional(), hasta: Fecha.optional(), libro: LibroConsulta, centroCostoId: z.string().uuid().optional() });
 
@@ -86,13 +93,25 @@ export class LibrosService {
       const filtro = `l.cuenta_id IN (SELECT id FROM arbol) AND l.libro IN ('ambos', $2)
         AND ($3::uuid IS NULL OR l.centro_costo_id = $3) AND ($4::uuid IS NULL OR l.auxiliar_id = $4)`;
       const params = [f.cuentaId, f.libro, f.centroCostoId ?? null, f.auxiliarId ?? null];
+      // Hito C7.1: monedas extranjeras con movimientos en la cuenta (o su grupo).
+      const monedas = (
+        await q<{ moneda: MonedaExtranjera }>(
+          `${arbol} SELECT DISTINCT l.moneda FROM asiento_lineas l JOIN asientos a ON a.id = l.asiento_id WHERE ${filtro} AND l.moneda IS NOT NULL AND l.moneda <> 'CLP' ORDER BY 1`,
+          params,
+        )
+      ).map((m) => m.moneda);
+      const moneda = f.moneda ?? (monedas.length === 1 ? monedas[0] : undefined);
+      if (f.enOrigen && !moneda) {
+        throw new BadRequestException(monedas.length ? 'La cuenta tiene movimientos en varias monedas: indica cuál' : 'La cuenta no tiene movimientos en moneda extranjera');
+      }
       const [{ saldo }] = await q<{ saldo: string }>(
         `${arbol} SELECT COALESCE(sum(l.debe - l.haber), 0) AS saldo FROM asiento_lineas l JOIN asientos a ON a.id = l.asiento_id WHERE ${filtro} AND a.fecha < $5`,
         [...params, desde],
       );
       const filas = await q(
         `${arbol}
-         SELECT l.asiento_id, l.debe, l.haber, l.glosa, l.auxiliar_tipo, l.auxiliar_id, a.numero, a.fecha, a.glosa AS asiento_glosa, a.tipo
+         SELECT l.asiento_id, l.debe, l.haber, l.glosa, l.auxiliar_tipo, l.auxiliar_id, a.numero, a.fecha, a.glosa AS asiento_glosa, a.tipo,
+                l.moneda, l.monto_origen, l.tipo_cambio
            FROM asiento_lineas l JOIN asientos a ON a.id = l.asiento_id
           WHERE ${filtro} AND a.fecha BETWEEN $5 AND $6
           ORDER BY a.fecha, a.anio, a.numero, l.linea`,
@@ -116,9 +135,34 @@ export class LibrosService {
           saldo: acumulado,
           auxiliar: m.auxiliar_id ? (auxiliares.get(`${m.auxiliar_tipo}:${m.auxiliar_id}`)?.nombre ?? null) : null,
           tipo: m.tipo as string,
+          ...origenDeLinea(m),
         };
       });
-      return { cuenta: aCuenta(c), saldoInicial, movimientos, totalDebe, totalHaber, saldoFinal: saldoInicial + totalDebe - totalHaber };
+      const base = { cuenta: aCuenta(c), saldoInicial, movimientos, totalDebe, totalHaber, saldoFinal: saldoInicial + totalDebe - totalHaber, monedas, origen: null };
+      if (!f.enOrigen || !moneda) return base;
+      // En origen: solo los movimientos en esa moneda, con su saldo acumulado en origen.
+      const [{ inicial }] = await q<{ inicial: string }>(
+        `${arbol} SELECT COALESCE(sum(CASE WHEN l.debe > 0 THEN l.monto_origen ELSE -l.monto_origen END), 0) AS inicial
+           FROM asiento_lineas l JOIN asientos a ON a.id = l.asiento_id WHERE ${filtro} AND l.moneda = $6 AND a.fecha < $5`,
+        [...params, desde, moneda],
+      );
+      const r4 = (n: number) => Math.round(n * 10_000) / 10_000;
+      let enOrigen = r4(Number(inicial));
+      const saldoInicialOrigen = enOrigen;
+      let debeOrigen = 0, haberOrigen = 0;
+      const propios = movimientos
+        .filter((m) => m.moneda === moneda)
+        .map((m) => {
+          enOrigen = r4(enOrigen + (m.montoOrigen ?? 0));
+          if ((m.montoOrigen ?? 0) >= 0) debeOrigen = r4(debeOrigen + (m.montoOrigen ?? 0));
+          else haberOrigen = r4(haberOrigen - (m.montoOrigen ?? 0));
+          return { ...m, saldoOrigen: enOrigen };
+        });
+      return {
+        ...base,
+        movimientos: propios,
+        origen: { moneda, saldoInicial: saldoInicialOrigen, saldoFinal: enOrigen, totalDebe: debeOrigen, totalHaber: haberOrigen },
+      };
     });
   }
 

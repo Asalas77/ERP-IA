@@ -120,7 +120,7 @@ export class NominasService {
           lineas: propias.map((l) => ({
             compraId: l.compra_id as string,
             compra: { tipo: l.tipo as string, folio: l.folio === null ? null : Number(l.folio) },
-            proveedor: { id: l.proveedor_id as string, rut: normalizarRut({ cuerpo: l.rut, dv: l.dv }), razonSocial: l.razon_social as string },
+            proveedor: { id: l.proveedor_id as string, rut: l.rut === null ? '' : normalizarRut({ cuerpo: l.rut, dv: l.dv }), razonSocial: l.razon_social as string },
             monto: Number(l.monto),
             pagoProveedorId: (l.pago_proveedor_id ?? null) as string | null,
             sinDatosBancarios: sinDatos(l),
@@ -133,14 +133,16 @@ export class NominasService {
     return this.db.tx(s.tenantId, async (q) => {
       const cuenta = await cuentaTesoreria(q, d.cuentaTesoreriaId, ['banco']);
       const ids = [...new Set(d.compraIds)];
-      const compras = await q<{ id: string; proveedor_id: string; tipo: string; folio: string | null; estado: string; saldo: string }>(
-        `WITH saldos AS (${SALDOS_SQL}) SELECT c.id, c.proveedor_id, c.tipo, c.folio, c.estado, sa.saldo FROM compras c JOIN saldos sa ON sa.id = c.id WHERE c.id = ANY($1::uuid[])`,
+      const compras = await q<{ id: string; proveedor_id: string; tipo: string; folio: string | null; estado: string; saldo: string; moneda: string }>(
+        `WITH saldos AS (${SALDOS_SQL}) SELECT c.id, c.proveedor_id, c.tipo, c.folio, c.estado, sa.saldo, c.moneda FROM compras c JOIN saldos sa ON sa.id = c.id WHERE c.id = ANY($1::uuid[])`,
         [ids],
       );
       if (compras.length !== ids.length) throw new BadRequestException('Una de las compras no existe');
       for (const c of compras) {
         const nombre = `${c.tipo.replace('_', ' ')} ${c.folio ?? 's/n'}`;
         if (c.tipo === 'nota_credito') throw new BadRequestException(`La ${nombre} es una nota de crédito: no se paga`);
+        // Hito C7.1: la nómina bancaria es en pesos; los documentos en moneda extranjera se pagan uno a uno.
+        if (c.moneda !== 'CLP') throw new BadRequestException(`La ${nombre} está en moneda extranjera: págala desde cuentas por pagar`);
         if (c.estado !== 'aceptada' || Number(c.saldo) <= 0) throw new BadRequestException(`La ${nombre} no tiene saldo por pagar`);
       }
       const [enOtra] = await q<{ numero: string }>(
@@ -185,7 +187,7 @@ export class NominasService {
       const fecha = hoyEnChile();
       for (const [proveedorId, aplicaciones] of porProveedor) {
         const pagoId = await this.pagos.crearEn(q, s, {
-          proveedorId, fecha, medio: 'transferencia', referencia: `Nómina N° ${n.numero}`, cuentaTesoreriaId: n.cuenta_tesoreria_id, aplicaciones,
+          proveedorId, fecha, medio: 'transferencia', referencia: `Nómina N° ${n.numero}`, cuentaTesoreriaId: n.cuenta_tesoreria_id, aplicaciones, moneda: 'CLP',
         });
         await q(`UPDATE nomina_lineas SET pago_proveedor_id = $3 WHERE nomina_id = $1 AND proveedor_id = $2`, [id, proveedorId, pagoId]);
       }
@@ -214,7 +216,7 @@ export class NominasService {
         let t = porProveedor.get(l.proveedor_id);
         if (!t) {
           t = {
-            rut: normalizarRut({ cuerpo: l.rut, dv: l.dv }), nombre: l.razon_social, banco: l.banco ?? null, tipoCuenta: l.tipo_cuenta ?? null,
+            rut: l.rut === null ? '' : normalizarRut({ cuerpo: l.rut, dv: l.dv }), nombre: l.razon_social, banco: l.banco ?? null, tipoCuenta: l.tipo_cuenta ?? null,
             numeroCuenta: l.numero_cuenta ?? null, monto: 0, correo: l.email_pagos ?? l.email ?? null, glosa: '', folios: [],
           };
           porProveedor.set(l.proveedor_id, t);

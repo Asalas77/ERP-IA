@@ -24,6 +24,10 @@ import { NotasService } from './contabilidad/notas.service';
 import { TransicionService } from './contabilidad/transicion.service';
 import { AjustesController } from './ajustes/ajustes.controller';
 import { AjustesService } from './ajustes/ajustes.service';
+import { MonedasController } from './monedas/monedas.controller';
+import { MonedasService } from './monedas/monedas.service';
+import { DiferenciasCambioController } from './monedas/diferencias.controller';
+import { DiferenciasCambioService } from './monedas/diferencias.service';
 import { ActivosController } from './activos/activos.controller';
 import { ActivosService } from './activos/activos.service';
 import { ComprasService } from './compras/compras.service';
@@ -103,6 +107,8 @@ import { ReportesService } from './reportes/reportes.service';
     ImpuestosController,
     ActivosController,
     AjustesController,
+    MonedasController,
+    DiferenciasCambioController,
     NotasController,
     TransicionController,
     ReportesController,
@@ -143,6 +149,8 @@ import { ReportesService } from './reportes/reportes.service';
     EstadosService,
     ActivosService,
     AjustesService,
+    MonedasService,
+    DiferenciasCambioService,
     NotasService,
     TransicionService,
     ClientesService,

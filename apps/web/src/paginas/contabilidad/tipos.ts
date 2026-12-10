@@ -78,6 +78,10 @@ export interface LineaAsiento {
   dimensiones: { dimension: string; valor: string }[];
   auxiliar: { tipo: string; id: string; nombre: string; rut: string | null } | null;
   glosa: string | null;
+  /** Línea en moneda extranjera (C7.1): moneda, monto de origen (positivo) y tipo de cambio; null en pesos. */
+  moneda?: string | null;
+  montoOrigen?: number | null;
+  tipoCambio?: number | null;
 }
 
 export interface Asiento extends AsientoResumen {
@@ -150,6 +154,13 @@ export interface MovimientoMayor {
   saldo: number;
   auxiliar: string | null;
   tipo: string;
+  /** Moneda de origen de la línea (C7.1); null en pesos. */
+  moneda?: string | null;
+  /** Con signo: positivo en el debe, negativo en el haber. */
+  montoOrigen?: number | null;
+  tipoCambio?: number | null;
+  /** Solo con enOrigen=1. */
+  saldoOrigen?: number;
 }
 
 export interface LibroMayor {
@@ -159,6 +170,10 @@ export interface LibroMayor {
   totalDebe: number;
   totalHaber: number;
   saldoFinal: number;
+  /** Monedas extranjeras con movimientos en la cuenta (C7.1). */
+  monedas?: string[];
+  /** Con enOrigen=1: los saldos y totales en la moneda de origen. */
+  origen?: { moneda: string; saldoInicial: number; saldoFinal: number; totalDebe: number; totalHaber: number } | null;
 }
 
 export interface ColumnasBalance {
@@ -218,6 +233,7 @@ export const ORIGENES: Record<string, string> = {
   cierre_anual: 'Cierre del ejercicio',
   apertura_anual: 'Apertura del ejercicio',
   ajuste_ifrs: 'Ajuste IFRS',
+  diferencia_cambio: 'Diferencias de cambio',
   ingreso_diferido: 'Ingreso diferido',
   transicion_ifrs: 'Transición a IFRS',
 };

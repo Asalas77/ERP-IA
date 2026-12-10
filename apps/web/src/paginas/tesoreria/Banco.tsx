@@ -5,7 +5,8 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
-import { fechaDia, plural } from '../../formato';
+import { aPesos, esPesos, fechaDia, formatearMoneda, leerDecimalMoneda, plural, siglaMoneda, textoTipoCambio } from '../../formato';
+import { CampoTipoCambio } from '../monedas/comun';
 import { SelectorCuenta } from '../contabilidad/comun';
 import type { CuentaCorta } from '../contabilidad/tipos';
 import { hoy } from '../compras/tipos';
@@ -100,7 +101,9 @@ export default function Banco() {
           <h1>{cuenta?.nombre ?? 'Cuenta bancaria'}</h1>
           {cuenta && (
             <p className="tenue">
-              {nombreBanco(cuenta.banco)}{cuenta.numero ? ` · N° ${cuenta.numero}` : ''} · Saldo contable {formatearPesos(cuenta.saldoContable)}
+              {nombreBanco(cuenta.banco)}{cuenta.numero ? ` · N° ${cuenta.numero}` : ''}
+              {!esPesos(cuenta.moneda) && ` · Cuenta en ${siglaMoneda(cuenta.moneda)} · Saldo ${formatearMoneda(cuenta.saldoOrigen ?? 0, cuenta.moneda)}`} · Saldo contable{' '}
+              {formatearPesos(cuenta.saldoContable)}
               {cuenta.saldoCartola !== null ? ` · Saldo cartola ${formatearPesos(cuenta.saldoCartola)}` : ''}
             </p>
           )}
@@ -145,7 +148,7 @@ export default function Banco() {
               </thead>
               <tbody>
                 {lista.map((m) => (
-                  <FilaMovimiento key={m.id} m={m} conciliar={conciliar} ocupado={ocupado}
+                  <FilaMovimiento key={m.id} m={m} moneda={cuenta?.moneda} conciliar={conciliar} ocupado={ocupado}
                     alConfirmar={() => confirmar(m)} alDescartar={() => descartar(m)} alDeshacer={() => deshacer(m)} alIgnorar={() => ignorar(m)}
                     alConciliar={() => setDialogo({ conciliar: m })} />
                 ))}
@@ -163,7 +166,7 @@ export default function Banco() {
       </section>
 
       {dialogo === 'importar' && <ImportarCartola cuentaId={id} alCerrar={() => setDialogo(null)} alImportar={refrescar} />}
-      {dialogo === 'manual' && <MovimientoManual cuentaId={id} alCerrar={() => setDialogo(null)} alGuardar={async () => { setDialogo(null); await refrescar(); }} />}
+      {dialogo === 'manual' && <MovimientoManual cuentaId={id} moneda={cuenta?.moneda ?? 'CLP'} alCerrar={() => setDialogo(null)} alGuardar={async () => { setDialogo(null); await refrescar(); }} />}
       {dialogo && typeof dialogo === 'object' && (
         <ConciliarManual movimiento={dialogo.conciliar} alCerrar={() => setDialogo(null)} alConciliar={async () => { setDialogo(null); await refrescar(); }} />
       )}
@@ -171,8 +174,8 @@ export default function Banco() {
   );
 }
 
-function FilaMovimiento({ m, conciliar, ocupado, alConfirmar, alDescartar, alDeshacer, alIgnorar, alConciliar }: {
-  m: Movimiento; conciliar: boolean; ocupado: boolean;
+function FilaMovimiento({ m, moneda, conciliar, ocupado, alConfirmar, alDescartar, alDeshacer, alIgnorar, alConciliar }: {
+  m: Movimiento; moneda?: string; conciliar: boolean; ocupado: boolean;
   alConfirmar(): void; alDescartar(): void; alDeshacer(): void; alIgnorar(): void; alConciliar(): void;
 }) {
   const c = m.conciliacion;
@@ -184,7 +187,10 @@ function FilaMovimiento({ m, conciliar, ocupado, alConfirmar, alDescartar, alDes
         {m.glosa}
         {m.documento && <div className="tenue chico">Doc. {m.documento}</div>}
       </td>
-      <td className="numero"><MontoConSigno monto={m.monto} /></td>
+      <td className="numero">
+        <MontoConSigno monto={m.monto} />
+        {m.montoOrigen != null && <div className="tenue chico">{formatearMoneda(m.montoOrigen, moneda)}{m.tipoCambio ? ` a ${textoTipoCambio(m.tipoCambio)}` : ''}</div>}
+      </td>
       <td className="numero solo-escritorio tenue">{m.saldo === null ? '—' : formatearPesos(m.saldo)}</td>
       <td className="celda-conciliacion">
         <span className={`insignia ${e.tono}`}>{e.texto}</span>
@@ -308,7 +314,9 @@ function ConciliarManual({ movimiento, alCerrar, alConciliar }: { movimiento: Mo
   );
 }
 
-function MovimientoManual({ cuentaId, alCerrar, alGuardar }: { cuentaId: string; alCerrar(): void; alGuardar(): Promise<void> }) {
+function MovimientoManual({ cuentaId, moneda, alCerrar, alGuardar }: { cuentaId: string; moneda: string; alCerrar(): void; alGuardar(): Promise<void> }) {
+  const enOrigen = !esPesos(moneda);
+  const [tipoCambio, setTipoCambio] = useState(NaN);
   const [fecha, setFecha] = useState(hoy());
   const [glosa, setGlosa] = useState('');
   const [sentido, setSentido] = useState<'abono' | 'cargo'>('abono');
@@ -319,12 +327,15 @@ function MovimientoManual({ cuentaId, alCerrar, alGuardar }: { cuentaId: string;
 
   const guardar = async (e: FormEvent) => {
     e.preventDefault();
-    const valor = aEntero(monto);
-    if (valor <= 0) return setError('Indica un monto mayor que cero');
+    const valor = enOrigen ? leerDecimalMoneda(monto) : aEntero(monto);
+    if (!(valor > 0)) return setError('Indica un monto mayor que cero');
     setError('');
     setEnviando(true);
+    const firmado = sentido === 'cargo' ? -valor : valor;
     try {
-      await api.post(`/tesoreria/cuentas/${cuentaId}/movimientos`, { fecha, glosa: glosa.trim(), monto: sentido === 'cargo' ? -valor : valor, documento: documento.trim() || undefined });
+      // En una cuenta en moneda extranjera se manda el monto en esa moneda y su tipo de cambio; la API calcula los pesos.
+      const importe = enOrigen ? { montoOrigen: firmado, tipoCambio: tipoCambio > 0 ? tipoCambio : undefined } : { monto: firmado };
+      await api.post(`/tesoreria/cuentas/${cuentaId}/movimientos`, { fecha, glosa: glosa.trim(), ...importe, documento: documento.trim() || undefined });
       await alGuardar();
     } catch (err) {
       setError(mensajeError(err));
@@ -342,8 +353,14 @@ function MovimientoManual({ cuentaId, alCerrar, alGuardar }: { cuentaId: string;
         </div>
         <div className="rejilla-2">
           <Campo etiqueta="Fecha" type="date" valor={fecha} alCambiar={setFecha} required />
-          <Campo etiqueta="Monto" inputMode="numeric" valor={monto} alCambiar={setMonto} required />
+          {enOrigen ? (
+            <Campo etiqueta={`Monto (${siglaMoneda(moneda)})`} inputMode="decimal" valor={monto} alCambiar={setMonto} required
+              ayuda={tipoCambio > 0 && leerDecimalMoneda(monto) > 0 ? `Equivale a ${formatearPesos(aPesos(leerDecimalMoneda(monto), tipoCambio))}` : undefined} />
+          ) : (
+            <Campo etiqueta="Monto" inputMode="numeric" valor={monto} alCambiar={setMonto} required />
+          )}
         </div>
+        {enOrigen && <CampoTipoCambio moneda={moneda} fecha={fecha} alCambiar={setTipoCambio} />}
         <Campo etiqueta="Glosa" valor={glosa} alCambiar={setGlosa} required maxLength={200} />
         <Campo etiqueta="N° de documento (opcional)" valor={documento} alCambiar={setDocumento} maxLength={40} />
         {error && <Aviso tipo="error">{error}</Aviso>}
