@@ -17,8 +17,9 @@ import { asegurarCuentasTesoreria } from '../tesoreria/cuentas';
 import { flujoDiario, TesoreriaService } from '../tesoreria/tesoreria.service';
 import {
   Alerta, alertaCaidaVentas, alertaCajaNegativa, alertaF29, alertaFacturasVencidas, alertaMargenNegativo, alertaPlazoReclamo, alertasDocumentos,
-  alertasGastoInusual, alertaStockBajo, GastoProveedor, ordenarAlertas,
+  alertasGastoInusual, alertaPresupuesto, alertaStockBajo, GastoProveedor, ordenarAlertas,
 } from './alertas';
+import { cuentasSobrePresupuesto } from '../presupuestos/datos';
 import { baseDesdeEstados } from './indicadores';
 import { lineasVendidas, margenPct } from './margen';
 import { margenEn, MargenProducto } from './reportes.service';
@@ -167,7 +168,7 @@ export class PanelService {
       for (let f = inicioSerie; f <= hoy; f = sumarDias(f, 1)) serie.push({ fecha: f, venta: porDia.get(f) ?? 0 });
       const [n] = await q<{ cantidad: number; venta: string }>(
         `SELECT count(*)::int AS cantidad, COALESCE(sum(neto + exento), 0) AS venta FROM ventas
-          WHERE estado = 'pagada' AND tipo_documento IN ('boleta', 'factura') AND (creada_en AT TIME ZONE 'America/Santiago')::date BETWEEN $1::date AND $2::date`,
+          WHERE estado = 'pagada' AND tipo_documento IN ('boleta', 'factura', 'factura_exportacion') AND (creada_en AT TIME ZONE 'America/Santiago')::date BETWEEN $1::date AND $2::date`,
         [desde, hoy],
       );
       const mes = entre(desde, hoy);
@@ -276,6 +277,7 @@ export class PanelService {
     if (previos.minimoCaja) alertas.push(...alertaCajaNegativa(previos.minimoCaja));
     if (previos.ventas) alertas.push(...alertaCaidaVentas(previos.ventas.mes, previos.ventas.mesAnterior));
     await revisar('gastos', () => this.db.tx(s.tenantId, async (q) => alertasGastoInusual(await gastosPorProveedor(q, hoy))));
+    await revisar('presupuesto', () => this.db.tx(s.tenantId, async (q) => alertaPresupuesto(await cuentasSobrePresupuesto(q, hoy))));
     return ordenarAlertas(alertas);
   }
 }

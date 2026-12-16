@@ -11,6 +11,7 @@ import { NotaLectura } from './NotaEeff';
 import {
   COMPONENTES_PATRIMONIO,
   hoy,
+  MESES,
   NORMAS,
   type Comparativo,
   type EstadosFinancieros,
@@ -45,6 +46,9 @@ export default function Estados() {
   const hasta = parametros.get('hasta') || hoy();
   const libro = parametros.get('libro') === 'tributario' ? 'tributario' : 'ifrs';
   const comparativo = parametros.get('comparativo') !== 'no';
+  // Contra el presupuesto (C8.1): solo cambia la columna de resultados; los demás estados siguen con el año anterior.
+  const contraPresupuesto = comparativo && parametros.get('comparar') === 'presupuesto';
+  const comparar = contraPresupuesto ? 'presupuesto' : undefined;
   const conNotas = parametros.get('notas') === '1';
   const pestanaParam = parametros.get('ver');
   const pestana: Pestana = PESTANAS.some((p) => p.valor === pestanaParam) ? (pestanaParam as Pestana) : 'situacion';
@@ -60,8 +64,8 @@ export default function Estados() {
     setParametros(siguiente, { replace: true });
   };
   const consulta = useQuery({
-    queryKey: ['contabilidad', 'estados', hasta, libro, comparativo],
-    queryFn: async () => (await api.get<EstadosFinancieros>('/contabilidad/estados', { params: { hasta, libro, comparativo: comparativo ? 'si' : 'no' } })).data,
+    queryKey: ['contabilidad', 'estados', hasta, libro, comparativo, comparar],
+    queryFn: async () => (await api.get<EstadosFinancieros>('/contabilidad/estados', { params: { hasta, libro, comparativo: comparativo ? 'si' : 'no', comparar } })).data,
   });
   const e = consulta.data;
   // Con ?notas=1 se agregan al final, solo en el papel, las notas a la misma fecha.
@@ -77,7 +81,7 @@ export default function Estados() {
     setError('');
     setDescargando(true);
     try {
-      await descargarDesdeApi('/contabilidad/estados.csv', { hasta, libro, comparativo: comparativo ? 'si' : 'no' }, `estados-financieros-${libro}-al-${hasta}.csv`);
+      await descargarDesdeApi('/contabilidad/estados.csv', { hasta, libro, comparativo: comparativo ? 'si' : 'no', ...(comparar ? { comparar } : {}) }, `estados-financieros-${libro}-al-${hasta}.csv`);
     } catch (err) {
       setError(mensajeError(err));
     } finally {
@@ -93,6 +97,8 @@ export default function Estados() {
   };
   const columnas = { comparativo, anio, anioAnterior, rutaMayor };
   const norma = e ? NORMAS.find((n) => n.valor === e.politica?.norma)?.texto : undefined;
+  const mesPresupuesto = e?.presupuesto?.hastaMes ?? Number(hasta.slice(5, 7));
+  const rotuloResultados = contraPresupuesto ? `Presupuesto a ${(MESES[mesPresupuesto - 1] ?? '').toLowerCase()}` : `Mismo período ${anioAnterior}`;
 
   return (
     <div className="pagina pagina-ancha imprimible">
@@ -121,9 +127,16 @@ export default function Estados() {
           <option value="ifrs">Libro IFRS</option>
           <option value="tributario">Libro tributario</option>
         </select>
-        <label className="casilla">
-          <input type="checkbox" checked={comparativo} onChange={(ev) => cambiar({ comparativo: ev.target.checked ? '' : 'no' })} />
-          <span>Comparar con {anioAnterior}</span>
+        <label className="filtro-fecha">
+          <span>Comparar con</span>
+          <select
+            value={!comparativo ? 'no' : contraPresupuesto ? 'presupuesto' : 'anterior'}
+            onChange={(ev) => cambiar({ comparativo: ev.target.value === 'no' ? 'no' : '', comparar: ev.target.value === 'presupuesto' ? 'presupuesto' : '' })}
+          >
+            <option value="anterior">El año {anioAnterior}</option>
+            <option value="presupuesto">Contra el presupuesto</option>
+            <option value="no">Sin comparación</option>
+          </select>
         </label>
         <label className="casilla">
           <input type="checkbox" checked={conNotas} onChange={(ev) => cambiar({ notas: ev.target.checked ? '1' : '' })} />
@@ -188,10 +201,15 @@ export default function Estados() {
           <section className={`tarjeta sin-relleno estado-financiero${pestana === 'resultados' ? '' : ' oculto-en-pantalla'}`} role="tabpanel" aria-label="Estado de resultados">
             <h2 className="encabezado-tabla">
               Estado de resultados <span className="tenue chico">· {e.resultados.presentacion === 'naturaleza' ? 'por naturaleza' : 'por función'}</span>
+              {contraPresupuesto && e.presupuesto && (
+                <span className="tenue chico">
+                  {' '}· contra <Link to={`/presupuestos/${e.presupuesto.id}`}>{e.presupuesto.nombre}</Link> (versión {e.presupuesto.version})
+                </span>
+              )}
             </h2>
             <div className="tabla-desplazable sin-marco">
               <table className="tabla compacta tabla-estado">
-                <Encabezado {...columnas} rotuloActual={`01-01 al ${fechaDia(hasta)}`} rotuloAnterior={`Mismo período ${anioAnterior}`} />
+                <Encabezado {...columnas} rotuloActual={`01-01 al ${fechaDia(hasta)}`} rotuloAnterior={rotuloResultados} />
                 <tbody>
                   {e.resultados.lineas.length === 0 && (
                     <tr><td colSpan={comparativo ? 3 : 2} className="tenue centrado">Sin movimientos de resultado en el período.</td></tr>

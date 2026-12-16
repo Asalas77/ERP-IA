@@ -524,6 +524,9 @@ export interface EstadosFinancieros {
     sinEfectivo?: { concepto: string; monto: number }[];
   };
   advertencias: string[];
+  /** Presupuestos (C8.1): con comparar=presupuesto, la columna «anterior» de resultados es el presupuesto acumulado. */
+  comparar?: 'anterior' | 'presupuesto';
+  presupuesto?: { id: string; anio: number; version: number; nombre: string; hastaMes: number } | null;
 }
 
 export const COMPONENTES_PATRIMONIO: Record<string, string> = {

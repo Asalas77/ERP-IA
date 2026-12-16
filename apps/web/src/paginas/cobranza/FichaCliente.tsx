@@ -5,7 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo, CampoRut } from '../../componentes/Campos';
-import { fechaDia, rutVisible } from '../../formato';
+import { esPesos, fechaDia, formatearMoneda, rutVisible, textoTipoCambio } from '../../formato';
 import { hoy } from '../compras/tipos';
 import Modal from '../pos/Modal';
 import { aEntero } from '../tesoreria/comun';
@@ -75,7 +75,7 @@ export default function FichaCliente() {
           <p className="miga"><Link to="/cobranza">Cuentas por cobrar</Link></p>
           <h1>{c.razonSocial} {c.bloqueado && <span className="insignia peligro">Bloqueado</span>}</h1>
           <p className="tenue">
-            {rutVisible(c.rut)} · {c.limiteCredito ? `Límite ${formatearPesos(c.limiteCredito)} a ${c.diasCredito} días` : 'Sin crédito: solo contado'}
+            {c.rut ? rutVisible(c.rut) : 'Cliente extranjero'} · {c.limiteCredito ? `Límite ${formatearPesos(c.limiteCredito)} a ${c.diasCredito} días` : 'Sin crédito: solo contado'}
           </p>
           {c.bloqueado && c.motivoBloqueo && <p className="texto-peligro chico">Motivo del bloqueo: {c.motivoBloqueo}</p>}
         </div>
@@ -109,11 +109,23 @@ export default function FichaCliente() {
                 const pendiente = v.estadoCobro === 'pendiente' && v.saldo > 0;
                 return (
                   <tr key={v.id}>
-                    <td><strong>{nombreVenta(v)}</strong><div className="tenue chico">Emitida el {fechaDia(v.fecha)}</div></td>
+                    <td>
+                      {v.tipoDocumento === 'factura_exportacion' ? <Link to={`/exportaciones/${v.id}`}><strong>{nombreVenta(v)}</strong></Link> : <strong>{nombreVenta(v)}</strong>}
+                      <div className="tenue chico">Emitida el {fechaDia(v.fecha)}</div>
+                    </td>
                     <td>{v.vencimiento ? fechaDia(v.vencimiento) : '—'}</td>
                     <td className={`numero${pendiente && v.diasAtraso > 0 ? ' texto-peligro' : ''}`}>{pendiente && v.diasAtraso > 0 ? `${v.diasAtraso} días` : <span className="tenue">—</span>}</td>
-                    <td className="numero solo-escritorio">{formatearPesos(v.total)}</td>
-                    <td className="numero"><strong>{formatearPesos(v.saldo)}</strong></td>
+                    {esPesos(v.moneda) ? (
+                      <>
+                        <td className="numero solo-escritorio">{formatearPesos(v.total)}</td>
+                        <td className="numero"><strong>{formatearPesos(v.saldo)}</strong></td>
+                      </>
+                    ) : (
+                      <>
+                        <td className="numero solo-escritorio">{formatearMoneda(v.totalOrigen ?? 0, v.moneda)}<div className="tenue chico">{formatearPesos(v.total)}</div></td>
+                        <td className="numero"><strong>{formatearMoneda(v.saldoOrigen ?? 0, v.moneda)}</strong><div className="tenue chico">{formatearPesos(v.saldo)}</div></td>
+                      </>
+                    )}
                     <td>
                       <span className={`insignia ${e.tono}`}>{e.texto}</span>
                       {v.cesion && v.cesion.estado === 'vigente' && <div className="tenue chico">Cedida a {v.cesion.factoringNombre}{v.cesion.conResponsabilidad ? ' (con responsabilidad)' : ''}</div>}
@@ -173,7 +185,15 @@ export default function FichaCliente() {
                     <div className="tenue chico">{fechaDia(co.fecha)} · {MEDIOS_COBRO[co.medio] ?? co.medio}</div>
                   </td>
                   <td className="chico">{co.aplicaciones.map((a) => a.texto ?? (a.folio || a.numero ? nombreVenta({ numero: a.numero ?? 0, folio: a.folio ?? null }) : 'Cheque protestado')).join(', ') || '—'}</td>
-                  <td className="numero">{formatearPesos(co.monto)}</td>
+                  <td className="numero">
+                    {formatearPesos(co.monto)}
+                    {!esPesos(co.moneda) && co.montoOrigen != null && (
+                      <div className="tenue chico">
+                        {formatearMoneda(co.montoOrigen, co.moneda)}{co.tipoCambio ? ` a ${textoTipoCambio(co.tipoCambio)}` : ''}
+                        {co.diferenciaCambio ? ` · ${co.diferenciaCambio > 0 ? 'ganancia' : 'pérdida'} ${formatearPesos(Math.abs(co.diferenciaCambio))}` : ''}
+                      </div>
+                    )}
+                  </td>
                   <td className="numero">
                     <div className="acciones-fila">
                       {co.asientoId && <Link to={`/contabilidad/asientos/${co.asientoId}`} className="boton fantasma chico">Asiento</Link>}

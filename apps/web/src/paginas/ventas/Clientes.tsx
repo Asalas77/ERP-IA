@@ -56,11 +56,12 @@ export default function Clientes() {
                 <tr key={c.id}>
                   <td>
                     <strong>{c.razonSocial}</strong> {c.bloqueado && <span className="insignia peligro" title={c.motivoBloqueo ?? undefined}>Bloqueado</span>}
-                    <div className="tenue chico">{rutVisible(c.rut)}{c.limiteCredito ? ` · crédito hasta ${formatearPesos(c.limiteCredito)} a ${c.diasCredito ?? 30} días` : ''}</div>
+                    {c.extranjero && <span className="insignia neutra">Extranjero</span>}
+                    <div className="tenue chico">{c.extranjero ? [c.paisNombre ?? 'Extranjero', c.identificadorFiscal].filter(Boolean).join(' · ') : rutVisible(c.rut)}{c.limiteCredito ? ` · crédito hasta ${formatearPesos(c.limiteCredito)} a ${c.diasCredito ?? 30} días` : ''}</div>
                   </td>
                   <td className="solo-escritorio tenue">{c.giro ?? '—'}</td>
                   <td className="solo-escritorio tenue">{c.comuna ?? '—'}</td>
-                  <td>{c.facturable ? <span className="insignia exito">Lista</span> : <span className="insignia neutra">Faltan datos</span>}</td>
+                  <td>{c.extranjero ? <span className="insignia neutra">Exportación</span> : c.facturable ? <span className="insignia exito">Lista</span> : <span className="insignia neutra">Faltan datos</span>}</td>
                   <td className="numero">
                     {c.deuda ? (verCobranza ? <Link to={`/cobranza/clientes/${c.id}`}>{formatearPesos(c.deuda)}</Link> : formatearPesos(c.deuda)) : <span className="tenue">—</span>}
                   </td>

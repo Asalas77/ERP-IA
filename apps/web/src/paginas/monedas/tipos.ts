@@ -74,17 +74,18 @@ export interface ResultadoActualizacion {
 
 /* ------------------------------------------------------------------ diferencias de cambio */
 
-export type TipoPartida = 'tesoreria' | 'proveedor' | 'credito';
+export type TipoPartida = 'tesoreria' | 'proveedor' | 'cliente' | 'credito';
 
 export const TIPOS_PARTIDA: { valor: TipoPartida; texto: string; ayuda: string }[] = [
   { valor: 'tesoreria', texto: 'Cuentas de tesorería', ayuda: 'Saldo en moneda extranjera por el tipo de cambio de cierre, contra el saldo en pesos de su cuenta contable.' },
   { valor: 'proveedor', texto: 'Documentos de proveedores', ayuda: 'Saldo pendiente en moneda de origen por el tipo de cambio de cierre, contra su saldo en pesos registrado.' },
+  { valor: 'cliente', texto: 'Clientes', ayuda: 'Saldo por cobrar de las facturas de exportación en moneda de origen por el tipo de cambio de cierre, contra su saldo en pesos registrado.' },
   { valor: 'credito', texto: 'Créditos', ayuda: 'Saldo de capital en UF o en dólares por el valor de cierre, contra su saldo en pesos registrado.' },
 ];
 
 export interface PartidaDiferencia {
   tipo: TipoPartida;
-  /** id de la cuenta de tesorería, de la compra o del crédito. */
+  /** id de la cuenta de tesorería, de la compra, de la venta o del crédito. */
   referencia: string;
   nombre: string;
   moneda: MonedaExtranjera;

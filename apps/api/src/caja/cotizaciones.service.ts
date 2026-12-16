@@ -133,7 +133,7 @@ export class CotizacionesService {
       venta: c.venta_id ? { id: c.venta_id, numero: Number(c.venta_numero) } : null,
       cliente: cliente
         ? {
-            id: cliente.id, rut: `${cliente.rut}-${cliente.dv}`, razonSocial: cliente.razon_social, giro: cliente.giro, direccion: cliente.direccion,
+            id: cliente.id, rut: cliente.rut === null ? null : `${cliente.rut}-${cliente.dv}`, razonSocial: cliente.razon_social, giro: cliente.giro, direccion: cliente.direccion,
             comuna: cliente.comuna, ciudad: cliente.ciudad, email: cliente.email, telefono: cliente.telefono,
           }
         : null,

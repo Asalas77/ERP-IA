@@ -9,6 +9,7 @@ import { DbService, Q } from '../comun/db.service';
 import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
 import { RutSchema } from '../empresas/empresas.esquemas';
+import { GLOSA_PAIS } from '../exportacion/tablas';
 import { clienteIntegracion } from '../integracion/formas';
 import { OutboxService } from '../integracion/outbox.service';
 import { tienePermiso } from '../permisos/catalogo';
@@ -16,8 +17,19 @@ import { tienePermiso } from '../permisos/catalogo';
 const textoOpcional = (max: number) => z.string().trim().max(max).nullish().transform((v) => (v ? v : null));
 
 // Largos máximos de los campos del receptor en los documentos del SII.
-export const ClienteSchema = z.object({
-  rut: RutSchema,
+const CamposCliente = z.object({
+  /** Obligatorio salvo en los clientes extranjeros, que no tienen RUT (hito C7.2). */
+  rut: RutSchema.optional(),
+  extranjero: z.boolean().default(false),
+  /** País del cliente extranjero: código de país de Aduana (Anexo 51-9), el que pide la factura de exportación. */
+  pais: z
+    .number()
+    .int()
+    .refine((v) => GLOSA_PAIS.has(v), 'No es un código de país de Aduana')
+    .nullish()
+    .transform((v) => v ?? null),
+  /** Identificador fiscal en su país (NumId de la factura de exportación). */
+  identificadorFiscal: textoOpcional(20),
   razonSocial: z.string().trim().min(2).max(100),
   giro: textoOpcional(40),
   direccion: textoOpcional(70),
@@ -32,7 +44,19 @@ export const ClienteSchema = z.object({
   bloqueado: z.boolean().optional(),
   motivoBloqueo: z.string().trim().max(200).nullish(),
 });
-export const ActualizarClienteSchema = ClienteSchema.omit({ rut: true }).partial();
+export const ClienteSchema = CamposCliente.superRefine((d, ctx) => {
+  if (d.extranjero) {
+    if (d.rut) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['rut'], message: 'Un cliente extranjero no lleva RUT: indica su país y su identificador fiscal' });
+    if (!d.pais) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['pais'], message: 'Indica el país del cliente extranjero' });
+  } else if (!d.rut) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['rut'], message: 'Indica el RUT del cliente' });
+  }
+});
+export const ActualizarClienteSchema = CamposCliente.omit({ rut: true, extranjero: true }).partial();
+
+/** RUT de un cliente para mostrar ("76086428-5"), o null si es extranjero (hito C7.2). */
+export const rutCliente = (rut: number | string | null | undefined, dv: string | null | undefined): string | null =>
+  rut === null || rut === undefined || !dv ? null : normalizarRut({ cuerpo: Number(rut), dv });
 
 /** Condiciones de crédito de un cliente (PUT /cobranza/clientes/:id/credito). */
 export const CreditoClienteSchema = z.object({
@@ -46,8 +70,12 @@ const CAMPOS_CREDITO = ['limiteCredito', 'diasCredito', 'bloqueado', 'motivoBloq
 
 export const aCliente = (c: Record<string, any>, deuda = 0) => ({
   id: c.id as string,
-  rut: normalizarRut({ cuerpo: c.rut, dv: c.dv }),
+  rut: rutCliente(c.rut, c.dv),
   razonSocial: c.razon_social as string,
+  extranjero: Boolean(c.extranjero),
+  pais: c.pais === null || c.pais === undefined ? null : Number(c.pais),
+  paisNombre: c.pais === null || c.pais === undefined ? null : (GLOSA_PAIS.get(Number(c.pais)) ?? null),
+  identificadorFiscal: (c.identificador_fiscal ?? null) as string | null,
   giro: c.giro as string | null,
   direccion: c.direccion as string | null,
   comuna: c.comuna as string | null,
@@ -128,18 +156,24 @@ export class ClientesService {
   crear(s: Sesion, d: z.infer<typeof ClienteSchema>) {
     return this.db.tx(s.tenantId, async (q) => {
       this.exigirPermisoCredito(s, d);
-      const [existe] = await q(`SELECT 1 FROM clientes WHERE rut = $1`, [d.rut.cuerpo]);
-      if (existe) throw new ConflictException('Ya hay un cliente con ese RUT');
+      if (d.rut) {
+        const [existe] = await q(`SELECT 1 FROM clientes WHERE rut = $1`, [d.rut.cuerpo]);
+        if (existe) throw new ConflictException('Ya hay un cliente con ese RUT');
+      }
       const [c] = await q(
         `INSERT INTO clientes (tenant_id, rut, dv, razon_social, giro, direccion, comuna, ciudad, email, telefono, activo, limite_credito, dias_credito,
-                               bloqueado, motivo_bloqueo)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
+                               bloqueado, motivo_bloqueo, extranjero, pais, identificador_fiscal)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
         [
-          s.tenantId, d.rut.cuerpo, d.rut.dv, d.razonSocial, d.giro, d.direccion, d.comuna, d.ciudad, d.email, d.telefono, d.activo ?? true,
-          d.limiteCredito ?? 0, d.diasCredito ?? 30, d.bloqueado ?? false, d.motivoBloqueo || null,
+          s.tenantId, d.rut?.cuerpo ?? null, d.rut?.dv ?? null, d.razonSocial, d.giro, d.direccion, d.comuna, d.ciudad, d.email, d.telefono, d.activo ?? true,
+          d.limiteCredito ?? 0, d.diasCredito ?? 30, d.bloqueado ?? false, d.motivoBloqueo || null, d.extranjero, d.extranjero ? d.pais : null,
+          d.identificadorFiscal,
         ],
       );
-      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'cliente', entidadId: c.id, accion: 'crear', cambios: { rut: normalizarRut(d.rut), razonSocial: d.razonSocial }, ip: s.ip });
+      await this.auditoria.registrar(q, {
+        tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'cliente', entidadId: c.id, accion: 'crear',
+        cambios: { rut: d.rut ? normalizarRut(d.rut) : null, razonSocial: d.razonSocial, ...(d.extranjero ? { extranjero: true, pais: d.pais } : {}) }, ip: s.ip,
+      });
       await this.avisar(q, s.tenantId, c.id);
       return aCliente(c, 0);
     });
@@ -154,6 +188,8 @@ export class ClientesService {
         razon_social: d.razonSocial, giro: d.giro, direccion: d.direccion, comuna: d.comuna, ciudad: d.ciudad, email: d.email, telefono: d.telefono,
         activo: d.activo, limite_credito: d.limiteCredito, dias_credito: d.diasCredito, bloqueado: d.bloqueado,
         motivo_bloqueo: d.motivoBloqueo === undefined ? undefined : d.motivoBloqueo || null,
+        // Hito C7.2: el país solo aplica a los clientes extranjeros.
+        pais: antes.extranjero ? (d.pais ?? undefined) : undefined, identificador_fiscal: d.identificadorFiscal,
       };
       const presentes = Object.entries(columnas).filter(([, v]) => v !== undefined);
       const [despues] = presentes.length

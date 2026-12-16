@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
 import { AceptarSchema, AcuseSchema, ClasificarSchema, CompraManualSchema, ComprasService, ListarComprasSchema, ReclamarSchema } from './compras.service';
-import { ListarOrdenesSchema, OrdenesService, OrdenSchema, RecepcionSchema } from './ordenes.service';
+import { AprobarOrdenSchema, ListarOrdenesSchema, OrdenesService, OrdenSchema, RecepcionSchema } from './ordenes.service';
 import { ListarPagosSchema, PagoSchema, PagosService } from './pagos.service';
 
 const AnularPagoSchema = z.object({ motivo: z.string().trim().min(3).max(120) });
@@ -117,8 +117,9 @@ export class ComprasController {
   @Requiere('compras.aprobar')
   @HttpCode(200)
   @Post('ordenes-compra/:id/aprobar')
-  aprobarOrden(@SesionActual() s: Sesion, @Param('id') id: string) {
-    return this.ordenes.aprobar(s, parsearId(id));
+  @Cuerpo(AprobarOrdenSchema)
+  aprobarOrden(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.ordenes.aprobar(s, parsearId(id), AprobarOrdenSchema.parse(cuerpo ?? {}));
   }
 
   @Requiere('compras.editar')

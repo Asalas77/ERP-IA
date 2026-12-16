@@ -24,7 +24,8 @@ export const SQL_PRODUCTO = `
 
 export interface ClienteIntegracion {
   id: string;
-  rut: string;
+  /** null en los clientes extranjeros (hito C7.2). */
+  rut: string | null;
   razonSocial: string;
   giro: string | null;
   direccion: string | null;
@@ -38,7 +39,7 @@ export interface ClienteIntegracion {
 
 export const aClienteIntegracion = (c: Record<string, any>): ClienteIntegracion => ({
   id: c.id,
-  rut: normalizarRut({ cuerpo: c.rut, dv: c.dv }),
+  rut: c.rut === null ? null : normalizarRut({ cuerpo: c.rut, dv: c.dv }),
   razonSocial: c.razon_social,
   giro: c.giro,
   direccion: c.direccion,

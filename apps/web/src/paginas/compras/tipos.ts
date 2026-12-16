@@ -1,5 +1,6 @@
 /** Tipos y textos del módulo de compras: documentos de proveedores, órdenes de compra y pagos. */
 import { rutVisible, type CodigoMoneda } from '../../formato';
+import type { PresupuestoOrden } from '../presupuestos/tipos';
 
 export type TipoCompra =
   | 'factura' | 'factura_exenta' | 'factura_compra' | 'nota_debito' | 'nota_credito' | 'boleta_honorarios' | 'boleta' | 'sin_documento' | 'factura_extranjera';
@@ -127,6 +128,10 @@ export interface Compra {
   nota: string | null;
   creadaEn: string;
   proveedor?: ProveedorCorto;
+  /** Importación a la que pertenece (C7.2); null o sin informar si no tiene. */
+  importacionId?: string | null;
+  /** Solo en el detalle. */
+  importacion?: { id: string; numero: number; referencia: string; estado: 'abierta' | 'costeada' | 'anulada' } | null;
 }
 
 export interface LineaCompra {
@@ -189,11 +194,19 @@ export interface Orden {
   neto: number;
   creadaPor: string;
   creadaEn: string;
+  /** Presupuestos (C8.1): la orden excedió el presupuesto al crearla o aprobarla. Sin informar en APIs anteriores. */
+  excedePresupuesto?: boolean;
+  /** «Excede el presupuesto» si quedó por aprobar por el control bloquear. */
+  motivoPorAprobar?: string | null;
 }
 
 export interface OrdenDetalle extends Orden {
   aprobadaPor: string | null;
   aprobadaEn: string | null;
+  /** Control del presupuesto (C8.1); null sin presupuesto vigente o con control «ninguno». */
+  presupuesto?: PresupuestoOrden | null;
+  /** Quién aprobó el exceso, cuándo y por qué. */
+  excesoAprobado?: { por: string; en: string; motivo: string } | null;
   lineas: { linea: number; productoId: string; descripcion: string; sku: string; unidad: string; cantidad: number; costoUnitario: number; recibida: number }[];
   recepciones: { id: string; numero: number; recibidaEn: string; documento: string | null; recibidaPor: string }[];
   documentos: DocumentoCorto[];

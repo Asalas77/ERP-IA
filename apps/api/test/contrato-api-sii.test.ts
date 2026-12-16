@@ -4,6 +4,7 @@ import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { calcularCobro, calcularTotales } from '@erpia/dominio';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { cuerpoExportacion } from '../src/facturacion/mapeo';
 import { crearApiSiiFalsa } from './api-sii-falsa';
 import { Contexto, crearContexto, registrarEmpresa } from './harness';
 
@@ -112,5 +113,22 @@ describe.skipIf(!disponible)('contrato con el código real de API_SII', () => {
     expect(dev.estado, JSON.stringify(dev.cuerpo)).toBe(201);
     expect(dev.cuerpo).toMatchObject({ codigoReferencia: 1, documento: { tipoDte: 61, estado: 'emitido' } });
     comprobar(dev.cuerpo.total);
+  });
+});
+
+describe.skipIf(!disponible)('contrato de la factura de exportación (110) con el esquema real de API_SII (hito C7.2)', () => {
+  it('el cuerpo de una exportación pasa el esquema Joi de POST /documentos', async () => {
+    const { emitirDocumentoSchema } = await importar(pathToFileURL(path.join(DIST, 'documentos', 'documentos.dto.js')).href);
+    const cuerpo = cuerpoExportacion({
+      id: randomUUID(), numero: 1, glosaMoneda: 'DOLAR USA', tipoCambio: 950.25,
+      lineas: [{ descripcion: 'Vino tinto reserva', sku: 'VT-1', unidad: 'UN', cantidad: 120, precioUnitarioOrigen: 8.75 }],
+      receptor: { razonSocial: 'Wine Imports LLC', direccion: '100 Main St', ciudad: 'Miami', email: 'compras@example.com', pais: 225, identificadorFiscal: '12-3456789' },
+      aduana: {
+        modalidad: 1, clausula: 5, totalClausula: 1050, via: 1, puertoEmbarque: 906, puertoDesembarque: 141, paisDestino: 225, formaPago: 1,
+        flete: 20, seguro: 5.5, totalBultos: 10, tipoBulto: 75, pesoBruto: 150, pesoNeto: 140, unidadPeso: 6, nombreTransporte: 'MSC Aurora', condicion: 'contado',
+      },
+    });
+    const { error } = emitirDocumentoSchema.validate(cuerpo, { abortEarly: false });
+    expect(error?.message).toBeUndefined();
   });
 });

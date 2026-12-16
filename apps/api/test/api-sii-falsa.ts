@@ -206,6 +206,10 @@ export async function crearApiSiiFalsa(
         res.setHeader('idempotent-replayed', 'true');
         return responder(res, 200, aRespuesta(previo));
       }
+      // Hito C7.2: la factura de exportación exige su bloque de exportación con Aduana y la dirección del receptor.
+      if (json.idDoc?.tipoDte === 110 && !(json.exportacion?.aduana && json.exportacion?.extranjero && json.receptor?.direccion)) {
+        return responder(res, 422, { code: 'DOCUMENTO_INVALIDO', detail: 'exportacion: es obligatorio en los documentos de exportación (110, 111, 112)' });
+      }
       const error = opciones.validar?.(json);
       if (error) return responder(res, 422, { code: 'DOCUMENTO_INVALIDO', detail: error });
       const tipoDte = json.idDoc.tipoDte;
@@ -250,7 +254,7 @@ export async function crearApiSiiFalsa(
       }
       const cantidad = libro[1] === 'compras'
         ? (json.documentos ?? []).length
-        : documentos.filter((d) => d.rut === deEmpresa && [33, 34, 56, 61].includes(d.tipoDte)).length;
+        : documentos.filter((d) => d.rut === deEmpresa && [33, 34, 56, 61, 110].includes(d.tipoDte)).length;
       const l: LibroFalso = {
         id: randomUUID(), empresa: deEmpresa!, tipoOperacion: libro[1] === 'compras' ? 'COMPRA' : 'VENTA', tipoLibro: json.tipoLibro ?? 'MENSUAL',
         tipoEnvio: json.tipoEnvio ?? 'TOTAL', periodo: json.periodo, cantidadDocumentos: cantidad, trackId: json.enviar ? '456' : null,

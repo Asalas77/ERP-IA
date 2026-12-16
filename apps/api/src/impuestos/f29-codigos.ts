@@ -26,6 +26,8 @@ export const CODIGOS_F29 = {
   notasDebitoEmitidas: { codigo: 513, codigoCantidad: 512, glosa: 'Débito de notas de débito emitidas', seccion: 'debitos', validacion: 'confirmado' },
   // Confirmado: 510 cantidad y 509 débito de notas de crédito emitidas (restan).
   notasCreditoEmitidas: { codigo: 509, codigoCantidad: 510, glosa: 'Débito de notas de crédito emitidas (resta)', seccion: 'debitos', validacion: 'confirmado' },
+  // Hito C7.2: exportaciones (facturas de exportación 110, exentas): 585 cantidad y 20 monto. Debe validarlo un contador.
+  exportaciones: { codigo: 20, codigoCantidad: 585, glosa: 'Exportaciones (monto, sin débito)', seccion: 'debitos', validacion: 'validar_contador' },
   // Confirmado: 538 total de débitos.
   totalDebitos: { codigo: 538, glosa: 'Total débitos', seccion: 'debitos', validacion: 'confirmado' },
 
@@ -41,6 +43,8 @@ export const CODIGOS_F29 = {
   notasCreditoRecibidas: { codigo: 528, codigoCantidad: 527, glosa: 'Notas de crédito recibidas (resta)', seccion: 'creditos', validacion: 'confirmado' },
   // Confirmado: 531 cantidad y 532 crédito de notas de débito recibidas.
   notasDebitoRecibidas: { codigo: 532, codigoCantidad: 531, glosa: 'Notas de débito recibidas', seccion: 'creditos', validacion: 'confirmado' },
+  // Hito C7.2: IVA pagado en las importaciones del giro (DIN): 534 cantidad y 535 crédito. Debe validarlo un contador.
+  ivaImportaciones: { codigo: 535, codigoCantidad: 534, glosa: 'IVA de importaciones del giro (DIN)', seccion: 'creditos', validacion: 'validar_contador' },
   // Confirmado: 504 remanente de crédito fiscal del período anterior (reajustado).
   remanenteAnterior: { codigo: 504, glosa: 'Remanente de crédito del período anterior', seccion: 'creditos', validacion: 'confirmado' },
   // Confirmado: 537 total de créditos.

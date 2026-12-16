@@ -22,7 +22,7 @@ export default function CuentasPorCobrar() {
   const totalGeneral = r ? r.totales.total ?? r.clientes.reduce((t, c) => t + c.total, 0) : 0;
   const vencido = r ? TRAMOS_COBRANZA.filter((t) => t.clave !== 'al_dia').reduce((s, t) => s + (r.totales[t.clave] ?? 0), 0) : 0;
   const filtro = texto.trim().toLowerCase();
-  const clientes = (r?.clientes ?? []).filter((c) => !filtro || c.cliente.razonSocial.toLowerCase().includes(filtro) || c.cliente.rut.replace(/\./g, '').includes(filtro.replace(/\./g, '')));
+  const clientes = (r?.clientes ?? []).filter((c) => !filtro || c.cliente.razonSocial.toLowerCase().includes(filtro) || (c.cliente.rut ?? '').replace(/\./g, '').includes(filtro.replace(/\./g, '')));
 
   return (
     <div className="pagina pagina-ancha">

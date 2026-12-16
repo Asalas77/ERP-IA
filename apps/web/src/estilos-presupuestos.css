@@ -1,0 +1,300 @@
+/* Presupuestos (C8.1): editor en grilla, real contra presupuesto y aviso en las órdenes de compra. */
+
+.grupo-opciones {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.grupo-opciones legend {
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ---------- Editor de una versión ---------- */
+
+.datos-version {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.datos-version-lista {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin: 0;
+}
+
+.datos-version-lista dt {
+  color: var(--tenue);
+  font-size: 13px;
+}
+
+.datos-version-lista dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.datos-version-nota {
+  flex-basis: 100%;
+}
+
+.datos-version-nota dd {
+  font-weight: 400;
+}
+
+.grilla-presupuesto {
+  min-width: 1240px;
+}
+
+.grilla-presupuesto .col-cuenta-presupuesto {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 240px;
+  max-width: 300px;
+  background: var(--superficie);
+}
+
+.grilla-presupuesto thead .col-cuenta-presupuesto,
+.grilla-presupuesto tfoot .col-cuenta-presupuesto {
+  background: inherit;
+}
+
+.grilla-presupuesto td,
+.grilla-presupuesto th {
+  white-space: nowrap;
+}
+
+.grilla-presupuesto .col-cuenta-presupuesto {
+  white-space: normal;
+}
+
+.tabla.compacta .celda-presupuesto {
+  padding: 4px 4px;
+}
+
+.celda-presupuesto input {
+  width: 92px;
+  height: 32px;
+  padding: 4px 6px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-chico);
+  background: #fff;
+  font: inherit;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.celda-presupuesto input:focus {
+  border-color: var(--acento);
+}
+
+.celda-presupuesto input[aria-invalid='true'] {
+  border-color: var(--peligro);
+  background: var(--peligro-suave);
+}
+
+.pie-grilla {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 18px;
+  border-top: 1px solid var(--borde);
+}
+
+.pie-grilla p {
+  margin: 0;
+}
+
+.form-agregar-fila {
+  display: grid;
+  grid-template-columns: minmax(240px, 2fr) minmax(180px, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+}
+
+.form-agregar-fila .aviso {
+  grid-column: 1 / -1;
+}
+
+/* ---------- Real contra presupuesto ---------- */
+
+.segmentos-agrupar {
+  min-width: 280px;
+}
+
+.estado-vacio-presupuesto {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 28px;
+}
+
+.estado-vacio-presupuesto h2,
+.estado-vacio-presupuesto p {
+  margin: 0;
+}
+
+.tabla-control {
+  min-width: 1180px;
+}
+
+.tabla-control .grupo-columnas {
+  border-bottom: 1px solid var(--borde);
+  color: var(--tenue);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tabla-control td {
+  vertical-align: top;
+}
+
+.tabla-control .col-cuenta-control {
+  min-width: 220px;
+}
+
+.tabla-control .col-ejecucion {
+  width: 150px;
+  min-width: 130px;
+}
+
+.fila-sobre-presupuesto td:first-child {
+  box-shadow: inset 3px 0 0 var(--peligro);
+}
+
+.insignia-chica {
+  margin-left: 6px;
+  padding: 0 6px;
+  font-size: 11px;
+}
+
+.insignia-semaforo {
+  white-space: nowrap;
+}
+
+.nota-control {
+  margin: 0;
+  padding: 12px 18px;
+  border-top: 1px solid var(--borde);
+}
+
+/* Barra de ejecución: pista = presupuesto anual; real (acento) y comprometido (acento claro) apilados; marca = al corte. */
+.barra-ejecucion {
+  display: block;
+  overflow: visible;
+}
+
+.barra-pista {
+  fill: var(--borde);
+}
+
+.barra-real {
+  fill: var(--acento);
+}
+
+.barra-compromiso {
+  fill: #4fb8a9;
+}
+
+.barra-corte {
+  fill: var(--texto);
+}
+
+.leyenda-ejecucion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  padding: 0;
+  color: var(--tenue);
+  font-size: 12px;
+  list-style: none;
+}
+
+.leyenda-ejecucion li {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.muestra {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  border-radius: 3px;
+}
+
+.muestra-real {
+  background: var(--acento);
+}
+
+.muestra-compromiso {
+  background: #4fb8a9;
+}
+
+.muestra-pista {
+  background: var(--borde);
+}
+
+.muestra-corte {
+  width: 2px;
+  height: 14px;
+  border-radius: 0;
+  background: var(--texto);
+}
+
+@media (forced-colors: active) {
+  .barra-real,
+  .barra-compromiso,
+  .barra-corte {
+    fill: CanvasText;
+  }
+
+  .barra-compromiso {
+    fill-opacity: 0.5;
+  }
+}
+
+/* ---------- Orden de compra ---------- */
+
+.control-presupuesto {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.control-presupuesto .tabla {
+  margin: 0;
+}
+
+.control-presupuesto p {
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .datos-version {
+    flex-direction: column;
+  }
+
+  .form-agregar-fila {
+    grid-template-columns: 1fr;
+  }
+
+  .segmentos-agrupar {
+    min-width: 0;
+    width: 100%;
+  }
+}

@@ -5,7 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
-import { fechaDia, rutVisible } from '../../formato';
+import { esPesos, fechaDia, formatearMoneda, rutVisible, textoTipoCambio } from '../../formato';
 import { MEDIOS_COBRO, type Cobro } from './tipos';
 
 /** Cobros a clientes registrados, con la opción de anularlos. */
@@ -53,7 +53,10 @@ export default function Cobros() {
                     <Link to={`/cobranza/clientes/${c.cliente.id}`}>{c.cliente.razonSocial}</Link>
                     <div className="tenue chico">{rutVisible(c.cliente.rut)}</div>
                   </td>
-                  <td className="numero">{formatearPesos(c.monto)}</td>
+                  <td className="numero">
+                    {formatearPesos(c.monto)}
+                    {!esPesos(c.moneda) && c.montoOrigen != null && <div className="tenue chico">{formatearMoneda(c.montoOrigen, c.moneda)}{c.tipoCambio ? ` a ${textoTipoCambio(c.tipoCambio)}` : ''}</div>}
+                  </td>
                   <td className="numero">
                     <div className="acciones-fila">
                       {c.asientoId && <Link to={`/contabilidad/asientos/${c.asientoId}`} className="boton fantasma chico">Asiento</Link>}

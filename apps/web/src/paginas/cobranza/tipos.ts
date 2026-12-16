@@ -1,4 +1,5 @@
 /** Tipos y textos del módulo de cobranza: cuentas por cobrar, cobros, castigos, factoring e intereses por mora. */
+import type { CodigoMoneda } from '../../formato';
 import type { Cheque } from '../tesoreria/tipos';
 
 type Tono = 'exito' | 'neutra' | 'practica' | 'peligro';
@@ -15,7 +16,8 @@ export const TRAMOS_COBRANZA: { clave: TramoCobranza; texto: string }[] = [
 
 export interface ClienteCredito {
   id: string;
-  rut: string;
+  /** null en los clientes extranjeros (C7.2). */
+  rut: string | null;
   razonSocial: string;
   bloqueado: boolean;
   limiteCredito: number;
@@ -51,7 +53,14 @@ export interface VentaCredito {
   diasAtraso: number;
   /** Cesión a factoring vigente, si la API la informa (para marcarla pagada por el deudor). */
   cesion?: { id: string; factoringNombre: string; conResponsabilidad: boolean; estado: string } | null;
-  cliente?: { id: string; rut: string; razonSocial: string };
+  cliente?: { id: string; rut: string | null; razonSocial: string };
+  /** Moneda de la venta (C7.2: facturas de exportación en USD o EUR). Sin informar o CLP: en pesos. */
+  moneda?: CodigoMoneda;
+  tipoCambio?: number | null;
+  totalOrigen?: number | null;
+  /** Saldo en la moneda de origen; `saldo` es su equivalente en pesos al tipo del documento. */
+  saldoOrigen?: number | null;
+  tipoDocumento?: string;
 }
 
 export type MedioCobro = 'transferencia' | 'cheque' | 'efectivo' | 'tarjeta' | 'compensacion';
@@ -68,6 +77,8 @@ export interface AplicacionCobro {
   ventaId?: string | null;
   chequeId?: string | null;
   monto: number;
+  /** En un cobro en moneda extranjera (C7.2). */
+  montoOrigen?: number | null;
   /** Texto para mostrar ("Factura N° 123" o "Cheque protestado N° 55"), si la API lo trae. */
   texto?: string;
   numero?: number;
@@ -77,10 +88,17 @@ export interface AplicacionCobro {
 export interface Cobro {
   id: string;
   numero: number;
-  cliente: { id: string; rut: string; razonSocial: string };
+  cliente: { id: string; rut: string | null; razonSocial: string };
   fecha: string;
   medio: MedioCobro;
+  /** Pesos recibidos. */
   monto: number;
+  /** Cobro en moneda extranjera (C7.2). Sin informar o CLP: en pesos. */
+  moneda?: CodigoMoneda;
+  montoOrigen?: number | null;
+  tipoCambio?: number | null;
+  /** monto − pesos rebajados de las ventas: positivo = ganancia, negativo = pérdida. */
+  diferenciaCambio?: number;
   referencia?: string | null;
   estado: 'vigente' | 'anulado';
   aplicaciones: AplicacionCobro[];
@@ -97,10 +115,13 @@ export interface FichaCliente {
 }
 
 export interface InteresPropuesto {
-  cliente: { id: string; rut: string; razonSocial: string };
+  cliente: { id: string; rut: string | null; razonSocial: string };
   ventas: { id: string; numero: number; folio: number | null; saldo: number; diasAtraso: number; interes: number }[];
   monto: number;
 }
 
 /** Texto de una venta a crédito: "Factura N° 123" o "Venta N° 45" si aún no tiene folio. */
-export const nombreVenta = (v: { numero: number; folio: number | null }) => (v.folio ? `Factura N° ${v.folio}` : `Venta N° ${v.numero}`);
+export const nombreVenta = (v: { numero: number; folio: number | null; tipoDocumento?: string }) =>
+  v.tipoDocumento === 'factura_exportacion'
+    ? v.folio ? `Factura de exportación N° ${v.folio}` : `Exportación N° ${v.numero}`
+    : v.folio ? `Factura N° ${v.folio}` : `Venta N° ${v.numero}`;

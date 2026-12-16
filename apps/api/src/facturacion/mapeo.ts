@@ -138,3 +138,87 @@ export function cuerpoNotaDebito(d: {
     origen: { sistema: 'erp-ia', ventaId: d.ventaId, numero: d.numero },
   };
 }
+
+/** Datos de Aduana de una venta de exportación tal como se guardan en `ventas.aduana` (códigos del Anexo 51). */
+export interface AduanaVenta {
+  modalidad: number;
+  clausula: number;
+  totalClausula: number;
+  via: number;
+  puertoEmbarque: number;
+  puertoDesembarque: number;
+  paisDestino: number;
+  formaPago: number;
+  flete: number | null;
+  seguro: number | null;
+  totalBultos: number | null;
+  tipoBulto: number | null;
+  pesoBruto: number | null;
+  pesoNeto: number | null;
+  unidadPeso: number | null;
+  nombreTransporte: string | null;
+  /** 1 contado, 2 crédito (FmaPago del documento). */
+  condicion: 'contado' | 'credito';
+}
+
+/**
+ * Factura de exportación (110, hito C7.2). Los montos van en la moneda de la venta; todo es exento. El receptor va sin
+ * RUT (API_SII usa 55555555-5) y con su dirección en el extranjero; su identificador fiscal y su país van en
+ * `exportacion.extranjero`.
+ */
+export function cuerpoExportacion(v: {
+  id: string;
+  numero: number;
+  glosaMoneda: string;
+  tipoCambio: number;
+  lineas: { descripcion: string; sku: string; unidad: string; cantidad: number; precioUnitarioOrigen: number }[];
+  receptor: { razonSocial: string; direccion: string | null; ciudad: string | null; email: string | null; pais: number; identificadorFiscal: string | null };
+  aduana: AduanaVenta;
+}) {
+  const a = v.aduana;
+  const opcional = <T>(clave: string, valor: T | null | undefined) => (valor === null || valor === undefined ? {} : { [clave]: valor });
+  return {
+    idDoc: { tipoDte: 110, formaPago: a.condicion === 'contado' ? 1 : 2 },
+    receptor: {
+      razonSocial: v.receptor.razonSocial.slice(0, 100),
+      direccion: cortar(v.receptor.direccion, 70),
+      ciudad: cortar(v.receptor.ciudad, 20),
+      correo: cortar(v.receptor.email, 80),
+    },
+    detalle: v.lineas.map((l) => ({
+      nombre: l.descripcion.slice(0, 80),
+      codigoItem: l.sku.slice(0, 35),
+      unidad: l.unidad.slice(0, 4),
+      cantidad: l.cantidad,
+      precioUnitario: l.precioUnitarioOrigen,
+      exento: true,
+    })),
+    exportacion: {
+      moneda: v.glosaMoneda,
+      tipoCambio: v.tipoCambio,
+      formaPagoExportacion: a.formaPago,
+      extranjero: { ...(v.receptor.identificadorFiscal ? { numId: v.receptor.identificadorFiscal.slice(0, 20) } : {}), nacionalidad: v.receptor.pais },
+      aduana: {
+        codigoModalidadVenta: a.modalidad,
+        codigoClausulaVenta: a.clausula,
+        totalClausulaVenta: a.totalClausula,
+        codigoViaTransporte: a.via,
+        ...opcional('nombreTransporte', a.nombreTransporte ? a.nombreTransporte.slice(0, 40) : null),
+        codigoPuertoEmbarque: a.puertoEmbarque,
+        codigoPuertoDesembarque: a.puertoDesembarque,
+        ...opcional('pesoBruto', a.pesoBruto),
+        ...opcional('codigoUnidadPesoBruto', a.pesoBruto ? a.unidadPeso : null),
+        ...opcional('pesoNeto', a.pesoNeto),
+        ...opcional('codigoUnidadPesoNeto', a.pesoNeto ? a.unidadPeso : null),
+        totalItems: v.lineas.length,
+        totalBultos: a.totalBultos ?? 1,
+        ...(a.tipoBulto ? { bultos: [{ codigoTipo: a.tipoBulto, cantidad: a.totalBultos ?? 1 }] } : {}),
+        ...opcional('montoFlete', a.flete || null),
+        ...opcional('montoSeguro', a.seguro || null),
+        codigoPaisReceptor: v.receptor.pais,
+        codigoPaisDestino: a.paisDestino,
+      },
+    },
+    origen: { sistema: 'erp-ia', ventaId: v.id, numero: v.numero },
+  };
+}

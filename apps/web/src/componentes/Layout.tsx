@@ -55,6 +55,7 @@ const MENU: { grupo?: string; items: ItemMenu[] }[] = [
       { a: '/cocina', texto: 'Pantalla de cocina', icono: <IconoPlato />, permiso: 'ventas.crear', rubros: ['restaurante'] },
       { a: '/cotizaciones', texto: 'Cotizaciones', icono: <IconoEtiqueta />, permiso: 'ventas.crear', exacto: false, rubros: ['ferreteria'] },
       { a: '/documentos', texto: 'Documentos', icono: <IconoHistorial />, permiso: 'documentos.leer' },
+      { a: '/exportaciones', texto: 'Exportaciones', icono: <IconoSubir />, permiso: 'documentos.leer', exacto: false },
       { a: '/clientes', texto: 'Clientes', icono: <IconoUsuarios /> },
     ],
   },
@@ -63,6 +64,7 @@ const MENU: { grupo?: string; items: ItemMenu[] }[] = [
     items: [
       { a: '/compras', texto: 'Documentos de proveedores', icono: <IconoHistorial />, permiso: 'compras.ver', exacto: false },
       { a: '/ordenes-compra', texto: 'Órdenes de compra', icono: <IconoCarro />, permiso: 'compras.ver', exacto: false },
+      { a: '/importaciones', texto: 'Importaciones', icono: <IconoCaja />, permiso: 'compras.ver', exacto: false },
       { a: '/cuentas-por-pagar', texto: 'Cuentas por pagar', icono: <IconoCaja />, permiso: 'compras.ver' },
       { a: '/proveedores', texto: 'Proveedores', icono: <IconoEmpresa />, permiso: 'compras.ver' },
     ],
@@ -116,6 +118,13 @@ const MENU: { grupo?: string; items: ItemMenu[] }[] = [
       { a: '/contabilidad/notas', texto: 'Notas a los estados', icono: <IconoLibro />, permiso: 'contabilidad.ver' },
       { a: '/contabilidad/transicion', texto: 'Transición a IFRS', icono: <IconoEscudo />, permiso: 'contabilidad.ver' },
       { a: '/contabilidad/apertura', texto: 'Saldos de apertura', icono: <IconoSubir />, permiso: 'contabilidad.asientos' },
+    ],
+  },
+  {
+    grupo: 'Presupuestos',
+    items: [
+      { a: '/presupuestos', texto: 'Presupuestos', icono: <IconoCalendario />, permiso: 'presupuestos.ver', exacto: false },
+      { a: '/presupuestos/control', texto: 'Real contra presupuesto', icono: <IconoBalanza />, permiso: 'presupuestos.ver' },
     ],
   },
   {

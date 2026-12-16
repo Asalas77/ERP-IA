@@ -7,7 +7,8 @@ import { Sesion } from '../comun/decoradores';
 import { TrabajosService } from '../trabajos/trabajos.service';
 import { TrabajosWorker } from '../trabajos/trabajos.worker';
 import { ApiSiiCliente, DocumentoApiSii, ErrorApiSii, ItemEstadoApiSii } from './api-sii.cliente';
-import { cuerpoNotaCredito, cuerpoNotaDebito, cuerpoVenta, LineaDocumento, Receptor } from './mapeo';
+import { AduanaVenta, cuerpoExportacion, cuerpoNotaCredito, cuerpoNotaDebito, cuerpoVenta, LineaDocumento, Receptor } from './mapeo';
+import { MONEDAS_EXPORTACION } from '../exportacion/tablas-aduana';
 import { cifrar, descifrar } from './secretos';
 
 export const DatosTributariosSchema = z.object({
@@ -219,6 +220,11 @@ export class FacturacionService {
       const [doc] = await q<Record<string, any>>(`SELECT * FROM documentos WHERE id = $1`, [documentoId]);
       if (!doc) throw new NotFoundException('El documento no existe');
       if (doc.estado !== 'por_emitir') return null;
+      // Hito C7.2: una factura de exportación anulada antes de emitirse no se emite.
+      if (Number(doc.tipo_dte) === 110) {
+        const [v] = await q<{ estado: string }>(`SELECT estado FROM ventas WHERE id = $1`, [doc.venta_id]);
+        if (v?.estado === 'anulada') return null;
+      }
       const t = await this.tenantEn(q, tenantId);
       if (!t.facturacion_activa || !t.api_sii_key_cifrada) throw new ConflictException('La facturación electrónica no está conectada');
       return { rut: normalizarRut({ cuerpo: t.rut, dv: t.dv }), key: descifrar(t.api_sii_key_cifrada, tenantId), cuerpo: await this.cuerpo(q, doc) };
@@ -369,6 +375,21 @@ export class FacturacionService {
       return cuerpoNotaDebito({
         ventaId: v.id, numero: Number(v.numero), neto: Number(v.neto), glosa: 'Intereses por mora', receptor: await this.receptor(q, v.cliente_id),
         referencia: { tipoDte: Number(ref.tipo_dte), folio: Number(ref.folio), fecha: fechaIso(ref.fecha_emision)! },
+      });
+    }
+    if (doc.venta_id && Number(doc.tipo_dte) === 110) {
+      // Hito C7.2: factura de exportación, en la moneda de la venta.
+      const [v] = await q<Record<string, any>>(`SELECT * FROM ventas WHERE id = $1`, [doc.venta_id]);
+      const [c] = await q<Record<string, any>>(`SELECT * FROM clientes WHERE id = $1`, [v.cliente_id]);
+      const lineas = await q<Record<string, any>>(
+        `SELECT l.*, p.sku, p.unidad FROM venta_lineas l JOIN productos p ON p.id = l.producto_id WHERE l.venta_id = $1 ORDER BY l.linea`,
+        [doc.venta_id],
+      );
+      return cuerpoExportacion({
+        id: v.id, numero: Number(v.numero), glosaMoneda: MONEDAS_EXPORTACION[v.moneda as 'USD' | 'EUR'].glosa, tipoCambio: Number(v.tipo_cambio),
+        lineas: lineas.map((l) => ({ descripcion: l.descripcion, sku: l.sku, unidad: l.unidad, cantidad: Number(l.cantidad), precioUnitarioOrigen: Number(l.precio_unitario_origen) })),
+        receptor: { razonSocial: c.razon_social, direccion: c.direccion, ciudad: c.ciudad, email: c.email, pais: Number(c.pais), identificadorFiscal: c.identificador_fiscal },
+        aduana: v.aduana as AduanaVenta,
       });
     }
     if (doc.venta_id) {

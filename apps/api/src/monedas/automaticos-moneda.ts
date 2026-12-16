@@ -20,6 +20,9 @@ export async function deDiferenciaCambio(ctx: Contexto, periodo: string): Promis
     if (x.tipo === 'tesoreria') {
       // Activo: sube al debe.
       await p.debe({ cuentaId: x.cuentaId! }, x.ajuste, { origen, glosa });
+    } else if (x.tipo === 'cliente') {
+      // Hito C7.2: venta por cobrar (activo, auxiliar el cliente): sube al debe.
+      await p.debe('clientes', x.ajuste, { origen, glosa, auxiliarTipo: 'cliente', auxiliarId: x.clienteId! });
     } else if (x.tipo === 'proveedor') {
       // Pasivo: sube al haber.
       await p.haber('proveedores', x.ajuste, { origen, glosa, auxiliarTipo: 'proveedor', auxiliarId: x.proveedorId! });

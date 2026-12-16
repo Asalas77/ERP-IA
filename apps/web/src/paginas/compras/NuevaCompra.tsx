@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { Aviso, Campo } from '../../componentes/Campos';
@@ -8,6 +8,7 @@ import { IconoMas } from '../../componentes/Iconos';
 import { SelectorProducto } from '../../componentes/SelectorProducto';
 import { aPesos, esPesos, formatearMoneda, leerDecimalMoneda, MONEDAS_RESPALDO, type CodigoMoneda } from '../../formato';
 import type { Sucursal } from '../../tipos';
+import type { ImportacionDetalle } from '../importaciones/tipos';
 import { CampoTipoCambio } from '../monedas/comun';
 import { SelectorClasificacion, useClasesActivo } from './SelectorClasificacion';
 import { SelectorProveedor } from './SelectorProveedor';
@@ -37,6 +38,15 @@ export default function NuevaCompra() {
   const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
   const categorias = useQuery({ queryKey: ['categorias-gasto'], queryFn: async () => (await api.get<CategoriaGasto[]>('/categorias-gasto')).data });
   const clases = useClasesActivo();
+  // Desde una importación (C7.2) se llega con ?importacionId=: el documento queda vinculado a ella al crearlo.
+  const [parametros] = useSearchParams();
+  const importacionId = parametros.get('importacionId');
+  const importacion = useQuery({
+    queryKey: ['importacion', importacionId],
+    queryFn: async () => (await api.get<ImportacionDetalle>(`/importaciones/${importacionId}`)).data,
+    enabled: !!importacionId,
+  });
+  const imp = importacion.data;
   const [proveedor, setProveedor] = useState<Proveedor | null>(null);
   const [tipo, setTipo] = useState<TipoCompra>('boleta');
   const [folio, setFolio] = useState('');
@@ -69,7 +79,7 @@ export default function NuevaCompra() {
     setProveedor(p);
     if (p?.extranjero) {
       setTipo(TIPO_FACTURA_EXTRANJERA.valor);
-      setMoneda(p.moneda ?? 'USD');
+      setMoneda(imp && imp.proveedor.id === p.id ? imp.moneda : p.moneda ?? 'USD');
     } else {
       if (tipo === TIPO_FACTURA_EXTRANJERA.valor) setTipo('boleta');
       setMoneda('CLP');
@@ -89,6 +99,7 @@ export default function NuevaCompra() {
         proveedorId: proveedor.id, tipo, folio: folio ? Number(folio) : undefined, fechaEmision, sucursalId: sucursal, nota: nota.trim() || undefined,
         // En moneda extranjera el precio unitario va en la moneda del documento; la API calcula los pesos con el tipo de cambio.
         ...(enOrigen ? { moneda, tipoCambio } : {}),
+        ...(importacionId ? { importacionId } : {}),
         lineas: lineas.map((l) => ({
           descripcion: l.descripcion.trim() || l.producto?.nombre || 'Sin descripción', productoId: l.producto?.id ?? null,
           categoriaGastoId: l.producto ? null : l.categoriaGastoId || null, claseActivoId: l.producto ? null : l.claseActivoId || null, cantidad: Number(l.cantidad),
@@ -96,6 +107,10 @@ export default function NuevaCompra() {
         })),
       });
       await qc.invalidateQueries({ queryKey: ['compras'] });
+      if (importacionId) {
+        await qc.invalidateQueries({ queryKey: ['importacion', importacionId] });
+        await qc.invalidateQueries({ queryKey: ['importaciones'] });
+      }
       navegar(`/compras/${data.id}`);
     } catch (err) {
       setError(mensajeError(err));
@@ -106,10 +121,22 @@ export default function NuevaCompra() {
   return (
     <div className="pagina">
       <header className="pagina-encabezado">
-        <Link to="/compras" className="tenue chico">← Compras</Link>
+        {importacionId ? (
+          <Link to={`/importaciones/${importacionId}`} className="tenue chico">← {imp ? `Importación N° ${imp.numero}` : 'Importación'}</Link>
+        ) : (
+          <Link to="/compras" className="tenue chico">← Compras</Link>
+        )}
         <h1>Registrar documento de proveedor</h1>
         <p className="tenue">Las facturas electrónicas llegan solas desde el SII: regístralas a mano solo si no aparecen.</p>
       </header>
+      {importacionId && importacion.error && <Aviso tipo="error">{mensajeError(importacion.error)}</Aviso>}
+      {imp && (
+        <Aviso tipo="info">
+          Queda vinculado a la <Link to={`/importaciones/${imp.id}`}>importación N° {imp.numero}</Link> ({imp.referencia}): la factura de {imp.proveedor.razonSocial} en{' '}
+          {imp.moneda === 'CLF' ? 'UF' : imp.moneda} es la mercadería; un documento chileno en pesos es un gasto de internación y su neto va al costo de la importación.
+          Al aceptarlo no mueve stock: la mercadería entra al costear la importación.
+        </Aviso>
+      )}
       <form className="formulario" onSubmit={enviar}>
         <section className="tarjeta">
           <div className="rejilla-2">
@@ -195,7 +222,7 @@ export default function NuevaCompra() {
           <Campo etiqueta="Nota (opcional)" valor={nota} alCambiar={setNota} maxLength={500} />
           {error && <Aviso tipo="error">{error}</Aviso>}
           <div className="acciones">
-            <Link to="/compras" className="boton secundario">Cancelar</Link>
+            <Link to={importacionId ? `/importaciones/${importacionId}` : '/compras'} className="boton secundario">Cancelar</Link>
             <button className="boton primario" disabled={enviando}>{enviando ? 'Registrando…' : 'Registrar'}</button>
           </div>
         </section>

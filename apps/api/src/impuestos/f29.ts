@@ -35,7 +35,7 @@ export interface LineaF29 {
 export interface VentaF29 {
   id: string;
   tipo: 'documento' | 'venta';
-  tipoDte: 33 | 34 | 39 | 41 | 56 | 61;
+  tipoDte: 33 | 34 | 39 | 41 | 56 | 61 | 110;
   folio: number | null;
   neto: number;
   exento: number;
@@ -61,6 +61,14 @@ export interface CompraF29 {
   activoFijo: boolean;
 }
 
+/** Importación con su DIN pagada en el período: el IVA pagado en Aduana da crédito (línea 535). */
+export interface ImportacionF29 {
+  id: string;
+  numero: number;
+  dinNumero: string | null;
+  iva: number;
+}
+
 export interface EntradaF29 {
   periodo: string;
   /** Porcentaje (0,25 = 0,25 %). */
@@ -68,6 +76,8 @@ export interface EntradaF29 {
   rubro: string;
   ventas: VentaF29[];
   compras: CompraF29[];
+  /** Hito C7.2: importaciones con la DIN pagada en el período (IVA de importación). */
+  importaciones?: ImportacionF29[];
   remanente: {
     /** Declaración del mes anterior: su línea 77. */
     anterior: { periodo: string; monto77: number } | null;
@@ -128,6 +138,12 @@ export function calcularF29(e: EntradaF29): ResultadoF29 {
   const l111 = deDocumentos(C.boletas, ventas([39]).map((v) => docVenta(v, v.iva)), sinDoc.some((v) => v.tipoDte === 39) ? 'Incluye ventas con boleta sin documento electrónico' : 'Las boletas exentas (41) no tienen IVA');
   const l513 = deDocumentos(C.notasDebitoEmitidas, ventas([56]).map((v) => docVenta(v, v.iva)));
   const l509 = deDocumentos(C.notasCreditoEmitidas, ventas([61]).map((v) => docVenta(v, v.iva)));
+  // Hito C7.2: las exportaciones no generan débito; se informan solo si hubo (así el F29 sin exportaciones no cambia).
+  const exportaciones = ventas([110]);
+  const l20 = exportaciones.length
+    ? deDocumentos(C.exportaciones, exportaciones.map((v) => docVenta(v, v.exento + v.neto)), 'Facturas de exportación (110): exentas, no suman al total de débitos')
+    : null;
+  if (l20) advertencias.push('Las exportaciones (código 20) deben validarlas tu contador antes de presentar');
   const total538 = l502.monto + l111.monto + l513.monto - l509.monto;
   const l538 = linea(C.totalDebitos, total538, { origen: { tipo: 'calculo', detalle: '502 + 111 + 513 − 509' } });
 
@@ -160,8 +176,18 @@ export function calcularF29(e: EntradaF29): ResultadoF29 {
     l504 = linea(C.remanenteAnterior, 0, { origen: { tipo: 'calculo', detalle: 'Sin declaración del mes anterior en ERP-IA' } });
     advertencias.push('Si tenías remanente del mes anterior, ingrésalo');
   }
-  const total537 = l520.monto + l525.monto - l528.monto + l532.monto + l504.monto;
-  const l537 = linea(C.totalCreditos, total537, { origen: { tipo: 'calculo', detalle: '520 + 525 − 528 + 532 + 504' } });
+  // Hito C7.2: IVA de las DIN pagadas en el período; la línea aparece solo si hubo importaciones.
+  const importaciones = e.importaciones ?? [];
+  const l535 = importaciones.length
+    ? linea(C.ivaImportaciones, suma(importaciones, (i) => i.iva), {
+        cantidad: importaciones.length,
+        origen: { tipo: 'documentos', detalle: 'IVA pagado en las DIN del período' },
+        documentos: importaciones.map((i) => ({ id: i.id, tipo: 'compra' as const, tipoDte: null, folio: i.dinNumero === null ? null : Number(i.dinNumero) || null, monto: i.iva, enlace: `/importaciones/${i.id}` })),
+      })
+    : null;
+  if (l535) advertencias.push('El IVA de importaciones (código 535) debe validarlo tu contador antes de presentar');
+  const total537 = l520.monto + l525.monto - l528.monto + l532.monto + l504.monto + (l535?.monto ?? 0);
+  const l537 = linea(C.totalCreditos, total537, { origen: { tipo: 'calculo', detalle: `520 + 525 − 528 + 532 + 504${l535 ? ' + 535' : ''}` } });
 
   const noRecuperables = e.compras.filter((c) => c.ivaNoRecuperable > 0);
   const lNoRec: LineaF29 = {
@@ -200,14 +226,15 @@ export function calcularF29(e: EntradaF29): ResultadoF29 {
       `Hay ${sinDoc.length} venta${sinDoc.length === 1 ? '' : 's'} sin documento electrónico por ${pesos(total)} (IVA ${pesos(iva)}): se incluyen en el F29 porque hubo venta. Emite sus documentos o revísalas con tu contador`,
     );
   }
-  const noNC = e.ventas.filter((v) => v.tipoDte !== 61);
+  // Las exportaciones no obligan a proporcionalizar el crédito (el exportador lo recupera): no cuentan aquí.
+  const noNC = e.ventas.filter((v) => v.tipoDte !== 61 && v.tipoDte !== 110);
   if (suma(noNC, (v) => v.exento) > 0 && suma(noNC, (v) => v.neto) > 0) {
     advertencias.push('Hubo ventas exentas y afectas: el crédito de las compras de uso común debe ser proporcional; revísalo con tu contador');
   }
   if (e.rubro === 'botilleria') advertencias.push('El ILA aún no se calcula: decláralo aparte');
 
   return {
-    lineas: [l502, l111, l513, l509, l538, l520, l525, l528, l532, l504, l537, lNoRec, l89, l77, l563, l115, l62, l151, l39, l48, l91],
+    lineas: [l502, l111, l513, l509, ...(l20 ? [l20] : []), l538, l520, l525, l528, l532, ...(l535 ? [l535] : []), l504, l537, lNoRec, l89, l77, l563, l115, l62, l151, l39, l48, l91],
     advertencias,
   };
 }

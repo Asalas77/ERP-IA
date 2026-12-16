@@ -1,4 +1,4 @@
-import type { Moneda } from '@erpia/dominio';
+import { type Moneda, redondearTipoCambio } from '@erpia/dominio';
 import { fechaIso } from '../comun/fechas';
 import type { Borrador, Contexto } from './automaticos';
 import { Partida, pesos } from './motor';
@@ -43,19 +43,39 @@ export async function deNotaDebito(ctx: Contexto, id: string): Promise<Borrador 
  * proveedores por compensación); Haber Clientes por las ventas y cheques protestados por los cheques regularizados.
  */
 export async function deCobro(ctx: Contexto, id: string): Promise<Borrador | null> {
-  const [c] = await ctx.q<{ numero: string; cliente_id: string; fecha: Date | string; medio: string; estado: string; monto: string; cuenta_tesoreria_id: string | null; razon_social: string; proveedor_id: string | null }>(
+  const [c] = await ctx.q<{
+    numero: string; cliente_id: string; fecha: Date | string; medio: string; estado: string; monto: string; cuenta_tesoreria_id: string | null; razon_social: string;
+    proveedor_id: string | null; moneda: Moneda | null; monto_origen: string | null; tipo_cambio: string | null; moneda_cuenta: string | null;
+  }>(
     `SELECT c.numero, c.cliente_id, c.fecha, c.medio, c.estado, c.monto, c.cuenta_tesoreria_id, cl.razon_social,
-            (SELECT p.id FROM proveedores p WHERE p.rut = cl.rut) AS proveedor_id
-       FROM cobros c JOIN clientes cl ON cl.id = c.cliente_id WHERE c.id = $1`,
+            (SELECT p.id FROM proveedores p WHERE p.rut = cl.rut) AS proveedor_id, c.moneda, c.monto_origen, c.tipo_cambio, ct.moneda AS moneda_cuenta
+       FROM cobros c JOIN clientes cl ON cl.id = c.cliente_id LEFT JOIN cuentas_tesoreria ct ON ct.id = c.cuenta_tesoreria_id WHERE c.id = $1`,
     [id],
   );
   if (!c || c.estado !== 'vigente') return null;
-  const aplicaciones = await ctx.q<{ cheque: boolean; monto: string }>(
-    `SELECT cheque_id IS NOT NULL AS cheque, sum(monto) AS monto FROM cobro_aplicaciones WHERE cobro_id = $1 GROUP BY 1 ORDER BY 1`,
+  const aplicaciones = await ctx.q<{ cheque: boolean; monto: string; monto_origen: string | null }>(
+    `SELECT cheque_id IS NOT NULL AS cheque, sum(monto) AS monto, sum(monto_origen) AS monto_origen FROM cobro_aplicaciones WHERE cobro_id = $1 GROUP BY 1 ORDER BY 1`,
     [id],
   );
   const p = ctx.partida();
   const monto = Number(c.monto);
+  if (c.moneda && c.moneda !== 'CLP') {
+    // Hito C7.2: cobro en moneda extranjera, como el pago de C7.1. Debe la tesorería por lo recibido al tipo del cobro
+    // (en origen si la cuenta es de esa moneda); Haber clientes por lo rebajado a su valor registrado, en origen. La
+    // diferencia es la diferencia de cambio realizada.
+    const enOrigen = c.moneda_cuenta === c.moneda;
+    await p.debe(await cuentaTesoreria(ctx, c.cuenta_tesoreria_id), monto, { origen: enOrigen ? origenDe(c.moneda, c.monto_origen, c.tipo_cambio) : null });
+    let rebajado = 0;
+    for (const a of aplicaciones) {
+      const pesosA = Number(a.monto);
+      rebajado += pesosA;
+      const origen = a.monto_origen === null ? null : { moneda: c.moneda, monto: Number(a.monto_origen), tipoCambio: redondearTipoCambio(pesosA / Number(a.monto_origen)) };
+      await p.haber('clientes', pesosA, { ...CLIENTE(c.cliente_id), origen });
+    }
+    if (monto > rebajado) await p.haber('diferencia_cambio_ganancia', monto - rebajado);
+    if (monto < rebajado) await p.debe('diferencia_cambio_perdida', rebajado - monto);
+    return { fecha: fechaIso(c.fecha)!, glosa: `Cobro N° ${c.numero} a ${c.razon_social} (${c.medio}, ${c.moneda})`, partida: p };
+  }
   if (c.medio === 'efectivo') await p.debe('caja', monto);
   else if (c.medio === 'cheque') await p.debe('cheques_cartera', monto);
   else if (c.medio === 'tarjeta') await p.debe('transbank.credito', monto);

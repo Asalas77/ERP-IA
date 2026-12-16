@@ -11,6 +11,7 @@ import { dePagoF29 } from './automaticos-impuestos';
 import { deAltaActivo, deBajaActivo, deDepreciacion } from './automaticos-activos';
 import { deAjusteIfrs, deIngresoDiferido } from './automaticos-ajustes';
 import { deDiferenciaCambio } from '../monedas/automaticos-moneda';
+import { deCosteoImportacion, dePagoDin } from '../importaciones/automaticos-importacion';
 
 /** Hechos que generan un asiento automático. `origen` del asiento = `tipo` del hecho. */
 export const ORIGENES = [
@@ -26,6 +27,8 @@ export const ORIGENES = [
   'ajuste_ifrs', 'ingreso_diferido',
   // Hito C7.1: ajuste mensual de diferencias de cambio no realizadas (id = AAAA-MM).
   'diferencia_cambio',
+  // Hito C7.2: pago de la DIN y costeo de una importación (id = el de la importación).
+  'pago_din', 'costeo_importacion',
 ] as const;
 export type Origen = (typeof ORIGENES)[number];
 
@@ -217,12 +220,35 @@ async function deVenta(ctx: Contexto, id: string): Promise<Borrador | null> {
        FROM ventas v LEFT JOIN clientes c ON c.id = v.cliente_id WHERE v.id = $1`,
     [id],
   );
+  if (v?.tipo_documento === 'factura_exportacion') return deExportacion(ctx, id);
   if (!v || v.tipo_documento !== 'factura' || v.estado !== 'pagada') return null;
   const p = ctx.partida();
   const credito = v.condicion === 'credito' ? Number(v.a_credito) : 0;
   await agregarVentas(ctx, p, [id], await ctx.centroDeSucursal(v.sucursal_id), v.cliente_id, credito);
   const condicion = v.condicion === 'credito' ? ' a crédito' : '';
   return { fecha: v.fecha, glosa: `Venta N° ${v.numero}${condicion} con factura${v.razon_social ? ` a ${v.razon_social}` : ''}`, partida: p };
+}
+
+/**
+ * Factura de exportación (hito C7.2): Debe clientes en la moneda de la venta (con su auxiliar y el tipo de cambio del
+ * documento) / Haber ventas de exportación en pesos; después, el costo de lo vendido desde el kardex.
+ */
+async function deExportacion(ctx: Contexto, id: string): Promise<Borrador | null> {
+  const [v] = await ctx.q<{ numero: string; estado: string; sucursal_id: string; cliente_id: string; fecha: string; razon_social: string; total: string; moneda: Moneda; total_origen: string; tipo_cambio: string }>(
+    `SELECT v.numero, v.estado, v.sucursal_id, v.cliente_id, ${FECHA_CL('v.creada_en')} AS fecha, c.razon_social, v.total, v.moneda, v.total_origen, v.tipo_cambio
+       FROM ventas v JOIN clientes c ON c.id = v.cliente_id WHERE v.id = $1`,
+    [id],
+  );
+  if (!v || v.estado !== 'pagada') return null;
+  const p = ctx.partida();
+  const centroCostoId = await ctx.centroDeSucursal(v.sucursal_id);
+  const total = Number(v.total);
+  await p.debe('clientes', total, {
+    auxiliarTipo: 'cliente', auxiliarId: v.cliente_id, origen: { moneda: v.moneda, monto: Number(v.total_origen), tipoCambio: Number(v.tipo_cambio) },
+  });
+  await p.haber('ventas_exportacion', total, { centroCostoId });
+  await agregarCosto(ctx, p, 'venta', [id], centroCostoId, 1);
+  return { fecha: v.fecha, glosa: `Factura de exportación N° ${v.numero} a ${v.razon_social}`, partida: p };
 }
 
 /** Cierre de turno: un asiento resumido con las ventas sin factura, su costo y la diferencia de caja del cierre. */
@@ -425,6 +451,9 @@ async function deCompra(ctx: Contexto, id: string): Promise<Borrador | null> {
     );
     if (filas.length) costoRecepcion = new Map(filas.map((f) => [f.producto_id, Number(f.costo)]));
   }
+  // Hito C7.2: una compra vinculada a una importación carga mercaderías en tránsito en vez de inventario o gasto (el IVA
+  // sigue siendo crédito fiscal); se salda al costear la importación.
+  const importacion = Boolean(c.importacion_id) && tipo !== 'nota_credito' && tipo !== 'nota_debito';
   const p = ctx.partida();
   // Cuenta de la primera línea: recibe los otros impuestos del documento y los pesos de redondeo.
   let principal = null as { cuentaId: string } | null;
@@ -434,7 +463,9 @@ async function deCompra(ctx: Contexto, id: string): Promise<Borrador | null> {
   };
   for (const [i, monto] of montos.entries()) {
     const l = lineas[i];
-    if (!l) {
+    if (importacion && !l?.clase_activo_id) {
+      await cargar('mercaderias_transito', monto, null);
+    } else if (!l) {
       await cargar('gasto', monto, null);
     } else if (l.producto_id) {
       if (tipo === 'nota_credito' || tipo === 'nota_debito') {
@@ -548,6 +579,8 @@ const CONSTRUCTORES: Record<Origen, (ctx: Contexto, id: string) => Promise<Borra
   ajuste_ifrs: deAjusteIfrs,
   ingreso_diferido: deIngresoDiferido,
   diferencia_cambio: deDiferenciaCambio,
+  pago_din: dePagoDin,
+  costeo_importacion: deCosteoImportacion,
 };
 
 /* ------------------------------------------------------------------------------------------------ pendientes */
@@ -558,7 +591,7 @@ const CONSTRUCTORES: Record<Origen, (ctx: Contexto, id: string) => Promise<Borra
  */
 export const HECHOS_SQL = `
   SELECT 'venta' AS origen, v.id::text AS id, ${FECHA_CL('v.creada_en')}::date AS fecha FROM ventas v
-   WHERE v.tipo_documento = 'factura' AND v.estado = 'pagada'
+   WHERE v.tipo_documento IN ('factura', 'factura_exportacion') AND v.estado = 'pagada'
   UNION ALL
   SELECT 'turno', t.id::text, ${FECHA_CL('t.cerrado_en')}::date FROM turnos_caja t
    WHERE t.estado = 'cerrado'
@@ -618,7 +651,11 @@ export const HECHOS_SQL = `
   SELECT DISTINCT 'depreciacion', dp.periodo::text, ((dp.periodo || '-01')::date + interval '1 month' - interval '1 day')::date
     FROM depreciaciones dp WHERE dp.monto > 0
   UNION ALL
-  SELECT 'ingreso_diferido', i.id::text, i.fecha FROM ingresos_diferidos i WHERE i.estado <> 'anulado'`;
+  SELECT 'ingreso_diferido', i.id::text, i.fecha FROM ingresos_diferidos i WHERE i.estado <> 'anulado'
+  UNION ALL
+  SELECT 'pago_din', im.id::text, im.pago_fecha FROM importaciones im WHERE im.pago_fecha IS NOT NULL AND im.iva + im.derechos + im.otros_impuestos > 0
+  UNION ALL
+  SELECT 'costeo_importacion', im.id::text, im.costeada_en FROM importaciones im WHERE im.estado = 'costeada' AND im.costo_total > 0`;
 // Los ajustes IFRS y las diferencias de cambio no son hechos: los decide el contador cada mes (no se recontabilizan solos).
 
 

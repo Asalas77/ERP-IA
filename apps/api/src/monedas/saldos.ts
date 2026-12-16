@@ -12,7 +12,7 @@ import { Q } from '../comun/db.service';
  */
 
 /** Suma de los ajustes mensuales registrados antes de `fecha` (exclusiva) para una partida. */
-export const AJUSTES_SQL = (tipo: 'proveedor' | 'credito', referencia: string, fecha: string) => `
+export const AJUSTES_SQL = (tipo: 'proveedor' | 'credito' | 'cliente', referencia: string, fecha: string) => `
   COALESCE((SELECT sum((x->>'ajuste')::bigint) FROM diferencias_cambio d JOIN asientos a ON a.id = d.asiento_id AND a.vigente
               CROSS JOIN LATERAL jsonb_array_elements(d.partidas) x
              WHERE d.fecha < ${fecha} AND x->>'tipo' = '${tipo}' AND x->>'referencia' = ${referencia}::text), 0)`;
@@ -97,6 +97,46 @@ export async function valoresDocumentos(q: Q, compraIds: string[], fecha: string
         totalOrigen: Number(f.total_origen),
         saldoOrigen: Math.round((Number(f.total_origen) - Number(f.pagado_origen)) * 10_000) / 10_000,
         saldoPesos: Number(f.total) - Number(f.pagado) + Number(f.ajustes),
+      },
+    ]),
+  );
+}
+
+export interface ValorVenta {
+  ventaId: string;
+  moneda: Moneda;
+  totalOrigen: number;
+  /** Lo que falta cobrar en origen. */
+  saldoOrigen: number;
+  /** Valor registrado en pesos de lo que falta cobrar (al tipo del documento, más los ajustes registrados). */
+  saldoPesos: number;
+}
+
+/**
+ * Hito C7.2: valor de ventas en moneda extranjera (facturas de exportación) a una fecha, como valoresDocumentos: cobros
+ * vigentes con fecha hasta `fecha` (inclusive) y ajustes mensuales registrados antes de `fecha` (exclusiva).
+ */
+export async function valoresVentas(q: Q, ventaIds: string[], fecha: string): Promise<Map<string, ValorVenta>> {
+  if (!ventaIds.length) return new Map();
+  const filas = await q<{ id: string; moneda: Moneda; total_origen: string; total: string; cobrado_origen: string; cobrado: string; ajustes: string }>(
+    `SELECT v.id, v.moneda, v.total_origen, v.total,
+            COALESCE((SELECT sum(a.monto_origen) FROM cobro_aplicaciones a JOIN cobros c ON c.id = a.cobro_id
+                       WHERE a.venta_id = v.id AND c.estado = 'vigente' AND c.fecha <= $2::date), 0) AS cobrado_origen,
+            COALESCE((SELECT sum(a.monto) FROM cobro_aplicaciones a JOIN cobros c ON c.id = a.cobro_id
+                       WHERE a.venta_id = v.id AND c.estado = 'vigente' AND c.fecha <= $2::date), 0) AS cobrado,
+            ${AJUSTES_SQL('cliente', 'v.id', '$2::date')} AS ajustes
+       FROM ventas v WHERE v.id = ANY($1::uuid[]) AND v.moneda <> 'CLP'`,
+    [ventaIds, fecha],
+  );
+  return new Map(
+    filas.map((f) => [
+      f.id,
+      {
+        ventaId: f.id,
+        moneda: f.moneda,
+        totalOrigen: Number(f.total_origen),
+        saldoOrigen: Math.round((Number(f.total_origen) - Number(f.cobrado_origen)) * 10_000) / 10_000,
+        saldoPesos: Number(f.total) - Number(f.cobrado) + Number(f.ajustes),
       },
     ]),
   );

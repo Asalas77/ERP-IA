@@ -91,6 +91,19 @@ export function alertaStockBajo(cantidad: number): Alerta[] {
   return [{ clave: 'stock_bajo', gravedad: 'baja', texto: `${plural(cantidad, 'producto está', 'productos están')} bajo el stock mínimo`, enlace: '/productos' }];
 }
 
+/**
+ * Hito C8.1: cuentas del presupuesto vigente (que no son de ingreso) con el real del mes sobre su presupuesto del mes,
+ * con la tolerancia. `cantidad` null: no hay presupuesto vigente, y entonces no hay alerta.
+ */
+export function alertaPresupuesto(cantidad: number | null): Alerta[] {
+  if (cantidad === null || cantidad <= 0) return [];
+  return [{
+    clave: 'presupuesto_excedido', gravedad: 'media',
+    texto: cantidad === 1 ? '1 cuenta está sobre el presupuesto del mes' : `${cantidad} cuentas sobre el presupuesto del mes`,
+    enlace: '/presupuestos/control',
+  }];
+}
+
 /** Saldo de caja proyectado negativo en los próximos 30 días. */
 export function alertaCajaNegativa(minimo: { fecha: string; saldo: number } | null): Alerta[] {
   if (!minimo || minimo.saldo >= 0) return [];

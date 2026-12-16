@@ -44,6 +44,9 @@ export const CATALOGO_PERMISOS = [
     grupo: 'Impuestos',
     descripcion: 'Importar el RCV y los honorarios, recalcular y anotar la presentación y el pago del F29, y editar el régimen, la tasa de PPM y la UTM',
   },
+  { clave: 'presupuestos.ver', grupo: 'Presupuestos', descripcion: 'Ver los presupuestos y el real contra presupuesto' },
+  { clave: 'presupuestos.editar', grupo: 'Presupuestos', descripcion: 'Crear, editar, importar, aprobar y eliminar versiones del presupuesto' },
+  { clave: 'presupuestos.aprobar_exceso', grupo: 'Presupuestos', descripcion: 'Aprobar órdenes que exceden el presupuesto' },
   { clave: 'documentos.leer', grupo: 'Documentos y reportes', descripcion: 'Ver boletas, facturas y notas de crédito' },
   { clave: 'reportes.ver', grupo: 'Documentos y reportes', descripcion: 'Ver reportes y cierres de caja' },
   { clave: 'configuracion.editar', grupo: 'Administración', descripcion: 'Editar la empresa, sus sucursales y cajas' },
@@ -84,7 +87,7 @@ export const ROLES_PREDETERMINADOS: { nombre: string; esDueno: boolean; permisos
     permisos: [
       'ventas.crear', 'ventas.anular', 'descuentos.aplicar', 'descuentos.sobre_tope', 'devoluciones.crear',
       'caja.abrir', 'caja.cerrar', 'caja.retirar', 'stock.ajustar', 'clientes.editar', 'documentos.leer', 'reportes.ver',
-      'compras.ver', 'compras.editar', 'cobranza.ver', 'cobros.crear', 'impuestos.ver',
+      'compras.ver', 'compras.editar', 'cobranza.ver', 'cobros.crear', 'impuestos.ver', 'presupuestos.ver',
     ],
   },
   { nombre: 'Cajero', esDueno: false, permisos: ['ventas.crear', 'descuentos.aplicar', 'caja.abrir', 'caja.cerrar', 'clientes.editar', 'cobranza.ver'] },
@@ -96,6 +99,7 @@ export const ROLES_PREDETERMINADOS: { nombre: string; esDueno: boolean; permisos
       'documentos.leer', 'reportes.ver', 'compras.ver', 'compras.editar',
       'contabilidad.ver', 'contabilidad.asientos', 'contabilidad.configurar', 'contabilidad.cerrar', 'contabilidad.politicas', 'contabilidad.ajustes',
       'activos.gestionar', 'tesoreria.ver', 'tesoreria.conciliar', 'cobranza.ver', 'impuestos.ver', 'impuestos.gestionar',
+      'presupuestos.ver', 'presupuestos.editar',
     ],
   },
 ];

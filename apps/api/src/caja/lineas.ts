@@ -91,8 +91,13 @@ export const totalesDe = (lineas: LineaPreparada[], modo: 'boleta' | 'factura') 
 export async function validarCliente(q: Q, tipoDocumento: 'boleta' | 'factura', clienteId: string | undefined | null) {
   if (tipoDocumento === 'factura' && !clienteId) throw new BadRequestException('Para emitir una factura, elige el cliente');
   if (!clienteId) return;
-  const [cliente] = await q<{ giro: string | null; direccion: string | null; comuna: string | null }>(`SELECT giro, direccion, comuna FROM clientes WHERE id = $1`, [clienteId]);
+  const [cliente] = await q<{ giro: string | null; direccion: string | null; comuna: string | null; extranjero: boolean }>(
+    `SELECT giro, direccion, comuna, extranjero FROM clientes WHERE id = $1`,
+    [clienteId],
+  );
   if (!cliente) throw new BadRequestException('El cliente no existe');
+  // Hito C7.2: un cliente extranjero no tiene RUT: se le factura con una factura de exportación.
+  if (tipoDocumento === 'factura' && cliente.extranjero) throw new BadRequestException('Un cliente extranjero no recibe facturas chilenas: emite una factura de exportación');
   if (tipoDocumento === 'factura' && !(cliente.giro && cliente.direccion && cliente.comuna)) {
     throw new BadRequestException('Para facturar, el cliente necesita giro, dirección y comuna');
   }

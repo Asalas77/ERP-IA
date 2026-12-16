@@ -18,6 +18,7 @@ import { TrabajosService } from '../trabajos/trabajos.service';
 import { TrabajosWorker } from '../trabajos/trabajos.worker';
 import { leerDetalleDte, LineaDte } from './dte-xml';
 import { aProveedor, proveedorPorRut, rutProveedor } from './proveedores';
+import { exigirImportacionAbierta, importacionResumida, vincularCompra } from '../importaciones/vinculos';
 
 export const TIPOS_COMPRA = [
   'factura', 'factura_exenta', 'factura_compra', 'nota_debito', 'nota_credito', 'boleta_honorarios', 'boleta', 'sin_documento',
@@ -77,6 +78,8 @@ export const CompraManualSchema = z.object({
   moneda: z.enum(CODIGOS_MONEDA).default('CLP'),
   /** Pesos por unidad de la moneda; por defecto, el vigente a la fecha de emisión. */
   tipoCambio: z.number().positive().max(1e11).optional(),
+  /** Hito C7.2: importación a la que pertenece (la factura del proveedor extranjero o un gasto de internación). */
+  importacionId: z.string().uuid().optional(),
 });
 
 export const ClasificarSchema = z.object({
@@ -96,6 +99,8 @@ export const ListarComprasSchema = z.object({
   hasta: Fecha.optional(),
   buscar: z.string().trim().max(80).optional(),
   conSaldo: z.enum(['1']).optional(),
+  /** Hito C7.2: solo los documentos que no están vinculados a una importación. */
+  sinImportacion: z.enum(['1']).optional(),
   limite: z.coerce.number().int().min(1).max(200).default(50),
 });
 
@@ -222,6 +227,7 @@ export function aCompra(c: Record<string, any>) {
     sucursalId: c.sucursal_id as string,
     ingresaStock: c.ingresa_stock as boolean,
     nota: c.nota as string | null,
+    importacionId: (c.importacion_id ?? null) as string | null,
     creadaEn: c.creada_en as Date,
     proveedor: c.razon_social ? { id: c.proveedor_id as string, rut: rutProveedor(c.rut, c.dv), razonSocial: c.razon_social as string } : undefined,
   };
@@ -264,9 +270,13 @@ export class ComprasService {
             AND ($4::date IS NULL OR c.fecha_emision <= $4)
             AND ($5::text IS NULL OR lower(p.razon_social) LIKE '%' || lower($5) || '%' OR p.rut = $6 OR c.folio = $7)
             AND (NOT $8 OR sa.saldo <> 0)
+            AND (NOT $10 OR c.importacion_id IS NULL)
           ORDER BY c.fecha_emision DESC, c.creada_en DESC
           LIMIT $9`,
-        [f.estado ?? null, f.proveedorId ?? null, f.desde ?? null, f.hasta ?? null, f.buscar || null, rut?.cuerpo ?? -1, folio ?? -1, f.conSaldo === '1', f.limite],
+        [
+          f.estado ?? null, f.proveedorId ?? null, f.desde ?? null, f.hasta ?? null, f.buscar || null, rut?.cuerpo ?? -1, folio ?? -1, f.conSaldo === '1', f.limite,
+          f.sinImportacion === '1',
+        ],
       ),
     );
     return filas.map(aCompra);
@@ -334,6 +344,7 @@ export class ComprasService {
       notas: notas.map((n) => ({ id: n.id as string, tipo: n.tipo as string, folio: n.folio === null ? null : Number(n.folio), total: Number(n.total), estado: n.estado as string })),
       referencia: referencia ? { id: referencia.id as string, tipo: referencia.tipo as string, folio: referencia.folio === null ? null : Number(referencia.folio), total: Number(referencia.total) } : null,
       cruce: c.orden_compra_id ? await this.cruce(q, c.orden_compra_id, id) : null,
+      importacion: c.importacion_id ? await importacionResumida(q, c.importacion_id) : null,
     };
   }
 
@@ -409,9 +420,15 @@ export class ComprasService {
         throw e;
       });
       await this.guardarLineas(q, s.tenantId, c.id, enMoneda ? conCostoEnPesos(d.lineas, t.lineas) : d.lineas, t.lineas, t.origen);
+      // Hito C7.2: queda vinculado a la importación desde que nace (con las mismas reglas que al vincularlo después).
+      if (d.importacionId) await vincularCompra(q, s, d.importacionId, c.id);
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'compra', entidadId: c.id, accion: 'registrar',
-        cambios: { tipo: d.tipo, folio: d.folio ?? null, total: t.total, ...(enMoneda ? { moneda: d.moneda, tipoCambio, totalOrigen: t.origen!.total } : {}) }, ip: s.ip,
+        cambios: {
+          tipo: d.tipo, folio: d.folio ?? null, total: t.total, ...(enMoneda ? { moneda: d.moneda, tipoCambio, totalOrigen: t.origen!.total } : {}),
+          ...(d.importacionId ? { importacionId: d.importacionId } : {}),
+        },
+        ip: s.ip,
       });
       return this.obtenerEn(q, c.id);
     });
@@ -566,7 +583,7 @@ export class ComprasService {
       if (d.categoriaGastoId && previa.sinLineas) {
         await this.guardarLineas(q, s.tenantId, id, [{ descripcion: `Documento ${c.folio ?? ''}`.trim(), categoriaGastoId: d.categoriaGastoId, cantidad: 1, factor: 1, costoUnitario: Number(c.neto) + Number(c.exento), exento: false }], [Number(c.neto) + Number(c.exento)]);
       }
-      const ingresos = await this.ingresarStock(q, s, c);
+      const ingresos = await ingresarStockCompra(q, s, c);
       await q(
         `UPDATE compras SET estado = 'aceptada', revisada_por = $2, revisada_en = now(),
                             estado_sii = CASE WHEN $3 THEN 'aceptado' ELSE estado_sii END
@@ -602,34 +619,6 @@ export class ComprasService {
     }
     const vencido = c.plazo_reclamo ? diasEntre(hoyEnChile(), fechaIso(c.plazo_reclamo)!) < 0 : true;
     return { avisarSii: c.origen === 'api_sii' && c.estado_sii === 'pendiente' && !vencido, apiSiiId: c.api_sii_id as string, sinLineas: !lineas.length };
-  }
-
-  private async ingresarStock(q: Q, s: Sesion, c: Record<string, any>): Promise<number> {
-    if (!c.ingresa_stock || c.tipo === 'nota_credito' || c.tipo === 'nota_debito' || c.tipo === 'boleta_honorarios') return 0;
-    if (c.orden_compra_id) {
-      const [{ n }] = await q<{ n: string }>(`SELECT count(*) AS n FROM recepciones WHERE orden_compra_id = $1`, [c.orden_compra_id]);
-      if (Number(n) > 0) {
-        await q(`UPDATE compras SET ingresa_stock = false WHERE id = $1`, [c.id]);
-        return 0;
-      }
-    }
-    const lineas = await q<{ producto_id: string; cantidad: string; factor: string; total: string }>(
-      `SELECT producto_id, cantidad, factor, total FROM compra_lineas WHERE compra_id = $1 AND producto_id IS NOT NULL ORDER BY linea`,
-      [c.id],
-    );
-    for (const l of lineas) {
-      const cantidad = Number(l.cantidad) * Number(l.factor);
-      await registrarMovimiento(q, {
-        tenantId: s.tenantId, productoId: l.producto_id, sucursalId: c.sucursal_id, tipo: 'ingreso', cantidad: Math.round(cantidad * 1000) / 1000,
-        costoUnitario: Number(l.total) / cantidad, motivo: `${etiquetaTipo(c.tipo)}${c.folio ? ` N° ${c.folio}` : ''}`, usuarioId: s.usuarioId,
-        origen: { tipo: 'compra', id: c.id },
-      });
-      if (c.orden_compra_id) {
-        await q(`UPDATE orden_compra_lineas SET recibida = recibida + $3 WHERE orden_compra_id = $1 AND producto_id = $2`, [c.orden_compra_id, l.producto_id, cantidad]);
-      }
-    }
-    if (c.orden_compra_id) await actualizarEstadoOrden(q, c.orden_compra_id);
-    return lineas.length;
   }
 
   /** Reclama el documento ante el SII (dentro de los 8 días) y lo saca de las cuentas por pagar. */
@@ -683,6 +672,7 @@ export class ComprasService {
         [id],
       );
       if (Number(pagos) > 0) throw new ConflictException('El documento tiene pagos: anula primero los pagos');
+      if (c.importacion_id) await exigirImportacionAbierta(q, c.importacion_id, 'anular uno de sus documentos');
       // Sus activos fijos se borran si aún no tienen depreciación ni baja.
       if (c.estado === 'aceptada') await quitarActivosDeCompra(q, id);
       if (c.estado === 'aceptada') {
@@ -841,6 +831,39 @@ export class ComprasService {
     }
     return salida;
   }
+}
+
+/**
+ * Ingresa al stock la mercadería de un documento aceptado. Una compra vinculada a una importación (hito C7.2) no mueve
+ * stock: su mercadería entra al costear la importación.
+ */
+export async function ingresarStockCompra(q: Q, s: Sesion, c: Record<string, any>): Promise<number> {
+  if (c.importacion_id) return 0;
+  if (!c.ingresa_stock || c.tipo === 'nota_credito' || c.tipo === 'nota_debito' || c.tipo === 'boleta_honorarios') return 0;
+  if (c.orden_compra_id) {
+    const [{ n }] = await q<{ n: string }>(`SELECT count(*) AS n FROM recepciones WHERE orden_compra_id = $1`, [c.orden_compra_id]);
+    if (Number(n) > 0) {
+      await q(`UPDATE compras SET ingresa_stock = false WHERE id = $1`, [c.id]);
+      return 0;
+    }
+  }
+  const lineas = await q<{ producto_id: string; cantidad: string; factor: string; total: string }>(
+    `SELECT producto_id, cantidad, factor, total FROM compra_lineas WHERE compra_id = $1 AND producto_id IS NOT NULL ORDER BY linea`,
+    [c.id],
+  );
+  for (const l of lineas) {
+    const cantidad = Number(l.cantidad) * Number(l.factor);
+    await registrarMovimiento(q, {
+      tenantId: s.tenantId, productoId: l.producto_id, sucursalId: c.sucursal_id, tipo: 'ingreso', cantidad: Math.round(cantidad * 1000) / 1000,
+      costoUnitario: Number(l.total) / cantidad, motivo: `${etiquetaTipo(c.tipo)}${c.folio ? ` N° ${c.folio}` : ''}`, usuarioId: s.usuarioId,
+      origen: { tipo: 'compra', id: c.id },
+    });
+    if (c.orden_compra_id) {
+      await q(`UPDATE orden_compra_lineas SET recibida = recibida + $3 WHERE orden_compra_id = $1 AND producto_id = $2`, [c.orden_compra_id, l.producto_id, cantidad]);
+    }
+  }
+  if (c.orden_compra_id) await actualizarEstadoOrden(q, c.orden_compra_id);
+  return lineas.length;
 }
 
 /** Una orden queda recibida cuando todas sus líneas llegaron, o parcial si llegó algo. */

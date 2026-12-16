@@ -83,3 +83,53 @@ input.corto {
 .tabla-desplazable .tabla td:first-child {
   min-width: 220px;
 }
+
+/* Importaciones y exportaciones (hito C7.2). */
+.rejilla-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 16px;
+}
+
+.datos-din {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr);
+  gap: 6px 16px;
+  margin: 0;
+  font-size: 14px;
+}
+
+.datos-din dt {
+  color: var(--tenue);
+}
+
+.datos-din dd {
+  margin: 0;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.campo-en-linea {
+  min-width: 180px;
+}
+
+.seccion-plegable {
+  border-top: 1px solid var(--borde);
+  padding-top: 12px;
+}
+
+.seccion-plegable > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.seccion-plegable[open] > summary {
+  margin-bottom: 12px;
+}
+
+@media (max-width: 760px) {
+  .rejilla-3,
+  .datos-din {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

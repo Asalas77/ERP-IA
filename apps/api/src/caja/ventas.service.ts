@@ -257,7 +257,7 @@ export class VentasService {
       sucursal: v.sucursal,
       vendedor: v.vendedor,
       turnoId: v.turno_id,
-      cliente: cliente ? { id: cliente.id, rut: `${cliente.rut}-${cliente.dv}`, razonSocial: cliente.razon_social } : null,
+      cliente: cliente ? { id: cliente.id, rut: cliente.rut === null ? null : `${cliente.rut}-${cliente.dv}`, razonSocial: cliente.razon_social } : null,
       documento: documento
         ? { id: documento.id, tipoDte: Number(documento.tipo_dte), folio: documento.folio === null ? null : Number(documento.folio), estado: documento.estado, error: documento.ultimo_error }
         : null,

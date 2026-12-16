@@ -2,7 +2,7 @@ import { aPesos, Moneda } from '@erpia/dominio';
 import { finDeMes } from '../activos/depreciacion';
 import { Q } from '../comun/db.service';
 import { fechaIso } from '../comun/fechas';
-import { saldosOrigen, saldosPesos, valoresCreditos, valoresDocumentos } from './saldos';
+import { saldosOrigen, saldosPesos, valoresCreditos, valoresDocumentos, valoresVentas } from './saldos';
 import { MonedaExtranjera, mensajeFalta, nombreCorto, vigenteEn, Vigente } from './tipos-cambio';
 
 /**
@@ -14,7 +14,7 @@ import { MonedaExtranjera, mensajeFalta, nombreCorto, vigenteEn, Vigente } from 
  * El saldo en pesos ya incluye los ajustes anteriores: cada mes se registra solo la diferencia.
  */
 
-export type TipoPartida = 'tesoreria' | 'proveedor' | 'credito';
+export type TipoPartida = 'tesoreria' | 'proveedor' | 'credito' | 'cliente';
 
 export interface Saldo {
   tipo: TipoPartida;
@@ -27,9 +27,11 @@ export interface Saldo {
   /** Para el asiento: la cuenta contable (tesorería) o el proveedor (auxiliar). */
   cuentaId?: string;
   proveedorId?: string;
+  /** Hito C7.2: el cliente (auxiliar) de una venta en moneda extranjera. */
+  clienteId?: string;
 }
 
-export interface PartidaDiferencia extends Omit<Saldo, 'cuentaId' | 'proveedorId'> {
+export interface PartidaDiferencia extends Omit<Saldo, 'cuentaId' | 'proveedorId' | 'clienteId'> {
   tipoCambio: number;
   fechaTipoCambio: string;
   objetivoPesos: number;
@@ -43,7 +45,7 @@ export interface PartidaDiferencia extends Omit<Saldo, 'cuentaId' | 'proveedorId
 export interface CalculoDiferencias {
   periodo: string;
   fecha: string;
-  partidas: (PartidaDiferencia & { cuentaId?: string; proveedorId?: string })[];
+  partidas: (PartidaDiferencia & { cuentaId?: string; proveedorId?: string; clienteId?: string })[];
   total: number;
   advertencias: string[];
 }
@@ -52,6 +54,7 @@ const ENLACE: Record<TipoPartida, (id: string) => string> = {
   tesoreria: (id) => `/tesoreria/cuentas/${id}`,
   proveedor: (id) => `/compras/${id}`,
   credito: (id) => `/tesoreria/creditos/${id}`,
+  cliente: (id) => `/exportaciones/${id}`,
 };
 
 /**
@@ -77,8 +80,8 @@ export function armarPartidas(saldos: Saldo[], cierre: Map<MonedaExtranjera, Vig
     }
     const objetivoPesos = aPesos(s.saldoOrigen, v.valor);
     const ajuste = objetivoPesos - s.saldoPesos;
-    // Un activo que sube es ganancia; un pasivo (documento o crédito) que sube es pérdida.
-    const resultado = s.tipo === 'tesoreria' ? ajuste : -ajuste;
+    // Un activo (tesorería o venta por cobrar) que sube es ganancia; un pasivo (documento o crédito) que sube es pérdida.
+    const resultado = s.tipo === 'tesoreria' || s.tipo === 'cliente' ? ajuste : -ajuste;
     partidas.push({ ...s, tipoCambio: v.valor, fechaTipoCambio: v.fecha, objetivoPesos, ajuste, resultado: resultado || 0, enlace: ENLACE[s.tipo](s.referencia) });
   }
   return { fecha, partidas, total: partidas.reduce((t, p) => t + p.resultado, 0), advertencias };
@@ -148,6 +151,24 @@ export async function calcularDiferencias(q: Q, periodo: string): Promise<Calcul
     });
   }
 
+  // Hito C7.2: ventas en moneda extranjera (facturas de exportación) por cobrar, emitidas hasta el cierre.
+  const ventas = await q<{ id: string; numero: string; razon_social: string; cliente_id: string }>(
+    `SELECT v.id, v.numero, c.razon_social, v.cliente_id FROM ventas v JOIN clientes c ON c.id = v.cliente_id
+      WHERE v.moneda <> 'CLP' AND v.estado = 'pagada' AND v.condicion = 'credito' AND v.estado_cobro IN ('pendiente', 'pagada')
+        AND (v.creada_en AT TIME ZONE 'America/Santiago')::date <= $1::date
+      ORDER BY v.creada_en, v.numero`,
+    [fecha],
+  );
+  const vVentas = await valoresVentas(q, ventas.map((v) => v.id), fecha);
+  for (const v of ventas) {
+    const x = vVentas.get(v.id);
+    if (!x) continue;
+    saldos.push({
+      tipo: 'cliente', referencia: v.id, nombre: `Factura de exportación N° ${v.numero} de ${v.razon_social}`, moneda: x.moneda as MonedaExtranjera,
+      saldoOrigen: x.saldoOrigen, saldoPesos: x.saldoPesos, clienteId: v.cliente_id,
+    });
+  }
+
   const monedas = [...new Set(saldos.map((s) => s.moneda))];
   const cierre = new Map<MonedaExtranjera, Vigente | null>();
   for (const m of monedas) cierre.set(m, await vigenteEn(q, m, fecha));
@@ -198,7 +219,8 @@ export async function usaMonedaExtranjera(q: Q, fecha: string): Promise<boolean>
   const [r] = await q<{ usa: boolean }>(
     `SELECT EXISTS (SELECT 1 FROM cuentas_tesoreria WHERE moneda <> 'CLP')
          OR EXISTS (SELECT 1 FROM compras WHERE moneda <> 'CLP' AND estado = 'aceptada' AND fecha_emision <= $1::date)
-         OR EXISTS (SELECT 1 FROM creditos_bancarios WHERE moneda <> 'CLP' AND estado <> 'anulado' AND fecha_inicio <= $1::date) AS usa`,
+         OR EXISTS (SELECT 1 FROM creditos_bancarios WHERE moneda <> 'CLP' AND estado <> 'anulado' AND fecha_inicio <= $1::date)
+         OR EXISTS (SELECT 1 FROM ventas WHERE moneda <> 'CLP' AND estado = 'pagada' AND (creada_en AT TIME ZONE 'America/Santiago')::date <= $1::date) AS usa`,
     [fecha],
   );
   return Boolean(r?.usa);

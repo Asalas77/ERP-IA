@@ -35,7 +35,7 @@ export class DiferenciasCambioService {
       periodo: r.periodo,
       fecha: r.fecha,
       estado: r.estado,
-      partidas: r.partidas.map(({ cuentaId: _c, proveedorId: _p, ...x }) => x),
+      partidas: r.partidas.map(({ cuentaId: _c, proveedorId: _p, clienteId: _l, ...x }) => x),
       total: r.total,
       asientoId: r.asiento?.id ?? null,
       asiento: r.asiento,
@@ -67,7 +67,7 @@ export class DiferenciasCambioService {
         await reversarAsiento(q, s.tenantId, previo.id, { glosa: `Se registra de nuevo el ajuste de diferencias de cambio de ${periodoTexto(periodo)}`, creadoPor: s.usuarioId });
       }
       const asientoId = await contabilizar(q, s.tenantId, { tipo: ORIGEN_DIFERENCIA, id: periodo }, s.usuarioId);
-      const partidas = calculo.partidas.map(({ cuentaId: _c, proveedorId: _p, ...x }) => x);
+      const partidas = calculo.partidas.map(({ cuentaId: _c, proveedorId: _p, clienteId: _l, ...x }) => x);
       await q(
         `INSERT INTO diferencias_cambio (tenant_id, periodo, fecha, partidas, total, asiento_id, registrado_por) VALUES ($1,$2,$3,$4,$5,$6,$7)
          ON CONFLICT (tenant_id, periodo) DO UPDATE SET fecha = EXCLUDED.fecha, partidas = EXCLUDED.partidas, total = EXCLUDED.total, asiento_id = EXCLUDED.asiento_id,

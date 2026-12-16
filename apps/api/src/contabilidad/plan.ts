@@ -19,6 +19,8 @@ export const CLAVES_DETERMINACION = [
   { clave: 'recepciones_por_facturar', grupo: 'Clientes y proveedores', descripcion: 'Mercadería recibida contra una orden de compra y aún sin factura' },
   { clave: 'iva.debito', grupo: 'Impuestos', descripcion: 'IVA de las ventas' },
   { clave: 'iva.credito', grupo: 'Impuestos', descripcion: 'IVA de las compras con derecho a crédito' },
+  // Hito C7.2: por defecto, la misma cuenta del IVA crédito fiscal; se puede separar en la determinación.
+  { clave: 'iva.credito_importacion', grupo: 'Impuestos', descripcion: 'IVA pagado en la DIN de las importaciones (crédito fiscal, línea 535 del F29)' },
   { clave: 'iva.retenido', grupo: 'Impuestos', descripcion: 'IVA retenido en facturas de compra (46)' },
   { clave: 'iva.no_recuperable', grupo: 'Impuestos', descripcion: 'IVA de compras sin derecho a crédito (boletas, gastos rechazados)' },
   { clave: 'retencion_honorarios', grupo: 'Impuestos', descripcion: 'Retención de las boletas de honorarios' },
@@ -29,9 +31,15 @@ export const CLAVES_DETERMINACION = [
   { clave: 'garantias_envases', grupo: 'Ventas y costos', descripcion: 'Garantías de envases cobradas' },
   { clave: 'venta.afecta', grupo: 'Ventas y costos', descripcion: 'Ventas afectas a IVA (neto)', referencia: 'categoria' },
   { clave: 'venta.exenta', grupo: 'Ventas y costos', descripcion: 'Ventas exentas de IVA' },
+  { clave: 'ventas_exportacion', grupo: 'Ventas y costos', descripcion: 'Ventas de exportación (facturas de exportación 110, exentas)' },
   { clave: 'costo_ventas', grupo: 'Ventas y costos', descripcion: 'Costo de lo vendido, al costo promedio del kardex', referencia: 'categoria' },
   { clave: 'inventario', grupo: 'Inventario', descripcion: 'Existencias valorizadas', referencia: 'categoria' },
   { clave: 'diferencia_precio', grupo: 'Inventario', descripcion: 'Diferencia entre el costo recibido y el facturado, y notas de proveedores sobre mercadería' },
+  {
+    clave: 'mercaderias_transito',
+    grupo: 'Inventario',
+    descripcion: 'Importaciones abiertas: factura del proveedor extranjero, gastos de internación y derechos, hasta costearlas',
+  },
   { clave: 'merma', grupo: 'Inventario', descripcion: 'Mermas de stock' },
   { clave: 'ajuste_inventario', grupo: 'Inventario', descripcion: 'Ajustes y conteos de stock' },
   {
@@ -133,13 +141,15 @@ const PLAN: CuentaPlan[] = [
   // Complementaria de deudores (saldo acreedor): resta en la situación financiera. Solo libro IFRS.
   { codigo: '1.1.02.006', nombre: 'Estimación de deudores incobrables', claves: ['estimacion_deudores'] },
   { codigo: '1.1.03', nombre: 'Impuestos por recuperar' },
-  { codigo: '1.1.03.001', nombre: 'IVA crédito fiscal', claves: ['iva.credito'] },
+  { codigo: '1.1.03.001', nombre: 'IVA crédito fiscal', claves: ['iva.credito', 'iva.credito_importacion'] },
   { codigo: '1.1.03.002', nombre: 'PPM por recuperar', claves: ['ppm'] },
   { codigo: '1.1.04', nombre: 'Inventarios' },
   { codigo: '1.1.04.001', nombre: 'Inventario de mercaderías', claves: ['inventario'] },
   { codigo: '1.1.04.002', nombre: 'Inventario de insumos', rubros: ['restaurante'] },
   // Complementaria de inventarios (saldo acreedor). Solo libro IFRS.
   { codigo: '1.1.04.003', nombre: 'Estimación de valor neto realizable', claves: ['estimacion_vnr'] },
+  // Hito C7.2: importaciones en curso (se saldan al costearlas).
+  { codigo: '1.1.04.004', nombre: 'Mercaderías en tránsito', claves: ['mercaderias_transito'] },
   { codigo: '1.2', nombre: 'Activo no corriente' },
   { codigo: '1.2.01', nombre: 'Propiedades, planta y equipo' },
   { codigo: '1.2.01.001', nombre: 'Muebles, equipos e instalaciones', claves: ['activo_fijo'] },
@@ -187,6 +197,7 @@ const PLAN: CuentaPlan[] = [
   { codigo: '4.1.01', nombre: 'Ventas' },
   { codigo: '4.1.01.001', nombre: 'Ventas afectas', claves: ['venta.afecta'] },
   { codigo: '4.1.01.002', nombre: 'Ventas exentas', claves: ['venta.exenta'] },
+  { codigo: '4.1.01.003', nombre: 'Ventas de exportación', claves: ['ventas_exportacion'] },
   { codigo: '4.2', nombre: 'Otros ingresos' },
   { codigo: '4.2.01', nombre: 'Otros ingresos' },
   { codigo: '4.2.01.001', nombre: 'Otros ingresos' },

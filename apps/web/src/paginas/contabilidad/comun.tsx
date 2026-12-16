@@ -42,6 +42,7 @@ export function SelectorCuenta({
   incluirInactivas,
   deshabilitado,
   requerido,
+  admite,
 }: {
   etiqueta?: string;
   valor: CuentaCorta | null;
@@ -52,6 +53,8 @@ export function SelectorCuenta({
   incluirInactivas?: boolean;
   deshabilitado?: boolean;
   requerido?: boolean;
+  /** Filtro adicional sobre las imputables (por ejemplo, solo cuentas de resultados o de activo). */
+  admite?(c: Cuenta): boolean;
 }) {
   const id = useId();
   const cuentas = useCuentas(incluirInactivas);
@@ -62,11 +65,11 @@ export function SelectorCuenta({
   const opciones = useMemo(() => {
     const q = normalizar(texto.trim());
     if (!q) return [];
-    const imputables = (cuentas.data ?? []).filter((c) => c.imputable && (incluirInactivas || c.activa));
+    const imputables = (cuentas.data ?? []).filter((c) => c.imputable && (incluirInactivas || c.activa) && (!admite || admite(c)));
     const porCodigo = imputables.filter((c) => c.codigo.startsWith(q));
     const porNombre = imputables.filter((c) => !c.codigo.startsWith(q) && (normalizar(c.nombre).includes(q) || c.codigo.replace(/\./g, '').startsWith(q.replace(/\./g, ''))));
     return [...porCodigo, ...porNombre].slice(0, 12);
-  }, [texto, cuentas.data, incluirInactivas]);
+  }, [texto, cuentas.data, incluirInactivas, admite]);
 
   const elegir = (c: Cuenta) => {
     alCambiar(c);

@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useEffect, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { formatearPesos } from '@erpia/dominio';
@@ -9,6 +9,8 @@ import { IconoMas } from '../../componentes/Iconos';
 import { SelectorProducto } from '../../componentes/SelectorProducto';
 import { fechaDia, fechaHora } from '../../formato';
 import type { Sucursal } from '../../tipos';
+import { DetallePresupuestoOrden, textoControlOrden } from '../presupuestos/ControlOrden';
+import type { RespuestaEvaluarOrden } from '../presupuestos/tipos';
 import { SelectorProveedor } from './SelectorProveedor';
 import { ESTADOS_ORDEN, hoy, type Orden, type OrdenDetalle, type Proveedor } from './tipos';
 
@@ -58,7 +60,10 @@ export default function Ordenes() {
                     </td>
                     <td>{o.proveedor.razonSocial}<div className="tenue chico">{o.sucursal.nombre}</div></td>
                     <td className="numero">{formatearPesos(o.neto)}</td>
-                    <td><span className={`insignia ${e.tono}`}>{e.texto}</span></td>
+                    <td>
+                      <span className={`insignia ${e.tono}`}>{e.texto}</span>
+                      {o.excedePresupuesto && <div className="texto-peligro chico">Excede el presupuesto</div>}
+                    </td>
                   </tr>
                 );
               })}
@@ -89,11 +94,20 @@ function FormOrden({ alCancelar, alCrear }: { alCancelar(): void; alCrear(o: Ord
   const sucursal = sucursalId || sucursales.data?.[0]?.id || '';
   const cambiar = (i: number, p: Partial<LineaOrden>) => setLineas(lineas.map((l, j) => (j === i ? { ...l, ...p } : l)));
   const neto = lineas.reduce((t, l) => t + Math.round((Number(l.cantidad) || 0) * (Number(l.costoUnitario) || 0)), 0);
+  const control = useControlPresupuesto(sucursal, fechaEntrega, lineas);
+  // Si excede, el primer envío solo muestra el aviso; el segundo crea la orden igual.
+  const [avisado, setAvisado] = useState(false);
+  const excede = !!control?.excede;
+  useEffect(() => setAvisado(false), [excede]);
 
   const crear = async (e: FormEvent) => {
     e.preventDefault();
     if (!proveedor) return setError('Elige el proveedor');
     if (lineas.some((l) => !l.producto)) return setError('Elige el producto de cada línea');
+    if (excede && !avisado) {
+      setError('');
+      return setAvisado(true);
+    }
     setError('');
     try {
       const { data } = await api.post<OrdenDetalle>('/ordenes-compra', {
@@ -133,13 +147,57 @@ function FormOrden({ alCancelar, alCrear }: { alCancelar(): void; alCrear(o: Ord
         ))}
         <button type="button" className="boton secundario chico" onClick={() => setLineas([...lineas, { producto: null, cantidad: '1', costoUnitario: '' }])}><IconoMas tam={14} /> Agregar producto</button>
         <Campo etiqueta="Nota para el proveedor (opcional)" valor={nota} alCambiar={setNota} maxLength={500} />
-        <p><strong>Neto: {formatearPesos(neto)}</strong> <span className="tenue chico">{puede('compras.aprobar') ? 'Queda aprobada al crearla.' : 'Queda esperando la aprobación de quien autoriza compras.'}</span></p>
+        {control && (
+          <div className="control-presupuesto">
+            <p className="chico"><strong>{textoControlOrden(control)}</strong></p>
+            <DetallePresupuestoOrden presupuesto={control} />
+          </div>
+        )}
+        <p>
+          <strong>Neto: {formatearPesos(neto)}</strong>{' '}
+          <span className="tenue chico">
+            {control?.excede && control.control === 'bloquear'
+              ? 'Excede el presupuesto: quedará por aprobar hasta que la autorice quien puede aprobar excesos.'
+              : puede('compras.aprobar') ? 'Queda aprobada al crearla.' : 'Queda esperando la aprobación de quien autoriza compras.'}
+          </span>
+        </p>
+        {avisado && excede && (
+          <Aviso tipo="practica">
+            La orden excede el presupuesto disponible{control?.control === 'bloquear' ? ' y quedará por aprobar' : ''}. Revisa el detalle de arriba; si igual quieres crearla, presiona «Crear igual».
+          </Aviso>
+        )}
         {error && <Aviso tipo="error">{error}</Aviso>}
         <div className="acciones">
           <button type="button" className="boton secundario" onClick={alCancelar}>Cancelar</button>
-          <button className="boton primario">Crear orden</button>
+          <button className="boton primario">{avisado && excede ? 'Crear igual' : 'Crear orden'}</button>
         </div>
       </form>
     </section>
   );
+}
+
+/**
+ * Control del presupuesto mientras se arma la orden (C8.1): pide a la API cómo quedaría (POST /presupuestos/evaluar-orden)
+ * cuando cambian las líneas, la sucursal o la entrega, con una pausa para no consultar en cada tecla. Devuelve null sin
+ * presupuesto vigente, con control «ninguno» o si la consulta falla: entonces el formulario queda como siempre.
+ */
+function useControlPresupuesto(sucursalId: string, fechaEntrega: string, lineas: LineaOrden[]) {
+  const validas = lineas
+    .filter((l) => l.producto && Number(l.cantidad) > 0 && Number(l.costoUnitario) >= 0 && l.costoUnitario !== '')
+    .map((l) => ({ productoId: l.producto!.id, cantidad: Number(l.cantidad), costoUnitario: Number(l.costoUnitario) }));
+  const cuerpo = sucursalId && validas.length ? JSON.stringify({ sucursalId, fechaEntrega: fechaEntrega || undefined, lineas: validas }) : '';
+  const [pausado, setPausado] = useState(cuerpo);
+  useEffect(() => {
+    const t = setTimeout(() => setPausado(cuerpo), 400);
+    return () => clearTimeout(t);
+  }, [cuerpo]);
+  const consulta = useQuery({
+    queryKey: ['presupuestos', 'evaluar-orden', pausado],
+    queryFn: async () => (await api.post<RespuestaEvaluarOrden>('/presupuestos/evaluar-orden', JSON.parse(pausado))).data,
+    enabled: !!pausado,
+    retry: false,
+    staleTime: 30_000,
+    placeholderData: keepPreviousData,
+  });
+  return pausado && !consulta.error ? consulta.data?.presupuesto ?? null : null;
 }

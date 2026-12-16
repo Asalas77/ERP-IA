@@ -166,6 +166,12 @@ export default function Compra() {
         <Aviso tipo="info">Al aceptar el documento se crea un activo fijo por cada línea clasificada como activo. Podrás ajustarlo en Activos fijos mientras no tenga depreciación.</Aviso>
       )}
       {c.estadoSii === 'rechazado' && <Aviso tipo="info">Reclamado ante el SII: no se paga ni da crédito fiscal.</Aviso>}
+      {c.importacion && (
+        <Aviso tipo="info">
+          Pertenece a la <Link to={`/importaciones/${c.importacion.id}`}>importación N° {c.importacion.numero}</Link> ({c.importacion.referencia}): no mueve stock al aceptarlo y su{' '}
+          {enOrigen ? 'valor' : 'neto'} va a mercaderías en tránsito hasta que se costee la importación.
+        </Aviso>
+      )}
       {c.referencia && (
         <Aviso tipo="info">Corrige a <Link to={`/compras/${c.referencia.id}`}>{nombreCompra(c.referencia.tipo, c.referencia.folio)}</Link> y rebaja su saldo.</Aviso>
       )}
@@ -266,10 +272,10 @@ export default function Compra() {
                 {c.ordenCompraId && !ordenes.data?.some((o) => o.id === c.ordenCompraId) && <option value={c.ordenCompraId}>La orden asociada</option>}
               </select>
             </label>
-            <label className="casilla">
+            {!c.importacion && <label className="casilla">
               <input type="checkbox" checked={ingresaStock} onChange={(e) => { setIngresaStock(e.target.checked); setCambiado(true); }} />
               <span>Al aceptarlo, la mercadería entra al stock<small className="tenue"> (si la orden ya se recibió en bodega, no se suma dos veces)</small></span>
-            </label>
+            </label>}
           </div>
         </section>
       )}

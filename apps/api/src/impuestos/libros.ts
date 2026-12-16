@@ -128,6 +128,8 @@ export function libroVentas(periodo: string, v: VentasPeriodo): Libro {
     seccion('boletas', 'Boletas (resumen por día)', resumenBoletas(de([39, 41]))),
     seccion('notasDebito', 'Notas de débito', de([56]).map(filaVenta)),
     seccion('notasCredito', 'Notas de crédito', de([61]).map(filaVenta)),
+    // Hito C7.2: la sección aparece solo si hubo facturas de exportación (así el libro sin exportaciones no cambia).
+    ...(de([110]).length ? [seccion('exportaciones', 'Facturas de exportación', de([110]).map(filaVenta))] : []),
     seccion('sinDocumento', 'Ventas sin documento electrónico', v.sinDocumento.map((d) => ({ ...filaVenta(d), enlace: null }))),
   ];
   const excluidos = seccion('excluidos', 'Anulados y rechazados (no cuentan)', v.excluidos.map(filaVenta));

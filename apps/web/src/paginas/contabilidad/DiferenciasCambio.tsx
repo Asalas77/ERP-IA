@@ -28,8 +28,8 @@ function efecto(p: PartidaDiferencia): string {
 const enlacePartida = (p: PartidaDiferencia) => (p.tipo === 'credito' ? '/tesoreria/financiamiento' : p.enlace);
 
 /**
- * Ajuste mensual de las diferencias de cambio no realizadas: cada cuenta de tesorería, documento de proveedor y
- * crédito en moneda extranjera o UF se lleva al tipo de cambio del último día del mes. Registra solo la diferencia
+ * Ajuste mensual de las diferencias de cambio no realizadas: cada cuenta de tesorería, documento de proveedor, factura
+ * de exportación por cobrar y crédito en moneda extranjera o UF se lleva al tipo de cambio del último día del mes. Registra solo la diferencia
  * con el saldo en pesos actual, en un asiento por período.
  */
 export default function DiferenciasCambio() {

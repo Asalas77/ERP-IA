@@ -78,6 +78,12 @@ import { BandejaService } from './reportes/bandeja.service';
 import { PanelService } from './reportes/panel.service';
 import { ReportesController } from './reportes/reportes.controller';
 import { ReportesService } from './reportes/reportes.service';
+import { ImportacionesController } from './importaciones/importaciones.controller';
+import { ImportacionesService } from './importaciones/importaciones.service';
+import { PresupuestosController } from './presupuestos/presupuestos.controller';
+import { PresupuestosService } from './presupuestos/presupuestos.service';
+import { ExportacionesController } from './exportacion/exportaciones.controller';
+import { ExportacionesService } from './exportacion/exportaciones.service';
 
 @Module({
   imports: [JwtModule.register({})],
@@ -112,6 +118,9 @@ import { ReportesService } from './reportes/reportes.service';
     NotasController,
     TransicionController,
     ReportesController,
+    ImportacionesController,
+    PresupuestosController,
+    ExportacionesController,
   ],
   providers: [
     { provide: DbService, useFactory: crearDb },
@@ -167,6 +176,9 @@ import { ReportesService } from './reportes/reportes.service';
     ReportesService,
     PanelService,
     BandejaService,
+    ImportacionesService,
+    PresupuestosService,
+    ExportacionesService,
     { provide: APP_GUARD, useClass: SesionGuard },
   ],
 })

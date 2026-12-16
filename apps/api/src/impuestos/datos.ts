@@ -1,7 +1,7 @@
 import { normalizarRut } from '@erpia/dominio';
 import { Q } from '../comun/db.service';
 import { sumarDias } from '../comun/fechas';
-import { CompraF29, EntradaF29, LineaF29, montoDe, periodoAnterior, VentaF29 } from './f29';
+import { CompraF29, EntradaF29, ImportacionF29, LineaF29, montoDe, periodoAnterior, VentaF29 } from './f29';
 
 /**
  * Lectura de las ventas y compras de un período tributario (AAAA-MM), compartida por los libros, el F29 y la
@@ -28,7 +28,7 @@ export interface VentaDoc {
   id: string;
   documentoId: string | null;
   ventaId: string | null;
-  tipoDte: 33 | 34 | 39 | 41 | 56 | 61;
+  tipoDte: 33 | 34 | 39 | 41 | 56 | 61 | 110;
   folio: number | null;
   fecha: string;
   rut: string | null;
@@ -50,13 +50,17 @@ export interface VentasPeriodo {
   excluidos: VentaDoc[];
 }
 
-const DTE_VALIDOS = [33, 34, 39, 41, 56, 61];
+/** Hito C7.2: RUT con que el SII registra al receptor de una factura de exportación. */
+const RUT_EXTRANJERO = '55555555-5';
+
+const DTE_VALIDOS = [33, 34, 39, 41, 56, 61, 110];
 
 /** Tipo de documento que le corresponde a una venta sin documento electrónico. */
 function dteSinDocumento(tipoDocumento: string, neto: number, iva: number): VentaDoc['tipoDte'] {
   const exenta = neto === 0 && iva === 0;
   if (tipoDocumento === 'factura') return exenta ? 34 : 33;
   if (tipoDocumento === 'nota_debito') return 56;
+  if (tipoDocumento === 'factura_exportacion') return 110;
   return exenta ? 41 : 39;
 }
 
@@ -107,7 +111,7 @@ export async function ventasDelPeriodo(q: Q, periodo: string): Promise<VentasPer
     }
     const doc: VentaDoc = {
       id: d.id, documentoId: d.id, ventaId: d.venta_id, tipoDte, folio: d.folio === null ? null : Number(d.folio), fecha: d.fecha,
-      rut: rutDe(d.rut, d.dv), razonSocial: d.razon_social ?? null, exento, neto, iva, total, estado: d.estado, sinDocumento: false,
+      rut: tipoDte === 110 ? RUT_EXTRANJERO : rutDe(d.rut, d.dv), razonSocial: d.razon_social ?? null, exento, neto, iva, total, estado: d.estado, sinDocumento: false,
       numeroVenta: d.numero === null || d.numero === undefined ? null : Number(d.numero),
     };
     if (d.estado === 'anulado' || d.estado === 'rechazado' || d.venta_estado === 'anulada') excluidos.push(doc);
@@ -212,6 +216,7 @@ export async function entradaF29(q: Q, tenantId: string, periodo: string, manual
     rubro: t.rubro,
     ventas: ventasF29(await ventasDelPeriodo(q, periodo)),
     compras: comprasF29(await comprasDelPeriodo(q, periodo, ['aceptada'])),
+    importaciones: await importacionesDelPeriodo(q, periodo),
     remanente: {
       anterior: decAnterior ? { periodo: anterior, monto77: montoDe(decAnterior.lineas, 77) } : null,
       utmActual: utm.get(periodo) ?? null,
@@ -219,4 +224,16 @@ export async function entradaF29(q: Q, tenantId: string, periodo: string, manual
       manual,
     },
   };
+}
+
+/** Hito C7.2: importaciones con la DIN pagada en el período y su IVA (crédito de la línea 535 del F29). */
+export async function importacionesDelPeriodo(q: Q, periodo: string): Promise<ImportacionF29[]> {
+  const { desde, hasta } = rangoPeriodo(periodo);
+  const filas = await q<{ id: string; numero: string; din_numero: string | null; iva: string }>(
+    `SELECT id, numero, din_numero, iva FROM importaciones
+      WHERE pago_fecha BETWEEN $1::date AND $2::date AND estado <> 'anulada' AND iva > 0
+      ORDER BY pago_fecha, numero`,
+    [desde, hasta],
+  );
+  return filas.map((f) => ({ id: f.id, numero: Number(f.numero), dinNumero: f.din_numero, iva: Number(f.iva) }));
 }

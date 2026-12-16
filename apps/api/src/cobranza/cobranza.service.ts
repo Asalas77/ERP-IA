@@ -3,7 +3,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { normalizarRut, parsearRut } from '@erpia/dominio';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
-import { aCliente, CreditoClienteSchema } from '../clientes/clientes';
+import { aCliente, CreditoClienteSchema, rutCliente } from '../clientes/clientes';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { diasEntre, hoyEnChile, sumarDias } from '../comun/fechas';
@@ -74,7 +74,7 @@ export class CobranzaService {
       const totales = { ...vacio(), total: 0 };
       for (const c of clientes) {
         porCliente.set(c.id, {
-          cliente: { id: c.id, rut: normalizarRut({ cuerpo: c.rut, dv: c.dv }), razonSocial: c.razon_social, bloqueado: c.bloqueado, limiteCredito: Number(c.limite_credito) },
+          cliente: { id: c.id, rut: rutCliente(c.rut, c.dv), razonSocial: c.razon_social, bloqueado: c.bloqueado, limiteCredito: Number(c.limite_credito) },
           tramos: vacio(),
           total: 0,
         });
@@ -151,7 +151,7 @@ export class CobranzaService {
     const hoy = hoyEnChile();
     const vencidas = f.vencidas === '1' || f.vencidas === 'true';
     const filas = await q<Record<string, any>>(
-      `SELECT v.id, v.numero, v.tipo_documento, v.total, v.saldo, v.estado_cobro, v.vencimiento::text AS vencimiento,
+      `SELECT v.id, v.numero, v.tipo_documento, v.total, v.saldo, v.estado_cobro, v.vencimiento::text AS vencimiento, v.moneda, v.tipo_cambio, v.total_origen, v.saldo_origen,
               (v.creada_en AT TIME ZONE 'America/Santiago')::date::text AS fecha, d.folio, d.tipo_dte, c.id AS cliente_id, c.rut, c.dv, c.razon_social,
               ce.id AS cesion_id, ce.factoring_nombre, ce.con_responsabilidad, ce.estado AS cesion_estado
          FROM ventas v JOIN clientes c ON c.id = v.cliente_id LEFT JOIN documentos d ON d.venta_id = v.id
@@ -172,9 +172,14 @@ export class CobranzaService {
       vencimiento: v.vencimiento as string,
       total: Number(v.total),
       saldo: Number(v.saldo),
+      // Hito C7.2: las facturas de exportación se cobran en su moneda.
+      moneda: v.moneda as 'CLP' | 'USD' | 'EUR',
+      tipoCambio: v.tipo_cambio === null ? null : Number(v.tipo_cambio),
+      totalOrigen: v.total_origen === null ? null : Number(v.total_origen),
+      saldoOrigen: v.saldo_origen === null ? null : Number(v.saldo_origen),
       estadoCobro: v.estado_cobro as string,
       diasAtraso: v.estado_cobro === 'pendiente' ? Math.max(0, diasEntre(v.vencimiento, hoy)) : 0,
-      cliente: { id: v.cliente_id as string, rut: normalizarRut({ cuerpo: v.rut, dv: v.dv }), razonSocial: v.razon_social as string },
+      cliente: { id: v.cliente_id as string, rut: rutCliente(v.rut, v.dv), razonSocial: v.razon_social as string },
       cesion: v.cesion_id
         ? { id: v.cesion_id as string, factoringNombre: v.factoring_nombre as string, conResponsabilidad: v.con_responsabilidad as boolean, estado: v.cesion_estado as string }
         : null,
@@ -206,7 +211,7 @@ export class CobranzaService {
         if (interes <= 0) continue;
         let c = porCliente.get(v.cliente_id);
         if (!c) {
-          c = { cliente: { id: v.cliente_id, rut: normalizarRut({ cuerpo: v.rut, dv: v.dv }), razonSocial: v.razon_social }, ventas: [], monto: 0 };
+          c = { cliente: { id: v.cliente_id, rut: rutCliente(v.rut, v.dv), razonSocial: v.razon_social }, ventas: [], monto: 0 };
           porCliente.set(v.cliente_id, c);
         }
         c.ventas.push({ id: v.id, numero: Number(v.numero), folio: v.folio === null ? null : Number(v.folio), vencimiento: v.vencimiento, saldo: Number(v.saldo), diasAtraso: dias, interes });

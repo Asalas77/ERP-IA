@@ -72,7 +72,7 @@ export async function lineasVendidas(q: Q, desde: string, hasta: string, f: Filt
   /* ------------------------------------------------------------ ventas */
   const ventas = await q<{ id: string; tipo_documento: string; turno_id: string | null; neto: string; fecha: string }>(
     `SELECT v.id, v.tipo_documento, v.turno_id, v.neto, ${FECHA_CL('v.creada_en')}::text AS fecha FROM ventas v
-      WHERE v.estado = 'pagada' AND v.tipo_documento IN ('boleta', 'factura') AND ${FECHA_CL('v.creada_en')} BETWEEN $1::date AND $2::date
+      WHERE v.estado = 'pagada' AND v.tipo_documento IN ('boleta', 'factura', 'factura_exportacion') AND ${FECHA_CL('v.creada_en')} BETWEEN $1::date AND $2::date
         AND ($3::uuid IS NULL OR v.sucursal_id = $3)`,
     [desde, hasta, sucursal],
   );
@@ -98,7 +98,7 @@ export async function lineasVendidas(q: Q, desde: string, hasta: string, f: Filt
       const afectas = ls.filter((l) => !l.exento);
       const netos = prorratear(Number(v.neto), afectas.map((l) => Number(l.total)));
       const netoDe = new Map(afectas.map((l, i) => [l, netos[i]]));
-      const grupo = v.tipo_documento === 'factura' ? `v:${v.id}` : `t:${v.turno_id}`;
+      const grupo = v.tipo_documento === 'boleta' ? `t:${v.turno_id}` : `v:${v.id}`;
       const { asignados, sueltos } = emparejar(ls, movsDe.get(v.id) ?? []);
       for (const l of ls) {
         const movs = asignados.get(l) ?? [];

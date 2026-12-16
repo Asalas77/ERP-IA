@@ -145,7 +145,14 @@ export interface AlertaStock {
 
 export interface Cliente {
   id: string;
-  rut: string;
+  /** null en los clientes extranjeros (C7.2). */
+  rut: string | null;
+  /** Cliente extranjero, sin RUT: se le emiten facturas de exportación (C7.2). */
+  extranjero?: boolean;
+  /** Código de país de Aduana (Anexo 51-9). */
+  pais?: number | null;
+  paisNombre?: string | null;
+  identificadorFiscal?: string | null;
   razonSocial: string;
   giro: string | null;
   direccion: string | null;

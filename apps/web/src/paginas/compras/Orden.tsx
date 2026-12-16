@@ -6,7 +6,12 @@ import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { cantidad as textoCantidad, fechaDia, fechaHora } from '../../formato';
+import Modal from '../pos/Modal';
+import { DetallePresupuestoOrden, textoControlOrden } from '../presupuestos/ControlOrden';
 import { ESTADOS_COMPRA, ESTADOS_ORDEN, identificacionProveedor, nombreCompra, type OrdenDetalle } from './tipos';
+
+/** Cierra la frase con punto sin repetirlo cuando la hora ya termina en «a. m.» o «p. m.». */
+const conPunto = (t: string) => (t.endsWith('.') ? t : `${t}.`);
 
 /** Una orden de compra: aprobarla, recibirla en bodega (completa o por partes) y ver sus facturas. */
 export default function Orden() {
@@ -16,12 +21,15 @@ export default function Orden() {
   const consulta = useQuery({ queryKey: ['orden-compra', id], queryFn: async () => (await api.get<OrdenDetalle>(`/ordenes-compra/${id}`)).data });
   const [error, setError] = useState('');
   const [recibiendo, setRecibiendo] = useState(false);
+  const [aprobandoExceso, setAprobandoExceso] = useState(false);
   const o = consulta.data;
 
   if (consulta.error) return <div className="pagina"><Aviso tipo="error">{mensajeError(consulta.error)}</Aviso></div>;
   if (!o) return <div className="pagina tenue">Cargando…</div>;
   const estado = ESTADOS_ORDEN[o.estado] ?? { texto: o.estado, tono: 'neutra' as const };
   const abierta = ['aprobada', 'recibida_parcial'].includes(o.estado);
+  // Con el control «bloquear» y la orden sobre el presupuesto, aprobarla pasa por un diálogo con motivo (C8.1).
+  const bloqueadaPorPresupuesto = o.estado === 'por_aprobar' && o.presupuesto?.control === 'bloquear' && o.presupuesto.excede;
 
   const refrescar = async () => {
     await qc.invalidateQueries({ queryKey: ['orden-compra', id] });
@@ -35,6 +43,8 @@ export default function Orden() {
       await refrescar();
     } catch (e) {
       setError(mensajeError(e));
+      // Una orden por aprobar recalcula su presupuesto: si la API la rechazó por exceso, se muestra el detalle al día.
+      if (ruta === 'aprobar') void refrescar();
     }
   };
 
@@ -53,7 +63,9 @@ export default function Orden() {
           </p>
         </div>
         <div className="acciones-linea">
-          {o.estado === 'por_aprobar' && puede('compras.aprobar') && <button className="boton primario" onClick={() => accion('aprobar')}>Aprobar</button>}
+          {o.estado === 'por_aprobar' && puede('compras.aprobar') && (
+            <button className="boton primario" onClick={() => (bloqueadaPorPresupuesto ? setAprobandoExceso(true) : accion('aprobar'))}>Aprobar</button>
+          )}
           {['por_aprobar', 'aprobada'].includes(o.estado) && !o.recepciones.length && puede('compras.editar') && (
             <button className="boton secundario" onClick={() => accion('anular', `¿Anular la orden N° ${o.numero}?`)}>Anular</button>
           )}
@@ -65,7 +77,30 @@ export default function Orden() {
         </div>
       </header>
       {error && <Aviso tipo="error">{error}</Aviso>}
-      {o.estado === 'por_aprobar' && <Aviso tipo="practica">Espera aprobación: no se puede recibir mercadería contra ella hasta que se apruebe.</Aviso>}
+      {o.estado === 'por_aprobar' && <Aviso tipo="practica">Espera aprobación{o.motivoPorAprobar ? ` (${o.motivoPorAprobar.toLowerCase()})` : ''}: no se puede recibir mercadería contra ella hasta que se apruebe.</Aviso>}
+      {o.presupuesto?.excede && (
+        <section className="tarjeta no-imprimir">
+          <h2>Excede el presupuesto</h2>
+          <p className="tenue chico">
+            {textoControlOrden(o.presupuesto)}.{' '}
+            {o.estado === 'por_aprobar' ? 'Se recalcula cada vez que se abre la orden.' : conPunto(`Calculado el ${fechaHora(o.presupuesto.calculadoEn)}`)}
+          </p>
+          <DetallePresupuestoOrden presupuesto={o.presupuesto} />
+          {o.excesoAprobado && (
+            <p className="chico">Exceso aprobado por {o.excesoAprobado.por} el {conPunto(fechaHora(o.excesoAprobado.en))} Motivo: {o.excesoAprobado.motivo}</p>
+          )}
+        </section>
+      )}
+      {!o.presupuesto?.excede && o.excesoAprobado && (
+        <Aviso tipo="info">Exceso de presupuesto aprobado por {o.excesoAprobado.por} el {conPunto(fechaHora(o.excesoAprobado.en))} Motivo: {o.excesoAprobado.motivo}</Aviso>
+      )}
+      {aprobandoExceso && o.presupuesto && (
+        <DialogoAprobarExceso
+          orden={o}
+          alCerrar={() => setAprobandoExceso(false)}
+          alListo={async () => { setAprobandoExceso(false); await refrescar(); }}
+        />
+      )}
 
       {recibiendo && <FormRecepcion orden={o} alCancelar={() => setRecibiendo(false)} alListo={async () => { setRecibiendo(false); await refrescar(); }} />}
 
@@ -154,5 +189,66 @@ function FormRecepcion({ orden, alCancelar, alListo }: { orden: OrdenDetalle; al
         </div>
       </form>
     </section>
+  );
+}
+
+/**
+ * Aprobar una orden que excede el presupuesto con control «bloquear»: muestra el exceso y, si el usuario tiene
+ * presupuestos.aprobar_exceso, pide un motivo (queda en la auditoría) y la confirmación. Sin el permiso, explica quién
+ * puede aprobarla.
+ */
+function DialogoAprobarExceso({ orden, alCerrar, alListo }: { orden: OrdenDetalle; alCerrar(): void; alListo(): Promise<void> }) {
+  const { puede } = useAuth();
+  const autorizado = puede('presupuestos.aprobar_exceso');
+  const [motivo, setMotivo] = useState('');
+  const [confirmado, setConfirmado] = useState(false);
+  const [error, setError] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const p = orden.presupuesto!;
+  const exceso = p.detalle.reduce((t, d) => t + (d.excede ? d.exceso : 0), 0);
+
+  const aprobar = async (e: FormEvent) => {
+    e.preventDefault();
+    const texto = motivo.trim();
+    if (texto.length < 3) return setError('Escribe el motivo de la aprobación (al menos 3 caracteres)');
+    if (!confirmado) return setError('Confirma que apruebas la orden aunque exceda el presupuesto');
+    setError('');
+    setEnviando(true);
+    try {
+      await api.post(`/ordenes-compra/${orden.id}/aprobar`, { confirmarExceso: true, motivo: texto });
+      await alListo();
+    } catch (err) {
+      setError(mensajeError(err));
+      setEnviando(false);
+    }
+  };
+
+  return (
+    <Modal titulo={`Aprobar la orden N° ${orden.numero}`} alCerrar={alCerrar} ancho>
+      <form className="formulario" onSubmit={aprobar}>
+        <Aviso tipo="practica">La orden excede el presupuesto por {formatearPesos(exceso)}. {textoControlOrden(p)}.</Aviso>
+        <DetallePresupuestoOrden presupuesto={p} soloExcesos />
+        {autorizado ? (
+          <>
+            <label className="campo">
+              <span className="etiqueta">Motivo de la aprobación</span>
+              <textarea rows={3} value={motivo} onChange={(e) => setMotivo(e.target.value)} maxLength={300} required placeholder="Por ejemplo: compra adelantada por la temporada; se compensa en julio." />
+              <small className="campo-ayuda">Queda registrado en la auditoría junto con tu nombre.</small>
+            </label>
+            <label className="casilla">
+              <input type="checkbox" checked={confirmado} onChange={(e) => setConfirmado(e.target.checked)} />
+              <span>Apruebo la orden aunque exceda el presupuesto</span>
+            </label>
+          </>
+        ) : (
+          <p>Solo quien tiene el permiso «Aprobar órdenes que exceden el presupuesto» (por defecto, el dueño) puede aprobarla. Pídeselo, o ajusta la orden para que quepa en lo disponible.</p>
+        )}
+        {error && <Aviso tipo="error">{error}</Aviso>}
+        <div className="acciones">
+          <button type="button" className="boton secundario" onClick={alCerrar}>{autorizado ? 'Cancelar' : 'Cerrar'}</button>
+          {autorizado && <button className="boton primario" disabled={enviando}>{enviando ? 'Aprobando…' : 'Aprobar con exceso'}</button>}
+        </div>
+      </form>
+    </Modal>
   );
 }

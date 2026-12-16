@@ -28,6 +28,11 @@ import NuevaCompra from './paginas/compras/NuevaCompra';
 import Orden from './paginas/compras/Orden';
 import Ordenes from './paginas/compras/Ordenes';
 import Proveedores from './paginas/compras/Proveedores';
+import Importacion from './paginas/importaciones/Importacion';
+import Importaciones from './paginas/importaciones/Importaciones';
+import Exportacion from './paginas/exportaciones/Exportacion';
+import Exportaciones from './paginas/exportaciones/Exportaciones';
+import NuevaExportacion from './paginas/exportaciones/NuevaExportacion';
 import Apertura from './paginas/contabilidad/Apertura';
 import Asiento from './paginas/contabilidad/Asiento';
 import Asientos from './paginas/contabilidad/Asientos';
@@ -51,6 +56,9 @@ import Activo from './paginas/activos/Activo';
 import Activos from './paginas/activos/Activos';
 import ClasesActivo from './paginas/activos/Clases';
 import Depreciacion from './paginas/activos/Depreciacion';
+import Presupuesto from './paginas/presupuestos/Presupuesto';
+import Presupuestos from './paginas/presupuestos/Presupuestos';
+import RealContraPresupuesto from './paginas/presupuestos/Control';
 import ResumenContable from './paginas/contabilidad/Resumen';
 import Banco from './paginas/tesoreria/Banco';
 import Cheques from './paginas/tesoreria/Cheques';
@@ -114,6 +122,9 @@ export default function App() {
         {puede('ventas.crear') && <Route path="cotizaciones" element={<Cotizaciones />} />}
         {puede('ventas.crear') && <Route path="cotizaciones/:id" element={<Cotizacion />} />}
         {puede('documentos.leer') && <Route path="documentos" element={<Documentos />} />}
+        {puede('documentos.leer') && <Route path="exportaciones" element={<Exportaciones />} />}
+        {puede('ventas.crear') && <Route path="exportaciones/nueva" element={<NuevaExportacion />} />}
+        {puede('documentos.leer') && <Route path="exportaciones/:id" element={<Exportacion />} />}
         {puede('compras.ver') && <Route path="compras" element={<Compras />} />}
         {puede('compras.editar') && <Route path="compras/nueva" element={<NuevaCompra />} />}
         {puede('compras.ver') && <Route path="compras/:id" element={<Compra />} />}
@@ -121,6 +132,8 @@ export default function App() {
         {puede('compras.ver') && <Route path="ordenes-compra" element={<Ordenes />} />}
         {puede('compras.ver') && <Route path="ordenes-compra/:id" element={<Orden />} />}
         {puede('compras.ver') && <Route path="cuentas-por-pagar" element={<CuentasPorPagar />} />}
+        {puede('compras.ver') && <Route path="importaciones" element={<Importaciones />} />}
+        {puede('compras.ver') && <Route path="importaciones/:id" element={<Importacion />} />}
         {puede('contabilidad.ver') && <Route path="contabilidad" element={<ResumenContable />} />}
         {puede('contabilidad.ver') && <Route path="contabilidad/asientos" element={<Asientos />} />}
         {puede('contabilidad.asientos') && <Route path="contabilidad/asientos/nuevo" element={<NuevoAsiento />} />}
@@ -142,6 +155,10 @@ export default function App() {
         {puede('contabilidad.ver') && <Route path="contabilidad/ingresos-diferidos" element={<IngresosDiferidos />} />}
         {puede('contabilidad.ver') && <Route path="contabilidad/notas" element={<Notas />} />}
         {puede('contabilidad.ver') && <Route path="contabilidad/transicion" element={<Transicion />} />}
+        {puede('presupuestos.ver') && <Route path="presupuestos" element={<Presupuestos />} />}
+        {/* «control» va antes que «:id» solo por claridad: React Router ya prefiere la ruta fija. */}
+        {puede('presupuestos.ver') && <Route path="presupuestos/control" element={<RealContraPresupuesto />} />}
+        {puede('presupuestos.ver') && <Route path="presupuestos/:id" element={<Presupuesto />} />}
         {puede('contabilidad.ver') && <Route path="activos" element={<Activos />} />}
         {puede('contabilidad.ver') && <Route path="activos/depreciacion" element={<Depreciacion />} />}
         {puede('contabilidad.ver') && <Route path="activos/clases" element={<ClasesActivo />} />}

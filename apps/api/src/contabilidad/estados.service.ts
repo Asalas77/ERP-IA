@@ -9,6 +9,7 @@ import {
 } from './eeff-lineas';
 import { pesos, prorratear } from './motor';
 import { asegurarPlan } from './plan';
+import { presupuestoAcumuladoPorCuenta } from '../presupuestos/datos';
 
 const Fecha = z
   .string()
@@ -35,7 +36,12 @@ export const EstadosSchema = z.object({
   hasta: Fecha.optional(),
   libro: z.enum(['ifrs', 'tributario']).default('ifrs'),
   comparativo: z.enum(['si', 'no']).default('si'),
+  /** Hito C8.1: con 'presupuesto', el estado de resultados se compara con el presupuesto vigente acumulado al período. */
+  comparar: z.enum(['anterior', 'presupuesto']).default('anterior'),
 });
+
+/** Filtro de los estados; `comparar` es opcional para quienes los usan desde el código (por defecto, el año anterior). */
+export type FiltroEstados = Omit<z.infer<typeof EstadosSchema>, 'comparar'> & { comparar?: 'anterior' | 'presupuesto' };
 
 /** Tasa de impuesto a la renta por defecto según el régimen tributario (porcentaje). */
 const TASA_POR_REGIMEN: Record<string, number> = { pro_pyme_general: 25, pro_pyme_transparente: 0, semi_integrado: 27 };
@@ -258,12 +264,12 @@ export class EstadosService {
 
   /* ------------------------------------------------------------------ estados financieros */
 
-  estados(s: Sesion, f: z.infer<typeof EstadosSchema>) {
+  estados(s: Sesion, f: FiltroEstados) {
     return this.tx(s, (q) => this.estadosEn(q, s.tenantId, f));
   }
 
   /** Los estados en una transacción ya abierta (los usan también las notas). */
-  async estadosEn(q: Q, tenantId: string, f: z.infer<typeof EstadosSchema>) {
+  async estadosEn(q: Q, tenantId: string, f: FiltroEstados) {
     const hasta = f.hasta ?? hoyEnChile();
     const comparativo = f.comparativo === 'si';
     const anio = Number(hasta.slice(0, 4));
@@ -333,13 +339,25 @@ export class EstadosService {
     /* -------------------------------------------- resultados */
     const presentacion = politica.presentacionGastos;
     const mov = (fin: Map<string, number>, inicio: Map<string, number>, id: string) => saldo(fin, id) - saldo(inicio, id);
+    // Hito C8.1: contra el presupuesto, la columna comparada es el presupuesto vigente del año acumulado al mes de `hasta`,
+    // con el signo de los estados (ingresos positivos; costos y gastos negativos).
+    const contraPresupuesto = f.comparar === 'presupuesto';
+    const comparar = contraPresupuesto ? 'presupuesto' : 'anterior';
+    const hastaMes = Number(hasta.slice(5, 7));
+    const ppto = contraPresupuesto ? await presupuestoAcumuladoPorCuenta(q, anio, hastaMes) : null;
+    if (contraPresupuesto && !ppto) advertencias.push(`No hay un presupuesto vigente para ${anio}: la columna del presupuesto queda en 0`);
+    const comparada = (c: CuentaPlan) => {
+      if (!contraPresupuesto) return anterior(-mov(Ba, Ba0, c.id));
+      const monto = ppto?.porCuenta.get(c.id) ?? 0;
+      return c.tipo === 'ingreso' ? monto : -monto;
+    };
     const lineasRes = LINEAS_EEFF.filter((l) => l.estado === presentacion);
     const valores = new Map<string, Par>();
     const resultados = lineasRes.map((l) => {
       if (l.calculada) return { codigo: l.codigo, nombre: l.nombre, calculada: true, actual: 0, anterior: 0, cuentas: [] as unknown[] };
       const deLinea = cuentas
         .filter((c) => esDeResultado(c.tipo) && lineaDe.get(c.id)![presentacion] === l.codigo)
-        .map((c) => ({ id: c.id, codigo: c.codigo, nombre: c.nombre, actual: -mov(B, B0, c.id), anterior: anterior(-mov(Ba, Ba0, c.id)) }))
+        .map((c) => ({ id: c.id, codigo: c.codigo, nombre: c.nombre, actual: -mov(B, B0, c.id), anterior: comparada(c) }))
         .filter(ningunaCero);
       const par = { actual: deLinea.reduce((t, c) => t + c.actual, 0), anterior: deLinea.reduce((t, c) => t + c.anterior, 0) };
       valores.set(l.codigo, par);
@@ -395,6 +413,8 @@ export class EstadosService {
 
     return {
       hasta, libro: f.libro, comparativo, desde: `${anio}-01-01`,
+      comparar,
+      presupuesto: ppto ? { id: ppto.presupuesto.id, anio, version: ppto.presupuesto.version, nombre: ppto.presupuesto.nombre, hastaMes } : null,
       anterior: comparativo ? { situacionAl: finAnterior, desde: `${anio - 1}-01-01`, hasta: hastaAnterior } : null,
       politica,
       situacion: { secciones, totalActivos, totalPasivosPatrimonio },
@@ -575,7 +595,7 @@ export class EstadosService {
     }
     filas.push(['Total activos', null, null, e.situacion.totalActivos.actual, e.situacion.totalActivos.anterior]);
     filas.push(['Total pasivos y patrimonio', null, null, e.situacion.totalPasivosPatrimonio.actual, e.situacion.totalPasivosPatrimonio.anterior]);
-    filas.push([], [`Estado de resultados por ${e.resultados.presentacion === 'funcion' ? 'función' : 'naturaleza'}, ${e.desde} a ${e.hasta}`], ['Línea', 'Cuenta', 'Actual', 'Anterior']);
+    filas.push([], [`Estado de resultados por ${e.resultados.presentacion === 'funcion' ? 'función' : 'naturaleza'}, ${e.desde} a ${e.hasta}`], ['Línea', 'Cuenta', 'Actual', e.comparar === 'presupuesto' ? 'Presupuesto' : 'Anterior']);
     for (const l of e.resultados.lineas) {
       filas.push([l.nombre, null, l.actual, l.anterior]);
       for (const c of l.cuentas as { codigo: string; nombre: string; actual: number; anterior: number }[]) filas.push([l.nombre, `${c.codigo} ${c.nombre}`, c.actual, c.anterior]);
