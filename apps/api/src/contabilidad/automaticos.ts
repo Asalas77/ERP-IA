@@ -12,6 +12,7 @@ import { deAltaActivo, deBajaActivo, deDepreciacion } from './automaticos-activo
 import { deAjusteIfrs, deIngresoDiferido } from './automaticos-ajustes';
 import { deDiferenciaCambio } from '../monedas/automaticos-moneda';
 import { deCosteoImportacion, dePagoDin } from '../importaciones/automaticos-importacion';
+import { deOrdenProduccion } from '../produccion/automaticos-produccion';
 
 /** Hechos que generan un asiento automático. `origen` del asiento = `tipo` del hecho. */
 export const ORIGENES = [
@@ -29,6 +30,8 @@ export const ORIGENES = [
   'diferencia_cambio',
   // Hito C7.2: pago de la DIN y costeo de una importación (id = el de la importación).
   'pago_din', 'costeo_importacion',
+  // Hito C8.2: orden de producción terminada.
+  'orden_produccion',
 ] as const;
 export type Origen = (typeof ORIGENES)[number];
 
@@ -186,13 +189,18 @@ async function agregarIngresos(ctx: Contexto, p: Partida, neto: number, porCateg
   for (const [i, cuentaId] of cuentas.entries()) await p.haber({ cuentaId }, signo * montos[i], { centroCostoId });
 }
 
-/** Costo de lo vendido (o devuelto, con signo -1) desde el kardex: Debe costo de ventas / Haber inventario, por categoría. */
+/**
+ * Costo de lo vendido (o devuelto, con signo -1) desde el kardex: Debe costo de ventas / Haber inventario, por categoría.
+ * Hito C8.2: el costo de los insumos de un plato con receta va al costo de ventas de la categoría del plato
+ * (`producto_venta_id`), y sale del inventario de la categoría de cada insumo. Sin recetas, las dos son la del producto.
+ */
 async function agregarCosto(ctx: Contexto, p: Partida, origen: 'venta' | 'devolucion', ids: string[], centroCostoId: string | null, signo: 1 | -1) {
-  const filas = await ctx.q<{ categoria_id: string | null; costo: string }>(
-    `SELECT pr.categoria_id, sum(-m.cantidad * m.costo_unitario) AS costo
-       FROM movimientos_stock m JOIN productos pr ON pr.id = m.producto_id
+  const filas = await ctx.q<{ categoria_costo: string | null; categoria_inventario: string | null; costo: string }>(
+    `SELECT CASE WHEN m.producto_venta_id IS NULL THEN pr.categoria_id ELSE pv.categoria_id END AS categoria_costo, pr.categoria_id AS categoria_inventario,
+            sum(-m.cantidad * m.costo_unitario) AS costo
+       FROM movimientos_stock m JOIN productos pr ON pr.id = m.producto_id LEFT JOIN productos pv ON pv.id = m.producto_venta_id
       WHERE m.origen_tipo = $1 AND m.origen_id = ANY($2::uuid[])
-      GROUP BY pr.categoria_id ORDER BY pr.categoria_id NULLS FIRST`,
+      GROUP BY 1, 2 ORDER BY 1 NULLS FIRST, 2 NULLS FIRST`,
     [origen, ids],
   );
   for (const f of filas) {
@@ -200,11 +208,11 @@ async function agregarCosto(ctx: Contexto, p: Partida, origen: 'venta' | 'devolu
     const costo = Math.round(Number(f.costo) * signo);
     if (costo <= 0) continue;
     if (signo === 1) {
-      await p.debe('costo_ventas', costo, { referenciaId: f.categoria_id, centroCostoId });
-      await p.haber('inventario', costo, { referenciaId: f.categoria_id, centroCostoId });
+      await p.debe('costo_ventas', costo, { referenciaId: f.categoria_costo, centroCostoId });
+      await p.haber('inventario', costo, { referenciaId: f.categoria_inventario, centroCostoId });
     } else {
-      await p.debe('inventario', costo, { referenciaId: f.categoria_id, centroCostoId });
-      await p.haber('costo_ventas', costo, { referenciaId: f.categoria_id, centroCostoId });
+      await p.debe('inventario', costo, { referenciaId: f.categoria_inventario, centroCostoId });
+      await p.haber('costo_ventas', costo, { referenciaId: f.categoria_costo, centroCostoId });
     }
   }
 }
@@ -581,6 +589,7 @@ const CONSTRUCTORES: Record<Origen, (ctx: Contexto, id: string) => Promise<Borra
   diferencia_cambio: deDiferenciaCambio,
   pago_din: dePagoDin,
   costeo_importacion: deCosteoImportacion,
+  orden_produccion: deOrdenProduccion,
 };
 
 /* ------------------------------------------------------------------------------------------------ pendientes */
@@ -655,7 +664,9 @@ export const HECHOS_SQL = `
   UNION ALL
   SELECT 'pago_din', im.id::text, im.pago_fecha FROM importaciones im WHERE im.pago_fecha IS NOT NULL AND im.iva + im.derechos + im.otros_impuestos > 0
   UNION ALL
-  SELECT 'costeo_importacion', im.id::text, im.costeada_en FROM importaciones im WHERE im.estado = 'costeada' AND im.costo_total > 0`;
+  SELECT 'costeo_importacion', im.id::text, im.costeada_en FROM importaciones im WHERE im.estado = 'costeada' AND im.costo_total > 0
+  UNION ALL
+  SELECT 'orden_produccion', op.id::text, ${FECHA_CL('op.terminada_en')}::date FROM ordenes_produccion op WHERE op.estado = 'terminada' AND op.costo_real > 0`;
 // Los ajustes IFRS y las diferencias de cambio no son hechos: los decide el contador cada mes (no se recontabilizan solos).
 
 

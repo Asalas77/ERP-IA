@@ -5,6 +5,7 @@ import { AppModule } from './app.module';
 import { cargarEntorno, validarEntorno } from './comun/entorno';
 import { configurarApp } from './configurar-app';
 import { publicarDocumentacion } from './comun/documentacion';
+import { publicarDocumentacionIntegracion } from './integracion/documentacion-integracion';
 
 async function iniciar() {
   cargarEntorno();
@@ -12,10 +13,12 @@ async function iniciar() {
   const app = await NestFactory.create(AppModule);
   configurarApp(app);
   const docs = publicarDocumentacion(app);
+  // La API de integración tiene además su propio documento, para los equipos de otros sistemas.
+  if (docs) publicarDocumentacionIntegracion(app);
   app.enableShutdownHooks();
   const puerto = Number(process.env.PORT ?? 3110);
   await app.listen(puerto);
-  new Logger('ERP-IA').log(`API en http://localhost:${puerto}/api${docs ? ` · documentación en http://localhost:${puerto}/api/docs` : ''}`);
+  new Logger('ERP-IA').log(`API en http://localhost:${puerto}/api${docs ? ` · documentación en http://localhost:${puerto}/api/docs y /api/integracion/docs` : ''}`);
 }
 
 iniciar().catch((e) => {

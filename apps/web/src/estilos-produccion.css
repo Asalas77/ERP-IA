@@ -1,0 +1,303 @@
+/* Producción (C8.2): recetas, órdenes de producción, estándar contra real y compras sugeridas. */
+
+/* ---------- Margen y costo en las tablas ---------- */
+
+.margen-bajo {
+  color: var(--peligro);
+  font-weight: 600;
+}
+
+.margen-bajo-icono {
+  margin-right: 4px;
+}
+
+.umbral-margen {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.umbral-margen input {
+  width: 80px;
+  text-align: right;
+}
+
+.costo-sube {
+  color: var(--peligro);
+}
+
+.costo-baja {
+  color: var(--exito);
+}
+
+/* Barra del % del costo en cada insumo: una sola serie, en el color de acento, sobre una pista gris. */
+.barra-costo {
+  display: grid;
+  grid-template-columns: minmax(60px, 1fr) 46px;
+  align-items: center;
+  gap: 8px;
+  min-width: 120px;
+}
+
+.barra-costo svg {
+  display: block;
+}
+
+.barra-costo-pista {
+  fill: var(--gris-suave);
+}
+
+.barra-costo-valor {
+  fill: var(--acento);
+}
+
+.barra-costo span {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* ---------- Editor de una receta ---------- */
+
+.cabecera-receta {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  align-items: end;
+  gap: 16px;
+}
+
+.tabla-insumos {
+  min-width: 980px;
+}
+
+.tabla-insumos td {
+  vertical-align: middle;
+}
+
+.tabla-insumos .celda-insumo {
+  min-width: 240px;
+}
+
+.tabla-insumos .celda-insumo .campo {
+  margin: 0;
+}
+
+.tabla-insumos .celda-insumo .campo > label,
+.tabla-insumos .celda-insumo .campo > .etiqueta {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+.entrada-unidad {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.entrada-unidad input {
+  width: 92px;
+  text-align: right;
+}
+
+.tabla-insumos input[aria-invalid='true'] {
+  border-color: var(--peligro);
+  background: var(--peligro-suave);
+}
+
+.resumen-receta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  margin: 0;
+  padding: 14px 18px;
+  border-top: 1px solid var(--borde);
+}
+
+.resumen-receta dt {
+  color: var(--tenue);
+  font-size: 13px;
+}
+
+.resumen-receta dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.arbol-subrecetas {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.arbol-subrecetas ul {
+  padding-left: 18px;
+}
+
+.arbol-subrecetas li {
+  margin: 2px 0;
+}
+
+/* ---------- Órdenes de producción ---------- */
+
+.vista-previa-consumos {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.variacion-desfavorable {
+  color: var(--peligro);
+}
+
+.variacion-favorable {
+  color: var(--exito);
+}
+
+/* ---------- Estándar contra real: barras divergentes ---------- */
+
+.barras-variacion {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.barras-variacion li {
+  display: grid;
+  grid-template-columns: minmax(110px, 220px) 1fr minmax(190px, auto);
+  align-items: center;
+  gap: 10px;
+}
+
+.barras-variacion-nombre {
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.barras-variacion svg {
+  display: block;
+}
+
+.barras-variacion-eje {
+  stroke: var(--borde-fuerte);
+  stroke-width: 1;
+}
+
+.barras-variacion-favorable {
+  fill: var(--acento);
+}
+
+.barras-variacion-desfavorable {
+  fill: var(--peligro);
+}
+
+.barras-variacion-rotulo {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.leyenda-variacion {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px 20px;
+  margin: 0 0 10px;
+  color: var(--tenue);
+  font-size: 13px;
+}
+
+.leyenda-variacion .muestra {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 2px;
+  vertical-align: -1px;
+}
+
+.leyenda-variacion .muestra.favorable {
+  background: var(--acento);
+}
+
+.leyenda-variacion .muestra.desfavorable {
+  background: var(--peligro);
+}
+
+/* ---------- Compras sugeridas ---------- */
+
+.parametros-sugeridas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+}
+
+.parametros-sugeridas .campo {
+  margin: 0;
+}
+
+.parametros-sugeridas input[type='number'] {
+  width: 110px;
+}
+
+.fila-grupo-proveedor th {
+  background: var(--gris-suave);
+  text-align: left;
+}
+
+.tabla .celda-casilla {
+  width: 36px;
+}
+
+.tabla-sugeridas input.corto {
+  width: 100px;
+}
+
+.resultado-sugeridas {
+  margin: 0;
+  padding-left: 18px;
+}
+
+@media (max-width: 760px) {
+  .cabecera-receta {
+    grid-template-columns: 1fr;
+  }
+
+  .barras-variacion li {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+
+/* ---------- Piezas comunes ---------- */
+
+.tarjeta-titulo-relleno {
+  padding: 16px 18px 8px;
+}
+
+.tarjeta-titulo-relleno p {
+  margin: 4px 0 0;
+}
+
+.relleno-lateral {
+  margin: 0;
+  padding: 0 18px 14px;
+}
+
+.acciones.acciones-guardar {
+  align-items: center;
+  justify-content: space-between;
+}
+
+.acciones.acciones-guardar p {
+  margin: 0;
+}

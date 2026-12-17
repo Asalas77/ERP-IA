@@ -28,6 +28,12 @@ import NuevaCompra from './paginas/compras/NuevaCompra';
 import Orden from './paginas/compras/Orden';
 import Ordenes from './paginas/compras/Ordenes';
 import Proveedores from './paginas/compras/Proveedores';
+import ComprasSugeridas from './paginas/produccion/ComprasSugeridas';
+import OrdenProduccion from './paginas/produccion/OrdenProduccion';
+import OrdenesProduccion from './paginas/produccion/OrdenesProduccion';
+import Receta from './paginas/produccion/Receta';
+import Recetas from './paginas/produccion/Recetas';
+import Variaciones from './paginas/produccion/Variaciones';
 import Importacion from './paginas/importaciones/Importacion';
 import Importaciones from './paginas/importaciones/Importaciones';
 import Exportacion from './paginas/exportaciones/Exportacion';
@@ -127,6 +133,8 @@ export default function App() {
         {puede('documentos.leer') && <Route path="exportaciones/:id" element={<Exportacion />} />}
         {puede('compras.ver') && <Route path="compras" element={<Compras />} />}
         {puede('compras.editar') && <Route path="compras/nueva" element={<NuevaCompra />} />}
+        {/* «sugeridas» es una ruta fija: React Router la prefiere a «compras/:id». */}
+        {puede('compras.ver') && <Route path="compras/sugeridas" element={<ComprasSugeridas />} />}
         {puede('compras.ver') && <Route path="compras/:id" element={<Compra />} />}
         {puede('compras.ver') && <Route path="proveedores" element={<Proveedores />} />}
         {puede('compras.ver') && <Route path="ordenes-compra" element={<Ordenes />} />}
@@ -134,6 +142,12 @@ export default function App() {
         {puede('compras.ver') && <Route path="cuentas-por-pagar" element={<CuentasPorPagar />} />}
         {puede('compras.ver') && <Route path="importaciones" element={<Importaciones />} />}
         {puede('compras.ver') && <Route path="importaciones/:id" element={<Importacion />} />}
+        {puede('recetas.ver') && <Route path="recetas" element={<Recetas />} />}
+        {puede('recetas.editar') && <Route path="recetas/nueva" element={<Receta />} />}
+        {puede('recetas.ver') && <Route path="recetas/:productoId" element={<Receta />} />}
+        {puede('produccion.ver') && <Route path="produccion" element={<OrdenesProduccion />} />}
+        {puede('produccion.ver') && <Route path="produccion/variaciones" element={<Variaciones />} />}
+        {puede('produccion.ver') && <Route path="produccion/:id" element={<OrdenProduccion />} />}
         {puede('contabilidad.ver') && <Route path="contabilidad" element={<ResumenContable />} />}
         {puede('contabilidad.ver') && <Route path="contabilidad/asientos" element={<Asientos />} />}
         {puede('contabilidad.asientos') && <Route path="contabilidad/asientos/nuevo" element={<NuevoAsiento />} />}

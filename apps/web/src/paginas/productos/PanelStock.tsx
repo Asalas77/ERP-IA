@@ -13,7 +13,9 @@ const TIPOS = [
   { valor: 'conteo', nombre: 'Conteo', ayuda: 'Contaste el stock: se ajusta la diferencia' },
   { valor: 'ajuste', nombre: 'Ajuste', ayuda: 'Suma o resta una cantidad' },
 ] as const;
-const NOMBRE_TIPO: Record<string, string> = { inicial: 'Stock inicial', ingreso: 'Ingreso', ajuste: 'Ajuste', merma: 'Merma', venta: 'Venta', devolucion: 'Devolución' };
+const NOMBRE_TIPO: Record<string, string> = { inicial: 'Stock inicial', ingreso: 'Ingreso', ajuste: 'Ajuste', merma: 'Merma', venta: 'Venta', devolucion: 'Devolución',
+  produccion_consumo: 'Consumo de producción', produccion_ingreso: 'Ingreso de producción',
+};
 
 /** Stock por sucursal, movimientos de stock y kardex de un producto. */
 export default function PanelStock({ producto }: { producto: ProductoDetalle }) {
@@ -171,7 +173,7 @@ function Kardex({ producto }: { producto: ProductoDetalle }) {
                 <td>
                   {NOMBRE_TIPO[m.tipo] ?? m.tipo}
                   <div className="tenue chico">
-                    {[m.motivo, varias ? m.sucursal.nombre : null, m.usuario, m.tipo === 'ingreso' || m.tipo === 'inicial' ? `costo ${formatearPesos(m.costoUnitario)}` : null].filter(Boolean).join(' · ')}
+                    {[m.productoVenta ? `por ${m.productoVenta.nombre}` : null, m.motivo, varias ? m.sucursal.nombre : null, m.usuario, m.tipo === 'ingreso' || m.tipo === 'inicial' || m.tipo === 'produccion_ingreso' ? `costo ${formatearPesos(m.costoUnitario)}` : null].filter(Boolean).join(' · ')}
                   </div>
                 </td>
                 <td className={`numero ${m.cantidad < 0 ? 'texto-peligro' : 'texto-exito'}`}>{m.cantidad > 0 ? '+' : ''}{m.cantidad.toLocaleString('es-CL')}</td>

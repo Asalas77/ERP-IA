@@ -39,27 +39,57 @@ export interface FiltroMargen {
 interface Movimiento {
   origen_id: string;
   producto_id: string;
-  categoria_id: string | null;
+  /** Hito C8.2: el plato con receta cuyo consumo originó el movimiento del insumo. */
+  producto_venta_id: string | null;
+  /**
+   * Categorías con que la contabilidad agrupa y redondea el costo: la del costo de ventas (la del plato si el movimiento
+   * es un insumo de una receta, hito C8.2) y la del inventario (la del producto que movió el stock).
+   */
+  categorias: string;
   costo: string;
+}
+
+const CATEGORIAS_COSTO = `COALESCE((CASE WHEN m.producto_venta_id IS NULL THEN p.categoria_id ELSE pv.categoria_id END)::text, '') || ':' || COALESCE(p.categoria_id::text, '')`;
+
+/**
+ * Una línea vendida por cada grupo de costo de sus movimientos (casi siempre uno): la primera lleva las unidades y la
+ * venta; las demás, solo su costo. Así cada costo se redondea en su grupo, como el asiento.
+ */
+function porGrupo(base: Omit<LineaVendida, 'costo' | 'grupoCosto'>, grupo: string, movs: Movimiento[]): LineaVendida[] {
+  if (!movs.length) return [{ ...base, costo: 0, grupoCosto: grupo }];
+  const grupos = new Map<string, number>();
+  for (const m of movs) grupos.set(m.categorias, (grupos.get(m.categorias) ?? 0) + Number(m.costo));
+  return [...grupos].map(([categorias, costo], i) =>
+    i === 0 ? { ...base, costo, grupoCosto: `${grupo}:${categorias}` } : { ...base, unidades: 0, venta: 0, costo, grupoCosto: `${grupo}:${categorias}` },
+  );
 }
 
 /**
  * Empareja cada movimiento del kardex de un documento con la primera línea con stock aún libre del mismo producto (un
  * pack mueve su producto base). Un movimiento sin línea (el producto cambió de tipo, por ejemplo) queda suelto y su
  * costo se asigna al producto del kardex, para no perderlo.
+ *
+ * Hito C8.2: los insumos de un plato con receta (`producto_venta_id`) van todos a una línea de ese plato: el costo del
+ * plato es la suma de sus insumos. Las líneas del mismo plato suman igual en el margen por producto.
  */
 function emparejar<L extends { productoId: string; packDe: string | null; conStock: boolean }>(lineas: L[], movimientos: Movimiento[]) {
   const libres = lineas.filter((l) => l.conStock);
   const asignados = new Map<L, Movimiento[]>();
   const sueltos: Movimiento[] = [];
   for (const m of movimientos) {
+    if (m.producto_venta_id) {
+      const plato = lineas.find((l) => l.productoId === m.producto_venta_id);
+      if (!plato) sueltos.push({ ...m, producto_id: m.producto_venta_id });
+      else asignados.set(plato, [...(asignados.get(plato) ?? []), m]);
+      continue;
+    }
     const i = libres.findIndex((l) => m.producto_id === l.productoId || m.producto_id === l.packDe);
     if (i < 0) {
       sueltos.push(m);
       continue;
     }
     const [l] = libres.splice(i, 1);
-    asignados.set(l, [m]);
+    asignados.set(l, [...(asignados.get(l) ?? []), m]);
   }
   return { asignados, sueltos };
 }
@@ -84,8 +114,8 @@ export async function lineasVendidas(q: Q, desde: string, hasta: string, f: Filt
       [ids],
     );
     const movimientos = await q<Movimiento>(
-      `SELECT m.origen_id, m.producto_id, p.categoria_id, (-m.cantidad * m.costo_unitario)::text AS costo
-         FROM movimientos_stock m JOIN productos p ON p.id = m.producto_id
+      `SELECT m.origen_id, m.producto_id, m.producto_venta_id, ${CATEGORIAS_COSTO} AS categorias, (-m.cantidad * m.costo_unitario)::text AS costo
+         FROM movimientos_stock m JOIN productos p ON p.id = m.producto_id LEFT JOIN productos pv ON pv.id = m.producto_venta_id
         WHERE m.origen_tipo = 'venta' AND m.origen_id = ANY($1::uuid[]) ORDER BY m.origen_id, m.id`,
       [ids],
     );
@@ -101,14 +131,11 @@ export async function lineasVendidas(q: Q, desde: string, hasta: string, f: Filt
       const grupo = v.tipo_documento === 'boleta' ? `t:${v.turno_id}` : `v:${v.id}`;
       const { asignados, sueltos } = emparejar(ls, movsDe.get(v.id) ?? []);
       for (const l of ls) {
-        const movs = asignados.get(l) ?? [];
-        resultado.push({
-          fecha: v.fecha, productoId: l.producto_id, unidades: Number(l.cantidad), venta: l.exento ? Number(l.total) : netoDe.get(l)!,
-          costo: movs.reduce((t, m) => t + Number(m.costo), 0), grupoCosto: movs.length ? `${grupo}:${movs[0].categoria_id}` : grupo,
-        });
+        const base = { fecha: v.fecha, productoId: l.producto_id, unidades: Number(l.cantidad), venta: l.exento ? Number(l.total) : netoDe.get(l)! };
+        resultado.push(...porGrupo(base, grupo, asignados.get(l) ?? []));
       }
       for (const m of sueltos) {
-        resultado.push({ fecha: v.fecha, productoId: m.producto_id, unidades: 0, venta: 0, costo: Number(m.costo), grupoCosto: `${grupo}:${m.categoria_id}` });
+        resultado.push({ fecha: v.fecha, productoId: m.producto_id, unidades: 0, venta: 0, costo: Number(m.costo), grupoCosto: `${grupo}:${m.categorias}` });
       }
     }
   }
@@ -134,8 +161,8 @@ export async function lineasVendidas(q: Q, desde: string, hasta: string, f: Filt
       [ids],
     );
     const movimientos = await q<Movimiento>(
-      `SELECT m.origen_id, m.producto_id, p.categoria_id, (-m.cantidad * m.costo_unitario)::text AS costo
-         FROM movimientos_stock m JOIN productos p ON p.id = m.producto_id
+      `SELECT m.origen_id, m.producto_id, m.producto_venta_id, ${CATEGORIAS_COSTO} AS categorias, (-m.cantidad * m.costo_unitario)::text AS costo
+         FROM movimientos_stock m JOIN productos p ON p.id = m.producto_id LEFT JOIN productos pv ON pv.id = m.producto_venta_id
         WHERE m.origen_tipo = 'devolucion' AND m.origen_id = ANY($1::uuid[]) ORDER BY m.origen_id, m.id`,
       [ids],
     );
@@ -156,14 +183,11 @@ export async function lineasVendidas(q: Q, desde: string, hasta: string, f: Filt
       const movs = movsDe.get(d.id) ?? [];
       const { asignados, sueltos } = emparejar(movs.length ? ls : [], movs);
       ls.forEach((l, i) => {
-        const propios = asignados.get(l) ?? [];
-        resultado.push({
-          fecha: d.fecha, productoId: l.producto_id, unidades: -Number(l.cantidad), venta: -(l.exento ? totales.lineas[i].total : netoDe.get(l)!),
-          costo: propios.reduce((t, m) => t + Number(m.costo), 0), grupoCosto: propios.length ? `d:${d.id}:${propios[0].categoria_id}` : `d:${d.id}`,
-        });
+        const base = { fecha: d.fecha, productoId: l.producto_id, unidades: -Number(l.cantidad), venta: -(l.exento ? totales.lineas[i].total : netoDe.get(l)!) };
+        resultado.push(...porGrupo(base, `d:${d.id}`, asignados.get(l) ?? []));
       });
       for (const m of sueltos) {
-        resultado.push({ fecha: d.fecha, productoId: m.producto_id, unidades: 0, venta: 0, costo: Number(m.costo), grupoCosto: `d:${d.id}:${m.categoria_id}` });
+        resultado.push({ fecha: d.fecha, productoId: m.producto_id, unidades: 0, venta: 0, costo: Number(m.costo), grupoCosto: `d:${d.id}:${m.categorias}` });
       }
     }
   }

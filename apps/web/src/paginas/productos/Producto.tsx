@@ -12,6 +12,7 @@ import PanelStock from './PanelStock';
 /** Crear (ruta /productos/nuevo) o ver y editar un producto, con su stock y kardex. */
 export default function Producto() {
   const { id } = useParams();
+  const { puede } = useAuth();
   const nuevo = !id || id === 'nuevo';
   const detalle = useQuery({
     queryKey: ['producto', id],
@@ -26,12 +27,31 @@ export default function Producto() {
         <p className="miga"><Link to="/productos">Productos</Link></p>
         <h1>{nuevo ? 'Nuevo producto' : detalle.data!.nombre}</h1>
         {!nuevo && <p className="tenue">{detalle.data!.sku}{detalle.data!.activo ? '' : ' · Inactivo'}</p>}
+        {!nuevo && <EnlaceReceta producto={detalle.data!} verRecetas={puede('recetas.ver')} editarRecetas={puede('recetas.editar')} />}
       </header>
       <div className={nuevo ? '' : 'dos-columnas'}>
         <Formulario key={detalle.data?.id ?? 'nuevo'} producto={detalle.data} />
         {!nuevo && detalle.data!.tipo !== 'servicio' && <PanelStock producto={detalle.data!} />}
       </div>
     </div>
+  );
+}
+
+/** Enlace a la receta del producto (C8.2): «Receta» si tiene una vigente, «Crear receta» si se puede crear. Packs y servicios no llevan receta. */
+function EnlaceReceta({ producto, verRecetas, editarRecetas }: { producto: ProductoDetalle; verRecetas: boolean; editarRecetas: boolean }) {
+  if (!verRecetas || producto.tipo === 'pack' || producto.tipo === 'servicio') return null;
+  const r = producto.receta;
+  if (!r) {
+    return editarRecetas ? <p><Link to={`/recetas/${producto.id}`} className="boton secundario chico">Crear receta</Link></p> : null;
+  }
+  return (
+    <p className="chico">
+      <Link to={`/recetas/${producto.id}`}>Receta</Link>
+      <span className="tenue">
+        {' '}· {r.modo === 'venta' ? 'se arma al venderlo' : 'se elabora con órdenes de producción'}
+        {r.costoActual !== null ? ` · costo actual ${formatearPesos(r.costoActual)} por unidad` : ''}
+      </span>
+    </p>
   );
 }
 

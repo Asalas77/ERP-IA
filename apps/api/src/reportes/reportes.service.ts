@@ -48,6 +48,8 @@ export interface MargenProducto {
   participacionVenta: number | null;
   participacionMargen: number | null;
   alerta: 'margen_negativo' | null;
+  /** Hito C8.2: en el rango se vendió con receta, así que su costo es el de los insumos descontados (no basta que hoy tenga receta). */
+  conReceta: boolean;
 }
 
 export interface MargenCategoria {
@@ -76,9 +78,13 @@ export async function margenEn(q: Q, desde: string, hasta: string, filtro: Filtr
   const totales = totalesPorProducto(await lineasVendidas(q, desde, hasta, filtro)).filter((t) => t.unidades !== 0 || t.venta !== 0 || t.costo !== 0);
   const info = new Map(
     (
-      await q<{ id: string; sku: string; nombre: string; categoria_id: string | null; categoria: string | null }>(
-        `SELECT p.id, p.sku, p.nombre, p.categoria_id, c.nombre AS categoria FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id WHERE p.id = ANY($1::uuid[])`,
-        [totales.map((t) => t.productoId)],
+      await q<{ id: string; sku: string; nombre: string; categoria_id: string | null; categoria: string | null; con_receta: boolean }>(
+        `SELECT p.id, p.sku, p.nombre, p.categoria_id, c.nombre AS categoria,
+                EXISTS (SELECT 1 FROM movimientos_stock m
+                         WHERE m.producto_venta_id = p.id AND m.origen_tipo IN ('venta', 'devolucion')
+                           AND (m.creado_en AT TIME ZONE 'America/Santiago')::date BETWEEN $2::date AND $3::date) AS con_receta
+           FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id WHERE p.id = ANY($1::uuid[])`,
+        [totales.map((t) => t.productoId), desde, hasta],
       )
     ).map((p) => [p.id, p]),
   );
@@ -93,6 +99,7 @@ export async function margenEn(q: Q, desde: string, hasta: string, filtro: Filtr
         productoId: t.productoId, sku: p?.sku ?? '', nombre: p?.nombre ?? 'Producto eliminado', categoriaId: p?.categoria_id ?? null, categoria: p?.categoria ?? null,
         unidades: t.unidades, venta: t.venta, costo: t.costo, margen: m, margenPct: margenPct(m, t.venta),
         participacionVenta: porcentaje(t.venta, venta), participacionMargen: porcentaje(m, margen), alerta: m < 0 ? ('margen_negativo' as const) : null,
+        conReceta: Boolean(p?.con_receta),
       };
     })
     .sort((a, b) => b.margen - a.margen || a.nombre.localeCompare(b.nombre, 'es'));

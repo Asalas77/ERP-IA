@@ -61,6 +61,11 @@ export class WebhooksService {
     this.registrarManejador('crmv', 'cliente.guardado', (ctx) => this.clienteDesdeCrmv(ctx));
   }
 
+  /** Eventos que se aceptan, como "sistema:evento" (la documentación de integración se contrasta con esto). */
+  eventosAceptados(): string[] {
+    return [...this.manejadores.keys()].sort();
+  }
+
   registrarManejador(sistema: Sistema, evento: string, fn: ManejadorWebhook): void {
     this.manejadores.set(`${sistema}:${evento}`, fn);
   }

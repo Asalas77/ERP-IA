@@ -99,6 +99,7 @@ export default function Productos() {
                         {p.sku}
                         {p.codigosBarra[0] ? ` · ${p.codigosBarra[0]}` : ''}
                         {p.tipo === 'pack' && ' · Pack'}
+                        {p.conReceta && ' · Con receta'}
                         {p.esAlcohol && ' · Alcohol'}
                         {!p.activo && ' · Inactivo'}
                       </div>

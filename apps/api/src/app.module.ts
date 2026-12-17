@@ -82,6 +82,10 @@ import { ImportacionesController } from './importaciones/importaciones.controlle
 import { ImportacionesService } from './importaciones/importaciones.service';
 import { PresupuestosController } from './presupuestos/presupuestos.controller';
 import { PresupuestosService } from './presupuestos/presupuestos.service';
+import { ComprasSugeridasService } from './produccion/compras-sugeridas.service';
+import { ProduccionController, RecetasController } from './produccion/produccion.controller';
+import { ProduccionService } from './produccion/produccion.service';
+import { RecetasService } from './produccion/recetas.service';
 import { ExportacionesController } from './exportacion/exportaciones.controller';
 import { ExportacionesService } from './exportacion/exportaciones.service';
 
@@ -120,6 +124,8 @@ import { ExportacionesService } from './exportacion/exportaciones.service';
     ReportesController,
     ImportacionesController,
     PresupuestosController,
+    RecetasController,
+    ProduccionController,
     ExportacionesController,
   ],
   providers: [
@@ -178,6 +184,9 @@ import { ExportacionesService } from './exportacion/exportaciones.service';
     BandejaService,
     ImportacionesService,
     PresupuestosService,
+    RecetasService,
+    ProduccionService,
+    ComprasSugeridasService,
     ExportacionesService,
     { provide: APP_GUARD, useClass: SesionGuard },
   ],

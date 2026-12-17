@@ -12,6 +12,7 @@ import './estilos-tesoreria.css';
 import './estilos-impuestos.css';
 import './estilos-reportes.css';
 import './estilos-presupuestos.css';
+import './estilos-produccion.css';
 import { ProveedorAuth } from './auth';
 import App from './App';
 

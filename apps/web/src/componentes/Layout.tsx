@@ -70,6 +70,15 @@ const MENU: { grupo?: string; items: ItemMenu[] }[] = [
     ],
   },
   {
+    grupo: 'Producción',
+    items: [
+      { a: '/recetas', texto: 'Recetas', icono: <IconoPlato />, permiso: 'recetas.ver', exacto: false },
+      { a: '/produccion', texto: 'Órdenes de producción', icono: <IconoCaja />, permiso: 'produccion.ver', exacto: false },
+      { a: '/produccion/variaciones', texto: 'Estándar contra real', icono: <IconoBalanza />, permiso: 'produccion.ver' },
+      { a: '/compras/sugeridas', texto: 'Compras sugeridas', icono: <IconoCarro />, permiso: 'compras.ver' },
+    ],
+  },
+  {
     grupo: 'Tesorería',
     items: [
       { a: '/tesoreria', texto: 'Bancos y cuentas', icono: <IconoCaja />, permiso: 'tesoreria.ver', exacto: false },

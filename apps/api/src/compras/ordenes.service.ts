@@ -60,42 +60,45 @@ export class OrdenesService {
    * excede, aunque quien la crea pueda aprobar.
    */
   crear(s: Sesion, d: z.infer<typeof OrdenSchema>) {
-    return this.db.tx(s.tenantId, async (q) => {
-      const [proveedor] = await q(`SELECT id, activo FROM proveedores WHERE id = $1`, [d.proveedorId]);
-      if (!proveedor) throw new NotFoundException('El proveedor no existe');
-      if (!proveedor.activo) throw new BadRequestException('El proveedor está inactivo');
-      const [sucursal] = await q(`SELECT activa FROM sucursales WHERE id = $1`, [d.sucursalId]);
-      if (!sucursal?.activa) throw new BadRequestException('La sucursal no existe o está inactiva');
-      const productos = await q<{ id: string; nombre: string; tipo: string }>(`SELECT id, nombre, tipo FROM productos WHERE id = ANY($1::uuid[])`, [d.lineas.map((l) => l.productoId)]);
-      const porId = new Map(productos.map((p) => [p.id, p]));
-      for (const l of d.lineas) {
-        const p = porId.get(l.productoId);
-        if (!p) throw new BadRequestException('Uno de los productos no existe');
-        if (p.tipo === 'servicio') throw new BadRequestException(`${p.nombre} es un servicio: no se pide en una orden de compra`);
-      }
-      const presupuesto = await evaluarOrden(q, { sucursalId: d.sucursalId, fechaEntrega: d.fechaEntrega ?? null, lineas: d.lineas });
-      const bloqueada = presupuesto?.control === 'bloquear' && presupuesto.excede;
-      const aprueba = tienePermiso(s, 'compras.aprobar') && !bloqueada;
-      const neto = Math.round(d.lineas.reduce((a, l) => a + l.cantidad * l.costoUnitario, 0));
-      const numero = await siguiente(q, s.tenantId, 'orden_compra');
-      const [o] = await q(
-        `INSERT INTO ordenes_compra (tenant_id, numero, proveedor_id, sucursal_id, estado, fecha_entrega, nota, neto, creada_por, aprobada_por, aprobada_en,
-                                     excede_presupuesto, presupuesto_control, motivo_por_aprobar)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, CASE WHEN $11 THEN now() END, $12, $13, $14) RETURNING id`,
-        [
-          s.tenantId, numero, d.proveedorId, d.sucursalId, aprueba ? 'aprobada' : 'por_aprobar', d.fechaEntrega ?? null, d.nota ?? null, neto, s.usuarioId,
-          aprueba ? s.usuarioId : null, aprueba, presupuesto?.excede ?? false, presupuesto ? JSON.stringify(presupuesto) : null, bloqueada ? MOTIVO_EXCESO : null,
-        ],
-      );
-      await q(
-        `INSERT INTO orden_compra_lineas (tenant_id, orden_compra_id, linea, producto_id, descripcion, cantidad, costo_unitario)
-         SELECT $1, $2, x.linea, x.producto_id, x.descripcion, x.cantidad, x.costo
-           FROM jsonb_to_recordset($3::jsonb) AS x(linea int, producto_id uuid, descripcion text, cantidad numeric, costo numeric)`,
-        [s.tenantId, o.id, JSON.stringify(d.lineas.map((l, i) => ({ linea: i + 1, producto_id: l.productoId, descripcion: porId.get(l.productoId)!.nombre, cantidad: l.cantidad, costo: l.costoUnitario })))],
-      );
-      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'orden_compra', entidadId: o.id, accion: 'crear', cambios: { numero, neto, aprobada: aprueba, ...(presupuesto ? { excedePresupuesto: presupuesto.excede, control: presupuesto.control } : {}) }, ip: s.ip });
-      return this.obtenerEn(q, o.id);
-    });
+    return this.db.tx(s.tenantId, (q) => this.crearEn(q, s, d));
+  }
+
+  /** Crea la orden en una transacción ya abierta (la usan también las compras sugeridas del hito C8.2). */
+  async crearEn(q: Q, s: Sesion, d: z.infer<typeof OrdenSchema>) {
+    const [proveedor] = await q(`SELECT id, activo FROM proveedores WHERE id = $1`, [d.proveedorId]);
+    if (!proveedor) throw new NotFoundException('El proveedor no existe');
+    if (!proveedor.activo) throw new BadRequestException('El proveedor está inactivo');
+    const [sucursal] = await q(`SELECT activa FROM sucursales WHERE id = $1`, [d.sucursalId]);
+    if (!sucursal?.activa) throw new BadRequestException('La sucursal no existe o está inactiva');
+    const productos = await q<{ id: string; nombre: string; tipo: string }>(`SELECT id, nombre, tipo FROM productos WHERE id = ANY($1::uuid[])`, [d.lineas.map((l) => l.productoId)]);
+    const porId = new Map(productos.map((p) => [p.id, p]));
+    for (const l of d.lineas) {
+      const p = porId.get(l.productoId);
+      if (!p) throw new BadRequestException('Uno de los productos no existe');
+      if (p.tipo === 'servicio') throw new BadRequestException(`${p.nombre} es un servicio: no se pide en una orden de compra`);
+    }
+    const presupuesto = await evaluarOrden(q, { sucursalId: d.sucursalId, fechaEntrega: d.fechaEntrega ?? null, lineas: d.lineas });
+    const bloqueada = presupuesto?.control === 'bloquear' && presupuesto.excede;
+    const aprueba = tienePermiso(s, 'compras.aprobar') && !bloqueada;
+    const neto = Math.round(d.lineas.reduce((a, l) => a + l.cantidad * l.costoUnitario, 0));
+    const numero = await siguiente(q, s.tenantId, 'orden_compra');
+    const [o] = await q(
+      `INSERT INTO ordenes_compra (tenant_id, numero, proveedor_id, sucursal_id, estado, fecha_entrega, nota, neto, creada_por, aprobada_por, aprobada_en,
+                                   excede_presupuesto, presupuesto_control, motivo_por_aprobar)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, CASE WHEN $11 THEN now() END, $12, $13, $14) RETURNING id`,
+      [
+        s.tenantId, numero, d.proveedorId, d.sucursalId, aprueba ? 'aprobada' : 'por_aprobar', d.fechaEntrega ?? null, d.nota ?? null, neto, s.usuarioId,
+        aprueba ? s.usuarioId : null, aprueba, presupuesto?.excede ?? false, presupuesto ? JSON.stringify(presupuesto) : null, bloqueada ? MOTIVO_EXCESO : null,
+      ],
+    );
+    await q(
+      `INSERT INTO orden_compra_lineas (tenant_id, orden_compra_id, linea, producto_id, descripcion, cantidad, costo_unitario)
+       SELECT $1, $2, x.linea, x.producto_id, x.descripcion, x.cantidad, x.costo
+         FROM jsonb_to_recordset($3::jsonb) AS x(linea int, producto_id uuid, descripcion text, cantidad numeric, costo numeric)`,
+      [s.tenantId, o.id, JSON.stringify(d.lineas.map((l, i) => ({ linea: i + 1, producto_id: l.productoId, descripcion: porId.get(l.productoId)!.nombre, cantidad: l.cantidad, costo: l.costoUnitario })))],
+    );
+    await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'orden_compra', entidadId: o.id, accion: 'crear', cambios: { numero, neto, aprobada: aprueba, ...(presupuesto ? { excedePresupuesto: presupuesto.excede, control: presupuesto.control } : {}) }, ip: s.ip });
+    return this.obtenerEn(q, o.id);
   }
 
   /**

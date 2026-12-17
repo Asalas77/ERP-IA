@@ -10,7 +10,7 @@ import { tienePermiso } from '../permisos/catalogo';
 import { contabilizar } from '../contabilidad/automaticos';
 import { FacturacionService } from '../facturacion/facturacion.service';
 import { tipoDte } from '../facturacion/mapeo';
-import { registrarMovimiento } from '../stock/movimientos';
+import { descontarVenta } from '../produccion/consumo-venta';
 import { LineaPreparada, LineaSchema, prepararLineas, PreciosCotizados, siguiente, totalesDe, validarCliente } from './lineas';
 
 export const VentaSchema = z.object({
@@ -144,13 +144,12 @@ export class VentasService {
           s.tenantId, d.id, p.medio, p.monto, recibido, recibido === null ? null : recibido - p.monto, p.referencia ?? null,
         ]);
       }
-      for (const l of lineas) {
-        if (l.producto.tipo === 'servicio') continue;
-        await registrarMovimiento(q, {
-          tenantId: s.tenantId, productoId: l.productoId, sucursalId: turno.sucursal_id, tipo: 'venta', cantidad: -l.cantidad,
-          motivo: `Venta ${numero}`, usuarioId: s.usuarioId, origen: { tipo: 'venta', id: d.id },
-        });
-      }
+      // Hito C8.2: un plato con receta de venta descuenta sus insumos; lo demás, su propio stock como siempre.
+      await descontarVenta(
+        q,
+        { tenantId: s.tenantId, sucursalId: turno.sucursal_id, ventaId: d.id, motivo: `Venta ${numero}`, usuarioId: s.usuarioId },
+        lineas.map((l, i) => ({ linea: i + 1, productoId: l.productoId, tipo: l.producto.tipo, cantidad: l.cantidad, modificadores: l.opciones.map((o) => o.id) })),
+      );
       if (pedido !== null) await this.crearComandas(q, s.tenantId, d.id, turno.sucursal_id, pedido, lineas);
       if (d.cotizacionId) await q(`UPDATE cotizaciones SET estado = 'vendida', venta_id = $2 WHERE id = $1`, [d.cotizacionId, d.id]);
       // La factura tiene su propio asiento; las boletas se contabilizan resumidas al cerrar el turno.

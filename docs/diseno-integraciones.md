@@ -243,6 +243,11 @@ Los errores de integración aparecen en las alertas, como hoy las de documentos 
 - La importación masiva de productos no envía un evento por producto: los otros sistemas los leen con `GET /productos?desde=` y la cuadratura nocturna.
 - Los secretos de las conexiones se cifran con `FACTURACION_MASTER_KEY`.
 
+**Documentación para otros sistemas:**
+- La guía para desarrolladores está en `docs/integraciones/guia-api.md`; ejemplos probados en `docs/integraciones/ejemplos/`.
+- La especificación OpenAPI propia de `/api/integracion/v1` está en `docs/integraciones/openapi-integracion.json`, con respuestas, errores, permisos y el catálogo de eventos (`x-webhooks`). Con la API corriendo, también en `/api/integracion/docs`.
+- La prueba `documentacion-integracion` falla si la especificación, los permisos o el catálogo de eventos se desfasan del código, y comprueba el vector de firma de la guía. Se regenera con `npm run docs:integracion`.
+
 ## 10. Decisiones
 
 Tomadas por el usuario:
@@ -252,6 +257,11 @@ Tomadas por el usuario:
 - 2026-12-08: los sistemas no necesariamente corren en la misma red; se comunican por internet (punto 9 de la sección 2).
 - 2026-12-08: una empresa puede usar los otros sistemas sin ERP-IA; las integraciones son opcionales por empresa y por par de sistemas (punto 10 de la sección 2).
 - 2026-12-08: el servicio Identidad es una app NestJS propia sobre `oidc-provider` (sección 3).
+- 2026-12-17: las integraciones usan API REST más webhooks firmados, entregados desde el outbox. No se usa un broker de mensajes por ahora.
+  - **Por qué:** son pocos sistemas y pocos eventos por empresa, y cada sistema corre por su cuenta en internet. Un broker sería un servicio más que operar y asegurar; los webhooks con outbox ya dan entrega garantizada, reintentos, idempotencia y cuadratura.
+  - **Cuándo revisarlo:** si crecen el volumen o la cantidad de consumidores de un mismo evento (por ejemplo BI, e-commerce o varios sistemas propios), o si se necesita repetir eventos antiguos.
+  - **Qué se usaría:** RabbitMQ o una cola administrada en la nube; no Kafka, que conviene para flujos de eventos masivos.
+  - **Cómo se cambiaría:** el outbox desacopla el hecho de su transporte. Bastaría con agregar un publicador hacia la cola, manteniendo el mismo sobre de evento versionado (`id`, `evento`, `empresa`, `creadoEn`, `datos`).
 
 Abiertas:
 1. ¿En qué dominio vive Identidad (por ejemplo `cuenta.<dominio>`)? ¿Los cuatro sistemas comparten dominio raíz? Define cookies y el cierre de sesión global.

@@ -6,6 +6,7 @@ import { DbService } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { contabilizar } from '../contabilidad/automaticos';
 import { FacturacionService } from '../facturacion/facturacion.service';
+import { devolverInsumos } from '../produccion/consumo-venta';
 import { registrarMovimiento } from '../stock/movimientos';
 import { VentasService } from './ventas.service';
 
@@ -111,10 +112,18 @@ export class DevolucionesService {
           s.tenantId, d.id, l.linea, l.cantidad, modo === 'factura' ? totales.lineas[i].neto : totales.lineas[i].total,
         ]);
         if (d.reingresaStock && l.venta.tipo !== 'servicio') {
-          await registrarMovimiento(q, {
-            tenantId: s.tenantId, productoId: l.venta.producto_id, sucursalId: venta.sucursal_id, tipo: 'devolucion', cantidad: l.cantidad,
-            motivo: `Devolución venta ${venta.numero}`, usuarioId: s.usuarioId, origen: { tipo: 'devolucion', id: d.id },
-          });
+          // Hito C8.2: un plato con receta reingresa los insumos que descontó, con el costo de la venta.
+          const conReceta = await devolverInsumos(
+            q,
+            { tenantId: s.tenantId, sucursalId: venta.sucursal_id, ventaId, devolucionId: d.id, motivo: `Devolución venta ${venta.numero}`, usuarioId: s.usuarioId },
+            { linea: l.linea, cantidadVendida: Number(l.venta.cantidad), cantidadDevuelta: l.cantidad },
+          );
+          if (!conReceta) {
+            await registrarMovimiento(q, {
+              tenantId: s.tenantId, productoId: l.venta.producto_id, sucursalId: venta.sucursal_id, tipo: 'devolucion', cantidad: l.cantidad,
+              motivo: `Devolución venta ${venta.numero}`, usuarioId: s.usuarioId, origen: { tipo: 'devolucion', id: d.id },
+            });
+          }
         }
       }
       if (turnoId) {

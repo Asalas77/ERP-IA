@@ -162,9 +162,11 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         }
       : undefined;
   const grilla = useMemo(
-    () => catalogo.productos.filter((p) => !categoria || p.categoria?.id === categoria).slice(0, 30),
+    // Los productos a $0 (insumos de cocina, por ejemplo) no van en la grilla: se siguen encontrando con el buscador.
+    () => catalogo.productos.filter((p) => p.precio > 0 && (!categoria || p.categoria?.id === categoria)).slice(0, 30),
     [catalogo.productos, categoria],
   );
+  const categoriasConVenta = useMemo(() => new Set(catalogo.productos.filter((p) => p.precio > 0).map((p) => p.categoria?.id)), [catalogo.productos]);
 
   const enfocar = () => setTimeout(() => buscador.current?.focus(), 0);
   const avisar = (mensaje: string) => {
@@ -484,7 +486,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
           </div>
           <div className="pos-categorias">
             <button className={!categoria ? 'activo' : ''} onClick={() => setCategoria('')}>Todos</button>
-            {categorias.data?.filter((c) => c.activa && c.productos > 0).map((c) => (
+            {categorias.data?.filter((c) => c.activa && c.productos > 0 && categoriasConVenta.has(c.id)).map((c) => (
               <button key={c.id} className={categoria === c.id ? 'activo' : ''} onClick={() => setCategoria(c.id)}>{c.nombre}</button>
             ))}
           </div>

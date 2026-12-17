@@ -192,7 +192,7 @@ export default function Margen() {
                           <tr key={p.productoId} className={negativo ? 'fila-negativa' : undefined}>
                             <td>
                               <Link to={`/productos/${p.productoId}`}>{p.nombre}</Link>
-                              <div className="tenue chico">{[p.sku, p.categoria].filter(Boolean).join(' · ')}</div>
+                              <div className="tenue chico">{[p.sku, p.categoria, p.conReceta ? 'costo por receta' : null].filter(Boolean).join(' · ')}</div>
                               {negativo && <span className="insignia peligro">Margen negativo</span>}
                             </td>
                             <td className="numero">{p.unidades.toLocaleString('es-CL', { maximumFractionDigits: 3 })}</td>

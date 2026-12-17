@@ -114,12 +114,16 @@ export interface Producto {
   codigosBarra: string[];
   gruposModificadores: string[];
   stock: number | null;
+  /** Tiene receta vigente, de venta o de producción (C8.2). */
+  conReceta?: boolean;
 }
 
 export interface ProductoDetalle extends Producto {
   stockPorSucursal: { sucursal: { id: string; nombre: string; activa: boolean }; cantidad: number }[];
   envase: { id: string; nombre: string | null } | null;
   productoBase: { id: string; nombre: string | null } | null;
+  /** Receta vigente (C8.2); los costos vienen null si quien consulta no ve costos. */
+  receta?: { modo: 'venta' | 'produccion'; costoEstandar: number | null; costoActual: number | null } | null;
 }
 
 export interface Movimiento {
@@ -132,6 +136,8 @@ export interface Movimiento {
   creadoEn: string;
   sucursal: { id: string; nombre: string };
   usuario: string | null;
+  /** El plato vendido que originó el consumo de este insumo (C8.2). */
+  productoVenta?: { id: string; nombre: string } | null;
 }
 
 export interface AlertaStock {

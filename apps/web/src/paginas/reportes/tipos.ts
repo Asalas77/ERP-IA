@@ -72,6 +72,8 @@ export interface MargenProducto {
   participacionVenta: number | null; // % de la venta total, 1 decimal
   participacionMargen: number | null; // % del margen total, 1 decimal (null si el margen total es ≤ 0)
   alerta: 'margen_negativo' | null;
+  /** Plato con receta de venta vigente: el costo es la suma de los insumos descontados al venderlo (C8.2). */
+  conReceta?: boolean;
 }
 
 export interface MargenCategoria {

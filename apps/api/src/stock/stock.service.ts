@@ -52,7 +52,7 @@ export class StockService {
         motivo = motivo ?? 'Toma de inventario';
         if (cantidad === 0) return { sinCambios: true, saldo: d.cantidad };
       }
-      const { id: movimientoId, ...r } = await registrarMovimiento(q, {
+      const { id: movimientoId, costoUnitario: _costo, ...r } = await registrarMovimiento(q, {
         tenantId: s.tenantId, productoId: d.productoId, sucursalId: d.sucursalId, tipo, cantidad,
         costoUnitario: d.costoUnitario, motivo, usuarioId: s.usuarioId,
       });
@@ -70,13 +70,14 @@ export class StockService {
     const filas = await this.db.tx(s.tenantId, (q) =>
       q<{
         id: string; tipo: string; cantidad: string; saldo: string; costo_unitario: string; motivo: string | null;
-        creado_en: Date; sucursal_id: string; sucursal: string; usuario: string | null;
+        creado_en: Date; sucursal_id: string; sucursal: string; usuario: string | null; producto_venta_id: string | null; producto_venta: string | null;
       }>(
         `SELECT m.id, m.tipo, m.cantidad, m.saldo, m.costo_unitario, m.motivo, m.creado_en, m.sucursal_id,
-                su.nombre AS sucursal, u.nombre AS usuario
+                su.nombre AS sucursal, u.nombre AS usuario, m.producto_venta_id, pv.nombre AS producto_venta
            FROM movimientos_stock m
            JOIN sucursales su ON su.id = m.sucursal_id
            LEFT JOIN usuarios u ON u.id = m.usuario_id
+           LEFT JOIN productos pv ON pv.id = m.producto_venta_id
           WHERE m.producto_id = $1
             AND ($2::uuid IS NULL OR m.sucursal_id = $2::uuid)
             AND ($3::bigint IS NULL OR m.id < $3::bigint)
@@ -88,6 +89,7 @@ export class StockService {
     const datos = filas.slice(0, filtro.limite).map((f) => ({
       id: String(f.id), tipo: f.tipo, cantidad: Number(f.cantidad), saldo: Number(f.saldo), costoUnitario: Number(f.costo_unitario),
       motivo: f.motivo, creadoEn: f.creado_en, sucursal: { id: f.sucursal_id, nombre: f.sucursal }, usuario: f.usuario,
+      productoVenta: f.producto_venta_id ? { id: f.producto_venta_id, nombre: f.producto_venta! } : null,
     }));
     return { datos, siguiente: filas.length > filtro.limite ? datos[datos.length - 1].id : null };
   }
@@ -99,6 +101,8 @@ export class StockService {
         `SELECT p.id, p.sku, p.nombre, p.unidad, p.stock_minimo, COALESCE(sum(s.cantidad), 0) AS stock
            FROM productos p LEFT JOIN stock s ON s.producto_id = p.id
           WHERE p.activo AND p.tipo IN ('simple', 'pesable') AND p.stock_minimo > 0
+            -- Hito C8.2: un plato con receta de venta no lleva stock propio.
+            AND NOT EXISTS (SELECT 1 FROM recetas r WHERE r.producto_id = p.id AND r.vigente AND r.modo = 'venta')
           GROUP BY p.id
          HAVING COALESCE(sum(s.cantidad), 0) < p.stock_minimo
           ORDER BY COALESCE(sum(s.cantidad), 0) / p.stock_minimo, p.nombre

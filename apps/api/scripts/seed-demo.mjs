@@ -66,10 +66,12 @@ const PRODUCTOS_FERRETERIA = [
   ['Llave de paso 1/2"', 'Gasfitería', 6490, '7802222000069', 'simple', 'UN', 12, { ubicacion: 'Pasillo 5' }],
 ];
 
-// Restaurante: [nombre, categoría, precio, grupos de modificadores]. Son servicios: no llevan stock.
+// Restaurante: [nombre, categoría, precio, grupos de modificadores]. Son servicios (no llevan stock), salvo los platos
+// con receta (RECETAS_RESTAURANTE), que son productos simples: al venderlos se descuentan sus insumos.
 const PRODUCTOS_RESTAURANTE = [
   ['Hamburguesa clásica', 'Platos', 7990, ['Punto de la carne', 'Agregados', 'Sin']],
   ['Lomo a lo pobre', 'Platos', 11990, ['Punto de la carne']],
+  ['Completo italiano', 'Platos', 3990, ['Agregados', 'Sin']],
   ['Chorrillana para dos', 'Platos', 14990, ['Sin']],
   ['Ensalada César', 'Platos', 6490, ['Agregados']],
   ['Limonada menta jengibre', 'Bebidas', 2990, []],
@@ -77,6 +79,41 @@ const PRODUCTOS_RESTAURANTE = [
   ['Schop 500 cc', 'Bebidas', 3490, []],
   ['Pie de limón', 'Postres', 3290, []],
   ['Leche asada', 'Postres', 2990, []],
+];
+
+// Insumos del restaurante (hito C8.2): [nombre, tipo, unidad, costo neto, stock inicial]. El pebre se elabora.
+const INSUMOS_RESTAURANTE = [
+  ['Lomo vetado', 'pesable', 'KG', 14000, 10],
+  ['Carne molida', 'pesable', 'KG', 7500, 8],
+  ['Papas', 'pesable', 'KG', 900, 30],
+  ['Huevo', 'simple', 'UN', 180, 120],
+  ['Cebolla', 'pesable', 'KG', 900, 15],
+  ['Tomate', 'pesable', 'KG', 1500, 15],
+  ['Palta', 'pesable', 'KG', 5500, 8],
+  ['Cilantro', 'pesable', 'KG', 4000, 2],
+  ['Aceite vegetal', 'pesable', 'LT', 2200, 20],
+  ['Mayonesa', 'pesable', 'KG', 3500, 5],
+  ['Queso laminado', 'pesable', 'KG', 9000, 4],
+  ['Pan de completo', 'simple', 'UN', 160, 100],
+  ['Vienesa', 'simple', 'UN', 250, 100],
+  ['Pan de hamburguesa', 'simple', 'UN', 250, 60],
+  ['Pebre', 'simple', 'KG', 0, 0],
+];
+
+// Recetas (hito C8.2): [producto, modo, rendimiento, [[insumo, cantidad, merma %]]]. Primero el pebre, que usan los platos.
+const RECETAS_RESTAURANTE = [
+  ['Pebre', 'produccion', 5, [['Tomate', 3, 10], ['Cebolla', 1.5, 10], ['Cilantro', 0.2, 25], ['Aceite vegetal', 0.3, 0]]],
+  ['Lomo a lo pobre', 'venta', 1, [['Lomo vetado', 0.25, 10], ['Papas', 0.3, 20], ['Huevo', 2, 0], ['Cebolla', 0.15, 10], ['Aceite vegetal', 0.1, 0]]],
+  ['Completo italiano', 'venta', 1, [['Pan de completo', 1, 0], ['Vienesa', 1, 0], ['Palta', 0.06, 30], ['Tomate', 0.04, 10], ['Mayonesa', 0.02, 0], ['Pebre', 0.02, 0]]],
+  ['Hamburguesa clásica', 'venta', 1, [['Pan de hamburguesa', 1, 0], ['Carne molida', 0.18, 5], ['Queso laminado', 0.03, 0], ['Tomate', 0.03, 10], ['Pebre', 0.02, 0]]],
+];
+
+// Lo que agregan (+) o quitan (−) los modificadores por plato vendido: [opción, insumo, cantidad].
+const MODIFICADORES_INSUMOS = [
+  ['Palta', 'Palta', 0.05],
+  ['Extra queso', 'Queso laminado', 0.03],
+  ['Sin tomate', 'Tomate', -0.03],
+  ['Sin mayonesa', 'Mayonesa', -0.02],
 ];
 
 // Datos del emisor para conectar la facturación con la API_SII simulada (npm run api-sii:simulada).
@@ -149,6 +186,81 @@ async function empresaDe(token, datos) {
 
 const sinProductos = async (token) => exigir(await llamar('GET', '/productos?limite=1', { token }), 200, 'Productos').total === 0;
 
+/**
+ * Recetas del restaurante (hito C8.2), idempotente: crea los insumos y los platos que falten, pasa a producto simple los
+ * platos con receta que eran servicios (no tienen movimientos), guarda las recetas que no existan, los insumos de los
+ * modificadores y una orden de producción de pebre terminada, si todavía no hay órdenes.
+ */
+async function cargarRecetas(token) {
+  const productos = async () =>
+    new Map(exigir(await llamar('GET', '/productos?limite=200&incluirInactivos=true', { token }), 200, 'Productos').datos.map((p) => [p.nombre, p]));
+  const categorias = exigir(await llamar('GET', '/categorias', { token }), 200, 'Categorías');
+  const grupos = exigir(await llamar('GET', '/modificadores', { token }), 200, 'Modificadores');
+  let porNombre = await productos();
+
+  const faltantes = INSUMOS_RESTAURANTE.filter(([nombre]) => !porNombre.has(nombre));
+  if (faltantes.length) {
+    const insumos = categorias.find((c) => c.nombre === 'Insumos')?.id;
+    const sucursales = exigir(await llamar('GET', '/sucursales', { token }), 200, 'Sucursales');
+    for (const [nombre, tipo, unidad, costo, stock] of faltantes) {
+      const p = exigir(
+        await llamar('POST', '/productos', { token, cuerpo: { nombre, categoriaId: insumos, precio: 0, tipo, unidad, costo, stockMinimo: Math.ceil(stock / 5) } }),
+        201,
+        `Insumo ${nombre}`,
+      );
+      for (const sucursal of stock ? sucursales : []) {
+        const cuerpo = { productoId: p.id, sucursalId: sucursal.id, tipo: 'ingreso', cantidad: stock, costoUnitario: costo };
+        exigir(await llamar('POST', '/stock/movimientos', { token, cuerpo }), 201, `Stock de ${nombre}`);
+      }
+    }
+  }
+  // Platos con receta: simples (un servicio no tiene receta). Los que falten se crean.
+  for (const [nombre, modo] of RECETAS_RESTAURANTE) {
+    if (modo !== 'venta') continue;
+    const plato = porNombre.get(nombre);
+    if (plato?.tipo === 'servicio') exigir(await llamar('PATCH', `/productos/${plato.id}`, { token, cuerpo: { tipo: 'simple' } }), 200, `Plato ${nombre}`);
+    if (!plato) {
+      const [, categoria, precio, deGrupos] = PRODUCTOS_RESTAURANTE.find(([n]) => n === nombre);
+      const cuerpo = {
+        nombre, categoriaId: categorias.find((c) => c.nombre === categoria)?.id, precio, tipo: 'simple', unidad: 'UN',
+        gruposModificadores: deGrupos.map((g) => grupos.find((x) => x.nombre === g).id),
+      };
+      exigir(await llamar('POST', '/productos', { token, cuerpo }), 201, `Plato ${nombre}`);
+    }
+  }
+  porNombre = await productos();
+
+  let recetas = 0;
+  for (const [nombre, modo, rendimiento, insumos] of RECETAS_RESTAURANTE) {
+    const producto = porNombre.get(nombre);
+    if (exigir(await llamar('GET', `/recetas/${producto.id}`, { token }), 200, `Receta de ${nombre}`).receta) continue;
+    const cuerpo = { modo, rendimiento, insumos: insumos.map(([insumo, cantidad, mermaPct]) => ({ productoId: porNombre.get(insumo).id, cantidad, mermaPct })) };
+    exigir(await llamar('PUT', `/recetas/${producto.id}`, { token, cuerpo }), 200, `Receta de ${nombre}`);
+    recetas++;
+  }
+
+  const opciones = exigir(await llamar('GET', '/recetas/modificadores', { token }), 200, 'Modificadores con insumos');
+  for (const [opcion, insumo, cantidad] of MODIFICADORES_INSUMOS) {
+    const m = opciones.find((o) => o.nombre === opcion);
+    if (!m || m.insumos.length) continue;
+    const cuerpo = { insumos: [{ productoId: porNombre.get(insumo).id, cantidad }] };
+    exigir(await llamar('PUT', `/recetas/modificadores/${m.id}`, { token, cuerpo }), 200, `Insumos de ${opcion}`);
+  }
+
+  // Una orden de 5 kg de pebre, terminada con algo más de tomate y 4,8 kg producidos: deja pebre en stock y una variación.
+  let orden = 'ya había órdenes de producción';
+  if (!exigir(await llamar('GET', '/produccion/ordenes', { token }), 200, 'Órdenes de producción').length) {
+    const [sucursal] = exigir(await llamar('GET', '/sucursales', { token }), 200, 'Sucursales');
+    const pebre = porNombre.get('Pebre').id;
+    const o = exigir(await llamar('POST', '/produccion/ordenes', { token, cuerpo: { productoId: pebre, sucursalId: sucursal.id, cantidad: 5, nota: 'Pebre del día' } }), 201, 'Orden de pebre');
+    const tomate = o.consumos.find((c) => c.producto.nombre === 'Tomate');
+    const cuerpo = { cantidadProducida: 4.8, consumos: [{ productoId: tomate.producto.id, cantidadReal: Math.round(tomate.cantidadTeorica * 1.05 * 1000) / 1000 }] };
+    exigir(await llamar('POST', `/produccion/ordenes/${o.id}/terminar`, { token, cuerpo }), 200, 'Terminar la orden de pebre');
+    orden = 'una orden de pebre terminada';
+  }
+  return `${recetas} recetas nuevas, ${orden}`;
+}
+
 async function main() {
   const salud = await llamar('GET', '/salud').catch(() => null);
   if (salud?.estado !== 200) throw new Error(`La API no responde en ${API}. Iníciala con: npm run dev:api`);
@@ -197,7 +309,7 @@ async function main() {
   if (await sinProductos(restaurante.token)) {
     const grupos = exigir(await llamar('GET', '/modificadores', { token: restaurante.token }), 200, 'Modificadores');
     const lista = PRODUCTOS_RESTAURANTE.map(([nombre, categoria, precio, deGrupos]) => [
-      nombre, categoria, precio, null, 'servicio', 'UN', 0,
+      nombre, categoria, precio, null, RECETAS_RESTAURANTE.some(([n, modo]) => n === nombre && modo === 'venta') ? 'simple' : 'servicio', 'UN', 0,
       { gruposModificadores: deGrupos.map((g) => grupos.find((x) => x.nombre === g).id) },
     ]);
     await cargarProductos(restaurante.token, lista);
@@ -205,6 +317,7 @@ async function main() {
   } else {
     resumen.push('Restaurante Demo SpA (ya tenía productos)');
   }
+  resumen.push(`recetas del restaurante: ${await cargarRecetas(restaurante.token)}`);
 
   console.log(`Listo. Empresas: ${resumen.join('; ')}.`);
   console.log(`Usuarios: ${DUENA.email} (dueña) y ${CAJERO.email} (cajero del minimarket). La clave está en apps/api/scripts/seed-demo.mjs`);

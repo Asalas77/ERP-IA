@@ -7,6 +7,8 @@ import { Sesion } from '../comun/decoradores';
 import { productoIntegracion } from '../integracion/formas';
 import { OutboxService } from '../integracion/outbox.service';
 import { tienePermiso } from '../permisos/catalogo';
+import { redondear2 } from '../produccion/calculo';
+import { cargarCosteo, costoActual } from '../produccion/datos';
 import { agregarCodigos, CODIGO_BARRA, FilaProducto, formatearSku, siguienteSku, verificarCodigosLibres } from './productos.consultas';
 
 const CODIGOS_IMPUESTO = IMPUESTOS_ADICIONALES.map((i) => i.codigo as number);
@@ -115,6 +117,8 @@ export class ProductosService {
       codigosBarra: (f.codigos as string[] | null) ?? [],
       gruposModificadores: (f.grupos as string[] | null) ?? [],
       stock: f.tipo === 'servicio' || f.stock_total === undefined || f.stock_total === null ? null : Number(f.stock_total),
+      /** Hito C8.2: tiene receta vigente (de venta o de producción). */
+      conReceta: Boolean(f.con_receta),
     };
   }
 
@@ -136,6 +140,7 @@ export class ProductosService {
         `SELECT p.*, c.nombre AS categoria_nombre,
                 (SELECT array_agg(cb.codigo ORDER BY cb.codigo) FROM codigos_barra cb WHERE cb.producto_id = p.id) AS codigos,
                 (SELECT array_agg(pg.grupo_id ORDER BY pg.orden) FROM producto_grupos_modificadores pg WHERE pg.producto_id = p.id) AS grupos,
+                EXISTS (SELECT 1 FROM recetas r WHERE r.producto_id = p.id AND r.vigente) AS con_receta,
                 CASE WHEN p.tipo = 'pack'
                      THEN floor(COALESCE((SELECT sum(st.cantidad) FROM stock st WHERE st.producto_id = p.pack_de AND ($7::uuid IS NULL OR st.sucursal_id = $7::uuid)), 0) / p.pack_cantidad)
                      ELSE COALESCE((SELECT sum(st.cantidad) FROM stock st WHERE st.producto_id = p.id AND ($7::uuid IS NULL OR st.sucursal_id = $7::uuid)), 0) END AS stock_total
@@ -154,7 +159,8 @@ export class ProductosService {
       const [fila] = await q<FilaProducto & Record<string, unknown>>(
         `SELECT p.*, c.nombre AS categoria_nombre,
                 (SELECT array_agg(cb.codigo ORDER BY cb.codigo) FROM codigos_barra cb WHERE cb.producto_id = p.id) AS codigos,
-                (SELECT array_agg(pg.grupo_id ORDER BY pg.orden) FROM producto_grupos_modificadores pg WHERE pg.producto_id = p.id) AS grupos
+                (SELECT array_agg(pg.grupo_id ORDER BY pg.orden) FROM producto_grupos_modificadores pg WHERE pg.producto_id = p.id) AS grupos,
+                EXISTS (SELECT 1 FROM recetas r WHERE r.producto_id = p.id AND r.vigente) AS con_receta
            FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id WHERE p.id = $1`,
         [id],
       );
@@ -177,11 +183,19 @@ export class ProductosService {
         [fila.envase_id, fila.pack_de].filter(Boolean),
       ]);
       const nombreDe = (rid: string | null) => (rid ? (relacionados.find((r) => r.id === rid)?.nombre ?? null) : null);
+      // Hito C8.2: la receta vigente, con su costo estándar y el de hoy (los costos, solo para quien ve costos).
+      let receta: { modo: 'venta' | 'produccion'; costoEstandar: number | null; costoActual: number | null } | null = null;
+      if (fila.con_receta) {
+        const costeo = await cargarCosteo(q);
+        const r = costeo.recetas.get(id)!;
+        receta = { modo: r.modo, costoEstandar: veCostos(s) ? redondear2(r.costoEstandar) : null, costoActual: veCostos(s) ? redondear2(costoActual(costeo, id)) : null };
+      }
       return {
         ...this.aRespuesta({ ...fila, stock_total: total }, s),
         stockPorSucursal: fila.tipo === 'servicio' ? [] : stock,
         envase: fila.envase_id ? { id: fila.envase_id, nombre: nombreDe(fila.envase_id) } : null,
         productoBase: fila.pack_de ? { id: fila.pack_de, nombre: nombreDe(fila.pack_de) } : null,
+        receta,
       };
     });
   }
@@ -228,6 +242,13 @@ export class ProductosService {
         if (mov) throw new BadRequestException('El producto ya tiene movimientos de stock: no se puede cambiar su tipo ni su unidad');
         const [esBase] = await q(`SELECT 1 FROM productos WHERE pack_de = $1 LIMIT 1`, [id]);
         if (esBase && (tipo === 'pack' || tipo === 'servicio')) throw new BadRequestException('Otros packs usan este producto como base');
+      }
+      if (tipo !== antes.tipo && (tipo === 'pack' || tipo === 'servicio')) {
+        // Hito C8.2: un pack o un servicio no tiene receta, y un servicio no es insumo.
+        const [conReceta] = await q(`SELECT 1 FROM recetas WHERE producto_id = $1 AND vigente`, [id]);
+        if (conReceta) throw new BadRequestException('El producto tiene una receta vigente: desactívala antes de cambiarlo a pack o servicio');
+        const [insumo] = await q(`SELECT 1 FROM receta_insumos i JOIN recetas r ON r.id = i.receta_id WHERE i.producto_id = $1 AND r.vigente LIMIT 1`, [id]);
+        if (insumo && tipo === 'servicio') throw new BadRequestException('El producto es insumo de una receta vigente: un servicio no puede ser insumo');
       }
       await this.validarReglas(q, {
         id, tipo, unidad: d.unidad ?? antes.unidad, pack_de: packDe, pack_cantidad: packCantidad === null ? null : String(packCantidad),

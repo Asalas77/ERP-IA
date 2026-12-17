@@ -1,0 +1,122 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { normalizarRut } from '@erpia/dominio';
+import { z } from 'zod';
+import { DbService } from '../comun/db.service';
+import { Sesion } from '../comun/decoradores';
+import { hoyEnChile } from '../comun/fechas';
+import { OrdenesService } from '../compras/ordenes.service';
+import { agruparPorProveedor, redondear2, redondear3, sugerirCompra } from './calculo';
+
+export const ComprasSugeridasSchema = z.object({
+  sucursalId: z.string().uuid().optional(),
+  dias: z.coerce.number().int().min(1).max(120).default(14),
+  historico: z.coerce.number().int().min(7).max(365).default(28),
+});
+
+export const CrearOrdenesSugeridasSchema = z.object({
+  sucursalId: z.string().uuid(),
+  lineas: z
+    .array(z.object({ productoId: z.string().uuid(), proveedorId: z.string().uuid(), cantidad: z.number().positive().max(1e9), costoUnitario: z.number().min(0).max(1e10) }))
+    .min(1)
+    .max(300),
+});
+
+/** Cantidad en la unidad del producto base: una línea de un pack cuenta sus unidades. */
+const EN_BASE = `CASE WHEN lp.tipo = 'pack' THEN lp.pack_cantidad ELSE 1 END`;
+
+/**
+ * Compras sugeridas desde el consumo (MRP simple, hito C8.2): por cada producto comprable, el consumo diario del
+ * histórico, lo comprometido en producción, lo que viene en camino y el stock mínimo dan la necesidad para los días de
+ * cobertura pedidos. Las órdenes se crean como cualquier orden de compra (aprobación y presupuesto de C8.1).
+ */
+@Injectable()
+export class ComprasSugeridasService {
+  constructor(
+    private readonly db: DbService,
+    private readonly ordenes: OrdenesService,
+  ) {}
+
+  sugerir(s: Sesion, f: z.infer<typeof ComprasSugeridasSchema>) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const sucursal = f.sucursalId ?? null;
+      const filas = await q<{
+        id: string; sku: string; nombre: string; unidad: string; tipo: string; stock_minimo: string; costo_promedio: string; stock: string; salidas: string;
+        comprometido: string; en_camino: string;
+      }>(
+        `SELECT p.id, p.sku, p.nombre, p.unidad, p.tipo, p.stock_minimo, p.costo_promedio,
+                COALESCE((SELECT sum(st.cantidad) FROM stock st WHERE st.producto_id = p.id AND ($1::uuid IS NULL OR st.sucursal_id = $1)), 0) AS stock,
+                COALESCE((SELECT sum(-m.cantidad) FROM movimientos_stock m
+                           WHERE m.producto_id = p.id AND m.tipo IN ('venta', 'devolucion', 'produccion_consumo', 'merma') AND ($1::uuid IS NULL OR m.sucursal_id = $1)
+                             AND (m.creado_en AT TIME ZONE 'America/Santiago')::date > $2::date - $3::int), 0) AS salidas,
+                COALESCE((SELECT sum(c.cantidad_teorica * ${EN_BASE}) FROM orden_produccion_consumos c JOIN ordenes_produccion o ON o.id = c.orden_id
+                            JOIN productos lp ON lp.id = c.producto_id
+                           WHERE (c.producto_id = p.id OR lp.pack_de = p.id) AND o.estado IN ('planificada', 'en_proceso') AND ($1::uuid IS NULL OR o.sucursal_id = $1)), 0) AS comprometido,
+                COALESCE((SELECT sum(greatest(l.cantidad - l.recibida, 0) * ${EN_BASE}) FROM orden_compra_lineas l JOIN ordenes_compra o ON o.id = l.orden_compra_id
+                            JOIN productos lp ON lp.id = l.producto_id
+                           WHERE (l.producto_id = p.id OR lp.pack_de = p.id) AND o.estado IN ('aprobada', 'recibida_parcial') AND ($1::uuid IS NULL OR o.sucursal_id = $1)), 0) AS en_camino
+           FROM productos p
+          WHERE p.activo AND p.tipo IN ('simple', 'pesable') AND NOT EXISTS (SELECT 1 FROM recetas r WHERE r.producto_id = p.id AND r.vigente)`,
+        [sucursal, hoyEnChile(), f.historico],
+      );
+      // Proveedor y costo de la última recepción o compra de cada producto (el kardex ya está en la unidad base).
+      const ultimas = new Map(
+        (
+          await q<{ producto_id: string; costo_unitario: string; proveedor_id: string; razon_social: string; rut: number | null; dv: string | null }>(
+            `SELECT DISTINCT ON (m.producto_id) m.producto_id, m.costo_unitario, pr.id AS proveedor_id, pr.razon_social, pr.rut, pr.dv
+               FROM movimientos_stock m
+               LEFT JOIN recepciones r ON m.origen_tipo = 'recepcion' AND r.id = m.origen_id
+               LEFT JOIN compras c ON m.origen_tipo = 'compra' AND c.id = m.origen_id
+               JOIN proveedores pr ON pr.id = COALESCE(r.proveedor_id, c.proveedor_id)
+              WHERE m.tipo = 'ingreso' AND m.origen_tipo IN ('recepcion', 'compra') AND m.producto_id = ANY($1::uuid[])
+              ORDER BY m.producto_id, m.id DESC`,
+            [filas.map((p) => p.id)],
+          )
+        ).map((u) => [u.producto_id, u]),
+      );
+      const sugeridas = filas
+        .map((p) => {
+          const u = ultimas.get(p.id);
+          const costoUnitario = redondear2(Number(u?.costo_unitario ?? p.costo_promedio));
+          const datos = {
+            unidad: p.unidad, stock: Number(p.stock), stockMinimo: Number(p.stock_minimo), salidas: Number(p.salidas), comprometido: redondear3(Number(p.comprometido)),
+            enCamino: redondear3(Number(p.en_camino)), costoUnitario,
+          };
+          const r = sugerirCompra(datos, f.dias, f.historico);
+          return {
+            producto: { id: p.id, sku: p.sku, nombre: p.nombre, unidad: p.unidad, tipo: p.tipo },
+            nombre: p.nombre,
+            stock: redondear3(datos.stock), stockMinimo: datos.stockMinimo, consumoDiario: r.consumoDiario, diasCobertura: r.diasCobertura,
+            comprometido: datos.comprometido, enCamino: datos.enCamino, necesidad: r.necesidad, sugerido: r.sugerido,
+            proveedor: u ? { id: u.proveedor_id, razonSocial: u.razon_social, rut: u.rut === null ? null : normalizarRut({ cuerpo: u.rut, dv: u.dv! }) } : null,
+            costoUnitario, costoEstimado: r.costoEstimado,
+          };
+        })
+        .filter((x) => x.sugerido > 0);
+      const grupos = agruparPorProveedor(sugeridas).map((g) => ({ ...g, filas: g.filas.map(({ nombre: _n, ...fila }) => fila) }));
+      return { sucursalId: sucursal, dias: f.dias, historico: f.historico, grupos, total: grupos.reduce((t, g) => t + g.total, 0) };
+    });
+  }
+
+  /** Una orden de compra por proveedor, en una transacción: si una falla, no se crea ninguna. */
+  crearOrdenes(s: Sesion, d: z.infer<typeof CrearOrdenesSugeridasSchema>) {
+    const porProveedor = new Map<string, z.infer<typeof CrearOrdenesSugeridasSchema>['lineas']>();
+    for (const l of d.lineas) {
+      const lineas = porProveedor.get(l.proveedorId) ?? [];
+      if (lineas.some((x) => x.productoId === l.productoId)) throw new BadRequestException('Hay un producto repetido para el mismo proveedor');
+      lineas.push(l);
+      porProveedor.set(l.proveedorId, lineas);
+    }
+    return this.db.tx(s.tenantId, async (q) => {
+      const ordenes = [];
+      for (const [proveedorId, lineas] of porProveedor) {
+        ordenes.push(
+          await this.ordenes.crearEn(q, s, {
+            proveedorId, sucursalId: d.sucursalId, nota: 'Compra sugerida desde el consumo',
+            lineas: lineas.map((l) => ({ productoId: l.productoId, cantidad: l.cantidad, costoUnitario: l.costoUnitario })),
+          }),
+        );
+      }
+      return { ordenes };
+    });
+  }
+}

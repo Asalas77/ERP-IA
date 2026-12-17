@@ -12,6 +12,7 @@
     "build": "npm run build -w @erpia/dominio && npm run build -w @erpia/api && npm run build -w @erpia/web",
     "migrate": "npm run migrate -w @erpia/api",
     "seed:demo": "node apps/api/scripts/seed-demo.mjs",
+    "docs:integracion": "node apps/api/scripts/docs-integracion.mjs",
     "db:up": "docker compose up -d db",
     "lint": "eslint .",
     "typecheck": "npm run build -w @erpia/dominio && npm run typecheck -w @erpia/api && npm run typecheck -w @erpia/web",

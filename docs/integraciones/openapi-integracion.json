@@ -1,0 +1,3274 @@
+{
+  "openapi": "3.0.0",
+  "paths": {
+    "/api/integracion/v1/ping": {
+      "get": {
+        "operationId": "IntegracionController_ping",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Correcto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "sistema": {
+                      "type": "string",
+                      "enum": [
+                        "erpia"
+                      ]
+                    },
+                    "empresa": {
+                      "type": "object",
+                      "properties": {
+                        "rut": {
+                          "type": "string"
+                        },
+                        "razonSocial": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "rut",
+                        "razonSocial"
+                      ],
+                      "additionalProperties": false
+                    },
+                    "llave": {
+                      "type": "object",
+                      "properties": {
+                        "nombre": {
+                          "type": "string"
+                        },
+                        "permisos": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "required": [
+                        "nombre",
+                        "permisos"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "ok",
+                    "sistema",
+                    "empresa",
+                    "llave"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta la llave, no es válida o fue revocada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "La llave no tiene el permiso, o la IP no está permitida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Límite de peticiones por minuto de la llave; espera los segundos de Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Probar la llave: devuelve la empresa y los permisos",
+        "tags": [
+          "Integraciones"
+        ],
+        "x-acceso": {
+          "tipo": "integracion",
+          "permisos": []
+        },
+        "security": [
+          {
+            "llave": []
+          }
+        ],
+        "description": "Exige llave de integración."
+      }
+    },
+    "/api/integracion/v1/empresa": {
+      "get": {
+        "operationId": "IntegracionController_empresa",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Correcto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "rut": {
+                      "type": "string"
+                    },
+                    "razonSocial": {
+                      "type": "string"
+                    },
+                    "giro": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "direccion": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "comuna": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "ciudad": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "rubro": {
+                      "type": "string",
+                      "description": "minimarket, ferreteria, restaurante o comercio"
+                    }
+                  },
+                  "required": [
+                    "rut",
+                    "razonSocial",
+                    "giro",
+                    "direccion",
+                    "comuna",
+                    "ciudad",
+                    "rubro"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta la llave, no es válida o fue revocada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "La llave no tiene el permiso, o la IP no está permitida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Límite de peticiones por minuto de la llave; espera los segundos de Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Datos de la empresa de la llave",
+        "tags": [
+          "Integraciones"
+        ],
+        "x-acceso": {
+          "tipo": "integracion",
+          "permisos": [
+            "empresa.leer"
+          ]
+        },
+        "security": [
+          {
+            "llave": []
+          }
+        ],
+        "description": "Exige llave de integración con el permiso `empresa.leer`."
+      }
+    },
+    "/api/integracion/v1/sucursales": {
+      "get": {
+        "operationId": "IntegracionController_sucursales",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Correcto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "datos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "nombre": {
+                            "type": "string"
+                          },
+                          "direccion": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "activa": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "nombre",
+                          "direccion",
+                          "activa"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "datos"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta la llave, no es válida o fue revocada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "La llave no tiene el permiso, o la IP no está permitida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Límite de peticiones por minuto de la llave; espera los segundos de Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Sucursales de la empresa",
+        "tags": [
+          "Integraciones"
+        ],
+        "x-acceso": {
+          "tipo": "integracion",
+          "permisos": [
+            "sucursales.leer"
+          ]
+        },
+        "security": [
+          {
+            "llave": []
+          }
+        ],
+        "description": "Exige llave de integración con el permiso `sucursales.leer`."
+      }
+    },
+    "/api/integracion/v1/clientes": {
+      "get": {
+        "operationId": "IntegracionController_clientes",
+        "parameters": [
+          {
+            "name": "desde",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limite",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "datos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "description": "Id del cliente en ERP-IA"
+                          },
+                          "rut": {
+                            "type": "string",
+                            "nullable": true,
+                            "description": "RUT con puntos y guion (12.345.678-5); null en clientes extranjeros"
+                          },
+                          "razonSocial": {
+                            "type": "string"
+                          },
+                          "giro": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "direccion": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "comuna": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "ciudad": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "email": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "telefono": {
+                            "type": "string",
+                            "nullable": true
+                          },
+                          "actualizadoEn": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "Fecha y hora ISO 8601 en UTC"
+                          },
+                          "externos": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "sistema": {
+                                  "type": "string"
+                                },
+                                "externoId": {
+                                  "type": "string"
+                                }
+                              },
+                              "required": [
+                                "sistema",
+                                "externoId"
+                              ],
+                              "additionalProperties": false
+                            },
+                            "description": "Ids del mismo cliente en otros sistemas"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "rut",
+                          "razonSocial",
+                          "giro",
+                          "direccion",
+                          "comuna",
+                          "ciudad",
+                          "email",
+                          "telefono",
+                          "actualizadoEn",
+                          "externos"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "siguiente": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Cursor de la página siguiente; null en la última"
+                    }
+                  },
+                  "required": [
+                    "datos",
+                    "siguiente"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta la llave, no es válida o fue revocada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "La llave no tiene el permiso, o la IP no está permitida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Límite de peticiones por minuto de la llave; espera los segundos de Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Clientes, por fecha de actualización y con cursor (sincronización incremental)",
+        "tags": [
+          "Integraciones"
+        ],
+        "x-acceso": {
+          "tipo": "integracion",
+          "permisos": [
+            "clientes.leer"
+          ]
+        },
+        "security": [
+          {
+            "llave": []
+          }
+        ],
+        "description": "Exige llave de integración con el permiso `clientes.leer`."
+      }
+    },
+    "/api/integracion/v1/clientes/por-rut/{rut}": {
+      "get": {
+        "operationId": "IntegracionController_clientePorRut",
+        "parameters": [
+          {
+            "name": "rut",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Id del cliente en ERP-IA"
+                    },
+                    "rut": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "RUT con puntos y guion (12.345.678-5); null en clientes extranjeros"
+                    },
+                    "razonSocial": {
+                      "type": "string"
+                    },
+                    "giro": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "direccion": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "comuna": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "ciudad": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "email": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "telefono": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "actualizadoEn": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Fecha y hora ISO 8601 en UTC"
+                    },
+                    "externos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "sistema": {
+                            "type": "string"
+                          },
+                          "externoId": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "sistema",
+                          "externoId"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Ids del mismo cliente en otros sistemas"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "rut",
+                    "razonSocial",
+                    "giro",
+                    "direccion",
+                    "comuna",
+                    "ciudad",
+                    "email",
+                    "telefono",
+                    "actualizadoEn",
+                    "externos"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta la llave, no es válida o fue revocada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "La llave no tiene el permiso, o la IP no está permitida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No hay un cliente con ese RUT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Límite de peticiones por minuto de la llave; espera los segundos de Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Un cliente por su RUT",
+        "tags": [
+          "Integraciones"
+        ],
+        "x-acceso": {
+          "tipo": "integracion",
+          "permisos": [
+            "clientes.leer"
+          ]
+        },
+        "security": [
+          {
+            "llave": []
+          }
+        ],
+        "description": "Exige llave de integración con el permiso `clientes.leer`."
+      },
+      "put": {
+        "operationId": "IntegracionController_guardarCliente",
+        "parameters": [
+          {
+            "name": "rut",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Obligatoria, hasta 200 caracteres. Repetirla devuelve la misma respuesta sin volver a aplicar; usarla en otra ruta da 409.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "razonSocial": {
+                    "type": "string",
+                    "minLength": 2,
+                    "maxLength": 100
+                  },
+                  "giro": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "nullable": true
+                  },
+                  "direccion": {
+                    "type": "string",
+                    "maxLength": 70,
+                    "nullable": true
+                  },
+                  "comuna": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "nullable": true
+                  },
+                  "ciudad": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "nullable": true
+                  },
+                  "email": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 80,
+                        "format": "email"
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          ""
+                        ]
+                      }
+                    ],
+                    "nullable": true
+                  },
+                  "telefono": {
+                    "type": "string",
+                    "maxLength": 20,
+                    "nullable": true
+                  },
+                  "externoId": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
+                  }
+                },
+                "required": [
+                  "razonSocial",
+                  "externoId"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Correcto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "description": "Id del cliente en ERP-IA"
+                    },
+                    "rut": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "RUT con puntos y guion (12.345.678-5); null en clientes extranjeros"
+                    },
+                    "razonSocial": {
+                      "type": "string"
+                    },
+                    "giro": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "direccion": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "comuna": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "ciudad": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "email": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "telefono": {
+                      "type": "string",
+                      "nullable": true
+                    },
+                    "actualizadoEn": {
+                      "type": "string",
+                      "format": "date-time",
+                      "description": "Fecha y hora ISO 8601 en UTC"
+                    },
+                    "externos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "sistema": {
+                            "type": "string"
+                          },
+                          "externoId": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "sistema",
+                          "externoId"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Ids del mismo cliente en otros sistemas"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "rut",
+                    "razonSocial",
+                    "giro",
+                    "direccion",
+                    "comuna",
+                    "ciudad",
+                    "email",
+                    "telefono",
+                    "actualizadoEn",
+                    "externos"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta la llave, no es válida o fue revocada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "La llave no tiene el permiso, o la IP no está permitida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "La Idempotency-Key ya se usó en otra petición",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Límite de peticiones por minuto de la llave; espera los segundos de Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Crear o actualizar un cliente por RUT; los campos que no vienen no se tocan",
+        "tags": [
+          "Integraciones"
+        ],
+        "x-acceso": {
+          "tipo": "integracion",
+          "permisos": [
+            "clientes.escribir"
+          ]
+        },
+        "security": [
+          {
+            "llave": []
+          }
+        ],
+        "description": "Exige llave de integración con el permiso `clientes.escribir`."
+      }
+    },
+    "/api/integracion/v1/productos": {
+      "get": {
+        "operationId": "IntegracionController_productos",
+        "parameters": [
+          {
+            "name": "desde",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "cursor",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            }
+          },
+          {
+            "name": "limite",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "datos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "sku": {
+                            "type": "string"
+                          },
+                          "nombre": {
+                            "type": "string"
+                          },
+                          "codigosBarra": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            }
+                          },
+                          "precio": {
+                            "type": "integer",
+                            "description": "Precio de venta al público, en pesos, con IVA"
+                          },
+                          "exento": {
+                            "type": "boolean",
+                            "description": "Exento de IVA"
+                          },
+                          "activo": {
+                            "type": "boolean"
+                          },
+                          "actualizadoEn": {
+                            "type": "string",
+                            "format": "date-time",
+                            "description": "Fecha y hora ISO 8601 en UTC"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "sku",
+                          "nombre",
+                          "codigosBarra",
+                          "precio",
+                          "exento",
+                          "activo",
+                          "actualizadoEn"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "siguiente": {
+                      "type": "string",
+                      "nullable": true,
+                      "description": "Cursor de la página siguiente; null en la última"
+                    }
+                  },
+                  "required": [
+                    "datos",
+                    "siguiente"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta la llave, no es válida o fue revocada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "La llave no tiene el permiso, o la IP no está permitida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Límite de peticiones por minuto de la llave; espera los segundos de Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Productos con precio y códigos de barra, por fecha de actualización y con cursor",
+        "tags": [
+          "Integraciones"
+        ],
+        "x-acceso": {
+          "tipo": "integracion",
+          "permisos": [
+            "productos.leer"
+          ]
+        },
+        "security": [
+          {
+            "llave": []
+          }
+        ],
+        "description": "Exige llave de integración con el permiso `productos.leer`."
+      }
+    },
+    "/api/integracion/v1/stock": {
+      "get": {
+        "operationId": "IntegracionController_stock",
+        "parameters": [
+          {
+            "name": "sucursalId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "productoIds",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "allOf": [
+                {
+                  "anyOf": [
+                    {
+                      "not": {}
+                    },
+                    {
+                      "type": "string"
+                    }
+                  ]
+                },
+                {
+                  "anyOf": [
+                    {
+                      "not": {}
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "format": "uuid"
+                      },
+                      "maxItems": 500
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "datos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "productoId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "sucursalId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "cantidad": {
+                            "type": "number",
+                            "description": "Existencia; puede ser negativa si se vendió sin stock ingresado"
+                          },
+                          "costoPromedio": {
+                            "type": "number",
+                            "description": "Costo promedio ponderado unitario, sin IVA"
+                          }
+                        },
+                        "required": [
+                          "productoId",
+                          "sucursalId",
+                          "cantidad",
+                          "costoPromedio"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "datos"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta la llave, no es válida o fue revocada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "La llave no tiene el permiso, o la IP no está permitida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Límite de peticiones por minuto de la llave; espera los segundos de Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Stock y costo promedio por producto y sucursal (hasta 5.000 filas)",
+        "tags": [
+          "Integraciones"
+        ],
+        "x-acceso": {
+          "tipo": "integracion",
+          "permisos": [
+            "stock.leer"
+          ]
+        },
+        "security": [
+          {
+            "llave": []
+          }
+        ],
+        "description": "Exige llave de integración con el permiso `stock.leer`."
+      }
+    },
+    "/api/integracion/v1/cuadratura": {
+      "get": {
+        "operationId": "IntegracionController_cuadratura",
+        "parameters": [
+          {
+            "name": "fecha",
+            "required": true,
+            "in": "query",
+            "description": "AAAA-MM-DD, en hora de Chile",
+            "schema": {}
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Correcto",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "fecha": {
+                      "type": "string",
+                      "description": "AAAA-MM-DD, en hora de Chile"
+                    },
+                    "totales": {
+                      "type": "object",
+                      "properties": {
+                        "clientesActualizados": {
+                          "type": "integer"
+                        },
+                        "productosActualizados": {
+                          "type": "integer"
+                        },
+                        "eventosEmitidos": {
+                          "type": "integer",
+                          "description": "Eventos generados ese día hacia el sistema de la llave"
+                        }
+                      },
+                      "required": [
+                        "clientesActualizados",
+                        "productosActualizados",
+                        "eventosEmitidos"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "required": [
+                    "fecha",
+                    "totales"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Datos inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Falta la llave, no es válida o fue revocada",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "La llave no tiene el permiso, o la IP no está permitida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Límite de peticiones por minuto de la llave; espera los segundos de Retry-After",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Totales de un día para la cuadratura nocturna",
+        "tags": [
+          "Integraciones"
+        ],
+        "x-acceso": {
+          "tipo": "integracion",
+          "permisos": [
+            "empresa.leer"
+          ]
+        },
+        "security": [
+          {
+            "llave": []
+          }
+        ],
+        "description": "Exige llave de integración con el permiso `empresa.leer`."
+      }
+    },
+    "/api/integracion/v1/webhooks": {
+      "post": {
+        "operationId": "IntegracionController_webhook",
+        "parameters": [
+          {
+            "name": "X-Integracion-Sistema",
+            "in": "header",
+            "description": "Quién envía: crmv, rrhh o inventario",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Integracion-Empresa",
+            "in": "header",
+            "description": "RUT de la empresa (la conexión se busca por RUT)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Integracion-Id",
+            "in": "header",
+            "description": "Id único del evento, hasta 100 caracteres",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Integracion-Evento",
+            "in": "header",
+            "description": "Tipo de evento, hasta 60 caracteres",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Integracion-Timestamp",
+            "in": "header",
+            "description": "Segundos Unix; se rechaza si difiere más de 5 minutos",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Integracion-Firma",
+            "in": "header",
+            "description": "v1=<hex de HMAC-SHA256(secreto, \"timestamp.cuerpo\")>",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Recibido (aplicado, ignorado o repetido)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "ok": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ]
+                    },
+                    "resultado": {
+                      "type": "string",
+                      "enum": [
+                        "aplicado",
+                        "ignorado"
+                      ],
+                      "description": "ignorado: evento desconocido o un cambio más antiguo que el de ERP-IA"
+                    },
+                    "repetido": {
+                      "type": "boolean",
+                      "enum": [
+                        true
+                      ],
+                      "description": "El id ya se había recibido: no se volvió a aplicar"
+                    }
+                  },
+                  "required": [
+                    "ok"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "El cuerpo no es JSON o sus datos no son válidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Rechazado: firma, marca de tiempo, empresa o conexión inválidas (el motivo no se revela)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "estado": {
+                      "type": "integer",
+                      "description": "Código HTTP"
+                    },
+                    "mensaje": {
+                      "type": "string",
+                      "description": "Explicación en español, apta para mostrar"
+                    },
+                    "errores": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                    }
+                  },
+                  "required": [
+                    "estado",
+                    "mensaje"
+                  ],
+                  "additionalProperties": false,
+                  "description": "Error"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Recibir un evento de otro sistema (firmado con el secreto de la conexión, sin llave)",
+        "tags": [
+          "Integraciones"
+        ],
+        "x-acceso": {
+          "tipo": "publico",
+          "permisos": []
+        },
+        "security": [],
+        "description": "Ruta pública, sin autenticación."
+      }
+    }
+  },
+  "info": {
+    "title": "ERP-IA · API de integración",
+    "version": "1.0",
+    "description": "API REST y webhooks de ERP-IA para otros sistemas (CRMV, RRHH, INVENTARIO o un sistema propio de la empresa).\nLa guía completa, con ejemplos en varios lenguajes, está en `docs/integraciones/guia-api.md` del repositorio.\n\n**Autenticación:** `Authorization: Bearer erpia_live_…`, una llave creada en ERP-IA en Configuración › Integraciones.\nCada llave pertenece a una sola empresa y tiene sus permisos; todo lo que devuelve es de esa empresa.\n\n**Webhooks hacia ERP-IA** (`POST /webhooks`): sin llave, firmados con el secreto de la conexión. Los eventos que ERP-IA\nenvía a tu sistema están en `x-webhooks`.\n\n**Formatos:** JSON UTF-8; fechas `AAAA-MM-DD` o ISO 8601 en UTC; montos en pesos enteros; RUT con puntos y guion.\n\n**Errores:** `{ \"estado\", \"mensaje\", \"errores\"? }`.\n\n**Versión:** `v1`. Dentro de una versión solo se agregan rutas, campos y eventos; nunca se quitan ni se renombran."
+  },
+  "tags": [
+    {
+      "name": "Integraciones",
+      "description": "Rutas para otros sistemas"
+    }
+  ],
+  "servers": [
+    {
+      "url": "/",
+      "description": "La misma dirección de la API de ERP-IA de la empresa"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "llave": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Llave de integración erpia_live_…"
+      }
+    },
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "properties": {
+          "estado": {
+            "type": "integer",
+            "description": "Código HTTP"
+          },
+          "mensaje": {
+            "type": "string",
+            "description": "Explicación en español, apta para mostrar"
+          },
+          "errores": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+          }
+        },
+        "required": [
+          "estado",
+          "mensaje"
+        ],
+        "additionalProperties": false,
+        "description": "Error"
+      },
+      "Cliente": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Id del cliente en ERP-IA"
+          },
+          "rut": {
+            "type": "string",
+            "nullable": true,
+            "description": "RUT con puntos y guion (12.345.678-5); null en clientes extranjeros"
+          },
+          "razonSocial": {
+            "type": "string"
+          },
+          "giro": {
+            "type": "string",
+            "nullable": true
+          },
+          "direccion": {
+            "type": "string",
+            "nullable": true
+          },
+          "comuna": {
+            "type": "string",
+            "nullable": true
+          },
+          "ciudad": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "telefono": {
+            "type": "string",
+            "nullable": true
+          },
+          "actualizadoEn": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fecha y hora ISO 8601 en UTC"
+          },
+          "externos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "sistema": {
+                  "type": "string"
+                },
+                "externoId": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "sistema",
+                "externoId"
+              ],
+              "additionalProperties": false
+            },
+            "description": "Ids del mismo cliente en otros sistemas"
+          }
+        },
+        "required": [
+          "id",
+          "rut",
+          "razonSocial",
+          "giro",
+          "direccion",
+          "comuna",
+          "ciudad",
+          "email",
+          "telefono",
+          "actualizadoEn",
+          "externos"
+        ],
+        "additionalProperties": false
+      },
+      "Producto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "nombre": {
+            "type": "string"
+          },
+          "codigosBarra": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "precio": {
+            "type": "integer",
+            "description": "Precio de venta al público, en pesos, con IVA"
+          },
+          "exento": {
+            "type": "boolean",
+            "description": "Exento de IVA"
+          },
+          "activo": {
+            "type": "boolean"
+          },
+          "actualizadoEn": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Fecha y hora ISO 8601 en UTC"
+          }
+        },
+        "required": [
+          "id",
+          "sku",
+          "nombre",
+          "codigosBarra",
+          "precio",
+          "exento",
+          "activo",
+          "actualizadoEn"
+        ],
+        "additionalProperties": false
+      },
+      "SobreEvento": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Id único del evento: el receptor lo usa para no aplicarlo dos veces"
+          },
+          "evento": {
+            "type": "string",
+            "description": "Tipo de evento, por ejemplo cliente.guardado"
+          },
+          "empresa": {
+            "type": "object",
+            "properties": {
+              "rut": {
+                "type": "string",
+                "description": "RUT de la empresa, con puntos y guion"
+              }
+            },
+            "required": [
+              "rut"
+            ],
+            "additionalProperties": false
+          },
+          "creadoEn": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Cuándo ocurrió el hecho"
+          },
+          "datos": {
+            "description": "Contenido del evento; su forma depende del tipo"
+          }
+        },
+        "required": [
+          "id",
+          "evento",
+          "empresa",
+          "creadoEn"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "x-permisos": [
+    {
+      "clave": "empresa.leer",
+      "descripcion": "Leer los datos de la empresa y la cuadratura"
+    },
+    {
+      "clave": "sucursales.leer",
+      "descripcion": "Leer las sucursales"
+    },
+    {
+      "clave": "clientes.leer",
+      "descripcion": "Leer los clientes"
+    },
+    {
+      "clave": "clientes.escribir",
+      "descripcion": "Crear y actualizar clientes"
+    },
+    {
+      "clave": "productos.leer",
+      "descripcion": "Leer los productos y sus precios"
+    },
+    {
+      "clave": "stock.leer",
+      "descripcion": "Leer el stock y el costo"
+    },
+    {
+      "clave": "cuentas_por_cobrar.leer",
+      "descripcion": "Leer la deuda de los clientes"
+    },
+    {
+      "clave": "contabilidad.escribir",
+      "descripcion": "Enviar asientos contables (reservado)"
+    },
+    {
+      "clave": "inventario.ajustar",
+      "descripcion": "Enviar ajustes de inventario (reservado)"
+    }
+  ],
+  "x-webhooks": {
+    "salientes": {
+      "ping": {
+        "descripcion": "Prueba de conexión enviada desde Configuración › Integraciones.",
+        "cuerpo": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Id único del evento: el receptor lo usa para no aplicarlo dos veces"
+            },
+            "evento": {
+              "type": "string",
+              "description": "Tipo de evento, por ejemplo cliente.guardado"
+            },
+            "empresa": {
+              "type": "object",
+              "properties": {
+                "rut": {
+                  "type": "string",
+                  "description": "RUT de la empresa, con puntos y guion"
+                }
+              },
+              "required": [
+                "rut"
+              ],
+              "additionalProperties": false
+            },
+            "creadoEn": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Cuándo ocurrió el hecho"
+            },
+            "datos": {
+              "type": "object",
+              "properties": {
+                "mensaje": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "mensaje"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "id",
+            "evento",
+            "empresa",
+            "creadoEn"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "cliente.guardado": {
+        "descripcion": "Un cliente se creó o se editó en ERP-IA (o llegó desde otro sistema conectado). No se envía de vuelta al sistema que originó el cambio.",
+        "cuerpo": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Id único del evento: el receptor lo usa para no aplicarlo dos veces"
+            },
+            "evento": {
+              "type": "string",
+              "description": "Tipo de evento, por ejemplo cliente.guardado"
+            },
+            "empresa": {
+              "type": "object",
+              "properties": {
+                "rut": {
+                  "type": "string",
+                  "description": "RUT de la empresa, con puntos y guion"
+                }
+              },
+              "required": [
+                "rut"
+              ],
+              "additionalProperties": false
+            },
+            "creadoEn": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Cuándo ocurrió el hecho"
+            },
+            "datos": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "description": "Id del cliente en ERP-IA"
+                },
+                "rut": {
+                  "type": "string",
+                  "nullable": true,
+                  "description": "RUT con puntos y guion (12.345.678-5); null en clientes extranjeros"
+                },
+                "razonSocial": {
+                  "type": "string"
+                },
+                "giro": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "direccion": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "comuna": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "ciudad": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "email": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "telefono": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "actualizadoEn": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "Fecha y hora ISO 8601 en UTC"
+                },
+                "externos": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "sistema": {
+                        "type": "string"
+                      },
+                      "externoId": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "sistema",
+                      "externoId"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "description": "Ids del mismo cliente en otros sistemas"
+                }
+              },
+              "required": [
+                "id",
+                "rut",
+                "razonSocial",
+                "giro",
+                "direccion",
+                "comuna",
+                "ciudad",
+                "email",
+                "telefono",
+                "actualizadoEn",
+                "externos"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "id",
+            "evento",
+            "empresa",
+            "creadoEn"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "producto.guardado": {
+        "descripcion": "Un producto se creó o se editó. La importación masiva no envía un evento por producto: léelos con GET /productos?desde=.",
+        "cuerpo": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Id único del evento: el receptor lo usa para no aplicarlo dos veces"
+            },
+            "evento": {
+              "type": "string",
+              "description": "Tipo de evento, por ejemplo cliente.guardado"
+            },
+            "empresa": {
+              "type": "object",
+              "properties": {
+                "rut": {
+                  "type": "string",
+                  "description": "RUT de la empresa, con puntos y guion"
+                }
+              },
+              "required": [
+                "rut"
+              ],
+              "additionalProperties": false
+            },
+            "creadoEn": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Cuándo ocurrió el hecho"
+            },
+            "datos": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "sku": {
+                  "type": "string"
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "codigosBarra": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "precio": {
+                  "type": "integer",
+                  "description": "Precio de venta al público, en pesos, con IVA"
+                },
+                "exento": {
+                  "type": "boolean",
+                  "description": "Exento de IVA"
+                },
+                "activo": {
+                  "type": "boolean"
+                },
+                "actualizadoEn": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "Fecha y hora ISO 8601 en UTC"
+                }
+              },
+              "required": [
+                "id",
+                "sku",
+                "nombre",
+                "codigosBarra",
+                "precio",
+                "exento",
+                "activo",
+                "actualizadoEn"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "id",
+            "evento",
+            "empresa",
+            "creadoEn"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "entrantes": {
+      "ping": {
+        "sistemas": [
+          "crmv",
+          "rrhh",
+          "inventario"
+        ],
+        "descripcion": "Prueba de conexión. Responde { ok: true }.",
+        "cuerpo": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Id único del evento: el receptor lo usa para no aplicarlo dos veces"
+            },
+            "evento": {
+              "type": "string",
+              "description": "Tipo de evento, por ejemplo cliente.guardado"
+            },
+            "empresa": {
+              "type": "object",
+              "properties": {
+                "rut": {
+                  "type": "string",
+                  "description": "RUT de la empresa, con puntos y guion"
+                }
+              },
+              "required": [
+                "rut"
+              ],
+              "additionalProperties": false
+            },
+            "creadoEn": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Cuándo ocurrió el hecho"
+            },
+            "datos": {
+              "type": "object",
+              "properties": {},
+              "additionalProperties": true
+            }
+          },
+          "required": [
+            "id",
+            "evento",
+            "empresa",
+            "creadoEn"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "cliente.guardado": {
+        "sistemas": [
+          "crmv"
+        ],
+        "descripcion": "Organización creada o editada en CRMV. Se busca por RUT; si el cliente de ERP-IA cambió después de actualizadoEn, se conserva el de ERP-IA y el cambio recibido queda en la auditoría.",
+        "cuerpo": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Id único del evento: el receptor lo usa para no aplicarlo dos veces"
+            },
+            "evento": {
+              "type": "string",
+              "description": "Tipo de evento, por ejemplo cliente.guardado"
+            },
+            "empresa": {
+              "type": "object",
+              "properties": {
+                "rut": {
+                  "type": "string",
+                  "description": "RUT de la empresa, con puntos y guion"
+                }
+              },
+              "required": [
+                "rut"
+              ],
+              "additionalProperties": false
+            },
+            "creadoEn": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Cuándo ocurrió el hecho"
+            },
+            "datos": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "description": "Id de la organización en CRMV"
+                },
+                "rut": {
+                  "type": "string",
+                  "description": "RUT validado"
+                },
+                "razonSocial": {
+                  "type": "string",
+                  "minLength": 2,
+                  "maxLength": 100
+                },
+                "giro": {
+                  "type": "string",
+                  "maxLength": 40,
+                  "nullable": true
+                },
+                "direccion": {
+                  "type": "string",
+                  "maxLength": 70,
+                  "nullable": true
+                },
+                "comuna": {
+                  "type": "string",
+                  "maxLength": 20,
+                  "nullable": true
+                },
+                "ciudad": {
+                  "type": "string",
+                  "maxLength": 20,
+                  "nullable": true
+                },
+                "email": {
+                  "type": "string",
+                  "maxLength": 80,
+                  "nullable": true
+                },
+                "telefono": {
+                  "type": "string",
+                  "maxLength": 20,
+                  "nullable": true
+                },
+                "actualizadoEn": {
+                  "type": "string",
+                  "format": "date-time",
+                  "description": "Hora del último cambio en CRMV"
+                }
+              },
+              "required": [
+                "id",
+                "rut",
+                "razonSocial",
+                "actualizadoEn"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "id",
+            "evento",
+            "empresa",
+            "creadoEn"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  }
+}
