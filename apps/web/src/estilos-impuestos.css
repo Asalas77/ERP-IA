@@ -88,6 +88,74 @@
   margin: 4px 0 0;
 }
 
+/* Renta anual (C9.1): determinación, corrección monetaria, registros, F22 y DJ 1879. */
+.tabla-renta .fila-seccion th {
+  padding-top: 14px;
+  background: var(--superficie);
+  color: var(--texto);
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.tabla-renta .fila-calculada td {
+  border-top: 1px solid var(--borde-fuerte);
+}
+
+.tabla-renta .col-monto {
+  width: 150px;
+}
+
+.tabla-renta .insignia {
+  margin-left: 6px;
+}
+
+.rejilla-renta {
+  align-items: start;
+}
+
+.rejilla-renta > .tarjeta {
+  margin: 0;
+}
+
+.confirmar-en-linea {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tabla-dj1879 td,
+.tabla-dj1879 th {
+  white-space: nowrap;
+}
+
+.tabla-dj1879 td:first-child {
+  white-space: normal;
+  min-width: 180px;
+}
+
+.filtros-tratamiento {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.filtros-tratamiento input[type='search'] {
+  min-width: 260px;
+}
+
+.tabla-tratamientos {
+  max-height: 480px;
+  overflow-y: auto;
+}
+
+@media (max-width: 760px) {
+  .rejilla-renta {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media print {
   .seccion-f29 {
     break-inside: avoid;

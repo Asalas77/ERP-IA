@@ -80,11 +80,14 @@ import Cobros from './paginas/cobranza/Cobros';
 import CuentasPorCobrar from './paginas/cobranza/CuentasPorCobrar';
 import FichaCliente from './paginas/cobranza/FichaCliente';
 import ConfigTributaria from './paginas/impuestos/Configuracion';
+import Dj1879 from './paginas/impuestos/Dj1879';
+import F22 from './paginas/impuestos/F22';
 import F29 from './paginas/impuestos/F29';
 import F29Lista from './paginas/impuestos/F29Lista';
 import Honorarios from './paginas/impuestos/Honorarios';
 import LibrosImpuestos from './paginas/impuestos/Libros';
 import Rcv from './paginas/impuestos/Rcv';
+import Renta from './paginas/impuestos/Renta';
 import Bandeja from './paginas/reportes/Bandeja';
 import Indicadores from './paginas/reportes/Indicadores';
 import Margen from './paginas/reportes/Margen';
@@ -196,6 +199,9 @@ export default function App() {
         {puede('impuestos.ver') && <Route path="impuestos/libros" element={<LibrosImpuestos />} />}
         {puede('impuestos.ver') && <Route path="impuestos/rcv" element={<Rcv />} />}
         {puede('impuestos.ver') && <Route path="impuestos/honorarios" element={<Honorarios />} />}
+        {puede('impuestos.ver') && <Route path="impuestos/renta" element={<Renta />} />}
+        {puede('impuestos.ver') && <Route path="impuestos/f22" element={<F22 />} />}
+        {puede('impuestos.ver') && <Route path="impuestos/dj1879" element={<Dj1879 />} />}
         {puede('impuestos.ver') && <Route path="impuestos/configuracion" element={<ConfigTributaria />} />}
         {puede('configuracion.editar') && <Route path="configuracion/facturacion" element={<ConfigFacturacion />} />}
         <Route path="configuracion/empresa" element={<ConfigEmpresa />} />

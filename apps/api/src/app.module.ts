@@ -74,6 +74,10 @@ import { TesoreriaService } from './tesoreria/tesoreria.service';
 import { ImpuestosController } from './impuestos/impuestos.controller';
 import { ImpuestosService } from './impuestos/impuestos.service';
 import { RcvService } from './impuestos/rcv.service';
+import { ImpuestosAnualesController } from './impuestos/anuales.controller';
+import { ImpuestosAnualesService } from './impuestos/anuales.service';
+import { RentaController } from './renta/renta.controller';
+import { RentaService } from './renta/renta.service';
 import { BandejaService } from './reportes/bandeja.service';
 import { PanelService } from './reportes/panel.service';
 import { ReportesController } from './reportes/reportes.controller';
@@ -115,6 +119,8 @@ import { ExportacionesService } from './exportacion/exportaciones.service';
     NominasController,
     CobranzaController,
     ImpuestosController,
+    ImpuestosAnualesController,
+    RentaController,
     ActivosController,
     AjustesController,
     MonedasController,
@@ -179,6 +185,8 @@ import { ExportacionesService } from './exportacion/exportaciones.service';
     IntegracionesService,
     ImpuestosService,
     RcvService,
+    RentaService,
+    ImpuestosAnualesService,
     ReportesService,
     PanelService,
     BandejaService,

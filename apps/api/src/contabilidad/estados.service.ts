@@ -44,7 +44,7 @@ export const EstadosSchema = z.object({
 export type FiltroEstados = Omit<z.infer<typeof EstadosSchema>, 'comparar'> & { comparar?: 'anterior' | 'presupuesto' };
 
 /** Tasa de impuesto a la renta por defecto según el régimen tributario (porcentaje). */
-const TASA_POR_REGIMEN: Record<string, number> = { pro_pyme_general: 25, pro_pyme_transparente: 0, semi_integrado: 27 };
+export const TASA_POR_REGIMEN: Record<string, number> = { pro_pyme_general: 25, pro_pyme_transparente: 0, semi_integrado: 27 };
 const NO_IMPLEMENTADO = 'Aún no implementado: los estados usan el método indirecto y el modelo del costo';
 
 /** Los estados no cuentan el cierre anual: calculan los saldos desde el origen del libro. */

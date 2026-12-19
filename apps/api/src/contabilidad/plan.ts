@@ -27,6 +27,10 @@ export const CLAVES_DETERMINACION = [
   { clave: 'ppm', grupo: 'Impuestos', descripcion: 'Pagos provisionales mensuales (PPM) por recuperar, pagados con el F29' },
   { clave: 'multas_intereses_fiscales', grupo: 'Impuestos', descripcion: 'Multas, intereses y reajustes pagados al fisco (diferencia del pago del F29)' },
   { clave: 'ila', grupo: 'Impuestos', descripcion: 'Impuesto adicional a las bebidas alcohólicas (ILA) de las ventas' },
+  // Hito C9.1: renta anual (todas por validar con el contador).
+  { clave: 'impuesto_renta', grupo: 'Impuestos', descripcion: 'Gasto por impuesto a la renta (primera categoría) del año' },
+  { clave: 'impuesto_renta_por_pagar', grupo: 'Impuestos', descripcion: 'Impuesto a la renta por pagar, neto de PPM (con signo: deudor si se recuperan PPM)' },
+  { clave: 'correccion_monetaria', grupo: 'Impuestos', descripcion: 'Corrección monetaria del régimen semi integrado (solo libro tributario, con signo)' },
   { clave: 'propinas', grupo: 'Ventas y costos', descripcion: 'Propinas cobradas, por repartir al personal' },
   { clave: 'garantias_envases', grupo: 'Ventas y costos', descripcion: 'Garantías de envases cobradas' },
   { clave: 'venta.afecta', grupo: 'Ventas y costos', descripcion: 'Ventas afectas a IVA (neto)', referencia: 'categoria' },
@@ -82,6 +86,10 @@ export const CLAVES_DETERMINACION = [
   { clave: 'resultado_unidades_reajuste', grupo: 'Moneda extranjera', descripcion: 'Resultado por unidades de reajuste (UF), con signo' },
   { clave: 'resultado_ejercicio', grupo: 'Resultados', descripcion: 'Resultado del ejercicio' },
   { clave: 'resultados_acumulados', grupo: 'Resultados', descripcion: 'Resultados acumulados de ejercicios anteriores' },
+  // Hito C9.1: patrimonio para la corrección monetaria y los registros del régimen.
+  { clave: 'capital_pagado', grupo: 'Patrimonio', descripcion: 'Capital pagado (aportes de los socios)' },
+  { clave: 'revalorizacion_capital_propio', grupo: 'Patrimonio', descripcion: 'Revalorización del capital propio (corrección monetaria)' },
+  { clave: 'retiros_socios', grupo: 'Patrimonio', descripcion: 'Retiros de los socios (saldo deudor)' },
 ] as const satisfies readonly { clave: string; grupo: string; descripcion: string; referencia?: TipoReferencia }[];
 
 /** Tablas a las que puede apuntar la referencia de una fila de la determinación. */
@@ -171,6 +179,8 @@ const PLAN: CuentaPlan[] = [
   { codigo: '2.1.02.002', nombre: 'IVA retenido por pagar', claves: ['iva.retenido'] },
   { codigo: '2.1.02.003', nombre: 'Retención de honorarios por pagar', claves: ['retencion_honorarios'] },
   { codigo: '2.1.02.004', nombre: 'ILA por pagar', claves: ['ila'], rubros: ['botilleria'] },
+  // Hito C9.1: con signo (queda deudor si los PPM superan el impuesto).
+  { codigo: '2.1.02.005', nombre: 'Impuesto a la renta por pagar', claves: ['impuesto_renta_por_pagar'] },
   { codigo: '2.1.03', nombre: 'Otras cuentas por pagar' },
   { codigo: '2.1.03.001', nombre: 'Propinas por pagar', claves: ['propinas'] },
   { codigo: '2.1.03.002', nombre: 'Garantías de envases', claves: ['garantias_envases'], rubros: ['botilleria'] },
@@ -187,10 +197,15 @@ const PLAN: CuentaPlan[] = [
   { codigo: '3', nombre: 'Patrimonio' },
   { codigo: '3.1', nombre: 'Capital y resultados' },
   { codigo: '3.1.01', nombre: 'Capital' },
-  { codigo: '3.1.01.001', nombre: 'Capital pagado' },
+  { codigo: '3.1.01.001', nombre: 'Capital pagado', claves: ['capital_pagado'] },
+  // Hito C9.1: corrección monetaria del capital propio (solo libro tributario).
+  { codigo: '3.1.01.002', nombre: 'Revalorización del capital propio', claves: ['revalorizacion_capital_propio'] },
   { codigo: '3.1.02', nombre: 'Resultados' },
   { codigo: '3.1.02.001', nombre: 'Resultados acumulados', claves: ['resultados_acumulados'] },
   { codigo: '3.1.02.002', nombre: 'Resultado del ejercicio', claves: ['resultado_ejercicio'] },
+  // Hito C9.1 (grupo propio: las empresas antiguas lo reciben completo con asegurarPlan).
+  { codigo: '3.1.03', nombre: 'Cuentas de socios' },
+  { codigo: '3.1.03.001', nombre: 'Retiros de socios', claves: ['retiros_socios'] },
 
   { codigo: '4', nombre: 'Ingresos' },
   { codigo: '4.1', nombre: 'Ingresos de explotación' },
@@ -206,6 +221,8 @@ const PLAN: CuentaPlan[] = [
   // Hito C7.1: diferencias de cambio y reajustes de la UF (con signo: puede quedar con saldo deudor).
   { codigo: '4.2.01.004', nombre: 'Diferencias de cambio (ganancia)', claves: ['diferencia_cambio_ganancia'] },
   { codigo: '4.2.01.005', nombre: 'Resultado por unidades de reajuste', claves: ['resultado_unidades_reajuste'] },
+  // Hito C9.1: con signo (solo libro tributario, régimen semi integrado).
+  { codigo: '4.2.01.006', nombre: 'Corrección monetaria', claves: ['correccion_monetaria'] },
 
   { codigo: '5', nombre: 'Costos' },
   { codigo: '5.1', nombre: 'Costo de explotación' },
@@ -241,6 +258,8 @@ const PLAN: CuentaPlan[] = [
   { codigo: '6.2', nombre: 'Impuesto a las ganancias' },
   { codigo: '6.2.01', nombre: 'Impuesto a las ganancias' },
   { codigo: '6.2.01.001', nombre: 'Gasto (ingreso) por impuestos diferidos', claves: ['impuesto_diferido'] },
+  // Hito C9.1: impuesto de primera categoría del año (provisión de la renta anual).
+  { codigo: '6.2.01.002', nombre: 'Impuesto a la renta', claves: ['impuesto_renta'] },
 ];
 
 /**
@@ -328,6 +347,14 @@ export async function crearPlanInicial(q: Q, tenantId: string, rubro: string): P
        JOIN cuentas c ON c.codigo = x.codigo
      ON CONFLICT (tenant_id, clave, COALESCE(referencia_id, '00000000-0000-0000-0000-000000000000'::uuid)) DO NOTHING`,
     [tenantId, JSON.stringify(defecto)],
+  );
+  // Hito C9.1: por defecto, las multas e intereses fiscales son un gasto rechazado (agregado a la RLI). Por validar con
+  // el contador; se cambia en Impuestos › Configuración. Lo que ya existe no se toca.
+  await q(
+    `INSERT INTO tratamientos_tributarios (tenant_id, cuenta_id, tratamiento)
+     SELECT $1, d.cuenta_id, 'agregado' FROM determinacion_cuentas d WHERE d.clave = 'multas_intereses_fiscales' AND d.referencia_id IS NULL
+     ON CONFLICT DO NOTHING`,
+    [tenantId],
   );
   await crearCentrosDeSucursales(q, tenantId);
   await crearClasesActivo(q, tenantId);

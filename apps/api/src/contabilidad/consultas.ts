@@ -197,6 +197,9 @@ async function enlacesDe(q: Q, asientos: Record<string, any>[]) {
     }
     if (a.origen === 'ingreso_diferido') mapa.set(a.id, { ruta: '/contabilidad/ingresos-diferidos', texto: 'Ingreso diferido' });
     if (a.origen === 'transicion_ifrs') mapa.set(a.id, { ruta: '/contabilidad/transicion', texto: 'Transición a IFRS' });
+    // Hito C9.1: provisión de la renta anual y corrección monetaria (origen_id = año comercial).
+    if (a.origen === 'renta_anual' && a.origen_id) mapa.set(a.id, { ruta: `/impuestos/renta?anio=${a.origen_id}`, texto: `Renta anual ${a.origen_id}` });
+    if (a.origen === 'correccion_monetaria' && a.origen_id) mapa.set(a.id, { ruta: `/impuestos/renta?anio=${a.origen_id}`, texto: `Corrección monetaria ${a.origen_id}` });
   }
   for (const [origen, sql, enlace] of consultas) {
     const lista = ids(origen);

@@ -7,6 +7,7 @@ import { fechaIso, hoyEnChile } from '../comun/fechas';
 import { aResumen } from './consultas';
 import { Determinacion, LineaNueva, registrarSinValidarCuentas, reversarAsiento } from './motor';
 import { asegurarPlan, TipoAuxiliar } from './plan';
+import { advertenciaRentaAnual } from '../renta/aviso-cierre';
 
 export const ReabrirEjercicioSchema = z.object({ motivo: z.string().trim().min(5).max(300) });
 
@@ -207,7 +208,12 @@ export class CierreService {
         cambios: { anio, asientoCierreId: cierreId, asientoAperturaId: aperturaId, ...totales }, ip: s.ip,
       });
       const resumen = async (id: string | null) => (id ? aResumen((await q(`SELECT * FROM asientos WHERE id = $1`, [id]))[0]) : null);
-      return { ...(await this.ejercicioEn(q, anio)), ...totales, asientoCierre: await resumen(cierreId), asientoApertura: await resumen(aperturaId), totales };
+      // Hito C9.1: la renta anual sin contabilizar no bloquea el cierre, pero se avisa.
+      const renta = await advertenciaRentaAnual(q, s.tenantId, anio);
+      return {
+        ...(await this.ejercicioEn(q, anio)), ...totales, asientoCierre: await resumen(cierreId), asientoApertura: await resumen(aperturaId), totales,
+        advertencias: renta ? [renta] : [],
+      };
     });
   }
 

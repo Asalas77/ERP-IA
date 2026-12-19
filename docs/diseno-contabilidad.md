@@ -367,7 +367,7 @@ Las tres brechas se agregan a API_SII como parte de los hitos C3 y C4. Mientras 
 | C6. Remuneraciones vía RRHH | El hito I3 de `diseno-integraciones.md`: cierre de remuneraciones desde RRHH con su asiento, cuentas por pagar, nómina de pago, F29 y provisiones; propinas y horas de caja hacia RRHH | El asiento de remuneraciones de un mes coincide al peso con el libro de remuneraciones de RRHH |
 | C7. Multimoneda e importaciones (C7.1 y C7.2 **listos**) | Monedas y UF, tipos de cambio diarios, documentos en moneda extranjera, diferencias de cambio, importaciones con DIN y costeo, y exportaciones | Una importación de la ferretería queda con el costo correcto por producto y la diferencia de cambio del pago se contabiliza sola |
 | C8. Presupuestos y producción | Presupuestos con versiones, real contra presupuesto, compromisos de órdenes de compra, recetas, descuento de insumos, órdenes de producción, costo estándar contra real y compras sugeridas (C8.1 y C8.2 **listos**) | El restaurante piloto ve el costo real de cada plato y su margen, y el presupuesto bloquea una orden que lo excede |
-| C9. Anual, consolidación e IFRS avanzado | Renta líquida imponible, registros del régimen, propuesta de F22, declaraciones juradas, corrección monetaria; grupos de empresas con eliminaciones, interés no controlador, conversión de moneda funcional y asociadas; arrendamientos con derecho de uso, indemnización por años de servicio, deterioro de activos, revaluación, valor razonable, hechos posteriores y exportación XBRL | El F22 de prueba de una empresa coincide con el del contador, y dos empresas del mismo dueño muestran su resultado consolidado sin las ventas entre ellas |
+| C9. Anual, consolidación e IFRS avanzado (C9.1 **listo**; faltan C9.2 consolidación y C9.3 IFRS avanzado) | Renta líquida imponible, registros del régimen, propuesta de F22, declaraciones juradas, corrección monetaria; grupos de empresas con eliminaciones, interés no controlador, conversión de moneda funcional y asociadas; arrendamientos con derecho de uso, indemnización por años de servicio, deterioro de activos, revaluación, valor razonable, hechos posteriores y exportación XBRL | El F22 de prueba de una empresa coincide con el del contador, y dos empresas del mismo dueño muestran su resultado consolidado sin las ventas entre ellas |
 
 **Notas del hito C2, para revisar con el contador:**
 - El balance de 8 columnas es siempre acumulado del ejercicio (1 de enero a la fecha elegida). Los saldos de años anteriores entran con el asiento de apertura hasta que exista el cierre anual (C5).
@@ -399,6 +399,32 @@ Las tres brechas se agregan a API_SII como parte de los hitos C3 y C4. Mientras 
 - La venta de un activo con factura aún no existe; solo la baja.
 - La línea de dividendos y retiros del flujo de efectivo es aproximada. Desde C5.2, el flujo separa las transacciones que no usaron efectivo (aportes en especie y activos comprados a crédito). El método directo y el modelo de revaluación se aceptan en las políticas, pero aún no se aplican.
 - Solo se cierran ejercicios de años anteriores al actual. Reabrir un ejercicio reversa sus asientos de cierre y apertura, y los meses siguen cerrados.
+
+**Notas del hito C9.1, para revisar con el contador:**
+- **División de C9:** C9.1 impuestos anuales (este hito), C9.2 consolidación (grupos, eliminaciones, interés no controlador, conversión y asociadas) y C9.3 IFRS avanzado (arrendamientos, indemnización por años de servicio, deterioro, revaluación, valor razonable, hechos posteriores y XBRL).
+- **Todo está por validar:** cada regla es una propuesta para comparar con el F22 del contador, y la pantalla lo dice. Las reglas están en `apps/api/src/renta/calculo.ts`, y los códigos sugeridos del F22, en `apps/api/src/impuestos/f22-codigos.ts`, todos marcados «por validar».
+- **Renta líquida imponible:**
+  - parte del resultado del libro tributario del año, sin cierres y sin las cuentas de impuesto a la renta ni de corrección monetaria;
+  - suma los gastos rechazados y resta los ingresos no renta según el tratamiento tributario de cada cuenta (por defecto, las multas e intereses fiscales son agregados);
+  - en Pro Pyme agrega los ajustes de base percibida y pagada (variación de clientes y proveedores ÷ 1,19, y de existencias);
+  - en semi integrado suma la corrección monetaria;
+  - luego imputa la pérdida de arrastre.
+  - El contador puede agregar líneas y reemplazar montos automáticos con un motivo, que queda en la auditoría y sobrevive al recalcular.
+- **Aproximaciones conocidas:**
+  - El ajuste de existencias de Pro Pyme cuenta todo aumento del inventario, también el stock inicial ingresado sin factura: el contador lo corrige con un reemplazo.
+  - El capital propio tributario es el patrimonio del libro tributario.
+  - La pérdida de arrastre no se reajusta.
+  - La depreciación no se recalcula sobre el activo corregido, y los activos dados de baja en el año no entran a la corrección monetaria.
+  - Las existencias (costo de reposición) y el DDAN se ingresan a mano.
+- **IPC y factores:** el IPC se ingresa por empresa en Configuración tributaria. El factor es IPC de noviembre ÷ IPC del mes anterior al movimiento − 1. Sin IPC el factor es 0 y se avisa. Los PPM se reajustan desde el F29 de cada mes (código 62); sin F29 presentados se usa el saldo de la cuenta PPM, sin reajuste.
+- **Flujo:** borrador → aprobada (congela el cálculo y escribe los registros RAI, REX, SAC y DDAN) → contabilizada.
+  - La **provisión** va a los dos libros el 31-12: Debe impuesto a la renta / Haber PPM / impuesto por pagar con signo.
+  - La **corrección monetaria** va solo al libro tributario.
+  - Contabilizar exige diciembre abierto. Reabrir reversa los asientos.
+  - Cerrar un ejercicio sin la determinación contabilizada no se bloquea, pero avisa.
+- **Régimen transparente:** sin impuesto de primera categoría; la renta se atribuye a los socios según su participación.
+- **Registros:** RAI = capital propio final + retiros − capital reajustado − REX, con mínimo 0. Los retiros se imputan primero al RAI y luego al REX. El crédito SAC asignado es tasa ÷ (100 − tasa).
+- **Declaraciones:** el F22 se genera desde una determinación aprobada y se anota su folio; su pago aún no se registra. La DJ 1879 sale de las boletas de honorarios no anuladas, por su mes tributario, con un CSV de formato por validar. La DJ 1887 (sueldos) llega con RRHH (I3).
 
 **Notas del hito C8.2, para revisar con el contador:**
 - **Recetas:** cada producto tiene a lo más una receta vigente, con versiones para que los costos pasados no cambien. Las de venta (platos y tragos) descuentan sus insumos al vender y el plato no lleva stock; las de producción (salsas, masas, pan) se fabrican con órdenes de producción. El consumo por unidad es cantidad ÷ (1 − merma) ÷ rendimiento, y una receta puede usar elaborados como insumos.
