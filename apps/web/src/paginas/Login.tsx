@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { mensajeError } from '../api';
 import { useAuth } from '../auth';
 import { Aviso, Campo } from '../componentes/Campos';
+import { DEMO_CAJERO, DEMO_DUENA, DEMO_HABILITADA } from '../demo';
 import PanelMarca from './PanelMarca';
 
 export default function Login() {
@@ -13,18 +14,26 @@ export default function Login() {
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
 
-  const enviar = async (e: FormEvent) => {
-    e.preventDefault();
+  const entrar = async (correo: string, clave: string) => {
     setOcupado(true);
     setError('');
     try {
-      await iniciarSesion(email, password);
+      await iniciarSesion(correo, clave);
       navegar('/');
     } catch (err) {
       setError(mensajeError(err, 'No pudimos iniciar tu sesión'));
     } finally {
       setOcupado(false);
     }
+  };
+  const enviar = (e: FormEvent) => {
+    e.preventDefault();
+    entrar(email, password);
+  };
+  const demo = (cuenta: { email: string; password: string }) => {
+    setEmail(cuenta.email);
+    setPassword(cuenta.password);
+    entrar(cuenta.email, cuenta.password);
   };
 
   return (
@@ -39,6 +48,18 @@ export default function Login() {
           <button className="boton primario ancho" disabled={ocupado}>
             {ocupado ? 'Entrando…' : 'Entrar'}
           </button>
+          {DEMO_HABILITADA && (
+            <>
+              <button type="button" className="boton secundario ancho" disabled={ocupado} onClick={() => demo(DEMO_DUENA)}>
+                Entrar a la demo
+              </button>
+              <p className="tenue centrado">
+                <button type="button" className="enlace-boton" disabled={ocupado} onClick={() => demo(DEMO_CAJERO)}>
+                  Entrar como cajero de la demo
+                </button>
+              </p>
+            </>
+          )}
           <p className="tenue centrado">
             ¿Primera vez? <Link to="/registro">Crea tu empresa</Link>
           </p>
