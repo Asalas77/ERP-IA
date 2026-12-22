@@ -9,7 +9,7 @@ import { siguiente } from '../caja/lineas';
 import { contabilizar } from '../contabilidad/automaticos';
 import { tienePermiso } from '../permisos/catalogo';
 import { evaluarOrden, MOTIVO_EXCESO, PresupuestoOrden, textoExceso } from '../presupuestos/control-ordenes';
-import { registrarMovimiento } from '../stock/movimientos';
+import { bloquearProductos, registrarMovimiento } from '../stock/movimientos';
 import { actualizarEstadoOrden } from './compras.service';
 
 export const OrdenSchema = z.object({
@@ -209,6 +209,8 @@ export class OrdenesService {
         [s.tenantId, numero, id, o.proveedor_id, o.sucursal_id, d.documento ?? null, d.nota ?? null, s.usuarioId],
       );
       let i = 0;
+      // Productos bloqueados en orden de id antes de mover el stock: evita deadlocks con otras operaciones simultáneas.
+      await bloquearProductos(q, d.lineas.map((l) => l.productoId));
       for (const l of d.lineas) {
         const oc = porProducto.get(l.productoId);
         if (!oc) throw new BadRequestException('Se recibió un producto que no está en la orden: agrégalo en otra orden o como ingreso de stock');

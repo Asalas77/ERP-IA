@@ -3,6 +3,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { normalizarRut } from '@erpia/dominio';
 import { DbService, Q } from '../comun/db.service';
 import { descifrar } from '../facturacion/secretos';
+import { describirErrorSaliente, fetchSeguro } from './destino-seguro';
 import { TrabajosService } from '../trabajos/trabajos.service';
 import { TrabajosWorker } from '../trabajos/trabajos.worker';
 import type { Sistema, SistemaLlave } from './permisos';
@@ -86,8 +87,8 @@ interface EventoTomado {
 @Injectable()
 export class EntregasService {
   private readonly log = new Logger('Integraciones');
-  /** Cliente HTTP inyectable (fetch por defecto). */
-  http: ClienteHttp = (url, init) => fetch(url, init);
+  /** Cliente HTTP inyectable: por defecto fetchSeguro, que rechaza destinos privados o reservados (SSRF). */
+  http: ClienteHttp = fetchSeguro;
 
   constructor(
     private readonly db: DbService,
@@ -186,13 +187,14 @@ export class EntregasService {
         body: cuerpo,
       });
       if (res.status >= 200 && res.status < 300) return { ok: true, codigo: res.status };
-      if (res.status >= 300 && res.status < 400) return { ok: false, codigo: res.status, error: `El otro sistema respondió con una redirección (${res.status}), que no se sigue` };
-      const texto = await res.text().catch(() => '');
-      return { ok: false, codigo: res.status, error: `El otro sistema respondió ${res.status}${texto ? `: ${texto.slice(0, 300)}` : ''}` };
+      // Al usuario se le muestra solo el código o el tipo de error, nunca el cuerpo de la respuesta remota.
+      if (res.status >= 300 && res.status < 400) return { ok: false, codigo: res.status, error: `redirección no seguida (HTTP ${res.status})` };
+      await res.body?.cancel().catch(() => undefined);
+      return { ok: false, codigo: res.status, error: `HTTP ${res.status}` };
     } catch (err) {
-      const mensaje = err instanceof Error ? (err.name === 'TimeoutError' ? 'No respondió en 10 segundos' : err.message) : String(err);
-      this.log.warn(`No se pudo entregar el evento ${e.id} (${e.evento}) a ${e.sistema_destino}: ${mensaje}`);
-      return { ok: false, codigo: null, error: `No se pudo conectar: ${mensaje}` };
+      const error = describirErrorSaliente(err);
+      this.log.warn(`No se pudo entregar el evento ${e.id} (${e.evento}) a ${e.sistema_destino}: ${error} (${err instanceof Error ? err.message : String(err)})`);
+      return { ok: false, codigo: null, error };
     }
   }
 }

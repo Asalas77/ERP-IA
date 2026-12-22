@@ -1,6 +1,7 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger } from '@nestjs/common';
 import type { Response } from 'express';
 import { ZodError } from 'zod';
+import { DemasiadosIntentos } from './limitador';
 
 export interface CuerpoError {
   estado: number;
@@ -31,6 +32,7 @@ export class FiltroErrores implements ExceptionFilter {
     const res = host.switchToHttp().getResponse<Response>();
     const { estado, cuerpo } = this.traducir(err);
     if (estado >= 500) this.log.error(err instanceof Error ? (err.stack ?? err.message) : String(err));
+    if (err instanceof DemasiadosIntentos) res.setHeader('Retry-After', String(err.reintentarEnSegundos));
     res.status(estado).json(cuerpo);
   }
 

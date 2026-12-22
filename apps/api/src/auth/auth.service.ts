@@ -56,13 +56,33 @@ export class AuthService {
     return this.tokens.emitir(u.id, tenantId, u.version_token);
   }
 
-  async refrescar(refreshToken: string) {
-    const p = await this.tokens.verificarRefresco(refreshToken);
-    const sesion = await cargarSesion(this.db, p.sub, p.tid);
-    if (!sesion || sesion.versionToken !== p.tv) {
+  /** Rota el token de refresco: el recibido queda usado y se emite uno nuevo de la misma familia. */
+  async refrescar(refreshToken: string, ip?: string) {
+    const canje = await this.tokens.canjear(refreshToken);
+    if (!canje.ok) {
+      if (canje.reutilizado) {
+        // Un token ya usado volvió a llegar: lo tiene alguien más. Su familia ya quedó revocada; se deja registro.
+        const r = canje.reutilizado;
+        await this.db.tx(r.tenantId, (q) =>
+          this.auditoria.registrar(q, {
+            tenantId: r.tenantId, actorId: r.usuarioId, entidad: 'usuario', entidadId: r.usuarioId, accion: 'reutilizacion_token_refresco', ip,
+          }),
+        ).catch(() => undefined);
+      }
+      throw new UnauthorizedException('La sesión expiró: vuelve a iniciar sesión');
+    }
+    const r = canje.refresco;
+    const sesion = await cargarSesion(this.db, r.usuarioId, r.tenantId);
+    if (!sesion || sesion.versionToken !== r.versionToken) {
+      await this.tokens.revocarFamilia(r.familia);
       throw new UnauthorizedException('La sesión ya no es válida: vuelve a iniciar sesión');
     }
-    return this.tokens.emitir(p.sub, p.tid, sesion.versionToken);
+    return this.tokens.emitir(r.usuarioId, r.tenantId, sesion.versionToken, r.familia);
+  }
+
+  /** Cierra la sesión de este dispositivo: revoca la familia del token de refresco. Idempotente. */
+  async cerrarSesion(refreshToken: string) {
+    await this.tokens.revocar(refreshToken);
   }
 
   async cambiarEmpresa(s: Sesion, tenantId: string) {
@@ -73,6 +93,7 @@ export class AuthService {
 
   /** Invalida todos los tokens del usuario, en todos los dispositivos y empresas. */
   async cerrarSesiones(s: Sesion) {
+    await this.tokens.revocarTodos(s.usuarioId);
     await this.db.tx(s.tenantId, async (q) => {
       await q(`UPDATE usuarios SET version_token = version_token + 1 WHERE id = $1`, [s.usuarioId]);
       await this.auditoria.registrar(q, {

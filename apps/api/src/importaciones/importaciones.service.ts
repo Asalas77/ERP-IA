@@ -11,7 +11,7 @@ import { rutProveedor } from '../compras/proveedores';
 import { contabilizar } from '../contabilidad/automaticos';
 import { Determinacion, exigirPeriodoAbierto, prorratear } from '../contabilidad/motor';
 import { asegurarPlan } from '../contabilidad/plan';
-import { registrarMovimiento } from '../stock/movimientos';
+import { bloquearProductos, registrarMovimiento } from '../stock/movimientos';
 import { cuentaOBanco } from '../tesoreria/cuentas';
 import { calcularDin, CriterioProrrateo, CRITERIOS, LineaAProrratear, prorratearImportacion } from './prorrateo';
 import { desvincularCompra, vincularCompra } from './vinculos';
@@ -257,6 +257,8 @@ export class ImportacionesService {
       const pago = fechaIso(im.pago_fecha)!;
       const fecha = pago > hoy ? pago : hoy;
       await exigirPeriodoAbierto(q, fecha);
+      // Productos bloqueados en orden de id antes de mover el stock: evita deadlocks con otras operaciones simultáneas.
+      await bloquearProductos(q, d.prorrateo.lineas.map((l) => l.productoId));
       for (const l of d.prorrateo.lineas) {
         await registrarMovimiento(q, {
           tenantId: s.tenantId, productoId: l.productoId, sucursalId: im.sucursal_id, tipo: 'ingreso', cantidad: l.cantidad,

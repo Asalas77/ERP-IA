@@ -4,6 +4,7 @@ import { hoyEnChile, proximaHoraEnChile, sumarDias } from '../comun/fechas';
 import { descifrar } from '../facturacion/secretos';
 import { TrabajosService } from '../trabajos/trabajos.service';
 import { TrabajosWorker } from '../trabajos/trabajos.worker';
+import { describirErrorSaliente } from './destino-seguro';
 import { totalesDelDia } from './integracion.service';
 import { EntregasService, OutboxService } from './outbox.service';
 import type { Sistema } from './permisos';
@@ -75,7 +76,7 @@ export class CuadraturaService {
             headers: { Authorization: `Bearer ${llave}`, Accept: 'application/json', 'X-Integracion-Sistema': 'erpia' },
           });
           if (res.status < 200 || res.status >= 300) {
-            r.error = `El otro sistema respondió ${res.status}`;
+            r.error = `El otro sistema respondió HTTP ${res.status}`;
           } else {
             const cuerpo = (await res.json()) as { totales?: Record<string, unknown> };
             const remoto: Record<string, number> = {};
@@ -86,7 +87,9 @@ export class CuadraturaService {
               .map((k) => ({ campo: k, local: local[k], remoto: remoto[k] }));
           }
         } catch (e) {
-          r.error = `No se pudo consultar al otro sistema: ${e instanceof Error ? (e.name === 'TimeoutError' ? 'no respondió en 10 segundos' : e.message) : String(e)}`.slice(0, 300);
+          // Solo el tipo de error: ni el mensaje interno ni el cuerpo de la respuesta llegan al usuario.
+          r.error = `No se pudo consultar al otro sistema: ${describirErrorSaliente(e)}`;
+          this.log.warn(`Cuadratura con ${c.sistema}: ${e instanceof Error ? e.message : String(e)}`);
         }
       }
       if (r.error) this.log.warn(`Cuadratura con ${c.sistema} de la empresa ${tenantId}: ${r.error}`);

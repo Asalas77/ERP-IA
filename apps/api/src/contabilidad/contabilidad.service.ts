@@ -474,8 +474,9 @@ export class ContabilidadService {
       const estado = (p?.estado ?? 'abierto') as 'abierto' | 'cerrado';
       const verificaciones = await verificarCierre(q, anio, mes);
       const hoy = hoyEnChile();
-      const futuro = anio * 100 + mes > Number(hoy.slice(0, 4)) * 100 + Number(hoy.slice(5, 7));
-      const puedeCerrar = estado === 'abierto' && !futuro && verificaciones.filter((v) => v.bloquea).every(pasa);
+      // Ni un mes futuro ni el mes en curso se pueden cerrar: recién cuando termina.
+      const sinTerminar = anio * 100 + mes >= Number(hoy.slice(0, 4)) * 100 + Number(hoy.slice(5, 7));
+      const puedeCerrar = estado === 'abierto' && !sinTerminar && verificaciones.filter((v) => v.bloquea).every(pasa);
       return { anio, mes, estado, puedeCerrar, verificaciones };
     });
   }
@@ -487,7 +488,12 @@ export class ContabilidadService {
   cerrarPeriodo(s: Sesion, anio: number, mes: number) {
     return this.tx(s, async (q) => {
       const hoy = hoyEnChile();
-      if (anio * 100 + mes > Number(hoy.slice(0, 4)) * 100 + Number(hoy.slice(5, 7))) throw new BadRequestException('No se puede cerrar un mes que todavía no empieza');
+      const actual = Number(hoy.slice(0, 4)) * 100 + Number(hoy.slice(5, 7));
+      if (anio * 100 + mes > actual) throw new BadRequestException('No se puede cerrar un mes que todavía no empieza');
+      if (anio * 100 + mes === actual) throw new BadRequestException('El mes en curso no se puede cerrar hasta que termine');
+      // La fila se crea si no existe para bloquearla: los asientos toman FOR SHARE sobre ella (exigirPeriodoAbierto), así
+      // el cierre espera a los que están en curso y los que llegan después ya lo ven cerrado.
+      await q(`INSERT INTO periodos (tenant_id, anio, mes) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, [s.tenantId, anio, mes]);
       const [p] = await q<{ estado: string }>(`SELECT estado FROM periodos WHERE anio = $1 AND mes = $2 FOR UPDATE`, [anio, mes]);
       if (p?.estado === 'cerrado') throw new ConflictException('El período ya está cerrado');
       const verificaciones = await verificarCierre(q, anio, mes);

@@ -118,6 +118,10 @@ export class CierreService {
       await q(`INSERT INTO ejercicios (tenant_id, anio) VALUES ($1,$2) ON CONFLICT DO NOTHING`, [s.tenantId, anio]);
       const [e] = await q<{ estado: string }>(`SELECT estado FROM ejercicios WHERE anio = $1 FOR UPDATE`, [anio]);
       if (e.estado === 'cerrado') throw new ConflictException(`El ejercicio ${anio} ya está cerrado`);
+      // Se bloquean los 12 meses (en orden) antes de revisarlos: un asiento en curso en un mes abierto y sin asientos
+      // termina antes, y uno nuevo espera al cierre y después lo encuentra cerrado (exigirPeriodoAbierto usa FOR SHARE).
+      await q(`INSERT INTO periodos (tenant_id, anio, mes) SELECT $1, $2, m FROM generate_series(1, 12) AS m ON CONFLICT DO NOTHING`, [s.tenantId, anio]);
+      await q(`SELECT 1 FROM periodos WHERE anio = $1 ORDER BY mes FOR UPDATE`, [anio]);
 
       // Los 12 meses cerrados; los que no tienen asientos se cierran en este acto.
       const meses = await q<{ mes: number; estado: string | null; asientos: number }>(

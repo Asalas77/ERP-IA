@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { FormEvent, type KeyboardEvent as EventoTeclado, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AxiosError } from 'axios';
 import { Link } from 'react-router-dom';
@@ -24,6 +24,37 @@ const CLAVE_CAJA = 'erpia.caja';
 const redondear3 = (n: number) => Math.round(n * 1000) / 1000;
 /** Hoy más n días, AAAA-MM-DD en hora de Chile. */
 const sumarDias = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' });
+/** Separa la sintaxis "3*término" (o "2,5*término") en cantidad y término. */
+const separarCantidad = (texto: string): { cantidad: number; termino: string } => {
+  const termino = texto.trim();
+  const multiplicado = /^(\d+(?:[.,]\d+)?)\*(.+)$/.exec(termino);
+  if (!multiplicado) return { cantidad: 1, termino };
+  return { cantidad: parsearCantidad(multiplicado[1]) ?? 1, termino: multiplicado[2].trim() };
+};
+/** Un término de solo dígitos y 6 o más caracteres se trata como un código escaneado. */
+const pareceCodigo = (termino: string) => /^\d{6,}$/.test(termino);
+
+let contextoAudio: AudioContext | null = null;
+/** Pitido corto de error (220 Hz, 150 ms). Si el navegador no permite audio, no hace nada. */
+function pitarError() {
+  try {
+    const Contexto = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Contexto) return;
+    contextoAudio ??= new Contexto();
+    const ctx = contextoAudio;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => undefined);
+    const oscilador = ctx.createOscillator();
+    const volumen = ctx.createGain();
+    oscilador.type = 'square';
+    oscilador.frequency.value = 220;
+    volumen.gain.value = 0.15;
+    oscilador.connect(volumen).connect(ctx.destination);
+    oscilador.start();
+    oscilador.stop(ctx.currentTime + 0.15);
+  } catch {
+    // Sin audio disponible: el aviso en pantalla basta.
+  }
+}
 
 /**
  * Punto de venta. El modo de la caja decide la pantalla: rápido (lector de códigos primero), mesón (cliente, stock
@@ -149,7 +180,13 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
       ),
     [lineas, tipoDocumento],
   );
-  const resultados = texto.trim().length >= 2 ? catalogo.buscar(texto) : [];
+  // Resultados del buscador: se busca el término sin el prefijo de cantidad ("3*leche" busca "leche").
+  const busqueda = separarCantidad(texto);
+  const resultados = busqueda.termino.length >= 2 ? catalogo.buscar(busqueda.termino) : [];
+  // Resultado marcado con las flechas (-1: ninguno) y lista cerrada con Escape; ambos se reinician al escribir.
+  const [resultadoActivo, setResultadoActivo] = useState(-1);
+  const [listaCerrada, setListaCerrada] = useState(false);
+  const listaAbierta = resultados.length > 0 && !listaCerrada;
   // Factura a un cliente con límite de crédito: el cobro ofrece "A crédito". Los datos del cliente se refrescan al cobrar.
   const datosCliente = creditoCliente.data ?? cliente;
   const ofertaCredito: CreditoCliente | undefined =
@@ -209,28 +246,73 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     enfocar();
   };
 
+  const cambiarTexto = (valor: string) => {
+    setTexto(valor);
+    setResultadoActivo(-1);
+    setListaCerrada(false);
+  };
+
+  /** Agrega un producto elegido de la lista de resultados, con la cantidad escrita como "3*término". */
+  const elegirResultado = (producto: Producto) => {
+    const { cantidad } = separarCantidad(texto);
+    cambiarTexto('');
+    agregar(producto, cantidad);
+  };
+
   const buscarYAgregar = (e: FormEvent) => {
     e.preventDefault();
-    let termino = texto.trim();
+    if (listaAbierta && resultadoActivo >= 0 && resultados[resultadoActivo]) return elegirResultado(resultados[resultadoActivo]);
+    const { cantidad, termino } = separarCantidad(texto);
     if (!termino) return;
-    let cantidad = 1;
-    const multiplicado = /^(\d+(?:[.,]\d+)?)\*(.+)$/.exec(termino);
-    if (multiplicado) {
-      cantidad = parsearCantidad(multiplicado[1]) ?? 1;
-      termino = multiplicado[2].trim();
-    }
-    setTexto('');
     const etiqueta = leerEtiquetaBalanza(termino, estado.configuracion.formatoBalanza);
     if (etiqueta) {
+      cambiarTexto('');
       const p = catalogo.porCodigo.get(etiqueta.codigoProducto.toLowerCase());
-      if (!p) return avisar(`No hay un producto con el código de balanza ${etiqueta.codigoProducto}`);
+      if (!p) {
+        pitarError();
+        return avisar(`No hay un producto con el código de balanza ${etiqueta.codigoProducto}`);
+      }
       return agregar(p, estado.configuracion.formatoBalanza === 'peso' ? etiqueta.valor : redondear3(etiqueta.valor / p.precio));
     }
     const exacto = catalogo.porCodigo.get(termino.toLowerCase());
-    if (exacto) return agregar(exacto, cantidad);
+    if (exacto) {
+      cambiarTexto('');
+      return agregar(exacto, cantidad);
+    }
+    // Un código escaneado que no existe no se busca por parecido: se avisa con un pitido para no agregar otro producto.
+    if (pareceCodigo(termino)) {
+      cambiarTexto('');
+      pitarError();
+      return avisar(`No hay un producto con el código ${termino}`);
+    }
     const encontrados = catalogo.buscar(termino, 2);
-    if (encontrados.length >= 1) return agregar(encontrados[0], cantidad);
+    if (encontrados.length === 1) {
+      cambiarTexto('');
+      return agregar(encontrados[0], cantidad);
+    }
+    if (encontrados.length > 1) {
+      // Varias coincidencias: el texto se queda y la lista queda abierta para que la cajera elija.
+      setListaCerrada(false);
+      return avisar('Hay varios productos que coinciden: elige uno de la lista (flechas y Enter)');
+    }
+    cambiarTexto('');
     avisar(`No encontramos "${termino}"`);
+  };
+
+  /** Flechas, Enter y Escape sobre la lista de resultados mientras está abierta. */
+  const teclaBuscador = (e: EventoTeclado<HTMLInputElement>) => {
+    if (!listaAbierta) return;
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      setResultadoActivo((i) => (i + 1) % resultados.length);
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      setResultadoActivo((i) => (i <= 0 ? resultados.length - 1 : i - 1));
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      setListaCerrada(true);
+      setResultadoActivo(-1);
+    }
   };
 
   const quitar = (i: number) => {
@@ -345,6 +427,8 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
       const accion = atajos[e.key];
       if (!accion) return;
       if (e.key === 'Delete' && texto) return;
+      // Con la lista de resultados abierta, las flechas la recorren (lo maneja el buscador), no el carrito.
+      if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && listaAbierta) return;
       e.preventDefault();
       accion();
     };
@@ -379,17 +463,31 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
             <input
               ref={buscador}
               value={texto}
-              onChange={(e) => setTexto(e.target.value)}
+              onChange={(e) => cambiarTexto(e.target.value)}
+              onKeyDown={teclaBuscador}
               placeholder={esRestaurante ? 'Busca un plato o bebida' : esMeson ? 'Busca por nombre, SKU o código (2,5*código para metros o kilos)' : 'Escanea o escribe un producto (3*código para varios)'}
               aria-label="Buscar o escanear producto"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded={listaAbierta}
+              aria-controls="pos-resultados"
+              aria-activedescendant={listaAbierta && resultadoActivo >= 0 ? `pos-resultado-${resultadoActivo}` : undefined}
               autoFocus
               autoComplete="off"
             />
-            {resultados.length > 0 && (
-              <ul className="pos-resultados" role="listbox">
-                {resultados.map((p) => (
-                  <li key={p.id}>
-                    <button type="button" onClick={() => { setTexto(''); agregar(p); }}>
+            {listaAbierta && (
+              <ul className="pos-resultados" id="pos-resultados" role="listbox" aria-label="Productos encontrados">
+                {resultados.map((p, i) => (
+                  <li key={p.id} role="presentation">
+                    <button
+                      type="button"
+                      id={`pos-resultado-${i}`}
+                      role="option"
+                      aria-selected={i === resultadoActivo}
+                      tabIndex={-1}
+                      onMouseDown={(e) => e.preventDefault()}
+                      onClick={() => elegirResultado(p)}
+                    >
                       <span>
                         {p.nombre} <span className="tenue chico">{p.sku}</span>
                         {esMeson && <span className="chico tenue"> · {p.stock === null ? 'servicio' : `stock ${textoCantidad(p.stock, p.unidad)}`}{p.ubicacion ? ` · ${p.ubicacion}` : ''}</span>}

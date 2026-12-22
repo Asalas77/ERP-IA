@@ -64,8 +64,10 @@ export class VentasService {
       const [repetida] = await q(`SELECT 1 FROM ventas WHERE id = $1`, [d.id]);
       if (repetida) return null;
 
+      // FOR SHARE: si el turno se está cerrando (FOR UPDATE en turnos.service), la venta espera el cierre y después no
+      // lo encuentra abierto; y mientras la venta no termine, el cierre espera, así no queda fuera del cuadre.
       const [turno] = await q<{ id: string; sucursal_id: string; modo_pos: string }>(
-        `SELECT t.id, c.sucursal_id, c.modo_pos FROM turnos_caja t JOIN cajas c ON c.id = t.caja_id WHERE t.caja_id = $1 AND t.estado = 'abierto'`,
+        `SELECT t.id, c.sucursal_id, c.modo_pos FROM turnos_caja t JOIN cajas c ON c.id = t.caja_id WHERE t.caja_id = $1 AND t.estado = 'abierto' FOR SHARE OF t`,
         [d.cajaId],
       );
       if (!turno) throw new ConflictException('La caja no tiene un turno abierto');

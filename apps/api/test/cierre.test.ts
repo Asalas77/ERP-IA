@@ -38,27 +38,46 @@ describe('cierre mensual, cierre anual, mapeo, políticas y estados (hito C5.1)'
   afterAll(() => ctx?.cerrar());
 
   describe('cierre mensual', () => {
+    // El mes anterior al actual: el mes en curso no se puede cerrar hasta que termine.
+    const anioPrevio = mesActual === 1 ? anioActual - 1 : anioActual;
+    const mesPrevio = mesActual === 1 ? 12 : mesActual - 1;
+
+    it('el mes en curso no se puede cerrar hasta que termine', async () => {
+      expect((await get(`/contabilidad/cierre/${anioActual}/${mesActual}`)).puedeCerrar).toBe(false);
+      const r = await ctx.http('POST', `/contabilidad/periodos/${anioActual}/${mesActual}/cerrar`, { token: t });
+      expect(r.estado).toBe(400);
+      expect(r.cuerpo.mensaje).toBe('El mes en curso no se puede cerrar hasta que termine');
+      const futuro = mesActual === 12 ? [anioActual + 1, 1] : [anioActual, mesActual + 1];
+      const r2 = await ctx.http('POST', `/contabilidad/periodos/${futuro[0]}/${futuro[1]}/cerrar`, { token: t });
+      expect(r2.estado).toBe(400);
+      expect(r2.cuerpo.mensaje).toMatch(/todavía no empieza/);
+    });
+
     it('con un turno abierto la verificación queda pendiente y cerrar responde 409; al cerrar el turno, el mes se cierra', async () => {
       await ok('POST', `/cajas/${cajaId}/turnos`, { fondoInicial: 0 });
       const turnoId = (await get(`/cajas/${cajaId}/turno`)).turno.id;
-      const estado = await get(`/contabilidad/cierre/${anioActual}/${mesActual}`);
-      expect(estado).toMatchObject({ anio: anioActual, mes: mesActual, estado: 'abierto', puedeCerrar: false });
+      // El turno se abrió en el mes anterior (se ajusta la fecha directo en la base).
+      await ctx.db.pg.query(`UPDATE turnos_caja SET abierto_en = $2::date + time '10:00' AT TIME ZONE 'America/Santiago' WHERE id = $1`, [
+        turnoId, `${anioPrevio}-${String(mesPrevio).padStart(2, '0')}-15`,
+      ]);
+      const estado = await get(`/contabilidad/cierre/${anioPrevio}/${mesPrevio}`);
+      expect(estado).toMatchObject({ anio: anioPrevio, mes: mesPrevio, estado: 'abierto', puedeCerrar: false });
       expect(estado.verificaciones.find((v: any) => v.clave === 'turnos')).toMatchObject({ estado: 'pendiente', bloquea: true, enlace: '/turnos' });
       expect(estado.verificaciones.find((v: any) => v.clave === 'remuneraciones')).toMatchObject({ estado: 'no_aplica', detalle: 'Llega con la integración de RRHH (C6)' });
       expect(estado.verificaciones.find((v: any) => v.clave === 'f29')).toMatchObject({ estado: 'advertencia', bloquea: false });
 
-      const r = await ctx.http('POST', `/contabilidad/periodos/${anioActual}/${mesActual}/cerrar`, { token: t });
+      const r = await ctx.http('POST', `/contabilidad/periodos/${anioPrevio}/${mesPrevio}/cerrar`, { token: t });
       expect(r.estado).toBe(409);
       expect(r.cuerpo.mensaje).toMatch(/turno sigue abierto/);
       expect(r.cuerpo.verificaciones).toHaveLength(10);
 
       await ok('POST', `/turnos/${turnoId}/cerrar`, { declarado: { efectivo: 0, debito: 0, credito: 0, transferencia: 0 } });
-      expect((await get(`/contabilidad/cierre/${anioActual}/${mesActual}`)).puedeCerrar).toBe(true);
-      const cerrado = await ok('POST', `/contabilidad/periodos/${anioActual}/${mesActual}/cerrar`);
+      expect((await get(`/contabilidad/cierre/${anioPrevio}/${mesPrevio}`)).puedeCerrar).toBe(true);
+      const cerrado = await ok('POST', `/contabilidad/periodos/${anioPrevio}/${mesPrevio}/cerrar`);
       expect(cerrado.estado).toBe('cerrado');
       expect(cerrado.advertencias).toEqual(expect.arrayContaining([expect.stringMatching(/no está presentado/)]));
-      expect((await get(`/contabilidad/cierre/${anioActual}/${mesActual}`)).puedeCerrar).toBe(false);
-      await ok('POST', `/contabilidad/periodos/${anioActual}/${mesActual}/reabrir`, { motivo: 'Sigue la prueba' });
+      expect((await get(`/contabilidad/cierre/${anioPrevio}/${mesPrevio}`)).puedeCerrar).toBe(false);
+      await ok('POST', `/contabilidad/periodos/${anioPrevio}/${mesPrevio}/reabrir`, { motivo: 'Sigue la prueba' });
     });
   });
 

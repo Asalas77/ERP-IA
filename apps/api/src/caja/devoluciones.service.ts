@@ -6,8 +6,8 @@ import { DbService } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { contabilizar } from '../contabilidad/automaticos';
 import { FacturacionService } from '../facturacion/facturacion.service';
-import { devolverInsumos } from '../produccion/consumo-venta';
-import { registrarMovimiento } from '../stock/movimientos';
+import { devolverInsumos, productosDeDevolucion } from '../produccion/consumo-venta';
+import { bloquearProductos, registrarMovimiento } from '../stock/movimientos';
 import { VentasService } from './ventas.service';
 
 export const DevolucionSchema = z.object({
@@ -97,7 +97,8 @@ export class DevolucionesService {
       let turnoId: string | null = null;
       if (d.medio === 'efectivo' && devuelto > 0) {
         if (!d.cajaId) throw new BadRequestException('Indica la caja de donde sale el efectivo');
-        const [turno] = await q<{ id: string }>(`SELECT id FROM turnos_caja WHERE caja_id = $1 AND estado = 'abierto'`, [d.cajaId]);
+        // FOR SHARE: espera a un cierre de turno en curso y no deja cerrarlo hasta que la devolución termine.
+        const [turno] = await q<{ id: string }>(`SELECT id FROM turnos_caja WHERE caja_id = $1 AND estado = 'abierto' FOR SHARE`, [d.cajaId]);
         if (!turno) throw new ConflictException('La caja no tiene un turno abierto para devolver el efectivo');
         turnoId = turno.id;
       }
@@ -107,6 +108,11 @@ export class DevolucionesService {
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
         [d.id, s.tenantId, ventaId, clienteId, codigoReferencia, d.motivo, totales.total, d.reingresaStock, d.medio, turnoId, s.usuarioId, aplicadoSaldo],
       );
+      if (d.reingresaStock) {
+        // Todos los productos que reingresan (y los insumos de sus recetas), bloqueados juntos en orden de id.
+        const conStock = lineas.filter((l) => l.venta.tipo !== 'servicio').map((l) => ({ linea: l.linea, productoId: l.venta.producto_id as string }));
+        await bloquearProductos(q, await productosDeDevolucion(q, ventaId, conStock));
+      }
       for (const [i, l] of lineas.entries()) {
         await q(`INSERT INTO devolucion_lineas (tenant_id, devolucion_id, linea, cantidad, total) VALUES ($1,$2,$3,$4,$5)`, [
           s.tenantId, d.id, l.linea, l.cantidad, modo === 'factura' ? totales.lineas[i].neto : totales.lineas[i].total,

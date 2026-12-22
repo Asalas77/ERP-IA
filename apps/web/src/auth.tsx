@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useContext, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { api, Tokens, tokens } from './api';
+import { api, revocarSesion, Tokens, tokens } from './api';
 import type { Rubro, Yo } from './tipos';
 
 export interface DatosEmpresa {
@@ -45,6 +45,8 @@ export function ProveedorAuth({ children }: { children: ReactNode }) {
   });
 
   const nuevaSesion = async (t: Tokens) => {
+    // Al cambiar o crear empresa llega una sesión nueva: la anterior se revoca para que su token no quede vivo.
+    if (tokens.refresco && tokens.refresco !== t.refreshToken) revocarSesion();
     tokens.guardar(t);
     qc.removeQueries();
     const siguiente = sesion + 1;
@@ -68,6 +70,8 @@ export function ProveedorAuth({ children }: { children: ReactNode }) {
       await nuevaSesion((await api.post<Tokens>('/auth/cambiar-empresa', { tenantId })).data);
     },
     cerrarSesion() {
+      // Primero se revoca el token de refresco en el servidor (sin esperar: si falla la red, se cierra igual).
+      revocarSesion();
       tokens.borrar();
       qc.clear();
       window.location.assign('/login');

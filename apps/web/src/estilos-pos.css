@@ -95,7 +95,8 @@
 }
 
 .pos-resultados button:hover,
-.pos-resultados button:focus {
+.pos-resultados button:focus,
+.pos-resultados button[aria-selected='true'] {
   background: var(--acento-suave);
 }
 

@@ -1,5 +1,5 @@
 import { Q } from '../comun/db.service';
-import { redondear3, registrarMovimiento } from '../stock/movimientos';
+import { NuevoMovimiento, redondear3, registrarMovimiento, registrarMovimientos } from '../stock/movimientos';
 import { consumoPorUnidad } from './calculo';
 import { recetasVigentes } from './datos';
 
@@ -40,10 +40,13 @@ export async function descontarVenta(q: Q, c: Contexto, lineas: LineaStock[]): P
         [elegidos],
       )
     : [];
+  // Primero se arma la lista de movimientos y después se registran con sus productos bloqueados en orden de id, para que
+  // dos ventas simultáneas con los mismos productos en distinto orden no se bloqueen entre sí (deadlock).
+  const movimientos: NuevoMovimiento[] = [];
   for (const l of conStock) {
     const receta = recetas.get(l.productoId);
     if (receta?.modo !== 'venta') {
-      await registrarMovimiento(q, {
+      movimientos.push({
         tenantId: c.tenantId, productoId: l.productoId, sucursalId: c.sucursalId, tipo: 'venta', cantidad: -l.cantidad,
         motivo: c.motivo, usuarioId: c.usuarioId, origen: { tipo: 'venta', id: c.ventaId },
       });
@@ -58,12 +61,27 @@ export async function descontarVenta(q: Q, c: Contexto, lineas: LineaStock[]): P
     for (const [insumoId, consumo] of porUnidad) {
       const cantidad = redondear3(l.cantidad * consumo);
       if (cantidad <= 0) continue;
-      await registrarMovimiento(q, {
+      movimientos.push({
         tenantId: c.tenantId, productoId: insumoId, sucursalId: c.sucursalId, tipo: 'venta', cantidad: -cantidad, motivo: c.motivo,
         usuarioId: c.usuarioId, origen: { tipo: 'venta', id: c.ventaId }, productoVenta: { id: l.productoId, linea: l.linea }, fraccionable: true,
       });
     }
   }
+  await registrarMovimientos(q, movimientos);
+}
+
+/**
+ * Productos cuyo stock puede mover la devolución de estas líneas de una venta: los vendidos y los insumos que descontaron
+ * sus recetas. La devolución los bloquea juntos (bloquearProductos) antes de reingresar nada.
+ */
+export async function productosDeDevolucion(q: Q, ventaId: string, lineas: { linea: number; productoId: string }[]): Promise<string[]> {
+  if (!lineas.length) return [];
+  const insumos = await q<{ producto_id: string }>(
+    `SELECT DISTINCT producto_id FROM movimientos_stock
+      WHERE origen_tipo = 'venta' AND origen_id = $1 AND venta_linea = ANY($2::int[]) AND producto_venta_id IS NOT NULL AND tipo = 'venta'`,
+    [ventaId, lineas.map((l) => l.linea)],
+  );
+  return [...new Set([...lineas.map((l) => l.productoId), ...insumos.map((i) => i.producto_id)])];
 }
 
 /**

@@ -32,20 +32,37 @@ api.interceptors.request.use((cfg) => {
   return cfg;
 });
 
-const SIN_REFRESCO = ['/auth/login', '/auth/registro', '/auth/refrescar'];
+const SIN_REFRESCO = ['/auth/login', '/auth/registro', '/auth/refrescar', '/auth/cerrar-sesion'];
 let refrescando: Promise<void> | null = null;
+
+/**
+ * Canjea el token de refresco por un par nuevo y guarda los dos (el servidor rota el de refresco: el anterior ya no
+ * sirve). Un token de refresco usado dos veces se toma como robado y cierra la sesión, así que nunca debe haber dos
+ * canjes del mismo token: en esta pestaña hay una sola petición en vuelo (`refrescando`) y, entre pestañas, un candado
+ * (Web Locks). Si mientras se esperaba el candado otra pestaña ya refrescó, se usa lo que dejó en localStorage.
+ */
+function refrescarTokens(): Promise<void> {
+  const conocido = tokens.refresco;
+  const canjear = async () => {
+    const actual = tokens.refresco;
+    if (!actual) throw new Error('La sesión se cerró en otra pestaña');
+    if (actual !== conocido) return;
+    const r = await axios.post<Tokens>('/api/auth/refrescar', { refreshToken: actual });
+    tokens.guardar(r.data);
+  };
+  if (typeof navigator === 'undefined' || !navigator.locks) return canjear();
+  return navigator.locks.request('erpia.refresco', canjear).then(() => undefined);
+}
 
 // Si el token de acceso venció, se pide uno nuevo con el de refresco y se repite la petición una vez.
 api.interceptors.response.use(undefined, async (err: AxiosError) => {
   const cfg = err.config as (typeof err.config & { _reintento?: boolean }) | undefined;
   if (!cfg || err.response?.status !== 401 || cfg._reintento || !tokens.refresco || SIN_REFRESCO.includes(cfg.url ?? '')) throw err;
   cfg._reintento = true;
-  refrescando ??= axios
-    .post<Tokens>('/api/auth/refrescar', { refreshToken: tokens.refresco })
-    .then((r) => tokens.guardar(r.data))
+  refrescando ??= refrescarTokens()
     .catch((e: AxiosError) => {
       // Solo un refresco rechazado termina la sesión; un error de red (la API reiniciándose) la mantiene.
-      if (e.response?.status === 401) {
+      if (e.response?.status === 401 || !tokens.refresco) {
         tokens.borrar();
         window.location.assign('/login');
       }
@@ -57,6 +74,25 @@ api.interceptors.response.use(undefined, async (err: AxiosError) => {
   await refrescando;
   return api(cfg);
 });
+
+/**
+ * Revoca en el servidor el token de refresco de esta sesión. No espera la respuesta ni falla: `keepalive` deja que la
+ * petición termine aunque la página navegue al login, y si no hay red el token vence solo.
+ */
+export function revocarSesion(): void {
+  const refreshToken = tokens.refresco;
+  if (!refreshToken) return;
+  try {
+    void fetch('/api/auth/cerrar-sesion', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken }),
+      keepalive: true,
+    }).catch(() => undefined);
+  } catch {
+    // Sin fetch o sin red: el cierre local sigue igual.
+  }
+}
 
 interface CuerpoError {
   mensaje?: string;

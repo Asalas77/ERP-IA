@@ -13,7 +13,7 @@ import { FacturacionService } from '../facturacion/facturacion.service';
 import { AduanaVenta } from '../facturacion/mapeo';
 import { valoresVentas } from '../monedas/saldos';
 import { tipoCambioDe } from '../monedas/tipos-cambio';
-import { registrarMovimiento } from '../stock/movimientos';
+import { bloquearProductos, registrarMovimiento } from '../stock/movimientos';
 import { existeEnAduana, nombreAduana, TablaAduana, UNIDAD_KILOGRAMO } from './tablas';
 
 const Fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa el formato AAAA-MM-DD');
@@ -158,6 +158,8 @@ export class ExportacionesService {
           ),
         ],
       );
+      // Productos bloqueados en orden de id antes de mover el stock: evita deadlocks con otras operaciones simultáneas.
+      await bloquearProductos(q, d.lineas.map((l) => l.productoId));
       for (const l of d.lineas) {
         await registrarMovimiento(q, {
           tenantId: s.tenantId, productoId: l.productoId, sucursalId: d.sucursalId, tipo: 'venta', cantidad: -l.cantidad,
@@ -238,6 +240,8 @@ export class ExportacionesService {
         `SELECT producto_id, sucursal_id, cantidad FROM movimientos_stock WHERE origen_tipo = 'venta' AND origen_id = $1`,
         [id],
       );
+      // Productos bloqueados en orden de id antes de mover el stock: evita deadlocks con otras operaciones simultáneas.
+      await bloquearProductos(q, movimientos.map((m) => m.producto_id));
       for (const m of movimientos) {
         await registrarMovimiento(q, {
           tenantId: s.tenantId, productoId: m.producto_id, sucursalId: m.sucursal_id, tipo: 'devolucion', cantidad: -Number(m.cantidad),

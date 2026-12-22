@@ -11,6 +11,8 @@ process.env.JWT_ACCESS_SECRET = 'prueba-acceso-0123456789abcdefghijklmnopq';
 process.env.JWT_REFRESH_SECRET = 'prueba-refresco-0123456789abcdefghijklmnop';
 process.env.BCRYPT_COST = '4';
 process.env.WORKER_ENABLED = 'false';
+// Las pruebas hacen muchos logins: los límites de intentos se prueban aparte (test/auth-seguridad.test.ts).
+process.env.LIMITES_AUTH = 'off';
 process.env.FACTURACION_MASTER_KEY = Buffer.alloc(32, 7).toString('base64');
 process.env.API_SII_PLATAFORMA_KEY = 'plataforma-de-prueba';
 

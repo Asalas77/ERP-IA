@@ -5,11 +5,15 @@ import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { cifrar } from '../facturacion/secretos';
 import { CuadraturaService } from './cuadratura.service';
+import { DestinoNoPermitido, esLocalDeDesarrollo, revisarUrlSinDns, verificarDestino } from './destino-seguro';
 import { esIpOCidr, generarLlave, generarSecreto } from './llaves';
 import { OutboxService } from './outbox.service';
 import { CLAVES_PERMISOS_INTEGRACION, Sistema, SISTEMAS_LLAVE } from './permisos';
 
-/** https obligatorio; en desarrollo también http://localhost y http://127.0.0.1. */
+/**
+ * https obligatorio; en desarrollo también http://localhost y http://127.0.0.1. Rechaza las IP literales privadas o
+ * reservadas; los nombres se resuelven y revisan al guardar (verificarDestino) y otra vez en cada envío (fetchSeguro).
+ */
 export function urlBaseValida(valor: string): string | null {
   let url: URL;
   try {
@@ -17,9 +21,14 @@ export function urlBaseValida(valor: string): string | null {
   } catch {
     return null;
   }
-  const local = url.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(url.hostname) && process.env.NODE_ENV !== 'production';
+  const local = url.protocol === 'http:' && esLocalDeDesarrollo(url);
   if (url.protocol !== 'https:' && !local) return null;
   if (url.username || url.password || url.search || url.hash) return null;
+  try {
+    revisarUrlSinDns(url);
+  } catch {
+    return null;
+  }
   return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
 }
 
@@ -32,7 +41,7 @@ export const ConexionSchema = z.object({
     .transform((v, ctx) => {
       const url = urlBaseValida(v);
       if (!url) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Usa una dirección https:// sin usuario, clave ni parámetros' });
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Usa una dirección https:// pública, sin usuario, clave ni parámetros' });
         return z.NEVER;
       }
       return url;
@@ -128,7 +137,16 @@ export class IntegracionesService {
   }
 
   /** Crea o edita la conexión. Al crearla genera el secreto de firma y lo devuelve esta única vez. */
-  guardarConexion(s: Sesion, sistema: Sistema, d: z.infer<typeof ConexionSchema>) {
+  async guardarConexion(s: Sesion, sistema: Sistema, d: z.infer<typeof ConexionSchema>) {
+    try {
+      await verificarDestino(d.urlBase);
+    } catch (e) {
+      if (!(e instanceof DestinoNoPermitido)) throw e;
+      throw new BadRequestException({
+        message: 'Revisa los datos ingresados',
+        errores: { urlBase: ['La dirección apunta a una red privada o reservada: usa una dirección pública'] },
+      });
+    }
     return this.db.tx(s.tenantId, async (q) => {
       const [antes] = await q(`SELECT * FROM conexiones_integracion WHERE sistema = $1 FOR UPDATE`, [sistema]);
       const llaveRemota = d.llaveRemota === undefined ? undefined : d.llaveRemota ? cifrar(d.llaveRemota, s.tenantId) : null;

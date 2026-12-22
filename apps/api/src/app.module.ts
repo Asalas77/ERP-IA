@@ -43,6 +43,7 @@ import { TurnosService } from './caja/turnos.service';
 import { VentasService } from './caja/ventas.service';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
+import { LimitesAuth } from './auth/limites-auth';
 import { TokensService } from './auth/tokens.service';
 import { crearDb, DbService } from './comun/db.service';
 import { SaludController } from './comun/salud.controller';
@@ -141,6 +142,7 @@ import { ConsolidacionService } from './consolidacion/consolidacion.service';
     { provide: DbService, useFactory: crearDb },
     AuditoriaService,
     TokensService,
+    LimitesAuth,
     AuthService,
     EmpresasService,
     UsuariosService,

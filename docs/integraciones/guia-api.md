@@ -315,6 +315,8 @@ $valida = preg_match('/^\d{1,12}$/', $timestamp) && abs(time() - (int) $timestam
 - **Garantía de envío:** el evento se guarda en la misma transacción que el hecho, así que no se pierde aunque tu sistema esté caído.
 - **Reintentos:** reintenta todo lo que no sea 2xx con esperas crecientes (30 s, 1 min, 2 min… hasta 1 hora, con un poco de azar). Tras **24 horas** sin entrega marca el evento como fallido y lo muestra en la pantalla de integraciones, donde se puede reintentar a mano.
 - **Redirecciones:** no las sigue. Un 3xx cuenta como fallo.
+- **Destino público:** la URL base debe ser `https://` y resolver a IP públicas. ERP-IA no envía a direcciones privadas, locales o reservadas (10.x, 172.16–31.x, 192.168.x, 127.x, 169.254.x, 100.64/10, `::1`, `fc00::/7`, `fe80::/10`, etc.): las rechaza al guardar la conexión y en cada envío. En desarrollo se permite `http://localhost` y `http://127.0.0.1`.
+- **Errores:** la pantalla de integraciones muestra solo el código HTTP o el tipo de error (`HTTP 500`, `tiempo agotado`, `destino no permitido`); el cuerpo de tu respuesta no se guarda. Se leen como máximo 1 MB de respuesta.
 - **Orden:** no está garantizado. Usa `creadoEn` o el `actualizadoEn` de los datos para quedarte con lo más reciente.
 
 ## 10. Enviar eventos a ERP-IA

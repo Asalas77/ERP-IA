@@ -13,7 +13,7 @@ import { diasEntre, fechaIso, hoyEnChile, sumarDias } from '../comun/fechas';
 import { ApiSiiCliente, ErrorApiSii } from '../facturacion/api-sii.cliente';
 import { FacturacionService } from '../facturacion/facturacion.service';
 import { tienePermiso } from '../permisos/catalogo';
-import { registrarMovimiento } from '../stock/movimientos';
+import { bloquearProductos, registrarMovimiento } from '../stock/movimientos';
 import { TrabajosService } from '../trabajos/trabajos.service';
 import { TrabajosWorker } from '../trabajos/trabajos.worker';
 import { leerDetalleDte, LineaDte } from './dte-xml';
@@ -680,6 +680,8 @@ export class ComprasService {
           `SELECT producto_id, sucursal_id, cantidad FROM movimientos_stock WHERE origen_tipo = 'compra' AND origen_id = $1`,
           [id],
         );
+        // Productos bloqueados en orden de id antes de mover el stock: evita deadlocks con otras operaciones simultáneas.
+        await bloquearProductos(q, movimientos.map((m) => m.producto_id));
         for (const m of movimientos) {
           await registrarMovimiento(q, {
             tenantId: s.tenantId, productoId: m.producto_id, sucursalId: m.sucursal_id, tipo: 'ajuste', cantidad: -Number(m.cantidad),
@@ -851,6 +853,8 @@ export async function ingresarStockCompra(q: Q, s: Sesion, c: Record<string, any
     `SELECT producto_id, cantidad, factor, total FROM compra_lineas WHERE compra_id = $1 AND producto_id IS NOT NULL ORDER BY linea`,
     [c.id],
   );
+  // Productos bloqueados en orden de id antes de mover el stock: evita deadlocks con otras operaciones simultáneas.
+  await bloquearProductos(q, lineas.map((l) => l.producto_id));
   for (const l of lineas) {
     const cantidad = Number(l.cantidad) * Number(l.factor);
     await registrarMovimiento(q, {

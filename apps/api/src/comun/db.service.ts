@@ -12,6 +12,36 @@ export interface Transaccion {
   fijarTenant(tenantId: string): Promise<void>;
 }
 
+/** Códigos de Postgres que se resuelven repitiendo la transacción completa: deadlock y fallo de serialización. */
+export const CODIGOS_REINTENTABLES = ['40P01', '40001'];
+const MAX_INTENTOS = 3;
+
+export function esReintentable(e: unknown): boolean {
+  return typeof e === 'object' && e !== null && CODIGOS_REINTENTABLES.includes(String((e as { code?: unknown }).code));
+}
+
+/**
+ * Ejecuta `fn` y, si falla por deadlock (40P01) o por serialización (40001), la repite hasta `intentos` veces con una
+ * espera aleatoria corta para que las transacciones en conflicto no vuelvan a chocar al mismo tiempo. Postgres ya
+ * revirtió la transacción fallida, así que repetirla completa es seguro siempre que `fn` no haga nada fuera de la base
+ * antes del commit (las llamadas a API_SII, webhooks y correos van después de la transacción).
+ */
+export async function conReintento<T>(
+  fn: () => Promise<T>,
+  opciones: { intentos?: number; esperar?: (ms: number) => Promise<void> } = {},
+): Promise<T> {
+  const intentos = opciones.intentos ?? MAX_INTENTOS;
+  const esperar = opciones.esperar ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  for (let intento = 1; ; intento++) {
+    try {
+      return await fn();
+    } catch (e) {
+      if (intento >= intentos || !esReintentable(e)) throw e;
+      await esperar(10 + Math.floor(Math.random() * 40 * intento));
+    }
+  }
+}
+
 const INFRA_DB = path.resolve(__dirname, '..', '..', '..', '..', 'infra', 'db');
 const FIJAR_TENANT = `SELECT set_config('app.tenant_id', $1, true)`;
 
@@ -33,12 +63,17 @@ export abstract class DbService implements OnModuleDestroy {
 
   abstract onModuleDestroy(): Promise<void>;
 
-  /** Transacción dentro de una empresa. */
+  /**
+   * Transacción dentro de una empresa. Si Postgres la aborta por deadlock o serialización, se repite completa (hasta 3
+   * intentos): `fn` debe poder ejecutarse de nuevo, sin efectos fuera de la base antes del commit.
+   */
   tx<T>(tenantId: string, fn: (q: Q) => Promise<T>): Promise<T> {
-    return this.transaccion(async (t) => {
-      await t.fijarTenant(tenantId);
-      return fn(t.q);
-    });
+    return conReintento(() =>
+      this.transaccion(async (t) => {
+        await t.fijarTenant(tenantId);
+        return fn(t.q);
+      }),
+    );
   }
 }
 

@@ -43,11 +43,20 @@ const periodoTexto = (fecha: string) => `${fecha.slice(5, 7)}-${fecha.slice(0, 4
 /**
  * Lanza 409 si el mes de la fecha está cerrado. El cierre anual y su reapertura registran asientos en diciembre ya
  * cerrado: lo permiten fijando erpia.cierre_anual solo dentro de su transacción (igual que el trigger de la base).
+ *
+ * Toma la fila del período con FOR SHARE hasta el fin de la transacción: si el mes se está cerrando (FOR UPDATE en
+ * cerrarPeriodo), espera el cierre y después lo ve cerrado; y el cierre espera a que terminen los asientos en curso.
+ * La fila se crea antes (abierta) si no existe, para que siempre haya algo que bloquear.
  */
 export async function exigirPeriodoAbierto(q: Q, fecha: string): Promise<void> {
+  const [anio, mes] = [Number(fecha.slice(0, 4)), Number(fecha.slice(5, 7))];
+  await q(
+    `INSERT INTO periodos (tenant_id, anio, mes) VALUES (NULLIF(current_setting('app.tenant_id', true), '')::uuid, $1, $2) ON CONFLICT DO NOTHING`,
+    [anio, mes],
+  );
   const [p] = await q<{ estado: string; cierre_anual: boolean }>(
-    `SELECT estado, COALESCE(current_setting('erpia.cierre_anual', true), '') = 'on' AS cierre_anual FROM periodos WHERE anio = $1 AND mes = $2`,
-    [Number(fecha.slice(0, 4)), Number(fecha.slice(5, 7))],
+    `SELECT estado, COALESCE(current_setting('erpia.cierre_anual', true), '') = 'on' AS cierre_anual FROM periodos WHERE anio = $1 AND mes = $2 FOR SHARE`,
+    [anio, mes],
   );
   if (p?.estado === 'cerrado' && !p.cierre_anual) {
     throw new ConflictException(`El período ${periodoTexto(fecha)} está cerrado: no admite asientos con esa fecha. Reábrelo o usa una fecha de un período abierto.`);

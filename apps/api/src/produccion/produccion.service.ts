@@ -7,7 +7,7 @@ import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { fechaIso, hoyEnChile } from '../comun/fechas';
 import { contabilizar } from '../contabilidad/automaticos';
-import { registrarMovimiento } from '../stock/movimientos';
+import { bloquearProductos, registrarMovimiento } from '../stock/movimientos';
 import { consumoPorUnidad, porcentaje, redondear2, redondear3, separarVariacion } from './calculo';
 import { costosPromedio, recetasVigentes } from './datos';
 
@@ -204,6 +204,8 @@ export class ProduccionService {
       const advertencias: string[] = [];
       const sinConsumo = await costosPromedio(q, consumos.filter((c) => !(reales.get(c.producto_id) ?? Number(c.cantidad_teorica))).map((c) => c.producto_id));
       const calculo = [];
+      // Insumos y terminado bloqueados en orden de id antes de mover el stock: evita deadlocks con ventas simultáneas.
+      await bloquearProductos(q, [...consumos.map((c) => c.producto_id), o.producto_id]);
       for (const c of consumos) {
         const real = redondear3(reales.get(c.producto_id) ?? Number(c.cantidad_teorica));
         let costo = sinConsumo.get(c.producto_id) ?? 0;

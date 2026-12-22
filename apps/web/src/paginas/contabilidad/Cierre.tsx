@@ -97,7 +97,8 @@ export default function Cierre() {
     else void cerrarMes();
   };
 
-  const puedeCerrarMes = !!c && !!periodo && c.estado === 'abierto' && !esFuturo(periodo) && puede('contabilidad.cerrar');
+  const enCurso = (p: { anio: number; mes: number }) => p.anio === anioActual && p.mes === mesActual;
+  const puedeCerrarMes = !!c && !!periodo && c.estado === 'abierto' && !esFuturo(periodo) && !enCurso(periodo) && puede('contabilidad.cerrar');
 
   return (
     <div className="pagina">
@@ -178,7 +179,10 @@ export default function Cierre() {
               {avisos.map((a, i) => <Aviso key={i} tipo="practica">{a}</Aviso>)}
               {cierre.error && <Aviso tipo="error">{mensajeError(cierre.error)}</Aviso>}
               {!c && !cierre.error && <p className="tenue">Cargando la lista de verificación…</p>}
-              {c && c.estado === 'abierto' && !c.puedeCerrar && puede('contabilidad.cerrar') && (
+              {c && periodo && c.estado === 'abierto' && enCurso(periodo) && puede('contabilidad.cerrar') && (
+                <p className="tenue chico">El mes en curso se podrá cerrar cuando termine. Mientras tanto puedes revisar la lista y dejarla lista.</p>
+              )}
+              {c && periodo && c.estado === 'abierto' && !enCurso(periodo) && !c.puedeCerrar && puede('contabilidad.cerrar') && (
                 <p className="tenue chico">Para cerrar el mes, resuelve lo que está en rojo. Lo amarillo es un aviso: no impide cerrar.</p>
               )}
               {c && <ListaVerificacion verificaciones={c.verificaciones} periodo={`${c.anio}-${String(c.mes).padStart(2, '0')}`} />}
@@ -272,6 +276,7 @@ function CierreEjercicio({ anio, periodos, alListo }: { anio: number; periodos: 
           </h2>
           <p className="tenue chico">
             Salda las cuentas de resultado contra «Resultado del ejercicio» al 31 de diciembre y abre {anio + 1} con los saldos de balance. El resultado pasa a resultados acumulados.
+            {' '}Antes de emitir los estados, completa la revisión de <Link to={`/contabilidad/hechos-posteriores?anio=${anio}`}>hechos posteriores</Link>.
           </p>
         </div>
         <div className="acciones-linea">
