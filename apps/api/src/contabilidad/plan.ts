@@ -90,6 +90,8 @@ export const CLAVES_DETERMINACION = [
   { clave: 'capital_pagado', grupo: 'Patrimonio', descripcion: 'Capital pagado (aportes de los socios)' },
   { clave: 'revalorizacion_capital_propio', grupo: 'Patrimonio', descripcion: 'Revalorización del capital propio (corrección monetaria)' },
   { clave: 'retiros_socios', grupo: 'Patrimonio', descripcion: 'Retiros de los socios (saldo deudor)' },
+  // Hito C9.2: la inversión de la matriz en sus filiales y asociadas (la consolidación la elimina o la ajusta).
+  { clave: 'inversiones_relacionadas', grupo: 'Consolidación', descripcion: 'Inversiones en empresas relacionadas (filiales y asociadas)' },
 ] as const satisfies readonly { clave: string; grupo: string; descripcion: string; referencia?: TipoReferencia }[];
 
 /** Tablas a las que puede apuntar la referencia de una fila de la determinación. */
@@ -164,6 +166,8 @@ const PLAN: CuentaPlan[] = [
   { codigo: '1.2.01.002', nombre: 'Depreciación acumulada', claves: ['depreciacion_acumulada'] },
   { codigo: '1.2.02', nombre: 'Otros activos no corrientes' },
   { codigo: '1.2.02.001', nombre: 'Garantías de arriendo entregadas' },
+  // Hito C9.2: va a «Otros activos no corrientes» (sf_otros_activos_no_corrientes).
+  { codigo: '1.2.02.002', nombre: 'Inversiones en empresas relacionadas', claves: ['inversiones_relacionadas'] },
   { codigo: '1.2.03', nombre: 'Activos por impuestos diferidos' },
   { codigo: '1.2.03.001', nombre: 'Activo por impuestos diferidos', claves: ['activo_impuesto_diferido'] },
 

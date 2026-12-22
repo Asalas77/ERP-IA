@@ -133,6 +133,12 @@ const MENU: { grupo?: string; items: ItemMenu[] }[] = [
     ],
   },
   {
+    grupo: 'Consolidación',
+    items: [
+      { a: '/consolidacion', texto: 'Grupos de empresas', icono: <IconoEmpresa />, permiso: 'consolidacion.ver', exacto: false },
+    ],
+  },
+  {
     grupo: 'Presupuestos',
     items: [
       { a: '/presupuestos', texto: 'Presupuestos', icono: <IconoCalendario />, permiso: 'presupuestos.ver', exacto: false },

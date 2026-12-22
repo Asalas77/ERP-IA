@@ -107,6 +107,65 @@ interface Par {
   anterior: number;
 }
 
+/** Valores de los estados por código de línea en un corte (hito C9.2). */
+export interface ValoresLineas {
+  /** Situación financiera al corte (`sf_*`, con su signo de presentación), incluida la calculada `sf_resultado_periodo`. */
+  situacion: Record<string, number>;
+  /** Resultados por función del 1-1 del año del corte hasta el corte (`rf_*` que reciben cuentas; ingresos positivos). */
+  funcion: Record<string, number>;
+}
+
+/**
+ * Hito C9.2: los valores por código de línea de la situación financiera y de los resultados por función de la empresa
+ * de la transacción al `hasta`, con el mismo mapeo y las mismas reglas que `estadosEn` (sin los cierres anuales; los
+ * resultados de años anteriores van en resultados acumulados). Siempre por función, sea cual sea la presentación de la
+ * política. No cambia la respuesta de los estados de una empresa: la usa la consolidación.
+ */
+export async function valoresLineasAl(q: Q, hasta: string, libro: 'ifrs' | 'tributario' = 'ifrs'): Promise<ValoresLineas> {
+  const anio = Number(hasta.slice(0, 4));
+  const saldosAl = async (fecha: string) => {
+    const filas = await q<{ cuenta_id: string; saldo: string }>(
+      `SELECT l.cuenta_id, sum(l.debe - l.haber) AS saldo FROM asiento_lineas l JOIN asientos a ON a.id = l.asiento_id
+        WHERE l.libro IN ('ambos', $1) AND a.fecha <= $2::date AND ${SIN_CIERRES}
+        GROUP BY l.cuenta_id`,
+      [libro, fecha],
+    );
+    return new Map(filas.map((f) => [f.cuenta_id, Number(f.saldo)]));
+  };
+  const [B, B0] = [await saldosAl(hasta), await saldosAl(`${anio - 1}-12-31`)];
+  const cuentas = await q<CuentaPlan>(`SELECT id, codigo, nombre, tipo, activa FROM cuentas WHERE imputable ORDER BY codigo`);
+  const filas = await q<{ cuenta_id: string; linea_situacion: string | null; linea_funcion: string | null; linea_naturaleza: string | null }>(
+    `SELECT cuenta_id, linea_situacion, linea_funcion, linea_naturaleza FROM mapeo_eeff`,
+  );
+  const propios = new Map(filas.map((f) => [f.cuenta_id, f]));
+  const saldo = (m: Map<string, number>, id: string) => m.get(id) ?? 0;
+  const situacion: Record<string, number> = {};
+  const funcion: Record<string, number> = {};
+  for (const l of LINEAS_EEFF) {
+    if (l.calculada) continue;
+    if (l.estado === 'situacion') situacion[l.codigo] = 0;
+    if (l.estado === 'funcion') funcion[l.codigo] = 0;
+  }
+  let resultadoB = 0, resultadoB0 = 0;
+  for (const c of cuentas) {
+    const def = mapeoPorDefecto(c);
+    const propio = propios.get(c.id);
+    if (esDeResultado(c.tipo)) {
+      resultadoB -= saldo(B, c.id);
+      resultadoB0 -= saldo(B0, c.id);
+      const linea = propio?.linea_funcion ?? def.funcion;
+      if (linea && linea in funcion) funcion[linea] += -(saldo(B, c.id) - saldo(B0, c.id));
+    } else {
+      const linea = propio?.linea_situacion ?? def.situacion;
+      const l = linea ? lineaEeff(linea) : undefined;
+      if (l && linea! in situacion) situacion[linea!] += l.signo * saldo(B, c.id);
+    }
+  }
+  situacion.sf_resultados_acumulados = (situacion.sf_resultados_acumulados ?? 0) + resultadoB0;
+  situacion.sf_resultado_periodo = resultadoB - resultadoB0;
+  return { situacion, funcion };
+}
+
 /** El mismo día del año anterior (el 29 de febrero pasa al 28). */
 export function haceUnAnio(fecha: string): string {
   const anio = Number(fecha.slice(0, 4)) - 1;

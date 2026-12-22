@@ -51,6 +51,8 @@ export const CATALOGO_PERMISOS = [
   { clave: 'recetas.editar', grupo: 'Producción', descripcion: 'Crear, editar y desactivar recetas, y recalcular sus costos estándar' },
   { clave: 'produccion.operar', grupo: 'Producción', descripcion: 'Planificar, iniciar, terminar y anular órdenes de producción' },
   { clave: 'produccion.ver', grupo: 'Producción', descripcion: 'Ver órdenes de producción y el costo estándar contra el real' },
+  { clave: 'consolidacion.ver', grupo: 'Consolidación', descripcion: 'Ver los estados consolidados de los grupos de empresas' },
+  { clave: 'consolidacion.gestionar', grupo: 'Consolidación', descripcion: 'Crear grupos de empresas, sus miembros y las eliminaciones manuales' },
   { clave: 'documentos.leer', grupo: 'Documentos y reportes', descripcion: 'Ver boletas, facturas y notas de crédito' },
   { clave: 'reportes.ver', grupo: 'Documentos y reportes', descripcion: 'Ver reportes y cierres de caja' },
   { clave: 'configuracion.editar', grupo: 'Administración', descripcion: 'Editar la empresa, sus sucursales y cajas' },
@@ -104,7 +106,7 @@ export const ROLES_PREDETERMINADOS: { nombre: string; esDueno: boolean; permisos
       'documentos.leer', 'reportes.ver', 'compras.ver', 'compras.editar',
       'contabilidad.ver', 'contabilidad.asientos', 'contabilidad.configurar', 'contabilidad.cerrar', 'contabilidad.politicas', 'contabilidad.ajustes',
       'activos.gestionar', 'tesoreria.ver', 'tesoreria.conciliar', 'cobranza.ver', 'impuestos.ver', 'impuestos.gestionar',
-      'presupuestos.ver', 'presupuestos.editar', 'recetas.ver', 'produccion.ver',
+      'presupuestos.ver', 'presupuestos.editar', 'recetas.ver', 'produccion.ver', 'consolidacion.ver', 'consolidacion.gestionar',
     ],
   },
 ];

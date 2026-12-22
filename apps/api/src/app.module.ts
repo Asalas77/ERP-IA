@@ -92,6 +92,8 @@ import { ProduccionService } from './produccion/produccion.service';
 import { RecetasService } from './produccion/recetas.service';
 import { ExportacionesController } from './exportacion/exportaciones.controller';
 import { ExportacionesService } from './exportacion/exportaciones.service';
+import { ConsolidacionController } from './consolidacion/consolidacion.controller';
+import { ConsolidacionService } from './consolidacion/consolidacion.service';
 
 @Module({
   imports: [JwtModule.register({})],
@@ -133,6 +135,7 @@ import { ExportacionesService } from './exportacion/exportaciones.service';
     RecetasController,
     ProduccionController,
     ExportacionesController,
+    ConsolidacionController,
   ],
   providers: [
     { provide: DbService, useFactory: crearDb },
@@ -196,6 +199,7 @@ import { ExportacionesService } from './exportacion/exportaciones.service';
     ProduccionService,
     ComprasSugeridasService,
     ExportacionesService,
+    ConsolidacionService,
     { provide: APP_GUARD, useClass: SesionGuard },
   ],
 })

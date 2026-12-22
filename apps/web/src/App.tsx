@@ -58,6 +58,8 @@ import DiferenciasCambio from './paginas/contabilidad/DiferenciasCambio';
 import IngresosDiferidos from './paginas/contabilidad/IngresosDiferidos';
 import Notas from './paginas/contabilidad/Notas';
 import Transicion from './paginas/contabilidad/Transicion';
+import GrupoConsolidacion from './paginas/consolidacion/Grupo';
+import GruposConsolidacion from './paginas/consolidacion/Grupos';
 import Activo from './paginas/activos/Activo';
 import Activos from './paginas/activos/Activos';
 import ClasesActivo from './paginas/activos/Clases';
@@ -172,6 +174,8 @@ export default function App() {
         {puede('contabilidad.ver') && <Route path="contabilidad/ingresos-diferidos" element={<IngresosDiferidos />} />}
         {puede('contabilidad.ver') && <Route path="contabilidad/notas" element={<Notas />} />}
         {puede('contabilidad.ver') && <Route path="contabilidad/transicion" element={<Transicion />} />}
+        {puede('consolidacion.ver') && <Route path="consolidacion" element={<GruposConsolidacion />} />}
+        {puede('consolidacion.ver') && <Route path="consolidacion/:id" element={<GrupoConsolidacion />} />}
         {puede('presupuestos.ver') && <Route path="presupuestos" element={<Presupuestos />} />}
         {/* «control» va antes que «:id» solo por claridad: React Router ya prefiere la ruta fija. */}
         {puede('presupuestos.ver') && <Route path="presupuestos/control" element={<RealContraPresupuesto />} />}
