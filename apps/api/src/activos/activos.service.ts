@@ -97,11 +97,13 @@ const ACTIVO_SQL = `
   SELECT a.*, a.fecha_alta::text AS fecha_alta_txt, a.fecha_baja::text AS fecha_baja_txt, c.codigo AS clase_codigo, c.nombre AS clase_nombre,
          s.nombre AS sucursal_nombre, cc.codigo AS cc_codigo, cc.nombre AS cc_nombre,
          COALESCE((SELECT sum(d.monto) FROM depreciaciones d WHERE d.activo_id = a.id AND d.libro = 'ifrs'), 0) AS dep_ifrs,
-         COALESCE((SELECT sum(d.monto) FROM depreciaciones d WHERE d.activo_id = a.id AND d.libro = 'tributario'), 0) AS dep_trib
+         COALESCE((SELECT sum(d.monto) FROM depreciaciones d WHERE d.activo_id = a.id AND d.libro = 'tributario'), 0) AS dep_trib,
+         COALESCE((SELECT sum(r.valor_nuevo - r.valor_libros_antes) FROM activo_revisiones r WHERE r.activo_id = a.id AND NOT r.anulada), 0) AS ajuste_revisiones
     FROM activos a JOIN clases_activo c ON c.id = a.clase_id JOIN sucursales s ON s.id = a.sucursal_id LEFT JOIN centros_costo cc ON cc.id = a.centro_costo_id`;
 
 function aActivo(a: Record<string, any>) {
-  const valor = Number(a.valor_compra), ifrs = Number(a.dep_ifrs), trib = Number(a.dep_trib);
+  // Hito C9.3: el valor libro IFRS incluye el deterioro, sus reversiones y las revaluaciones vigentes.
+  const valor = Number(a.valor_compra), ifrs = Number(a.dep_ifrs), trib = Number(a.dep_trib), revisiones = Number(a.ajuste_revisiones ?? 0);
   return {
     id: a.id as string,
     codigo: a.codigo as string,
@@ -115,7 +117,7 @@ function aActivo(a: Record<string, any>) {
     metodoTributario: a.metodo_tributario as 'normal' | 'acelerada' | 'instantanea',
     depreciacionIfrs: ifrs,
     depreciacionTributaria: trib,
-    valorLibroIfrs: valor - ifrs,
+    valorLibroIfrs: valor - ifrs + revisiones,
     valorLibroTributario: valor - trib,
     compraId: (a.compra_id ?? null) as string | null,
     linea: a.linea === null || a.linea === undefined ? null : Number(a.linea),

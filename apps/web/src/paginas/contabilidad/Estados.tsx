@@ -7,6 +7,7 @@ import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
 import { fechaDia, rutVisible } from '../../formato';
 import { descargarDesdeApi } from '../impuestos/comun';
+import { AVISO_XBRL, DialogoConceptosXbrl, descargarXbrl } from '../ifrs/Xbrl';
 import { NotaLectura } from './NotaEeff';
 import {
   COMPONENTES_PATRIMONIO,
@@ -54,6 +55,8 @@ export default function Estados() {
   const pestana: Pestana = PESTANAS.some((p) => p.valor === pestanaParam) ? (pestanaParam as Pestana) : 'situacion';
   const [error, setError] = useState('');
   const [descargando, setDescargando] = useState(false);
+  const [descargandoXbrl, setDescargandoXbrl] = useState(false);
+  const [verConceptos, setVerConceptos] = useState(false);
 
   const cambiar = (p: Record<string, string>) => {
     const siguiente = new URLSearchParams(parametros);
@@ -89,6 +92,18 @@ export default function Estados() {
     }
   };
 
+  const exportarXbrl = async () => {
+    setError('');
+    setDescargandoXbrl(true);
+    try {
+      await descargarXbrl(hasta, comparativo, yo?.empresa.rut);
+    } catch (err) {
+      setError(mensajeError(err));
+    } finally {
+      setDescargandoXbrl(false);
+    }
+  };
+
   /** Lleva al mayor de una cuenta con el mismo corte y libro. */
   const rutaMayor = (cuentaId: string) => {
     const p = new URLSearchParams({ cuentaId, desde: `${anio}-01-01`, hasta });
@@ -115,6 +130,15 @@ export default function Estados() {
         <div className="acciones-linea no-imprimir">
           <button className="boton secundario" onClick={() => window.print()} disabled={!e}>Imprimir</button>
           <button className="boton secundario" onClick={exportar} disabled={!e || descargando}>{descargando ? 'Descargando…' : 'Exportar CSV'}</button>
+          <button
+            className="boton secundario"
+            onClick={exportarXbrl}
+            disabled={!e || descargandoXbrl || libro !== 'ifrs'}
+            title={libro !== 'ifrs' ? 'El XBRL se genera con el libro IFRS' : AVISO_XBRL}
+          >
+            {descargandoXbrl ? 'Descargando…' : 'Descargar XBRL'}
+          </button>
+          <button className="boton fantasma" onClick={() => setVerConceptos(true)}>Conceptos XBRL</button>
         </div>
       </header>
 
@@ -300,6 +324,7 @@ export default function Estados() {
           )}
         </>
       )}
+      {verConceptos && <DialogoConceptosXbrl alCerrar={() => setVerConceptos(false)} />}
     </div>
   );
 }

@@ -124,7 +124,7 @@ describe('ajustes IFRS del mes (hito C5.2)', () => {
   it('deterioro: una factura vencida hace 100 días se estima con la tasa del tramo; VNR: la pala con costo mayor que su precio neto da ajuste', async () => {
     const r = await get(`/contabilidad/ajustes/${periodo}`);
     expect(r).toMatchObject({ periodo, periodoCerrado: false });
-    expect(r.ajustes.map((a: any) => a.tipo)).toEqual(['deterioro_deudores', 'vnr', 'vacaciones', 'ingresos_diferidos', 'impuestos_diferidos']);
+    expect(r.ajustes.map((a: any) => a.tipo)).toEqual(['deterioro_deudores', 'vnr', 'vacaciones', 'ingresos_diferidos', 'arrendamientos', 'indemnizacion', 'impuestos_diferidos']);
 
     const det = ajuste(r, 'deterioro_deudores');
     const tramo = det.detalle.tramos.find((x: any) => x.tramo === 'mas_90');

@@ -35,9 +35,10 @@ describe('notas a los estados financieros (hito C5.2)', () => {
     const r = await get(`/contabilidad/notas?hasta=${hoy}`);
     expect(r).toMatchObject({ hasta: hoy, estado: 'sin_guardar', emitidaEn: null });
     expect(r.notas.map((n: any) => n.clave)).toEqual([
-      'entidad', 'bases', 'politicas', 'efectivo', 'deudores', 'inventarios', 'ppe', 'provisiones', 'impuestos', 'patrimonio', 'hechos_posteriores',
+      'entidad', 'bases', 'politicas', 'efectivo', 'deudores', 'inventarios', 'ppe', 'arrendamientos', 'provisiones', 'impuestos', 'valor_razonable', 'patrimonio',
+      'hechos_posteriores',
     ]);
-    expect(r.notas.map((n: any) => n.orden)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(r.notas.map((n: any) => n.orden)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
     expect(nota(r, 'entidad').texto).toMatch(/Ferretería Notas SpA/);
     expect(nota(r, 'bases').texto).toMatch(/NIIF para las PYMES/);
     expect(nota(r, 'bases').texto).toMatch(/primeros estados financieros/);

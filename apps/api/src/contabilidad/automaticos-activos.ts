@@ -55,10 +55,21 @@ export async function deBajaActivo(ctx: Contexto, id: string): Promise<Borrador 
   );
   const valor = Number(a.valor_compra);
   const acumulada = { ifrs: Number(d.ifrs), tributario: Number(d.tributario) };
+  // Hito C9.3: el valor libros IFRS incluye el deterioro acumulado neto y la revaluación neta del activo (solo IFRS). El
+  // superávit de revaluación queda en el patrimonio (su traspaso a resultados acumulados lo decide el contador).
+  const [r] = await ctx.q<{ deterioro: string; revaluacion: string }>(
+    `SELECT COALESCE(sum(valor_libros_antes - valor_nuevo) FILTER (WHERE tipo IN ('deterioro', 'reversion')), 0) AS deterioro,
+            COALESCE(sum(valor_nuevo - valor_libros_antes) FILTER (WHERE tipo = 'revaluacion'), 0) AS revaluacion
+       FROM activo_revisiones WHERE activo_id = $1 AND NOT anulada`,
+    [id],
+  );
+  const deterioro = Number(r?.deterioro ?? 0), revaluacion = Number(r?.revaluacion ?? 0);
   const centroCostoId = a.centro_costo_id ?? (await ctx.centroDeSucursal(a.sucursal_id));
   const p = ctx.partida();
   await porLibro(p, 'debe', 'depreciacion_acumulada', acumulada, { referenciaId: a.clase_id });
-  await porLibro(p, 'debe', 'perdida_activos', { ifrs: valor - acumulada.ifrs, tributario: valor - acumulada.tributario }, { centroCostoId });
+  if (deterioro) await p.debe('deterioro_acumulado_ppe', deterioro, { libro: 'ifrs' });
+  if (revaluacion) await p.haber('revaluacion_ppe', revaluacion, { libro: 'ifrs' });
+  await porLibro(p, 'debe', 'perdida_activos', { ifrs: valor - acumulada.ifrs - deterioro + revaluacion, tributario: valor - acumulada.tributario }, { centroCostoId });
   await p.haber('activo_fijo', valor, { referenciaId: a.clase_id });
   return { fecha: fechaIso(a.fecha_baja)!, glosa: `Baja del activo ${a.codigo}: ${a.descripcion}${a.motivo_baja ? ` (${a.motivo_baja})` : ''}`.slice(0, 300), partida: p };
 }

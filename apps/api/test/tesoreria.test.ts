@@ -562,7 +562,10 @@ describe('tesorería (hito C3)', () => {
     const codigos = ['1.1.01.005', '1.1.01.006', '1.1.02.004', '1.1.02.005', '2.1.04.001', '2.1.04.002', '2.1.04', '4.2.01.002', '6.1.02.003', '6.1.03.001', '6.1.03.002', '6.1.03.003', '6.1.03.004', '6.1.03'];
     await ctx.http('GET', '/contabilidad/cuentas', { token: vieja.tokens.accessToken });
     await ctx.db.pg.query(`DELETE FROM determinacion_cuentas WHERE tenant_id = $1 AND (clave = ANY($2::text[]) OR clave = 'fondo_fijo')`, [vieja.tenantId, nuevas]);
-    await ctx.db.pg.query(`DELETE FROM cuentas WHERE tenant_id = $1 AND codigo = ANY($2::text[]) AND codigo LIKE '%.%.%.%'`, [vieja.tenantId, codigos]);
+    // Las hijas que hitos posteriores agregaron bajo esos padres también son «nuevas» para una empresa antigua.
+    const hijas = `SELECT id FROM cuentas WHERE tenant_id = $1 AND (codigo LIKE '2.1.04.%' OR codigo LIKE '6.1.03.%')`;
+    await ctx.db.pg.query(`DELETE FROM determinacion_cuentas WHERE tenant_id = $1 AND cuenta_id IN (${hijas})`, [vieja.tenantId]);
+    await ctx.db.pg.query(`DELETE FROM cuentas WHERE tenant_id = $1 AND (codigo = ANY($2::text[]) OR codigo LIKE '2.1.04.%' OR codigo LIKE '6.1.03.%') AND codigo LIKE '%.%.%.%'`, [vieja.tenantId, codigos]);
     await ctx.db.pg.query(`DELETE FROM cuentas WHERE tenant_id = $1 AND codigo = ANY($2::text[])`, [vieja.tenantId, codigos]);
     const antes = (await ctx.db.pg.query(`SELECT count(*)::int AS n FROM determinacion_cuentas WHERE tenant_id = $1 AND clave = 'cheques_cartera'`, [vieja.tenantId])).rows[0] as any;
     expect(antes.n).toBe(0);

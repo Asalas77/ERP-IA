@@ -8,6 +8,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { fechaDia } from '../../formato';
 import { useCentrosCosto } from '../contabilidad/comun';
 import { hoy } from '../contabilidad/tipos';
+import { SeccionRevisiones } from '../ifrs/RevisionesActivo';
 import Modal from '../pos/Modal';
 import {
   aBorradorComponente,
@@ -119,6 +120,8 @@ export default function Activo() {
           </tbody>
         </table>
       </section>
+
+      <SeccionRevisiones activo={a} gestionar={gestionar} />
 
       <section className="tarjeta sin-relleno">
         <div className="tarjeta-encabezado">

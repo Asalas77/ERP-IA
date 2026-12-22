@@ -1,5 +1,7 @@
 /** Tipos y textos del módulo de contabilidad: plan de cuentas, asientos, libros y períodos. */
 
+import type { DetalleAjusteArrendamientos, DetalleAjusteIndemnizacion } from '../ifrs/tipos';
+
 export type TipoCuenta = 'activo' | 'pasivo' | 'patrimonio' | 'ingreso' | 'costo' | 'gasto';
 export type Libro = 'ambos' | 'ifrs' | 'tributario';
 export type TipoAuxiliar = 'cliente' | 'proveedor' | 'banco';
@@ -392,13 +394,13 @@ export const METODOS_FLUJO: { valor: MetodoFlujo; texto: string; ayuda: string; 
 ];
 export const MODELOS_PPE: { valor: ModeloPpe; texto: string; ayuda: string; pendiente?: boolean }[] = [
   { valor: 'costo', texto: 'Modelo del costo', ayuda: 'El activo fijo se muestra a su costo menos la depreciación acumulada.' },
-  { valor: 'revaluacion', texto: 'Modelo de revaluación', ayuda: 'El activo fijo se lleva a su valor razonable con tasaciones periódicas.', pendiente: true },
+  { valor: 'revaluacion', texto: 'Modelo de revaluación', ayuda: 'El activo fijo se lleva a su valor razonable con tasaciones periódicas: se revalúa desde la ficha de cada activo (solo libro IFRS).' },
 ];
 export const FORMULAS_INVENTARIO: { valor: FormulaInventario; texto: string; ayuda: string }[] = [
   { valor: 'promedio_ponderado', texto: 'Costo promedio ponderado', ayuda: 'Es la fórmula que usa el inventario de ERP-IA.' },
 ];
 
-export const AVISO_NO_IMPLEMENTADO = 'Aún no implementado: los estados usan el método indirecto y el modelo del costo';
+export const AVISO_NO_IMPLEMENTADO = 'Aún no implementado: los estados usan el método indirecto';
 
 /* ------------------------------------------------------------------ mapeo a los estados financieros */
 
@@ -539,7 +541,7 @@ export const COMPONENTES_PATRIMONIO: Record<string, string> = {
 
 /* ------------------------------------------------------------------ ajustes IFRS del mes (C5.2) */
 
-export type TipoAjuste = 'deterioro_deudores' | 'vnr' | 'vacaciones' | 'ingresos_diferidos' | 'impuestos_diferidos';
+export type TipoAjuste = 'deterioro_deudores' | 'vnr' | 'vacaciones' | 'ingresos_diferidos' | 'arrendamientos' | 'indemnizacion' | 'impuestos_diferidos';
 export type EstadoAjuste = 'pendiente' | 'registrado' | 'sin_cambios';
 export type TramoDeterioro = 'al_dia' | '1_30' | '31_60' | '61_90' | 'mas_90' | 'mas_180';
 export type OrigenTasa = 'historica' | 'manual' | 'defecto';
@@ -549,6 +551,8 @@ export const TIPOS_AJUSTE: { valor: TipoAjuste; texto: string }[] = [
   { valor: 'vnr', texto: 'Valor neto realizable de inventarios' },
   { valor: 'vacaciones', texto: 'Provisión de vacaciones' },
   { valor: 'ingresos_diferidos', texto: 'Ingresos diferidos' },
+  { valor: 'arrendamientos', texto: 'Arrendamientos' },
+  { valor: 'indemnizacion', texto: 'Indemnización por años de servicio' },
   { valor: 'impuestos_diferidos', texto: 'Impuestos diferidos' },
 ];
 
@@ -680,7 +684,14 @@ export interface DetalleImpuestosDiferidos {
   incluyePendientes: boolean;
 }
 
-export type DetalleAjuste = DetalleDeterioro | DetalleVnr | DetalleVacaciones | DetalleIngresosDiferidos | DetalleImpuestosDiferidos;
+export type DetalleAjuste =
+  | DetalleDeterioro
+  | DetalleVnr
+  | DetalleVacaciones
+  | DetalleIngresosDiferidos
+  | DetalleAjusteArrendamientos
+  | DetalleAjusteIndemnizacion
+  | DetalleImpuestosDiferidos;
 
 export interface TasaEfectiva {
   desde: string;
@@ -791,6 +802,8 @@ export interface NotaEeff {
 /** GET /contabilidad/notas */
 export interface RespuestaNotas {
   hasta: string;
+  /** Avisos de las notas (por ejemplo, la revisión de hechos posteriores sin completar), si la API los envía. */
+  advertencias?: string[];
   estado: 'sin_guardar' | 'borrador' | 'emitida';
   emitidaEn: string | null;
   emitidaPor: string | null;

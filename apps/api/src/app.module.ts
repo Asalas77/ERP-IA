@@ -24,6 +24,10 @@ import { NotasService } from './contabilidad/notas.service';
 import { TransicionService } from './contabilidad/transicion.service';
 import { AjustesController } from './ajustes/ajustes.controller';
 import { AjustesService } from './ajustes/ajustes.service';
+import { ArrendamientosController } from './arrendamientos/arrendamientos.controller';
+import { ArrendamientosService } from './arrendamientos/arrendamientos.service';
+import { BeneficiosController } from './beneficios/beneficios.controller';
+import { BeneficiosService } from './beneficios/beneficios.service';
 import { MonedasController } from './monedas/monedas.controller';
 import { MonedasService } from './monedas/monedas.service';
 import { DiferenciasCambioController } from './monedas/diferencias.controller';
@@ -96,6 +100,11 @@ import { ExportacionesController } from './exportacion/exportaciones.controller'
 import { ExportacionesService } from './exportacion/exportaciones.service';
 import { ConsolidacionController } from './consolidacion/consolidacion.controller';
 import { ConsolidacionService } from './consolidacion/consolidacion.service';
+import { HechosPosterioresController, InversionesController, RevisionesActivosController, XbrlController } from './ifrs/ifrs.controller';
+import { HechosPosterioresService } from './ifrs/hechos-posteriores.service';
+import { InversionesService } from './ifrs/inversiones.service';
+import { RevisionesService } from './ifrs/revisiones.service';
+import { XbrlService } from './ifrs/xbrl.service';
 
 @Module({
   imports: [JwtModule.register({})],
@@ -127,6 +136,8 @@ import { ConsolidacionService } from './consolidacion/consolidacion.service';
     RentaController,
     ActivosController,
     AjustesController,
+    ArrendamientosController,
+    BeneficiosController,
     MonedasController,
     DiferenciasCambioController,
     NotasController,
@@ -138,6 +149,10 @@ import { ConsolidacionService } from './consolidacion/consolidacion.service';
     ProduccionController,
     ExportacionesController,
     ConsolidacionController,
+    RevisionesActivosController,
+    InversionesController,
+    HechosPosterioresController,
+    XbrlController,
   ],
   providers: [
     { provide: DbService, useFactory: crearDb },
@@ -177,6 +192,8 @@ import { ConsolidacionService } from './consolidacion/consolidacion.service';
     EstadosService,
     ActivosService,
     AjustesService,
+    ArrendamientosService,
+    BeneficiosService,
     MonedasService,
     DiferenciasCambioService,
     NotasService,
@@ -204,6 +221,10 @@ import { ConsolidacionService } from './consolidacion/consolidacion.service';
     ComprasSugeridasService,
     ExportacionesService,
     ConsolidacionService,
+    RevisionesService,
+    InversionesService,
+    HechosPosterioresService,
+    XbrlService,
     { provide: APP_GUARD, useClass: SesionGuard },
   ],
 })

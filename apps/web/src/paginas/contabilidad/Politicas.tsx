@@ -60,7 +60,7 @@ export default function Politicas() {
     setGuardado('');
   };
   const tasa = b ? Number(b.tasaImpuestoRenta.replace(',', '.')) : NaN;
-  const pendientes = b ? [b.metodoFlujo === 'directo', b.modeloPpe === 'revaluacion'].some(Boolean) : false;
+  const pendientes = b ? b.metodoFlujo === 'directo' : false;
 
   const enviar = async (e: FormEvent) => {
     e.preventDefault();

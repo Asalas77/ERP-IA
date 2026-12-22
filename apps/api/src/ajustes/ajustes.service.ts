@@ -12,6 +12,7 @@ import {
   asientosAjuste, basesVacaciones, calcularAjustes, calcularTipo, ingresosDiferidos, parametrosAjustes, periodoTexto, TIPOS_AJUSTE, TipoAjuste, tasasDeterioro,
 } from './calculo';
 import { NOMBRE_TRAMO, TRAMOS_DETERIORO, TramoCalculado, TramoDeterioro } from './deterioro-deudores';
+import type { ContratoAjuste } from '../arrendamientos/datos';
 import { Reconocimiento } from './ingresos-diferidos';
 import { calcularVacaciones, elegirBase } from './vacaciones';
 
@@ -149,6 +150,25 @@ export class AjustesService {
           [i.id, JSON.stringify([{ periodo, monto: i.reconocerEnPeriodo, asientoId }]), reconocido],
         );
       }
+    }
+    if (tipo === 'arrendamientos') {
+      // Hito C9.3: lo que registró el asiento por contrato (lo ya registrado es la suma de los asientos vigentes).
+      for (const x of detalle.contratos as ContratoAjuste[]) {
+        const montos = [x.inicio, x.pasivoInicial, x.depreciacion, x.interes, x.reajuste, x.cuota, x.bajaDerechoUso, x.bajaDepreciacion, x.bajaPasivo, x.termino, x.reclasificacion];
+        if (montos.every((m) => !m)) continue;
+        await q(
+          `INSERT INTO arrendamiento_ajustes (tenant_id, arrendamiento_id, periodo, asiento_id, derecho_uso, pasivo_inicial, depreciacion, interes, reajuste, cuota,
+                                              baja_derecho_uso, baja_depreciacion, baja_pasivo, termino, reclasificacion)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+          [s.tenantId, x.id, periodo, asientoId, ...montos],
+        );
+      }
+    }
+    if (tipo === 'indemnizacion') {
+      const t = detalle.trabajadores as { id: string; retirado: boolean }[];
+      await q(`INSERT INTO indemnizacion_ajustes (tenant_id, periodo, asiento_id, trabajadores, detalle) VALUES ($1,$2,$3,$4,$5)`, [
+        s.tenantId, periodo, asientoId, t.map((x) => x.id), JSON.stringify(detalle),
+      ]);
     }
     if (tipo === 'impuestos_diferidos') {
       for (const x of detalle.diferencias as { cuenta: { id: string }; baseIfrs: number; baseTributaria: number; diferencia: number; tasa: number; activoPasivo: string; monto: number }[]) {

@@ -238,7 +238,7 @@ describe('cierre mensual, cierre anual, mapeo, políticas y estados (hito C5.1)'
       const p1 = await ok('PUT', '/contabilidad/politicas', { vigenteDesde: `${A}-01-01`, presentacionGastos: 'naturaleza' });
       expect(p1).toMatchObject({ presentacionGastos: 'naturaleza', tasaImpuestoRenta: 25, porDefecto: false, advertencias: [] });
       const p2 = await ok('PUT', '/contabilidad/politicas', { vigenteDesde: `${anioActual}-01-01`, metodoFlujo: 'directo', tasaImpuestoRenta: 27 });
-      expect(p2.advertencias).toEqual(['Aún no implementado: los estados usan el método indirecto y el modelo del costo']);
+      expect(p2.advertencias).toEqual(['Aún no implementado: los estados usan el método indirecto']);
 
       const hoyP = await get('/contabilidad/politicas');
       expect(hoyP.historial).toHaveLength(2);

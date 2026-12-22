@@ -1,4 +1,6 @@
 import { finDeMes } from '../activos/depreciacion';
+import { ajusteArrendamientos } from '../arrendamientos/datos';
+import { ajusteIndemnizacion } from '../beneficios/datos';
 import { partidasPorCobrar } from '../cobranza/antiguedad';
 import { Q } from '../comun/db.service';
 import { diasEntre, fechaIso, sumarDias } from '../comun/fechas';
@@ -20,7 +22,8 @@ import { calcularVnr, ProductoVnr, ProductoVnrCalculado } from './vnr';
  * registrar), la verificación del cierre de mes y la transición a IFRS.
  */
 
-export const TIPOS_AJUSTE = ['deterioro_deudores', 'vnr', 'vacaciones', 'ingresos_diferidos', 'impuestos_diferidos'] as const;
+// Hito C9.3: arrendamientos e indemnización por años de servicio, antes de impuestos diferidos (que recoge sus diferencias).
+export const TIPOS_AJUSTE = ['deterioro_deudores', 'vnr', 'vacaciones', 'ingresos_diferidos', 'arrendamientos', 'indemnizacion', 'impuestos_diferidos'] as const;
 export type TipoAjuste = (typeof TIPOS_AJUSTE)[number];
 
 export const TITULO_AJUSTE: Record<TipoAjuste, string> = {
@@ -28,6 +31,8 @@ export const TITULO_AJUSTE: Record<TipoAjuste, string> = {
   vnr: 'Valor neto realizable de inventarios',
   vacaciones: 'Provisión de vacaciones',
   ingresos_diferidos: 'Ingresos diferidos',
+  arrendamientos: 'Arrendamientos (derecho de uso)',
+  indemnizacion: 'Indemnización por años de servicio',
   impuestos_diferidos: 'Impuestos diferidos',
 };
 
@@ -417,6 +422,10 @@ export async function calcularTipo(q: Q, tenantId: string, tipo: TipoAjuste, fec
       return vacaciones(c, o);
     case 'ingresos_diferidos':
       return ingresos(c);
+    case 'arrendamientos':
+      return ajusteArrendamientos(c, TITULO_AJUSTE.arrendamientos);
+    case 'indemnizacion':
+      return ajusteIndemnizacion(c, TITULO_AJUSTE.indemnizacion);
     case 'impuestos_diferidos':
       return impuestosDiferidos(c, o);
   }
@@ -462,7 +471,7 @@ export interface AjusteRespuesta extends Omit<AjusteCalculado, 'lineas' | 'conCa
 }
 
 /**
- * Los cinco ajustes de un mes, en orden. Impuestos diferidos va al final y, si se pide `simular`, considera como
+ * Los ajustes de un mes, en orden. Impuestos diferidos va al final y, si se pide `simular`, considera como
  * registrados los otros ajustes pendientes (crean diferencias temporarias).
  */
 export async function calcularAjustes(q: Q, tenantId: string, periodo: string, o: { simular?: boolean } = {}) {

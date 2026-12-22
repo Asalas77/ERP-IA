@@ -58,6 +58,12 @@ import DiferenciasCambio from './paginas/contabilidad/DiferenciasCambio';
 import IngresosDiferidos from './paginas/contabilidad/IngresosDiferidos';
 import Notas from './paginas/contabilidad/Notas';
 import Transicion from './paginas/contabilidad/Transicion';
+import Arrendamiento from './paginas/ifrs/Arrendamiento';
+import Arrendamientos from './paginas/ifrs/Arrendamientos';
+import HechosPosteriores from './paginas/ifrs/HechosPosteriores';
+import Indemnizaciones from './paginas/ifrs/Indemnizaciones';
+import Inversion from './paginas/ifrs/Inversion';
+import Inversiones from './paginas/ifrs/Inversiones';
 import GrupoConsolidacion from './paginas/consolidacion/Grupo';
 import GruposConsolidacion from './paginas/consolidacion/Grupos';
 import Activo from './paginas/activos/Activo';
@@ -182,6 +188,12 @@ export default function App() {
         {puede('contabilidad.ver') && <Route path="contabilidad/ingresos-diferidos" element={<IngresosDiferidos />} />}
         {puede('contabilidad.ver') && <Route path="contabilidad/notas" element={<Notas />} />}
         {puede('contabilidad.ver') && <Route path="contabilidad/transicion" element={<Transicion />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad/arrendamientos" element={<Arrendamientos />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad/arrendamientos/:id" element={<Arrendamiento />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad/indemnizaciones" element={<Indemnizaciones />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad/inversiones" element={<Inversiones />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad/inversiones/:id" element={<Inversion />} />}
+        {puede('contabilidad.ver') && <Route path="contabilidad/hechos-posteriores" element={<HechosPosteriores />} />}
         {puede('consolidacion.ver') && <Route path="consolidacion" element={<GruposConsolidacion />} />}
         {puede('consolidacion.ver') && <Route path="consolidacion/:id" element={<GrupoConsolidacion />} />}
         {puede('presupuestos.ver') && <Route path="presupuestos" element={<Presupuestos />} />}

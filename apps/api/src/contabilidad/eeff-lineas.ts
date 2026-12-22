@@ -139,6 +139,8 @@ export function mapeoPorDefecto(c: CuentaMapeable): Mapeo {
       // Incluye las mercaderías en tránsito de las importaciones abiertas (1.1.04.004, hito C7.2).
       else if (bajo(k, '1.1.04')) situacion = 'sf_inventarios';
       else if (bajo(k, '1.2.01')) situacion = 'sf_ppe';
+      // Hito C9.3: el derecho de uso de los arrendamientos se presenta con las propiedades, planta y equipo.
+      else if (bajo(k, '1.2.04')) situacion = 'sf_ppe';
       else if (bajo(k, '1.2.03')) situacion = 'sf_impuestos_diferidos_activo';
       else if (bajo(k, '1.2')) situacion = 'sf_otros_activos_no_corrientes';
       else situacion = 'sf_otros_activos_corrientes';
@@ -150,6 +152,9 @@ export function mapeoPorDefecto(c: CuentaMapeable): Mapeo {
       else if (bajo(k, '2.1.02')) situacion = 'sf_impuestos_corrientes_pasivo';
       else if (bajo(k, '2.1.04')) situacion = 'sf_obligaciones_corrientes';
       else if (bajo(k, '2.2.01')) situacion = 'sf_impuestos_diferidos_pasivo';
+      // Hito C9.3: pasivo por arrendamiento no corriente y provisión de indemnización por años de servicio.
+      else if (bajo(k, '2.2.02')) situacion = 'sf_obligaciones_no_corrientes';
+      else if (bajo(k, '2.2.03')) situacion = 'sf_otras_provisiones_no_corrientes';
       else situacion = 'sf_otros_pasivos_corrientes';
     } else {
       if (bajo(k, '3.1.01')) situacion = 'sf_capital';
@@ -163,7 +168,8 @@ export function mapeoPorDefecto(c: CuentaMapeable): Mapeo {
   if (bajo(k, '4.2.01.005')) return { situacion: null, funcion: 'rf_unidades_reajuste', naturaleza: 'rn_unidades_reajuste' };
   if (c.tipo === 'ingreso') {
     if (bajo(k, '4.1')) return { situacion: null, funcion: 'rf_ingresos', naturaleza: 'rn_ingresos' };
-    if (bajo(k, '4.2.01.002')) return { situacion: null, funcion: 'rf_ingresos_financieros', naturaleza: 'rn_ingresos_financieros' };
+    // Hito C9.3: la ganancia por valor razonable de inversiones (4.2.01.011) también es un ingreso financiero.
+    if (bajo(k, '4.2.01.002') || bajo(k, '4.2.01.011')) return { situacion: null, funcion: 'rf_ingresos_financieros', naturaleza: 'rn_ingresos_financieros' };
     return { situacion: null, funcion: 'rf_otros_ingresos', naturaleza: 'rn_otros_ingresos' };
   }
   if (bajo(k, '5')) return { situacion: null, funcion: 'rf_costo_ventas', naturaleza: 'rn_materias_primas' };
@@ -172,6 +178,8 @@ export function mapeoPorDefecto(c: CuentaMapeable): Mapeo {
     return { situacion: null, funcion: 'rf_administracion', naturaleza: personal ? 'rn_beneficios_empleados' : 'rn_otros_gastos' };
   }
   if (bajo(k, '6.1.03')) return { situacion: null, funcion: 'rf_costos_financieros', naturaleza: 'rn_costos_financieros' };
+  // Hito C9.3: la pérdida por deterioro de activos (6.1.04.010) va a otros gastos, no a la depreciación.
+  if (bajo(k, '6.1.04.010')) return { situacion: null, funcion: 'rf_otros_gastos', naturaleza: 'rn_otros_gastos' };
   if (bajo(k, '6.1.04')) return { situacion: null, funcion: 'rf_administracion', naturaleza: 'rn_depreciacion' };
   if (bajo(k, '6.1.05')) return { situacion: null, funcion: 'rf_administracion', naturaleza: 'rn_beneficios_empleados' };
   if (bajo(k, '6.2')) return { situacion: null, funcion: 'rf_impuesto', naturaleza: 'rn_impuesto' };

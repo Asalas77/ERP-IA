@@ -10,6 +10,8 @@ import { Sesion } from '../comun/decoradores';
 import { diasEntre, hoyEnChile } from '../comun/fechas';
 import { EstadosService, SIN_CIERRES } from './estados.service';
 import { Determinacion } from './motor';
+import { hechosDelAnio } from '../ifrs/hechos-posteriores.service';
+import { datosIfrsNotas } from '../ifrs/notas-datos';
 import { ActivoNota, CLAVES_NOTA, ClaveNota, DatosNotas, generarNotas, MovimientoCuenta, NotaGenerada } from './notas';
 import { asegurarPlan } from './plan';
 import { transicionAplicada } from './transicion.service';
@@ -127,6 +129,9 @@ export class NotasService {
       [hasta.slice(0, 7)],
     );
     const tasa = await tasaEfectiva(new ContextoAjuste(q, tenantId, hasta));
+    // Hito C9.3: revisiones de activos, arrendamientos, indemnización, valor razonable y hechos posteriores.
+    const ifrs = await datosIfrsNotas(q, desde, hasta);
+    const hechos = await hechosDelAnio(q, anio);
 
     return {
       hasta, desde, finAnterior,
@@ -161,6 +166,12 @@ export class NotasService {
         conciliacion: { resultadoAntesImpuestos: tasa.resultadoAntesImpuestos, impuestoTeorico: tasa.impuestoTeorico, impuestoDiferido: tasa.impuestoDiferido, tasaEfectivaPct: tasa.tasaEfectivaPct },
       },
       patrimonio: e.patrimonio.filas,
+      modeloPpe: e.politica.modeloPpe,
+      ...ifrs,
+      hechosPosteriores: {
+        anio, revisada: !!hechos.revision, completada: hechos.revision?.completada ?? false, fechaAutorizacion: hechos.revision?.fechaAutorizacion ?? null,
+        hechos: hechos.hechos.filter((h) => h.tipo === 'no_ajusta' && h.revelar).map((h) => ({ fecha: h.fechaHecho, descripcion: h.descripcion, efecto: h.efectoEstimado })),
+      },
     };
   }
 

@@ -13,8 +13,12 @@ export const NOTAS = [
   { clave: 'deudores', titulo: 'Deudores comerciales y otras cuentas por cobrar' },
   { clave: 'inventarios', titulo: 'Inventarios' },
   { clave: 'ppe', titulo: 'Propiedades, planta y equipo' },
+  // Hito C9.3.
+  { clave: 'arrendamientos', titulo: 'Arrendamientos' },
   { clave: 'provisiones', titulo: 'Provisiones' },
   { clave: 'impuestos', titulo: 'Impuesto a las ganancias e impuestos diferidos' },
+  // Hito C9.3.
+  { clave: 'valor_razonable', titulo: 'Mediciones a valor razonable' },
   { clave: 'patrimonio', titulo: 'Patrimonio' },
   { clave: 'hechos_posteriores', titulo: 'Hechos posteriores' },
 ] as const;
@@ -86,6 +90,54 @@ export interface DatosNotas {
     conciliacion: { resultadoAntesImpuestos: number; impuestoTeorico: number; impuestoDiferido: number; tasaEfectivaPct: number | null };
   };
   patrimonio: { concepto: string; capital: number; resultados_acumulados: number; otras_reservas: number; total: number }[];
+  /* Hito C9.3 */
+  /** Modelo de medición de PPE de la política vigente. */
+  modeloPpe?: 'costo' | 'revaluacion';
+  /** Revisiones vigentes de los activos hasta la fecha (deterioro, reversión, revaluación). */
+  revisiones?: RevisionNota[];
+  arrendamientos?: ArrendamientosNota | null;
+  /** Supuestos de la indemnización por años de servicio, si la empresa tiene trabajadores con indemnización. */
+  indemnizacion?: { tasaDescuento: number; rotacion: number; crecimientoSalarial: number; edadRetiro: number; porDefecto: boolean; trabajadores: number } | null;
+  valorRazonable?: { inversiones: InversionNota[]; activos: { activo: string; clase: string; nivel: number | null; fecha: string; valor: number; fuente: string | null }[] };
+  hechosPosteriores?: HechosNota;
+}
+
+export interface RevisionNota {
+  clase: string;
+  tipo: 'deterioro' | 'reversion' | 'revaluacion';
+  fecha: string;
+  /** valor nuevo − valor libros antes (negativo en un deterioro). */
+  diferencia: number;
+  /** El activo sigue en uso a la fecha de los estados. */
+  vigente: boolean;
+}
+
+export interface ArrendamientosNota {
+  contratos: { codigo: string; descripcion: string; tipo: string; tratamiento: 'derecho_uso' | 'gasto'; inicio: string; plazoMeses: number; moneda: string; cuota: number; estado: string }[];
+  derechoUso: { bruto: number; depreciacion: number };
+  pasivo: { corriente: number; noCorriente: number };
+  gastoAnio: { depreciacion: number; intereses: number };
+  /** Contratos con tratamiento gasto: cuota mensual (en su moneda) y meses del ejercicio hasta la fecha. */
+  gastos: { codigo: string; descripcion: string; moneda: string; cuota: number; meses: number }[];
+}
+
+export interface InversionNota {
+  nombre: string;
+  tipo: string;
+  nivel: number;
+  tecnica: string | null;
+  cambiosEn: 'resultado' | 'ori';
+  valor: number;
+  fecha: string | null;
+}
+
+export interface HechosNota {
+  anio: number;
+  revisada: boolean;
+  completada: boolean;
+  fechaAutorizacion: string | null;
+  /** Los que no ajustan y se revelan. */
+  hechos: { fecha: string; descripcion: string; efecto: number | null }[];
 }
 
 const NORMA: Record<DatosNotas['politica']['norma'], string> = {
@@ -243,33 +295,109 @@ const INVENTARIOS: Generador = (d) => {
   };
 };
 
+/** Hito C9.3: deterioro, reversiones y revaluaciones por clase (del ejercicio y acumulados de los activos en uso). */
+export function cuadroRevisiones(revisiones: RevisionNota[], desde: string, hasta: string) {
+  const porClase = new Map<string, { clase: string; deterioro: number; reversion: number; revaluacion: number; acumulado: number }>();
+  for (const r of revisiones) {
+    if (r.fecha > hasta) continue;
+    const f = porClase.get(r.clase) ?? { clase: r.clase, deterioro: 0, reversion: 0, revaluacion: 0, acumulado: 0 };
+    if (r.fecha >= desde) f[r.tipo] += r.diferencia;
+    if (r.vigente) f.acumulado += r.diferencia;
+    porClase.set(r.clase, f);
+  }
+  return [...porClase.values()].sort((a, b) => a.clase.localeCompare(b.clase, 'es'));
+}
+
 const PPE: Generador = (d) => {
   const { filas, total } = cuadroPpe(d.activos, d.desde, d.hasta);
   const fila = (f: FilaPpe): Celda[] => [f.clase, f.inicialBruto, f.adiciones, menos(f.bajas), f.finalBruto, menos(f.depInicial), menos(f.depEjercicio), f.depBajas, menos(f.depFinal), f.valorLibro];
+  const tablas = [
+    tabla(
+      `Movimiento del ${fechaTexto(d.desde)} al ${fechaTexto(d.hasta)}`,
+      ['Clase', 'Costo inicial', 'Adiciones', 'Bajas', 'Costo final', 'Depreciación acumulada inicial', 'Depreciación del ejercicio', 'Bajas de depreciación', 'Depreciación acumulada final', 'Valor libro'],
+      filas.map(fila),
+      fila(total).map((c, i) => (i === 0 ? 'Total' : c)),
+    ),
+  ];
+  const revaluacion = d.modeloPpe === 'revaluacion';
+  let texto =
+    `Las propiedades, planta y equipo se miden ${revaluacion ? 'según el modelo de revaluación: al valor razonable a la fecha de la revaluación menos la depreciación y el deterioro posteriores' : 'al costo menos la depreciación acumulada y las pérdidas por deterioro'}. ` +
+    `En el ejercicio hubo adiciones por ${pesos(total.adiciones)} y bajas por ${pesos(total.bajas)}; la depreciación del ejercicio fue ${pesos(total.depEjercicio)}.`;
+  const revisiones = cuadroRevisiones(d.revisiones ?? [], d.desde, d.hasta);
+  if (revisiones.length) {
+    const acumulado = revisiones.reduce((t, r) => t + r.acumulado, 0);
+    const libroClase = new Map(filas.map((f) => [f.clase, f.valorLibro]));
+    tablas.push(
+      tabla(
+        'Deterioro y revaluación',
+        ['Clase', 'Deterioro del ejercicio', 'Reversiones del ejercicio', 'Revaluación del ejercicio', 'Ajuste acumulado de los activos en uso', 'Valor libro con deterioro y revaluación'],
+        revisiones.map((r) => [r.clase, r.deterioro, r.reversion, r.revaluacion, r.acumulado, (libroClase.get(r.clase) ?? 0) + r.acumulado]),
+        [
+          'Total', revisiones.reduce((t, r) => t + r.deterioro, 0), revisiones.reduce((t, r) => t + r.reversion, 0), revisiones.reduce((t, r) => t + r.revaluacion, 0), acumulado,
+          total.valorLibro + acumulado,
+        ],
+      ),
+    );
+    texto += ` El deterioro, sus reversiones y las revaluaciones ajustan el valor libro en ${pesos(acumulado)}. Al ${fechaTexto(d.hasta)} el valor libro es ${pesos(total.valorLibro + acumulado)}.`;
+  } else {
+    texto += ` Al ${fechaTexto(d.hasta)} el valor libro es ${pesos(total.valorLibro)}.`;
+  }
+  return { datos: { tablas }, texto };
+};
+
+/** Hito C9.3: arrendamientos (NIIF 16; sección 20). */
+const ARRENDAMIENTOS: Generador = (d) => {
+  const a = d.arrendamientos;
+  if (!a || !a.contratos.length) {
+    return { datos: { tablas: [] }, texto: 'La entidad no tiene contratos de arrendamiento registrados.' };
+  }
+  const TRATAMIENTO = { derecho_uso: 'Derecho de uso', gasto: 'Gasto' } as const;
+  const neto = a.derechoUso.bruto - a.derechoUso.depreciacion;
+  const tablas: TablaNota[] = [
+    tabla('Contratos', ['Código', 'Descripción', 'Tipo', 'Tratamiento', 'Inicio', 'Plazo (meses)', 'Moneda', 'Cuota mensual', 'Estado'],
+      a.contratos.map((c) => [c.codigo, c.descripcion, c.tipo, TRATAMIENTO[c.tratamiento], fechaTexto(c.inicio), c.plazoMeses, c.moneda, c.cuota, c.estado])),
+    tabla(`Saldos al ${fechaTexto(d.hasta)}`, ['Concepto', 'Monto'], [
+      ['Activo por derecho de uso', a.derechoUso.bruto], ['Depreciación acumulada del derecho de uso', menos(a.derechoUso.depreciacion)], ['Derecho de uso neto', neto],
+      ['Pasivo por arrendamiento corriente', a.pasivo.corriente], ['Pasivo por arrendamiento no corriente', a.pasivo.noCorriente],
+    ]),
+    tabla(`Gasto del ${fechaTexto(d.desde)} al ${fechaTexto(d.hasta)}`, ['Concepto', 'Monto'], [
+      ['Depreciación del derecho de uso', a.gastoAnio.depreciacion], ['Intereses del pasivo por arrendamiento', a.gastoAnio.intereses],
+    ], ['Total', a.gastoAnio.depreciacion + a.gastoAnio.intereses]),
+  ];
+  if (a.gastos.length) {
+    tablas.push(tabla('Arrendamientos reconocidos como gasto', ['Código', 'Descripción', 'Moneda', 'Cuota mensual', 'Meses del ejercicio'], a.gastos.map((g) => [g.codigo, g.descripcion, g.moneda, g.cuota, g.meses])));
+  }
+  const conDerecho = a.contratos.filter((c) => c.tratamiento === 'derecho_uso').length;
   return {
-    datos: {
-      tablas: [
-        tabla(
-          `Movimiento del ${fechaTexto(d.desde)} al ${fechaTexto(d.hasta)}`,
-          ['Clase', 'Costo inicial', 'Adiciones', 'Bajas', 'Costo final', 'Depreciación acumulada inicial', 'Depreciación del ejercicio', 'Bajas de depreciación', 'Depreciación acumulada final', 'Valor libro'],
-          filas.map(fila),
-          fila(total).map((c, i) => (i === 0 ? 'Total' : c)),
-        ),
-      ],
-    },
+    datos: { tablas },
     texto:
-      `Las propiedades, planta y equipo se miden al costo menos la depreciación acumulada. En el ejercicio hubo adiciones por ${pesos(total.adiciones)} y bajas por ` +
-      `${pesos(total.bajas)}; la depreciación del ejercicio fue ${pesos(total.depEjercicio)}. Al ${fechaTexto(d.hasta)} el valor libro es ${pesos(total.valorLibro)}.`,
+      `La entidad tiene ${a.contratos.length} contrato${a.contratos.length === 1 ? '' : 's'} de arrendamiento` +
+      `${conDerecho ? `, ${conDerecho} reconocido${conDerecho === 1 ? '' : 's'} como activo por derecho de uso y pasivo por arrendamiento, medido al valor presente de las cuotas descontadas a la tasa incremental de endeudamiento` : ''}. ` +
+      `Al ${fechaTexto(d.hasta)} el derecho de uso neto es ${pesos(neto)} y el pasivo por arrendamiento ${pesos(a.pasivo.corriente + a.pasivo.noCorriente)} ` +
+      `(${pesos(a.pasivo.corriente)} corriente). En el ejercicio la depreciación del derecho de uso fue ${pesos(a.gastoAnio.depreciacion)} y los intereses ${pesos(a.gastoAnio.intereses)}.` +
+      (a.gastos.length ? ' Los arrendamientos de corto plazo o tratados como gasto se reconocen en resultado en forma lineal.' : ''),
   };
 };
 
 const PROVISIONES: Generador = (d) => {
   const filas = d.provisiones.map((p): Celda[] => [p.nombre, p.inicial, p.cargos, menos(p.usos), p.final]);
   const total = d.provisiones.reduce((t, p) => t + p.final, 0);
-  return {
-    datos: { tablas: [tabla(null, ['Provisión', 'Saldo inicial', 'Constituciones', 'Usos y reversos', 'Saldo final'], filas, ['Total', null, null, null, total])] },
-    texto: `Las provisiones corresponden principalmente a las vacaciones devengadas del personal. Al ${fechaTexto(d.hasta)} suman ${pesos(total)}.`,
-  };
+  const tablas = [tabla(null, ['Provisión', 'Saldo inicial', 'Constituciones', 'Usos y reversos', 'Saldo final'], filas, ['Total', null, null, null, total])];
+  let texto = `Las provisiones corresponden principalmente a las vacaciones devengadas del personal. Al ${fechaTexto(d.hasta)} suman ${pesos(total)}.`;
+  // Hito C9.3: indemnización por años de servicio con sus supuestos vigentes.
+  const i = d.indemnizacion;
+  if (i) {
+    tablas.push(
+      tabla('Supuestos de la indemnización por años de servicio', ['Supuesto', 'Valor'], [
+        ['Tasa de descuento anual (%)', i.tasaDescuento], ['Rotación anual (%)', i.rotacion], ['Crecimiento salarial anual (%)', i.crecimientoSalarial], ['Edad de retiro', i.edadRetiro],
+        ['Trabajadores considerados', i.trabajadores],
+      ]),
+    );
+    texto +=
+      ` La provisión de indemnización por años de servicio se calcula con el método de la unidad de crédito proyectada (simplificado), con una tasa de descuento de ${i.tasaDescuento} %, ` +
+      `una rotación de ${i.rotacion} % y un crecimiento salarial de ${i.crecimientoSalarial} % anuales${i.porDefecto ? ' (supuestos por defecto)' : ''}.`;
+  }
+  return { datos: { tablas }, texto };
 };
 
 const IMPUESTOS: Generador = (d) => {
@@ -306,11 +434,64 @@ const PATRIMONIO: Generador = (d) => {
   };
 };
 
-const HECHOS: Generador = () => ({ datos: { tablas: [] }, texto: 'No existen hechos posteriores que informar.' });
+/** Hito C9.3: inversiones por nivel de la jerarquía y activos revaluados (NIIF 13). */
+const VALOR_RAZONABLE: Generador = (d) => {
+  const v = d.valorRazonable ?? { inversiones: [], activos: [] };
+  if (!v.inversiones.length && !v.activos.length) {
+    return { datos: { tablas: [] }, texto: 'La entidad no tiene activos medidos a valor razonable.' };
+  }
+  const tablas: TablaNota[] = [];
+  const total = v.inversiones.reduce((t, i) => t + i.valor, 0);
+  if (v.inversiones.length) {
+    const porNivel = [1, 2, 3].map((nivel) => v.inversiones.filter((i) => i.nivel === nivel).reduce((t, i) => t + i.valor, 0));
+    tablas.push(
+      tabla('Inversiones a valor razonable', ['Inversión', 'Tipo', 'Nivel', 'Técnica de valoración', 'Cambios en', 'Fecha de la valorización', 'Valor razonable'],
+        v.inversiones.map((i) => [i.nombre, i.tipo, i.nivel, i.tecnica, i.cambiosEn === 'ori' ? 'Otros resultados integrales' : 'Resultado', i.fecha ? fechaTexto(i.fecha) : null, i.valor]),
+        ['Total', null, null, null, null, null, total]),
+      tabla('Jerarquía del valor razonable', ['Nivel', 'Monto'], [['Nivel 1 (precios cotizados)', porNivel[0]], ['Nivel 2 (datos observables)', porNivel[1]], ['Nivel 3 (datos no observables)', porNivel[2]]], ['Total', total]),
+    );
+  }
+  if (v.activos.length) {
+    tablas.push(tabla('Activos fijos revaluados', ['Activo', 'Clase', 'Nivel', 'Fecha de la revaluación', 'Valor razonable', 'Fuente'],
+      v.activos.map((a) => [a.activo, a.clase, a.nivel, fechaTexto(a.fecha), a.valor, a.fuente])));
+  }
+  return {
+    datos: { tablas },
+    texto:
+      'El valor razonable es el precio que se recibiría por vender un activo en una transacción ordenada entre participantes del mercado a la fecha de medición. Las mediciones se clasifican ' +
+      'en tres niveles: precios cotizados en mercados activos (nivel 1), otros datos observables (nivel 2) y datos no observables (nivel 3).' +
+      (v.inversiones.length ? ` Al ${fechaTexto(d.hasta)} las inversiones medidas a valor razonable suman ${pesos(total)}.` : '') +
+      (v.activos.length ? ` Hay ${v.activos.length} activo${v.activos.length === 1 ? '' : 's'} fijo${v.activos.length === 1 ? '' : 's'} medido${v.activos.length === 1 ? '' : 's'} según el modelo de revaluación.` : ''),
+  };
+};
+
+/** Hito C9.3: desde la revisión de hechos posteriores del ejercicio (NIC 10; sección 32). */
+const HECHOS: Generador = (d) => {
+  const h = d.hechosPosteriores;
+  const tablas: TablaNota[] = [];
+  if (h && h.revisada && !h.completada) {
+    tablas.push(tabla('Advertencia', ['Detalle'], [[`La revisión de hechos posteriores de ${h.anio} no está completa`]]));
+  }
+  if (!h || (!h.hechos.length && !h.fechaAutorizacion)) {
+    return { datos: { tablas }, texto: 'No existen hechos posteriores que informar.' };
+  }
+  const autorizacion = h.fechaAutorizacion ? `Los estados financieros fueron autorizados para su emisión el ${fechaTexto(h.fechaAutorizacion)}.` : '';
+  if (!h.hechos.length) {
+    return {
+      datos: { tablas },
+      texto: `${autorizacion} Entre el ${fechaTexto(`${h.anio}-12-31`)} y la fecha de autorización no hay hechos posteriores que requieran ajustes o revelaciones en los estados financieros.`.trim(),
+    };
+  }
+  tablas.push(tabla('Hechos posteriores que no implican ajustes', ['Fecha', 'Descripción', 'Efecto estimado'], h.hechos.map((x) => [fechaTexto(x.fecha), x.descripcion, x.efecto])));
+  return {
+    datos: { tablas },
+    texto: `${autorizacion} Entre el ${fechaTexto(`${h.anio}-12-31`)} y la fecha de autorización ocurrieron los siguientes hechos que no implican ajustes a los estados financieros, pero se revelan por su importancia: ${h.hechos.map((x) => `${x.descripcion.replace(/\.$/, '')} (${fechaTexto(x.fecha)})`).join('; ')}.`.trim(),
+  };
+};
 
 const GENERADORES: Record<ClaveNota, Generador> = {
-  entidad: ENTIDAD, bases: BASES, politicas: POLITICAS, efectivo: EFECTIVO, deudores: DEUDORES, inventarios: INVENTARIOS, ppe: PPE, provisiones: PROVISIONES,
-  impuestos: IMPUESTOS, patrimonio: PATRIMONIO, hechos_posteriores: HECHOS,
+  entidad: ENTIDAD, bases: BASES, politicas: POLITICAS, efectivo: EFECTIVO, deudores: DEUDORES, inventarios: INVENTARIOS, ppe: PPE, arrendamientos: ARRENDAMIENTOS,
+  provisiones: PROVISIONES, impuestos: IMPUESTOS, valor_razonable: VALOR_RAZONABLE, patrimonio: PATRIMONIO, hechos_posteriores: HECHOS,
 };
 
 export function generarNota(clave: ClaveNota, d: DatosNotas): NotaGenerada {

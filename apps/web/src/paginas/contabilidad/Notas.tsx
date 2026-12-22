@@ -87,6 +87,7 @@ export default function Notas() {
       {exito && <Aviso tipo="exito">{exito}</Aviso>}
       {!d && !consulta.error && <p className="tenue">Generando las notas…</p>}
       {d && notas.length === 0 && <p className="vacio tenue">No hay notas para esta fecha.</p>}
+      {d?.advertencias?.map((a, i) => <Aviso key={i} tipo="practica">{a}</Aviso>)}
       {emitidas && <Aviso tipo="info">Las notas están emitidas: no se pueden editar. Para corregirlas, reábrelas indicando el motivo.</Aviso>}
 
       {notas.map((n) => (

@@ -1,16 +1,26 @@
 import { formatearPesos } from '@erpia/dominio';
 import type { NotaEeff, TablaNota } from './tipos';
 
-/** Celda de una tabla de nota: los números como montos (negativos entre paréntesis). */
-const celda = (v: string | number | null) => {
+/**
+ * Columnas con números que no son pesos (nivel de la jerarquía de valor razonable, meses, años, tasas, cantidades): se
+ * muestran tal cual, sin el signo $.
+ */
+const NO_MONETARIA = /nivel|meses|años|anios|plazo|tasa|%|cantidad|n°|uf\b/i;
+
+/** Celda de una tabla de nota: los números como montos (negativos entre paréntesis), salvo en columnas no monetarias. */
+const celda = (v: string | number | null, monetaria = true) => {
   if (v === null || v === undefined) return '';
-  if (typeof v === 'number') return v < 0 ? `(${formatearPesos(-v)})` : formatearPesos(v);
+  if (typeof v === 'number') {
+    if (!monetaria) return v.toLocaleString('es-CL', { maximumFractionDigits: 4 });
+    return v < 0 ? `(${formatearPesos(-v)})` : formatearPesos(v);
+  }
   return v;
 };
 
 /** Una tabla de los datos de una nota; las columnas con números se alinean a la derecha. */
 export function TablaDeNota({ tabla }: { tabla: TablaNota }) {
   const numerica = tabla.columnas.map((_, i) => tabla.filas.some((f) => typeof f[i] === 'number') || typeof tabla.total?.[i] === 'number');
+  const monetaria = tabla.columnas.map((c) => !NO_MONETARIA.test(c));
   return (
     <div className="tabla-desplazable">
       <table className="tabla compacta">
@@ -21,12 +31,12 @@ export function TablaDeNota({ tabla }: { tabla: TablaNota }) {
         <tbody>
           {tabla.filas.length === 0 && <tr><td colSpan={tabla.columnas.length || 1} className="tenue centrado">Sin datos.</td></tr>}
           {tabla.filas.map((f, j) => (
-            <tr key={j}>{f.map((v, i) => <td key={i} className={numerica[i] ? 'numero' : undefined}>{celda(v)}</td>)}</tr>
+            <tr key={j}>{f.map((v, i) => <td key={i} className={numerica[i] ? 'numero' : undefined}>{celda(v, monetaria[i])}</td>)}</tr>
           ))}
         </tbody>
         {tabla.total && (
           <tfoot>
-            <tr>{tabla.total.map((v, i) => <th key={i} className={numerica[i] ? 'numero' : undefined}>{celda(v)}</th>)}</tr>
+            <tr>{tabla.total.map((v, i) => <th key={i} className={numerica[i] ? 'numero' : undefined}>{celda(v, monetaria[i])}</th>)}</tr>
           </tfoot>
         )}
       </table>

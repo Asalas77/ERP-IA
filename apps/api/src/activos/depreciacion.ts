@@ -12,6 +12,9 @@
  *   deprecia más que eso.
  * - Convención de bajas: el activo no se deprecia en el mes de su baja ni después (el mes de la baja no lleva cuota).
  *   Es la convención más simple y conservadora; debe validarla un contador.
+ * - Hito C9.3: desde el mes siguiente a la última revisión vigente del activo (deterioro, reversión, revaluación o vida
+ *   útil), la cuota IFRS de cada componente es (valor nuevo − residual) / meses restantes de esa revisión: un cambio de
+ *   estimación prospectivo. Antes de la primera revisión todo sigue igual. La tributaria nunca cambia.
  */
 
 export type MetodoTributario = 'normal' | 'acelerada' | 'instantanea';
@@ -23,6 +26,20 @@ export interface ComponenteDepreciable {
   valorResidual: number;
 }
 
+/** La última revisión vigente de un activo, desde la que se deprecia en el libro IFRS (hito C9.3). */
+export interface RevisionDepreciacion {
+  /** AAAA-MM de la revisión: desde el mes siguiente se deprecia con estos valores. */
+  periodo: string;
+  componentes: {
+    id: string;
+    valorNuevo: number;
+    mesesRestantes: number;
+    valorResidual: number;
+    /** Depreciación IFRS del componente hasta el mes de la revisión, incluido. */
+    depreciadoAntes: number;
+  }[];
+}
+
 export interface ActivoDepreciable {
   fechaAlta: string;
   /** AAAA-MM-DD, o null si sigue en uso. */
@@ -31,6 +48,8 @@ export interface ActivoDepreciable {
   vidaTributariaMeses: number;
   metodoTributario: MetodoTributario;
   componentes: ComponenteDepreciable[];
+  /** Hito C9.3: la última revisión vigente, si tiene. */
+  revision?: RevisionDepreciacion | null;
 }
 
 export interface YaDepreciado {
@@ -80,10 +99,16 @@ export function depreciacionDelPeriodo(activo: ActivoDepreciable, periodo: strin
   const mes = mesAbsoluto(periodo);
   const alta = mesAbsoluto(activo.fechaAlta);
   const enUso = activo.fechaBaja === null || mes < mesAbsoluto(activo.fechaBaja);
-  const ifrs = activo.componentes.map((c) => ({
-    componenteId: c.id,
-    monto: enUso ? cuota(Math.max(0, c.valor - c.valorResidual), c.vidaUtilMeses, mes - alta, ya.ifrs[c.id] ?? 0) : 0,
-  }));
+  const revision = activo.revision && mes > mesAbsoluto(activo.revision.periodo) ? activo.revision : null;
+  const ifrs = activo.componentes.map((c) => {
+    const r = revision?.componentes.find((x) => x.id === c.id);
+    if (!enUso) return { componenteId: c.id, monto: 0 };
+    if (r) {
+      const n = mes - mesAbsoluto(revision!.periodo);
+      return { componenteId: c.id, monto: cuota(Math.max(0, r.valorNuevo - r.valorResidual), r.mesesRestantes, n, (ya.ifrs[c.id] ?? 0) - r.depreciadoAntes) };
+    }
+    return { componenteId: c.id, monto: cuota(Math.max(0, c.valor - c.valorResidual), c.vidaUtilMeses, mes - alta, ya.ifrs[c.id] ?? 0) };
+  });
   let tributario = 0;
   if (enUso) {
     // La instantánea deprecia todo el mes del alta (n = 1 con vida 1); las demás, desde el mes siguiente.
@@ -115,7 +140,11 @@ export function tablaDepreciacion(
   const filas: FilaTabla[] = [];
   const alta = mesAbsoluto(activo.fechaAlta);
   const ya: YaDepreciado = { ifrs: {}, tributario: 0 };
-  const baseIfrs = activo.componentes.reduce((t, c) => t + Math.max(0, c.valor - c.valorResidual), 0);
+  // Con una revisión, lo depreciable es lo ya depreciado hasta ella más lo que queda desde su valor nuevo.
+  const baseIfrs = activo.componentes.reduce((t, c) => {
+    const r = activo.revision?.componentes.find((x) => x.id === c.id);
+    return t + (r ? r.depreciadoAntes + Math.max(0, r.valorNuevo - r.valorResidual) : Math.max(0, c.valor - c.valorResidual));
+  }, 0);
   let acumuladoIfrs = 0;
   for (let mes = alta; mes <= alta + limiteMeses; mes++) {
     const periodo = periodoDe(mes);

@@ -6,6 +6,7 @@ import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { fechaDia, plural } from '../../formato';
+import { DetalleArrendamientos, DetalleIndemnizacion } from '../ifrs/DetallesAjuste';
 import Modal from '../pos/Modal';
 import {
   ESTADOS_AJUSTE,
@@ -49,12 +50,14 @@ function efectoAjuste(a: AjusteIfrs): string {
   if (a.ajuste === 0) return '';
   if (a.tipo === 'ingresos_diferidos') return 'reconoce ingreso';
   if (a.tipo === 'impuestos_diferidos') return a.ajuste > 0 ? 'ingreso por impuesto diferido' : 'gasto por impuesto diferido';
+  if (a.tipo === 'arrendamientos') return 'derecho de uso, pasivo, depreciación e interés';
+  if (a.tipo === 'indemnizacion') return a.ajuste > 0 ? 'aumenta la provisión' : 'libera la provisión';
   return a.ajuste > 0 ? 'aumenta la estimación' : 'libera la estimación';
 }
 
 /**
- * Ajustes IFRS del mes: deterioro de deudores, valor neto realizable, vacaciones, ingresos diferidos e impuestos
- * diferidos. Cada uno se calcula contra el saldo IFRS actual y registra solo la diferencia, en el libro IFRS.
+ * Ajustes IFRS del mes: deterioro de deudores, valor neto realizable, vacaciones, ingresos diferidos, arrendamientos,
+ * indemnización por años de servicio e impuestos diferidos. Cada uno se calcula contra el saldo IFRS actual y registra solo la diferencia, en el libro IFRS.
  */
 export default function Ajustes() {
   const { puede } = useAuth();
@@ -92,7 +95,8 @@ export default function Ajustes() {
           <h1>Ajustes IFRS</h1>
           <p className="tenue">
             Estimaciones y provisiones que exige la norma y no la ley tributaria. Cada ajuste registra solo la diferencia con el saldo IFRS actual, al último día del mes, y no
-            toca el libro tributario. <Link to="/contabilidad/ingresos-diferidos">Ingresos diferidos</Link>
+            toca el libro tributario. <Link to="/contabilidad/ingresos-diferidos">Ingresos diferidos</Link> ·{' '}
+            <Link to="/contabilidad/arrendamientos">Arrendamientos</Link> · <Link to="/contabilidad/indemnizaciones">Indemnizaciones</Link>
           </p>
         </div>
         {editable && (
@@ -315,6 +319,8 @@ function TarjetaAjuste({ ajuste: a, periodo, tasaEfectiva, editable, alCambiar }
           {detalle?.tipo === 'vnr' && <DetalleVnr detalle={detalle} editable={editable} alCambiar={alCambiar} />}
           {detalle?.tipo === 'vacaciones' && <DetalleVacaciones periodo={periodo} detalle={detalle} editable={editable} alCambiar={alCambiar} />}
           {detalle?.tipo === 'ingresos_diferidos' && <DetalleIngresos detalle={detalle} />}
+          {detalle?.tipo === 'arrendamientos' && <DetalleArrendamientos detalle={detalle} />}
+          {detalle?.tipo === 'indemnizacion' && <DetalleIndemnizacion detalle={detalle} />}
           {detalle?.tipo === 'impuestos_diferidos' && <DetalleImpuestos detalle={detalle} tasaEfectiva={tasaEfectiva} />}
         </div>
       )}

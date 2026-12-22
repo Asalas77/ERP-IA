@@ -92,6 +92,28 @@ export const CLAVES_DETERMINACION = [
   { clave: 'retiros_socios', grupo: 'Patrimonio', descripcion: 'Retiros de los socios (saldo deudor)' },
   // Hito C9.2: la inversión de la matriz en sus filiales y asociadas (la consolidación la elimina o la ajusta).
   { clave: 'inversiones_relacionadas', grupo: 'Consolidación', descripcion: 'Inversiones en empresas relacionadas (filiales y asociadas)' },
+  // Hito C9.3 (parte B): deterioro, revaluación y valor razonable (solo libro IFRS; por validar con el contador).
+  { clave: 'deterioro_acumulado_ppe', grupo: 'Activo fijo', descripcion: 'Deterioro acumulado de propiedades, planta y equipo (complementaria del activo)' },
+  { clave: 'revaluacion_ppe', grupo: 'Activo fijo', descripcion: 'Revaluación de propiedades, planta y equipo (mayor o menor valor sobre el costo)' },
+  { clave: 'perdida_deterioro_activos', grupo: 'Activo fijo', descripcion: 'Pérdida por deterioro de activos y disminuciones de revaluación a resultado' },
+  { clave: 'reversion_deterioro_activos', grupo: 'Activo fijo', descripcion: 'Reversión de deterioro de activos y aumentos de revaluación que revierten pérdidas' },
+  { clave: 'superavit_revaluacion', grupo: 'Patrimonio', descripcion: 'Superávit de revaluación de propiedades, planta y equipo (otros resultados integrales)' },
+  { clave: 'reserva_valor_razonable', grupo: 'Patrimonio', descripcion: 'Reserva de valor razonable de inversiones con cambios en otros resultados integrales' },
+  { clave: 'ajuste_valor_razonable_inversiones', grupo: 'Tesorería', descripcion: 'Ajuste a valor razonable de inversiones (sobre su costo)' },
+  { clave: 'ganancia_valor_razonable', grupo: 'Tesorería', descripcion: 'Ganancia por cambios en el valor razonable de inversiones' },
+  { clave: 'perdida_valor_razonable', grupo: 'Tesorería', descripcion: 'Pérdida por cambios en el valor razonable de inversiones' },
+  // Hito C9.3 (parte A): arrendamientos con derecho de uso e indemnización por años de servicio (solo libro IFRS; por
+  // validar con el contador).
+  { clave: 'activo_derecho_uso', grupo: 'Arrendamientos y beneficios', descripcion: 'Activo por derecho de uso de bienes arrendados' },
+  { clave: 'depreciacion_acumulada_derecho_uso', grupo: 'Arrendamientos y beneficios', descripcion: 'Depreciación acumulada del derecho de uso' },
+  { clave: 'depreciacion_derecho_uso', grupo: 'Arrendamientos y beneficios', descripcion: 'Gasto por la depreciación del derecho de uso' },
+  { clave: 'pasivo_arrendamiento_corriente', grupo: 'Arrendamientos y beneficios', descripcion: 'Pasivo por arrendamiento corriente (capital que vence en 12 meses)' },
+  { clave: 'pasivo_arrendamiento_no_corriente', grupo: 'Arrendamientos y beneficios', descripcion: 'Pasivo por arrendamiento no corriente' },
+  { clave: 'ganancia_termino_arrendamiento', grupo: 'Arrendamientos y beneficios', descripcion: 'Ganancia por el término anticipado de arrendamientos' },
+  { clave: 'perdida_termino_arrendamiento', grupo: 'Arrendamientos y beneficios', descripcion: 'Pérdida por el término anticipado de arrendamientos' },
+  { clave: 'provision_indemnizacion', grupo: 'Arrendamientos y beneficios', descripcion: 'Provisión de indemnización por años de servicio (pasivo no corriente)' },
+  { clave: 'gasto_indemnizacion', grupo: 'Arrendamientos y beneficios', descripcion: 'Gasto por indemnización por años de servicio' },
+  { clave: 'reserva_actuarial', grupo: 'Arrendamientos y beneficios', descripcion: 'Ganancias y pérdidas actuariales (otros resultados integrales)' },
 ] as const satisfies readonly { clave: string; grupo: string; descripcion: string; referencia?: TipoReferencia }[];
 
 /** Tablas a las que puede apuntar la referencia de una fila de la determinación. */
@@ -160,16 +182,26 @@ const PLAN: CuentaPlan[] = [
   { codigo: '1.1.04.003', nombre: 'Estimación de valor neto realizable', claves: ['estimacion_vnr'] },
   // Hito C7.2: importaciones en curso (se saldan al costearlas).
   { codigo: '1.1.04.004', nombre: 'Mercaderías en tránsito', claves: ['mercaderias_transito'] },
+  // Hito C9.3 (parte B, grupo propio: va a sf_otros_activos_corrientes). Solo libro IFRS.
+  { codigo: '1.1.05', nombre: 'Otros activos corrientes' },
+  { codigo: '1.1.05.001', nombre: 'Ajuste a valor razonable de inversiones', claves: ['ajuste_valor_razonable_inversiones'] },
   { codigo: '1.2', nombre: 'Activo no corriente' },
   { codigo: '1.2.01', nombre: 'Propiedades, planta y equipo' },
   { codigo: '1.2.01.001', nombre: 'Muebles, equipos e instalaciones', claves: ['activo_fijo'] },
   { codigo: '1.2.01.002', nombre: 'Depreciación acumulada', claves: ['depreciacion_acumulada'] },
+  // Hito C9.3 (parte B): solo libro IFRS (van a sf_ppe).
+  { codigo: '1.2.01.010', nombre: 'Revaluación de propiedades, planta y equipo', claves: ['revaluacion_ppe'] },
+  { codigo: '1.2.01.011', nombre: 'Deterioro acumulado de propiedades, planta y equipo', claves: ['deterioro_acumulado_ppe'] },
   { codigo: '1.2.02', nombre: 'Otros activos no corrientes' },
   { codigo: '1.2.02.001', nombre: 'Garantías de arriendo entregadas' },
   // Hito C9.2: va a «Otros activos no corrientes» (sf_otros_activos_no_corrientes).
   { codigo: '1.2.02.002', nombre: 'Inversiones en empresas relacionadas', claves: ['inversiones_relacionadas'] },
   { codigo: '1.2.03', nombre: 'Activos por impuestos diferidos' },
   { codigo: '1.2.03.001', nombre: 'Activo por impuestos diferidos', claves: ['activo_impuesto_diferido'] },
+  // Hito C9.3 (parte A, grupo propio: va a sf_ppe en eeff-lineas.ts). Solo libro IFRS.
+  { codigo: '1.2.04', nombre: 'Activos por derecho de uso' },
+  { codigo: '1.2.04.001', nombre: 'Activo por derecho de uso', claves: ['activo_derecho_uso'] },
+  { codigo: '1.2.04.002', nombre: 'Depreciación acumulada del derecho de uso', claves: ['depreciacion_acumulada_derecho_uso'] },
 
   { codigo: '2', nombre: 'Pasivo' },
   { codigo: '2.1', nombre: 'Pasivo corriente' },
@@ -194,9 +226,17 @@ const PLAN: CuentaPlan[] = [
   { codigo: '2.1.04', nombre: 'Obligaciones financieras' },
   { codigo: '2.1.04.001', nombre: 'Préstamos bancarios', claves: ['creditos_bancarios'] },
   { codigo: '2.1.04.002', nombre: 'Obligaciones por factoring', claves: ['factoring_por_pagar'] },
+  // Hito C9.3 (parte A): solo libro IFRS.
+  { codigo: '2.1.04.003', nombre: 'Pasivo por arrendamiento corriente', claves: ['pasivo_arrendamiento_corriente'] },
   { codigo: '2.2', nombre: 'Pasivo no corriente' },
   { codigo: '2.2.01', nombre: 'Pasivos por impuestos diferidos' },
   { codigo: '2.2.01.001', nombre: 'Pasivo por impuestos diferidos', claves: ['pasivo_impuesto_diferido'] },
+  // Hito C9.3 (parte A, grupos propios: van a sf_obligaciones_no_corrientes y sf_otras_provisiones_no_corrientes en
+  // eeff-lineas.ts). Solo libro IFRS.
+  { codigo: '2.2.02', nombre: 'Pasivos por arrendamiento' },
+  { codigo: '2.2.02.001', nombre: 'Pasivo por arrendamiento no corriente', claves: ['pasivo_arrendamiento_no_corriente'] },
+  { codigo: '2.2.03', nombre: 'Provisiones no corrientes' },
+  { codigo: '2.2.03.001', nombre: 'Provisión de indemnización por años de servicio', claves: ['provision_indemnizacion'] },
 
   { codigo: '3', nombre: 'Patrimonio' },
   { codigo: '3.1', nombre: 'Capital y resultados' },
@@ -210,6 +250,13 @@ const PLAN: CuentaPlan[] = [
   // Hito C9.1 (grupo propio: las empresas antiguas lo reciben completo con asegurarPlan).
   { codigo: '3.1.03', nombre: 'Cuentas de socios' },
   { codigo: '3.1.03.001', nombre: 'Retiros de socios', claves: ['retiros_socios'] },
+  // Hito C9.3 (parte B, grupo propio: va a sf_otras_reservas). Solo libro IFRS.
+  { codigo: '3.1.05', nombre: 'Reservas de revaluación y valor razonable' },
+  { codigo: '3.1.05.001', nombre: 'Superávit de revaluación', claves: ['superavit_revaluacion'] },
+  { codigo: '3.1.05.002', nombre: 'Reserva de valor razonable', claves: ['reserva_valor_razonable'] },
+  // Hito C9.3 (parte A, grupo propio: va a sf_otras_reservas). Solo libro IFRS.
+  { codigo: '3.1.06', nombre: 'Reservas de beneficios a los empleados' },
+  { codigo: '3.1.06.001', nombre: 'Ganancias y pérdidas actuariales', claves: ['reserva_actuarial'] },
 
   { codigo: '4', nombre: 'Ingresos' },
   { codigo: '4.1', nombre: 'Ingresos de explotación' },
@@ -227,6 +274,11 @@ const PLAN: CuentaPlan[] = [
   { codigo: '4.2.01.005', nombre: 'Resultado por unidades de reajuste', claves: ['resultado_unidades_reajuste'] },
   // Hito C9.1: con signo (solo libro tributario, régimen semi integrado).
   { codigo: '4.2.01.006', nombre: 'Corrección monetaria', claves: ['correccion_monetaria'] },
+  // Hito C9.3 (parte B): la reversión va a otros ingresos; la ganancia de valor razonable, a ingresos financieros.
+  { codigo: '4.2.01.010', nombre: 'Reversión de deterioro de activos', claves: ['reversion_deterioro_activos'] },
+  { codigo: '4.2.01.011', nombre: 'Ganancia por valor razonable de inversiones', claves: ['ganancia_valor_razonable'] },
+  // Hito C9.3 (parte A): otros ingresos.
+  { codigo: '4.2.01.020', nombre: 'Ganancia por término de arrendamientos', claves: ['ganancia_termino_arrendamiento'] },
 
   { codigo: '5', nombre: 'Costos' },
   { codigo: '5.1', nombre: 'Costo de explotación' },
@@ -246,16 +298,27 @@ const PLAN: CuentaPlan[] = [
   { codigo: '6.1.02.002', nombre: 'Faltantes y sobrantes de caja', claves: ['faltante_caja', 'sobrante_caja'] },
   { codigo: '6.1.02.003', nombre: 'Deudores incobrables', claves: ['deudores_incobrables'] },
   { codigo: '6.1.02.005', nombre: 'Pérdida por deterioro de deudores', claves: ['perdida_deterioro_deudores'] },
+  // Hito C9.3 (parte A): otros gastos.
+  { codigo: '6.1.02.020', nombre: 'Pérdida por término de arrendamientos', claves: ['perdida_termino_arrendamiento'] },
   { codigo: '6.1.03', nombre: 'Gastos financieros' },
   { codigo: '6.1.03.001', nombre: 'Comisiones de tarjetas', claves: ['comisiones_tarjetas'] },
   { codigo: '6.1.03.002', nombre: 'Intereses pagados', claves: ['intereses_pagados'] },
   { codigo: '6.1.03.003', nombre: 'Gastos de factoring', claves: ['gastos_factoring'] },
   { codigo: '6.1.03.004', nombre: 'Multas e intereses fiscales', claves: ['multas_intereses_fiscales'] },
+  // Hito C9.3 (parte B): va a costos financieros.
+  { codigo: '6.1.03.010', nombre: 'Pérdida por valor razonable de inversiones', claves: ['perdida_valor_razonable'] },
   { codigo: '6.1.04', nombre: 'Depreciación y bajas' },
   { codigo: '6.1.04.001', nombre: 'Depreciación del ejercicio', claves: ['depreciacion'] },
   { codigo: '6.1.04.002', nombre: 'Pérdida en bajas de activo fijo', claves: ['perdida_activos'] },
+  // Hito C9.3 (parte A): solo libro IFRS.
+  { codigo: '6.1.04.003', nombre: 'Depreciación del derecho de uso', claves: ['depreciacion_derecho_uso'] },
+  // Hito C9.3 (parte B): en el grupo de depreciación (el flujo de efectivo la suma como partida sin efectivo), pero va
+  // a «Otros gastos» (eeff-lineas.ts).
+  { codigo: '6.1.04.010', nombre: 'Pérdida por deterioro de activos', claves: ['perdida_deterioro_activos'] },
   { codigo: '6.1.05', nombre: 'Beneficios a los empleados' },
   { codigo: '6.1.05.001', nombre: 'Gasto por vacaciones', claves: ['gasto_vacaciones'] },
+  // Hito C9.3 (parte A): solo libro IFRS.
+  { codigo: '6.1.05.002', nombre: 'Gasto por indemnización por años de servicio', claves: ['gasto_indemnizacion'] },
   // Hito C7.1 (grupo propio: las empresas antiguas lo reciben completo con asegurarPlan).
   { codigo: '6.1.06', nombre: 'Diferencias de cambio' },
   { codigo: '6.1.06.001', nombre: 'Diferencias de cambio (pérdida)', claves: ['diferencia_cambio_perdida'] },

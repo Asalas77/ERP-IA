@@ -45,7 +45,7 @@ export type FiltroEstados = Omit<z.infer<typeof EstadosSchema>, 'comparar'> & { 
 
 /** Tasa de impuesto a la renta por defecto según el régimen tributario (porcentaje). */
 export const TASA_POR_REGIMEN: Record<string, number> = { pro_pyme_general: 25, pro_pyme_transparente: 0, semi_integrado: 27 };
-const NO_IMPLEMENTADO = 'Aún no implementado: los estados usan el método indirecto y el modelo del costo';
+const NO_IMPLEMENTADO = 'Aún no implementado: los estados usan el método indirecto';
 
 /** Los estados no cuentan el cierre anual: calculan los saldos desde el origen del libro. */
 export const SIN_CIERRES = `a.tipo <> 'cierre' AND COALESCE(a.origen, '') NOT IN ('cierre_anual', 'apertura_anual')`;
@@ -74,7 +74,7 @@ function aPolitica(f: Record<string, any>): Politica {
 }
 
 const advertenciasPolitica = (p: Politica) => [
-  ...(p.metodoFlujo === 'directo' || p.modeloPpe === 'revaluacion' ? [NO_IMPLEMENTADO] : []),
+  ...(p.metodoFlujo === 'directo' ? [NO_IMPLEMENTADO] : []),
   ...(p.monedaFuncional !== 'CLP' ? ['Aún no implementado: los estados se presentan en pesos chilenos (CLP)'] : []),
 ];
 

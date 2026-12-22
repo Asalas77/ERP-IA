@@ -1,6 +1,6 @@
 import { Q } from '../comun/db.service';
 import { fechaIso } from '../comun/fechas';
-import { ActivoDepreciable, CuotaDepreciacion, depreciacionDelPeriodo, finDeMes, MetodoTributario } from './depreciacion';
+import { ActivoDepreciable, CuotaDepreciacion, depreciacionDelPeriodo, finDeMes, MetodoTributario, RevisionDepreciacion } from './depreciacion';
 
 /** Un activo con lo necesario para depreciarlo, leído de la base. */
 export interface ActivoCargado extends ActivoDepreciable {
@@ -10,6 +10,42 @@ export interface ActivoCargado extends ActivoDepreciable {
   claseId: string;
   /** Lo ya depreciado en todos los meses guardados. */
   ya: { ifrs: Record<string, number>; tributario: number };
+}
+
+/**
+ * Hito C9.3: la última revisión vigente de cada activo que cambia su depreciación IFRS (las de vida útil y las que
+ * cambiaron el valor; una prueba de deterioro sin pérdida no cuenta), con lo depreciado de cada componente hasta el mes
+ * de la revisión, incluido.
+ */
+export async function revisionesVigentes(q: Q, ids: string[]): Promise<Map<string, RevisionDepreciacion>> {
+  if (!ids.length) return new Map();
+  const filas = await q<{ activo_id: string; periodo: string; componentes: { id: string; valorNuevo: number; mesesRestantes: number; valorResidual: number }[] }>(
+    `SELECT DISTINCT ON (activo_id) activo_id, to_char(fecha, 'YYYY-MM') AS periodo, componentes
+       FROM activo_revisiones
+      WHERE activo_id = ANY($1::uuid[]) AND NOT anulada AND (tipo = 'vida_util' OR valor_nuevo <> valor_libros_antes)
+      ORDER BY activo_id, fecha DESC, creado_en DESC`,
+    [ids],
+  );
+  if (!filas.length) return new Map();
+  const hechas = await q<{ activo_id: string; componente_id: string; monto: string }>(
+    `SELECT d.activo_id, d.componente_id, sum(d.monto) AS monto
+       FROM depreciaciones d JOIN jsonb_to_recordset($1::jsonb) AS r(activo_id uuid, periodo text) ON r.activo_id = d.activo_id
+      WHERE d.libro = 'ifrs' AND d.periodo <= r.periodo GROUP BY d.activo_id, d.componente_id`,
+    [JSON.stringify(filas.map((f) => ({ activo_id: f.activo_id, periodo: f.periodo })))],
+  );
+  const antes = new Map(hechas.map((h) => [`${h.activo_id}|${h.componente_id}`, Number(h.monto)]));
+  return new Map(
+    filas.map((f) => [
+      f.activo_id,
+      {
+        periodo: f.periodo,
+        componentes: f.componentes.map((c) => ({
+          id: c.id, valorNuevo: Number(c.valorNuevo), mesesRestantes: Number(c.mesesRestantes), valorResidual: Number(c.valorResidual),
+          depreciadoAntes: antes.get(`${f.activo_id}|${c.id}`) ?? 0,
+        })),
+      },
+    ]),
+  );
 }
 
 /** Activos con sus componentes, la vida tributaria de su clase y lo ya depreciado. */
@@ -37,6 +73,7 @@ export async function cargarActivos(q: Q, filtro: { ids?: string[]; altaHasta?: 
     `SELECT activo_id, componente_id, libro, sum(monto) AS monto FROM depreciaciones WHERE activo_id = ANY($1::uuid[]) GROUP BY activo_id, componente_id, libro`,
     [ids],
   );
+  const revisiones = await revisionesVigentes(q, ids);
   return filas.map((f) => {
     const ya = { ifrs: {} as Record<string, number>, tributario: 0 };
     for (const h of hechas.filter((x) => x.activo_id === f.id)) {
@@ -49,6 +86,7 @@ export async function cargarActivos(q: Q, filtro: { ids?: string[]; altaHasta?: 
       componentes: componentes
         .filter((c) => c.activo_id === f.id)
         .map((c) => ({ id: c.id, valor: Number(c.valor), vidaUtilMeses: Number(c.vida_util_financiera_meses), valorResidual: Number(c.valor_residual) })),
+      revision: revisiones.get(f.id) ?? null,
       ya,
     };
   });
