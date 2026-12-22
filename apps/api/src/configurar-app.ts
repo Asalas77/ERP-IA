@@ -3,6 +3,7 @@ import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { IncomingMessage } from 'node:http';
 import type { NextFunction, Request, Response } from 'express';
 import { FiltroErrores } from './comun/errores';
+import { middlewarePeticion } from './comun/peticion';
 import { cuerpoCrudoWebhooks } from './integracion/cuerpo-crudo';
 
 /**
@@ -43,6 +44,8 @@ export function configurarApp(app: INestApplication): void {
   const proxy = process.env.TRUST_PROXY?.trim();
   if (proxy) express.set('trust proxy', proxy === 'true' ? true : /^\d+$/.test(proxy) ? Number(proxy) : proxy);
   express.disable('x-powered-by');
+  // Primero: id de petición (X-Request-Id) y log de acceso, para que cubran también los errores de los middlewares.
+  app.use(middlewarePeticion);
   app.use(cabecerasSeguridad);
   // Los webhooks entrantes se firman sobre el cuerpo exacto: esa ruta lo recibe crudo (máximo 1 MB).
   app.use(cuerpoCrudoWebhooks);
@@ -52,6 +55,6 @@ export function configurarApp(app: INestApplication): void {
   express.useBodyParser('json', { limit: '1mb', type: (req: IncomingMessage) => esJson(req) && !esRutaImportacion(req.method ?? '', urlDe(req)) });
   app.setGlobalPrefix('api');
   const origenes = (process.env.CORS_ORIGIN ?? 'http://localhost:5180').split(',').map((o) => o.trim());
-  app.enableCors({ origin: origenes, credentials: true });
+  app.enableCors({ origin: origenes, credentials: true, exposedHeaders: ['X-Request-Id'] });
   app.useGlobalFilters(new FiltroErrores());
 }

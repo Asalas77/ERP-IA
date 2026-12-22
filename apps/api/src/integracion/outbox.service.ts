@@ -33,7 +33,14 @@ export function esperaEntrega(intentos: number): number {
   return Math.min(30 * 2 ** intentos, 3600);
 }
 
-const HORAS_PARA_FALLIDO = 24;
+/** Horas fallando tras las que un evento queda "muerto" (estado terminal; se puede reintentar a mano). */
+export const HORAS_PARA_MUERTO = 24;
+
+/** Condición sobre `e`: no hay otro evento anterior sin entregar del mismo recurso al mismo sistema. */
+const SIN_ANTERIOR_PENDIENTE = `(e.recurso_id IS NULL OR NOT EXISTS (
+  SELECT 1 FROM outbox_eventos a
+   WHERE a.tenant_id = e.tenant_id AND a.sistema_destino = e.sistema_destino AND a.recurso_id = e.recurso_id
+     AND a.estado = 'pendiente' AND a.secuencia < e.secuencia))`;
 
 /**
  * Outbox de eventos salientes. Se escribe en la misma transacción que el hecho, una fila por cada conexión activa;
@@ -81,8 +88,9 @@ interface EventoTomado {
 }
 
 /**
- * Entrega de webhooks. El trabajo `integraciones.entregar` corre por empresa: toma hasta 50 eventos vencidos, los
- * envía firmados y se repite (cada 15 s como mínimo) mientras queden eventos por entregar a conexiones activas.
+ * Entrega de webhooks. El trabajo `integraciones.entregar` corre por empresa: toma los eventos vencidos en lotes de 10,
+ * los envía firmados (en orden por recurso) y se repite (cada 15 s como mínimo) mientras queden eventos por entregar a
+ * conexiones activas.
  */
 @Injectable()
 export class EntregasService {
@@ -100,21 +108,55 @@ export class EntregasService {
     });
   }
 
-  async entregarPendientes(tenantId: string, limite = 50): Promise<{ entregados: number; fallidos: number; repetirEnSegundos: number | null }> {
-    // Se reservan por 2 minutos (proximo_intento_en) para que otra instancia no los tome mientras se envían.
+  /**
+   * Entrega los eventos vencidos de la empresa en lotes de `lote` (con su reserva de 2 minutos, que alcanza para un
+   * lote completo aunque cada envío agote sus 10 s), hasta vaciar la cola o gastar `presupuestoMs`.
+   */
+  async entregarPendientes(
+    tenantId: string,
+    lote = 10,
+    presupuestoMs = 45_000,
+  ): Promise<{ entregados: number; fallidos: number; muertos: number; repetirEnSegundos: number | null }> {
+    const inicio = Date.now();
+    let entregados = 0;
+    let fallidos = 0;
+    let muertos = 0;
+    for (;;) {
+      const r = await this.entregarLote(tenantId, lote);
+      entregados += r.entregados;
+      fallidos += r.fallidos;
+      muertos += r.muertos;
+      if (r.tomados < lote || Date.now() - inicio > presupuestoMs) break;
+    }
+
+    // Próxima vuelta: el evento listo más próximo, sin contar los que esperan a otro anterior de su recurso.
+    const [{ segundos }] = await this.db.tx(tenantId, (q) =>
+      q<{ segundos: number | null }>(
+        `SELECT extract(epoch FROM min(e.proximo_intento_en) - now())::int AS segundos
+           FROM outbox_eventos e JOIN conexiones_integracion c ON c.sistema = e.sistema_destino AND c.activa
+          WHERE e.estado = 'pendiente' AND ${SIN_ANTERIOR_PENDIENTE}`,
+      ),
+    );
+    const repetirEnSegundos = segundos === null ? null : Math.min(Math.max(Number(segundos), 15), 3600);
+    return { entregados, fallidos, muertos, repetirEnSegundos };
+  }
+
+  private async entregarLote(tenantId: string, limite: number) {
+    // Se reservan por 2 minutos (proximo_intento_en) para que otra instancia no los tome mientras se envían. Un evento
+    // con otro anterior sin entregar del mismo recurso espera: el otro sistema los recibe en orden.
     const { eventos, conexiones, rut } = await this.db.tx(tenantId, async (q) => {
       const eventos = await q<EventoTomado>(
         `UPDATE outbox_eventos o SET proximo_intento_en = now() + interval '2 minutes'
           WHERE o.id IN (
             SELECT e.id FROM outbox_eventos e
               JOIN conexiones_integracion c ON c.sistema = e.sistema_destino AND c.activa
-             WHERE e.estado IN ('pendiente', 'fallido') AND e.proximo_intento_en <= now()
-             ORDER BY e.proximo_intento_en, e.creado_en
+             WHERE e.estado = 'pendiente' AND e.proximo_intento_en <= now() AND ${SIN_ANTERIOR_PENDIENTE}
+             ORDER BY e.proximo_intento_en, e.secuencia
              LIMIT $1
              FOR UPDATE OF e SKIP LOCKED)
           RETURNING o.id, o.sistema_destino, o.evento, o.cuerpo, o.idempotencia, o.intentos, o.creado_en,
-                    o.creado_en < now() - make_interval(hours => $2) AS vencido`,
-        [limite, HORAS_PARA_FALLIDO],
+                    COALESCE(o.reactivado_en, o.creado_en) < now() - make_interval(hours => $2) AS vencido`,
+        [limite, HORAS_PARA_MUERTO],
       );
       const conexiones = await q<{ sistema: Sistema; url_base: string; secreto_cifrado: string }>(
         `SELECT sistema, url_base, secreto_cifrado FROM conexiones_integracion WHERE activa`,
@@ -125,6 +167,7 @@ export class EntregasService {
 
     let entregados = 0;
     let fallidos = 0;
+    let muertos = 0;
     for (const e of eventos) {
       const c = conexiones.find((x) => x.sistema === e.sistema_destino);
       if (!c) continue;
@@ -136,29 +179,24 @@ export class EntregasService {
                 WHERE id = $1`,
               [e.id, r.codigo],
             )
-          : q(
+          : // Tras 24 horas fallando pasa a "muerto": no se reintenta solo y aparece como alerta.
+            q(
               `UPDATE outbox_eventos SET estado = $2, intentos = intentos + 1, ultimo_codigo = $3, ultimo_error = $4,
                       proximo_intento_en = now() + make_interval(secs => $5)
                 WHERE id = $1`,
               [
-                e.id, e.vencido ? 'fallido' : 'pendiente', r.codigo, r.error.slice(0, 500),
-                e.vencido ? 3600 : Math.round(esperaEntrega(e.intentos) * (0.8 + Math.random() * 0.4)),
+                e.id, e.vencido ? 'muerto' : 'pendiente', r.codigo, r.error.slice(0, 500),
+                e.vencido ? 0 : Math.round(esperaEntrega(e.intentos) * (0.8 + Math.random() * 0.4)),
               ],
             ),
       );
       if (r.ok) entregados++;
-      else fallidos++;
+      else if (e.vencido) {
+        muertos++;
+        this.log.warn(`Evento ${e.id} (${e.evento}) a ${e.sistema_destino} quedó sin entregar tras ${HORAS_PARA_MUERTO} horas: ${r.error}`);
+      } else fallidos++;
     }
-
-    const [{ segundos }] = await this.db.tx(tenantId, (q) =>
-      q<{ segundos: number | null }>(
-        `SELECT extract(epoch FROM min(e.proximo_intento_en) - now())::int AS segundos
-           FROM outbox_eventos e JOIN conexiones_integracion c ON c.sistema = e.sistema_destino AND c.activa
-          WHERE e.estado IN ('pendiente', 'fallido')`,
-      ),
-    );
-    const repetirEnSegundos = segundos === null ? null : Math.min(Math.max(Number(segundos), 15), 3600);
-    return { entregados, fallidos, repetirEnSegundos };
+    return { tomados: eventos.length, entregados, fallidos, muertos };
   }
 
   private async enviar(

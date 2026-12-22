@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { calcularCobro, calcularTotales } from '@erpia/dominio';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { FacturacionService } from '../src/facturacion/facturacion.service';
 import { crearApiSiiFalsa } from './api-sii-falsa';
 import { Contexto, crearContexto, invitar, registrarEmpresa } from './harness';
 
@@ -200,5 +201,62 @@ describe('facturación electrónica con API_SII', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toBe('application/pdf');
     expect(await res.text()).toBe('%PDF-1.4 falso termica80');
+  });
+  it('vuelve a encolar la emisión de un documento por emitir que agotó sus intentos, sin martillar a API_SII', async () => {
+    const facturacion = ctx.app.get(FacturacionService);
+    falsa.fallarProximas(1);
+    const r = await vender([{ nombre: 'Martillo carpintero', cantidad: 1 }]);
+    const docId = r.cuerpo.documento.id;
+    expect(r.cuerpo.documento.estado).toBe('por_emitir');
+    // Agotó los intentos: su trabajo quedó fallido y el documento, atascado.
+    await ctx.db.pg.query(`UPDATE jobs SET estado = 'fallido', terminado_en = now() WHERE clave_unica = $1`, [`emitir:${docId}`]);
+    // Recién intentado: todavía no se vuelve a encolar.
+    await ctx.db.pg.query(`UPDATE documentos SET creado_en = now() - interval '2 hours' WHERE id = $1`, [docId]);
+    expect(await facturacion.reencolarPorEmitir(tenantId)).toBe(0);
+    await ctx.db.pg.query(`UPDATE documentos SET actualizado_en = now() - interval '1 hour' WHERE id = $1`, [docId]);
+    expect(await facturacion.reencolarPorEmitir(tenantId)).toBe(1);
+    // Con su trabajo pendiente no se duplica.
+    expect(await facturacion.reencolarPorEmitir(tenantId)).toBe(0);
+
+    await ctx.db.pg.query(`UPDATE jobs SET ejecutar_en = now() WHERE clave_unica = $1 AND estado = 'pendiente'`, [`emitir:${docId}`]);
+    await ctx.worker.procesarPendientes(50);
+    const venta = await ctx.http('GET', `/ventas/${r.cuerpo.id}`, { token: t });
+    expect(venta.cuerpo.documento.estado).toBe('emitido');
+  });
+
+  it('el seguimiento rota: con más de 200 documentos en curso, todos se van consultando', async () => {
+    const facturacion = ctx.app.get(FacturacionService);
+    // 250 documentos "enviados" que API_SII no conoce (no cambian de estado), con sus ventas.
+    const [base] = await ctx.db.pg.query<{ id: string }>(`SELECT id FROM ventas WHERE tenant_id = $1 LIMIT 1`, [tenantId]).then((x) => x.rows);
+    await ctx.db.pg.query(
+      `INSERT INTO ventas (id, tenant_id, numero, sucursal_id, caja_id, turno_id, vendedor_id, neto, exento, iva, total)
+       SELECT gen_random_uuid(), tenant_id, 1000000 + g, sucursal_id, caja_id, turno_id, vendedor_id, 0, 0, 0, 0
+         FROM ventas, generate_series(1, 250) AS g WHERE id = $1`,
+      [base.id],
+    );
+    await ctx.db.pg.query(
+      `INSERT INTO documentos (tenant_id, venta_id, tipo_dte, folio, monto_total, estado, api_sii_id, fecha_emision)
+       SELECT tenant_id, id, 39, numero, 0, 'enviado', gen_random_uuid(), current_date FROM ventas WHERE tenant_id = $1 AND numero > 1000000`,
+      [tenantId],
+    );
+    const sinConsultar = async () =>
+      (
+        await ctx.db.pg.query<{ n: number }>(
+          `SELECT count(*)::int AS n FROM documentos WHERE tenant_id = $1 AND estado IN ('emitido', 'encolado', 'enviado')
+              AND api_sii_id IS NOT NULL AND consultado_en IS NULL`,
+          [tenantId],
+        )
+      ).rows[0].n;
+    const antes = await sinConsultar();
+    expect(antes).toBeGreaterThan(200);
+    expect(await facturacion.seguimiento(tenantId)).toEqual({ repetirEnSegundos: 120 });
+    expect(await sinConsultar()).toBe(antes - 200);
+    await facturacion.seguimiento(tenantId);
+    expect(await sinConsultar()).toBe(0);
+    // Los desconocidos para API_SII siguen como estaban.
+    const [{ n }] = (
+      await ctx.db.pg.query<{ n: number }>(`SELECT count(*)::int AS n FROM documentos WHERE tenant_id = $1 AND folio > 1000000 AND estado = 'enviado'`, [tenantId])
+    ).rows;
+    expect(n).toBe(250);
   });
 });

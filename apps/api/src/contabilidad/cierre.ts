@@ -174,9 +174,13 @@ async function verificarAjustes(q: Q, periodo: string): Promise<Verificacion> {
  */
 async function verificarRcv(q: Q, periodo: string): Promise<Verificacion> {
   const [usa] = await q<{ compras: boolean; ventas: boolean }>(
+    // Rangos de fechas (no to_char) para que usen los índices por fecha.
     `SELECT EXISTS (SELECT 1 FROM compras WHERE folio IS NOT NULL AND estado <> 'anulada' AND tipo <> 'factura_extranjera'
-                     AND COALESCE(periodo_tributario, to_char(fecha_emision, 'YYYY-MM')) = $1) AS compras,
-            EXISTS (SELECT 1 FROM documentos WHERE estado <> 'por_emitir' AND to_char(fecha_emision, 'YYYY-MM') = $1) AS ventas`,
+                     AND (periodo_tributario = $1
+                          OR (periodo_tributario IS NULL AND fecha_emision >= ($1::text || '-01')::date
+                              AND fecha_emision < (($1::text || '-01')::date + interval '1 month')))) AS compras,
+            EXISTS (SELECT 1 FROM documentos WHERE estado <> 'por_emitir'
+                     AND fecha_emision >= ($1::text || '-01')::date AND fecha_emision < (($1::text || '-01')::date + interval '1 month')) AS ventas`,
     [periodo],
   );
   const base = { clave: 'rcv', titulo: 'Registro de Compras y Ventas cuadrado', bloquea: false, enlace: `/impuestos/rcv?periodo=${periodo}` };

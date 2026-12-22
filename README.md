@@ -109,6 +109,14 @@ npm run typecheck
 
 Las pruebas de la API levantan la aplicación completa por HTTP sobre PostgreSQL en memoria (PGlite), con las migraciones reales y la RLS activa. No necesitan Docker. La prueba de contrato con API_SII usa la compilación de API_SII (`../API_SII/apps/api/dist`) y se omite si no está compilada. La integración continua (`.github/workflows/ci.yml`) corre lint, tipos, pruebas y build.
 
+La misma suite corre también contra un PostgreSQL real (job `postgres` de la integración continua). En local, con Docker:
+
+```powershell
+npm run test:postgres
+```
+
+Levanta un contenedor desechable `postgres:17-alpine` en el puerto 5444, corre las pruebas de la API y lo borra. Para usar un servidor propio, define `PRUEBAS_DATABASE_URL` con una URL de superusuario (por ejemplo `postgres://postgres:clave@localhost:5432/postgres`): cada archivo de prueba crea su base `erpia_prueba_<azar>`, aplica `infra/db` (rol `erpia_app` y migraciones), conecta la API como `erpia_app` (sujeta a RLS) y borra la base al terminar. Se pueden pasar archivos de vitest: `npm run test:postgres -- test/concurrencia-postgres.test.ts`. Las carreras reales (ventas cruzadas, venta contra cierre de turno, asiento contra cierre de mes, doble canje del token de refresco) están en `test/concurrencia-postgres.test.ts` y solo corren con PostgreSQL; `test/rls-meta.test.ts` revisa en los dos motores que toda tabla con `tenant_id` tenga RLS activa, forzada y con política.
+
 ## Seguridad
 
 - **Aislamiento por empresa en la base:** las tablas de negocio tienen `tenant_id` y RLS forzada. La API se conecta como `erpia_app`, que no es dueño ni tiene `BYPASSRLS`, y cada transacción fija `app.tenant_id`. Las claves foráneas compuestas impiden apuntar a filas de otra empresa.

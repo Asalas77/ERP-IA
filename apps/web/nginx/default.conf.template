@@ -1,0 +1,49 @@
+# Web de ERP-IA: build de Vite con fallback de SPA y proxy de /api hacia la API.
+# API_UPSTREAM (por defecto http://api:3110) se reemplaza al iniciar el contenedor (envsubst de la imagen oficial).
+
+# Id de petición: se respeta el que trae un balanceador delante; si no viene, nginx genera uno.
+map $http_x_request_id $id_peticion {
+  default $http_x_request_id;
+  ""      $request_id;
+}
+
+server {
+  listen 80;
+  server_name _;
+  server_tokens off;
+  root /usr/share/nginx/html;
+
+  # Las importaciones (RCV, cartolas, planillas) envían hasta 15 MB de JSON.
+  client_max_body_size 16m;
+
+  gzip on;
+  gzip_types text/css application/javascript application/json image/svg+xml;
+  gzip_min_length 1024;
+
+  location /api/ {
+    proxy_pass ${API_UPSTREAM};
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Request-Id $id_peticion;
+    proxy_read_timeout 120s;
+    proxy_send_timeout 120s;
+    # La API ya pone sus propias cabeceras de seguridad (nosniff, DENY, no-referrer).
+  }
+
+  # Archivos con hash en el nombre: se guardan en caché un año.
+  location /assets/ {
+    include /etc/nginx/snippets/seguridad.conf;
+    add_header Cache-Control "public, max-age=31536000, immutable" always;
+    try_files $uri =404;
+  }
+
+  # Cualquier otra ruta es de la SPA: si no es un archivo, se sirve index.html (sin caché, para tomar cada versión).
+  location / {
+    include /etc/nginx/snippets/seguridad.conf;
+    add_header Cache-Control "no-cache" always;
+    try_files $uri $uri/ /index.html;
+  }
+}

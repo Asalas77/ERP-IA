@@ -5,3 +5,5 @@ dist
 *.tsbuildinfo
 coverage
 .api-sii-simulada.json
+infra/prod.env
+infra/respaldos

@@ -103,6 +103,6 @@ describe('registro y sesiones', () => {
 
   it('sin token responde 401, y la salud es pública', async () => {
     expect((await ctx.http('GET', '/auth/yo')).estado).toBe(401);
-    expect(await ctx.http('GET', '/salud')).toEqual({ estado: 200, cuerpo: { ok: true, baseDeDatos: 'pglite' } });
+    expect(await ctx.http('GET', '/salud')).toEqual({ estado: 200, cuerpo: { ok: true, baseDeDatos: ctx.db.motor } });
   });
 });

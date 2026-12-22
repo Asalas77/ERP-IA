@@ -25,6 +25,8 @@ interface ContextoAuth {
   cambiarEmpresa(tenantId: string): Promise<void>;
   cerrarSesion(): void;
   cerrarTodasLasSesiones(): Promise<void>;
+  /** Cambia la contraseña: la API cierra las demás sesiones y entrega tokens nuevos para esta. */
+  cambiarClave(actual: string, nueva: string): Promise<void>;
   /** El dueño recibe todos los permisos desde la API, así que basta con revisar la lista. */
   puede(permiso: string): boolean;
 }
@@ -81,6 +83,9 @@ export function ProveedorAuth({ children }: { children: ReactNode }) {
       tokens.borrar();
       qc.clear();
       window.location.assign('/login');
+    },
+    async cambiarClave(actual, nueva) {
+      await nuevaSesion((await api.post<Tokens>('/auth/cambiar-clave', { actual, nueva })).data);
     },
     puede(permiso) {
       return Boolean(yo?.rol.permisos.includes(permiso));

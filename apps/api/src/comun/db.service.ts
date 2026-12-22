@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { Logger, OnModuleDestroy } from '@nestjs/common';
 import type { PGlite } from '@electric-sql/pglite';
-import { Pool } from 'pg';
+import { Pool, type PoolConfig, types } from 'pg';
 
 export type Q = <T = any>(sql: string, params?: unknown[]) => Promise<T[]>;
 
@@ -77,14 +77,50 @@ export abstract class DbService implements OnModuleDestroy {
   }
 }
 
+/** Entero positivo de una variable de entorno, o el valor por defecto si falta o no es válido. */
+function enteroEntorno(nombre: string, porDefecto: number, entorno: NodeJS.ProcessEnv = process.env): number {
+  const n = Number(entorno[nombre]);
+  return Number.isInteger(n) && n >= 0 && entorno[nombre]?.trim() ? n : porDefecto;
+}
+
+/**
+ * Configuración del pool de Postgres desde variables de entorno (ver apps/api/.env.example):
+ * - DB_POOL_MAX: conexiones máximas por instancia (10).
+ * - DB_STATEMENT_TIMEOUT_MS: tiempo máximo de una sentencia (60 s; 0 = sin límite).
+ * - DB_IDLE_TX_TIMEOUT_MS: Postgres corta una transacción abierta e inactiva pasado este tiempo (60 s; 0 = sin límite).
+ * - DB_CONNECT_TIMEOUT_MS: espera máxima para obtener una conexión, nueva o del pool (10 s).
+ * - DB_IDLE_TIMEOUT_MS: cierra las conexiones libres pasado este tiempo (30 s).
+ * - DB_APPLICATION_NAME: nombre visible en pg_stat_activity ("erpia-api").
+ */
+export function opcionesPool(url: string, entorno: NodeJS.ProcessEnv = process.env): PoolConfig {
+  return {
+    connectionString: url,
+    max: Math.max(1, enteroEntorno('DB_POOL_MAX', 10, entorno)),
+    statement_timeout: enteroEntorno('DB_STATEMENT_TIMEOUT_MS', 60_000, entorno),
+    idle_in_transaction_session_timeout: enteroEntorno('DB_IDLE_TX_TIMEOUT_MS', 60_000, entorno),
+    connectionTimeoutMillis: enteroEntorno('DB_CONNECT_TIMEOUT_MS', 10_000, entorno),
+    idleTimeoutMillis: enteroEntorno('DB_IDLE_TIMEOUT_MS', 30_000, entorno),
+    application_name: entorno.DB_APPLICATION_NAME?.trim() || 'erpia-api',
+  };
+}
+
 /** PostgreSQL real: la API se conecta como erpia_app, sujeto a RLS. */
+// bigint (int8) llega como texto desde pg; PGlite lo entrega como número. Los montos en pesos y los conteos caben
+// holgados en un número de JavaScript (hasta 2^53), así que se convierten para que ambos motores se comporten igual.
+types.setTypeParser(types.builtins.INT8, (v) => Number(v));
+
 export class PostgresDb extends DbService {
   readonly motor = 'postgres' as const;
   private readonly pool: Pool;
+  private readonly log = new Logger('BaseDeDatos');
+  private cerrado = false;
 
   constructor(url: string) {
     super();
-    this.pool = new Pool({ connectionString: url });
+    this.pool = new Pool(opcionesPool(url));
+    // Un error en una conexión libre del pool (reinicio de Postgres, red cortada) se emite aquí. Sin este manejador,
+    // Node lo trataría como excepción no capturada y terminaría el proceso. El pool descarta esa conexión y abre otra.
+    this.pool.on('error', (e) => this.log.error(`Error en una conexión libre del pool: ${e.message}`));
   }
 
   async query<T = any>(sql: string, params: unknown[] = []): Promise<T[]> {
@@ -112,7 +148,10 @@ export class PostgresDb extends DbService {
     }
   }
 
+  /** Cierre ordenado: espera a que se devuelvan las conexiones en uso y luego las cierra. Se puede llamar dos veces. */
   async onModuleDestroy() {
+    if (this.cerrado) return;
+    this.cerrado = true;
     await this.pool.end();
   }
 }
@@ -169,30 +208,50 @@ export class PgliteDb extends DbService {
   }
 }
 
+/**
+ * Llave del candado consultivo (pg_advisory_lock) que toman scripts/migrate.js y el arranque en modo embebido: dos
+ * procesos no aplican migraciones a la vez. Debe ser el mismo número en ambos lados.
+ */
+export const CANDADO_MIGRACIONES = 72_011_001;
+
+/**
+ * Archivos de migración en el orden en que se aplican: orden lexicográfico por nombre ("019_" < "019a_" < "019b_" <
+ * "020_"), igual que scripts/migrate.js. Las versiones llevan siempre tres dígitos.
+ */
 export function listarMigraciones(): string[] {
-  return fs
-    .readdirSync(path.join(INFRA_DB, 'migrations'))
-    .filter((f) => /^\d+_.+\.sql$/.test(f))
-    .sort();
+  return ordenarMigraciones(fs.readdirSync(path.join(INFRA_DB, 'migrations')));
+}
+
+export function ordenarMigraciones(archivos: string[]): string[] {
+  return archivos.filter((f) => /^\d+[a-z]?_.+\.sql$/.test(f)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 /** Crea el rol de la API y aplica las migraciones pendientes en una base PGlite (modo embebido y pruebas). */
 export async function prepararEsquema(pg: PGlite): Promise<void> {
-  const { rows } = await pg.query<{ existe: boolean }>(
-    `SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'erpia_app') AS existe`,
-  );
-  if (!rows[0].existe) await pg.exec(fs.readFileSync(path.join(INFRA_DB, '00-roles.sql'), 'utf8'));
-  await pg.exec(
-    'CREATE TABLE IF NOT EXISTS schema_migrations (nombre text PRIMARY KEY, aplicada_en timestamptz NOT NULL DEFAULT now())',
-  );
-  const hechas = new Set((await pg.query<{ nombre: string }>('SELECT nombre FROM schema_migrations')).rows.map((r) => r.nombre));
-  for (const archivo of listarMigraciones()) {
-    if (hechas.has(archivo)) continue;
-    const sql = fs.readFileSync(path.join(INFRA_DB, 'migrations', archivo), 'utf8');
-    await pg.transaction(async (tx) => {
-      await tx.exec(sql);
-      await tx.query('INSERT INTO schema_migrations (nombre) VALUES ($1)', [archivo]);
-    });
+  // PGlite tiene un solo proceso, pero se toma el mismo candado que scripts/migrate.js por si alguien apunta ambos a la
+  // misma base (y para que el procedimiento sea uno solo).
+  await pg.query('SELECT pg_advisory_lock($1)', [CANDADO_MIGRACIONES]);
+  try {
+    const { rows } = await pg.query<{ existe: boolean }>(
+      `SELECT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'erpia_app') AS existe`,
+    );
+    if (!rows[0].existe) await pg.exec(fs.readFileSync(path.join(INFRA_DB, '00-roles.sql'), 'utf8'));
+    await pg.exec(
+      'CREATE TABLE IF NOT EXISTS schema_migrations (nombre text PRIMARY KEY, aplicada_en timestamptz NOT NULL DEFAULT now())',
+    );
+    // La API (erpia_app) lee la tabla para el chequeo de salud /api/salud/lista.
+    await pg.exec('GRANT SELECT ON schema_migrations TO erpia_app');
+    const hechas = new Set((await pg.query<{ nombre: string }>('SELECT nombre FROM schema_migrations')).rows.map((r) => r.nombre));
+    for (const archivo of listarMigraciones()) {
+      if (hechas.has(archivo)) continue;
+      const sql = fs.readFileSync(path.join(INFRA_DB, 'migrations', archivo), 'utf8');
+      await pg.transaction(async (tx) => {
+        await tx.exec(sql);
+        await tx.query('INSERT INTO schema_migrations (nombre) VALUES ($1)', [archivo]);
+      });
+    }
+  } finally {
+    await pg.query('SELECT pg_advisory_unlock($1)', [CANDADO_MIGRACIONES]);
   }
 }
 

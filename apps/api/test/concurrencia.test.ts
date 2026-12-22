@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { conReintento, esReintentable, Q } from '../src/comun/db.service';
 import { hoyEnChile } from '../src/comun/fechas';
 import { bloquearProductos } from '../src/stock/movimientos';
-import { Contexto, crearContexto, registrarEmpresa } from './harness';
+import { conPostgres, Contexto, crearContexto, registrarEmpresa } from './harness';
 
 /**
  * PGlite tiene una sola conexión y ejecuta las transacciones en serie, así que la carrera real no se puede reproducir
@@ -91,7 +91,8 @@ describe('bloqueos en ventas, devoluciones, turnos y períodos (con la API)', ()
       await ctx.http('POST', '/stock/movimientos', { token: t, cuerpo: { productoId: r.cuerpo.id, sucursalId, tipo: 'ingreso', cantidad: 100, costoUnitario: 500 } });
       productos.push(r.cuerpo.id);
     }
-    // Registra cada sentencia que llega a PGlite.
+    // Registra cada sentencia que llega a PGlite. Con PostgreSQL real la API usa su propio pool y estas pruebas se
+    // saltan: la carrera real se prueba en concurrencia-postgres.test.ts.
     consultaOriginal = ctx.db.pg.query.bind(ctx.db.pg);
     (ctx.db.pg as any).query = (sql: string, ...resto: unknown[]) => {
       sentencias.push(sql);
@@ -109,7 +110,7 @@ describe('bloqueos en ventas, devoluciones, turnos y períodos (con la API)', ()
       cuerpo: { id: randomUUID(), cajaId, lineas: lineas.map((productoId) => ({ productoId, cantidad: 1 })), pagos: [{ medio: 'debito', monto: lineas.length * 1000 }] },
     });
 
-  it('la venta toma el turno con FOR SHARE y bloquea sus productos en orden de id antes de mover el stock', async () => {
+  it.skipIf(conPostgres)('la venta toma el turno con FOR SHARE y bloquea sus productos en orden de id antes de mover el stock', async () => {
     expect((await ctx.http('POST', `/cajas/${cajaId}/turnos`, { token: t, cuerpo: { fondoInicial: 0 } })).estado).toBe(201);
     const desordenados = [...productos].sort().reverse();
     sentencias = [];
@@ -124,7 +125,7 @@ describe('bloqueos en ventas, devoluciones, turnos y períodos (con la API)', ()
     expect(bloqueo).toBeLessThan(primerMovimiento);
   });
 
-  it('la devolución en efectivo toma el turno con FOR SHARE y bloquea los productos antes de reingresarlos', async () => {
+  it.skipIf(conPostgres)('la devolución en efectivo toma el turno con FOR SHARE y bloquea los productos antes de reingresarlos', async () => {
     const venta = await vender(productos);
     expect(venta.estado).toBe(201);
     sentencias = [];
@@ -140,6 +141,10 @@ describe('bloqueos en ventas, devoluciones, turnos y períodos (con la API)', ()
   });
 
   it('una venta después del cierre del turno responde que la caja no tiene un turno abierto', async () => {
+    // Con PostgreSQL real la primera prueba (que abre el turno) se salta: se abre aquí si hace falta.
+    if (!(await ctx.http('GET', `/cajas/${cajaId}/turno`, { token: t })).cuerpo.turno) {
+      expect((await ctx.http('POST', `/cajas/${cajaId}/turnos`, { token: t, cuerpo: { fondoInicial: 0 } })).estado).toBe(201);
+    }
     const turno = (await ctx.http('GET', `/cajas/${cajaId}/turno`, { token: t })).cuerpo.turno;
     const declarado = { efectivo: 0, debito: 0, credito: 0, transferencia: 0 };
     const cierre = await ctx.http('POST', `/turnos/${turno.id}/cerrar`, { token: t, cuerpo: { declarado } });
@@ -149,7 +154,7 @@ describe('bloqueos en ventas, devoluciones, turnos y períodos (con la API)', ()
     expect(r.cuerpo.mensaje).toBe('La caja no tiene un turno abierto');
   });
 
-  it('registrar un asiento crea la fila del período y la toma con FOR SHARE; cerrar el mes la toma con FOR UPDATE', async () => {
+  it.skipIf(conPostgres)('registrar un asiento crea la fila del período y la toma con FOR SHARE; cerrar el mes la toma con FOR UPDATE', async () => {
     const cuentas = Object.fromEntries(((await ctx.http('GET', '/contabilidad/cuentas', { token: t })).cuerpo as any[]).map((c) => [c.codigo, c.id]));
     const hoy = hoyEnChile();
     const [anio, mes] = [Number(hoy.slice(0, 4)), Number(hoy.slice(5, 7))];

@@ -37,6 +37,10 @@ const PERMISOS_KEY_EMPRESA = [
   'libros.generar', 'libros.leer',
 ];
 const ESTADOS_EN_CURSO = ['emitido', 'encolado', 'enviado'];
+/** Documentos por consulta de estados a API_SII. */
+const CONSULTA_ESTADOS_LOTE = 200;
+/** Documentos por emitir que el seguimiento vuelve a encolar en cada vuelta. */
+const REENCOLAR_LOTE = 20;
 
 interface FilaTenant {
   id: string;
@@ -274,10 +278,13 @@ export class FacturacionService {
 
   /**
    * Envía al SII lo emitido (API_SII arma sobres de 50 boletas) y actualiza los estados. Se repite cada 2 minutos
-   * mientras haya documentos sin estado final.
+   * mientras haya documentos sin estado final. Consulta hasta 200 por vuelta, los menos recientemente consultados
+   * primero, para que con más de 200 en curso todos se vayan consultando. También vuelve a encolar la emisión de los
+   * documentos por emitir que se quedaron sin trabajo (agotaron sus intentos), de a pocos.
    */
   async seguimiento(tenantId: string): Promise<void | { repetirEnSegundos: number }> {
     const { key, rut } = await this.credencial(tenantId);
+    await this.reencolarPorEmitir(tenantId);
     const tipos = await this.db.tx(tenantId, (q) =>
       q<{ tipo_dte: number }>(`SELECT DISTINCT tipo_dte FROM documentos WHERE estado IN ('emitido', 'encolado')`),
     );
@@ -287,26 +294,72 @@ export class FacturacionService {
       });
     }
     const enCurso = await this.db.tx(tenantId, (q) =>
-      q<{ id: string; api_sii_id: string }>(`SELECT id, api_sii_id FROM documentos WHERE estado = ANY($1::text[]) AND api_sii_id IS NOT NULL ORDER BY creado_en LIMIT 200`, [ESTADOS_EN_CURSO]),
+      q<{ id: string; api_sii_id: string }>(
+        `SELECT id, api_sii_id FROM documentos WHERE estado = ANY($1::text[]) AND api_sii_id IS NOT NULL
+          ORDER BY consultado_en NULLS FIRST, creado_en LIMIT $2`,
+        [ESTADOS_EN_CURSO, CONSULTA_ESTADOS_LOTE],
+      ),
     );
     if (enCurso.length) {
       const r = await this.apiSii.pedir<{ resultados: ItemEstadoApiSii[] }>('POST', `/empresas/${rut}/documentos/consultar-estados`, {
         key,
         cuerpo: { documentoIds: enCurso.map((d) => d.api_sii_id) },
       });
-      await this.db.tx(tenantId, async (q) => {
-        for (const item of r.resultados.filter((x) => x.ok && x.estado)) {
-          await q(
-            `UPDATE documentos SET estado = $2, estado_sii = $3, glosa_sii = $4, actualizado_en = now() WHERE api_sii_id = $1`,
-            [item.documentoId, item.estado, item.estadoSii, item.glosaSii],
-          );
-        }
-      });
+      const cambios = r.resultados
+        .filter((x) => x.ok && x.estado)
+        .map((x) => ({ api_sii_id: x.documentoId, estado: x.estado, estado_sii: x.estadoSii ?? null, glosa_sii: x.glosaSii ?? null }));
+      // Una sola sentencia: marca como consultados todos los del lote y aplica los estados que llegaron.
+      await this.db.tx(tenantId, (q) =>
+        q(
+          `UPDATE documentos d SET
+              consultado_en = now(),
+              estado = COALESCE(l.c_estado, d.estado),
+              estado_sii = CASE WHEN l.c_id IS NULL THEN d.estado_sii ELSE l.c_estado_sii END,
+              glosa_sii = CASE WHEN l.c_id IS NULL THEN d.glosa_sii ELSE l.c_glosa_sii END,
+              actualizado_en = CASE
+                WHEN l.c_id IS NOT NULL AND (d.estado, d.estado_sii, d.glosa_sii) IS DISTINCT FROM (l.c_estado, l.c_estado_sii, l.c_glosa_sii)
+                THEN now() ELSE d.actualizado_en END
+             FROM (SELECT x.id, c.api_sii_id AS c_id, c.estado AS c_estado, c.estado_sii AS c_estado_sii, c.glosa_sii AS c_glosa_sii
+                     FROM documentos x
+                     LEFT JOIN jsonb_to_recordset($2::jsonb) AS c(api_sii_id uuid, estado text, estado_sii text, glosa_sii text)
+                       ON c.api_sii_id = x.api_sii_id
+                    WHERE x.id = ANY($1::uuid[])) AS l
+            WHERE d.id = l.id`,
+          [enCurso.map((d) => d.id), JSON.stringify(cambios)],
+        ),
+      );
     }
     const [{ pendientes }] = await this.db.tx(tenantId, (q) =>
       q<{ pendientes: number }>(`SELECT count(*)::int AS pendientes FROM documentos WHERE estado = ANY($1::text[]) OR estado = 'por_emitir'`, [ESTADOS_EN_CURSO]),
     );
     return pendientes > 0 ? { repetirEnSegundos: 120 } : undefined;
+  }
+
+  /**
+   * Documentos por emitir sin un trabajo de emisión pendiente (agotaron sus intentos o se perdió el trabajo): se
+   * vuelven a encolar, hasta REENCOLAR_LOTE por vuelta y solo si no se intentaron en los últimos 30 minutos, para no
+   * martillar a API_SII. Devuelve cuántos encoló.
+   */
+  async reencolarPorEmitir(tenantId: string): Promise<number> {
+    return this.db.tx(tenantId, async (q) => {
+      const docs = await q<{ id: string }>(
+        `SELECT d.id FROM documentos d
+          WHERE d.estado = 'por_emitir' AND d.creado_en < now() - interval '10 minutes' AND d.actualizado_en < now() - interval '30 minutes'
+            AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.tenant_id = $1 AND j.clave_unica = 'emitir:' || d.id::text AND j.estado IN ('pendiente', 'en_curso'))
+          ORDER BY d.actualizado_en LIMIT $2`,
+        [tenantId, REENCOLAR_LOTE],
+      );
+      let n = 0;
+      for (const [i, d] of docs.entries()) {
+        // Escalonados cada 5 segundos.
+        const id = await this.trabajos.encolar(q, tenantId, {
+          tipo: 'dte.emitir', payload: { documentoId: d.id }, ejecutarEn: new Date(Date.now() + i * 5_000), claveUnica: `emitir:${d.id}`, maxIntentos: 10,
+        });
+        if (id) n++;
+      }
+      if (n) this.log.log(`Se volvió a encolar la emisión de ${n} documento(s) por emitir de la empresa ${tenantId}`);
+      return n;
+    });
   }
 
   async pdf(s: Sesion, documentoId: string, formato?: 'carta' | 'termica80') {

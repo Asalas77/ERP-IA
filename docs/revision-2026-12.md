@@ -53,6 +53,37 @@ La base está sana. No hay hallazgos críticos de aislamiento entre empresas.
 
 ## Fase 2 — Robustez y operación
 
+> **Hecha el 21-dic-2026**, salvo la actualización de dependencias. Resumen de lo implementado:
+> - **Postgres real:** la suite corre también contra Postgres con `npm run test:postgres` (contenedor desechable) y en un job de CI con Postgres 17.
+>   - Pruebas de concurrencia reales: deadlocks, venta contra cierre de turno, asiento contra cierre de mes y canje doble del token de refresco.
+>   - Meta-prueba de RLS, que falla si una tabla con `tenant_id` queda sin política.
+>   - `pg` devolvía los `bigint` como texto: ahora se convierten a número, como en PGlite.
+>   - Las consultas en paralelo sobre un mismo cliente pasaron a ir en serie.
+> - **Operación:**
+>   - Pool configurable con manejo de errores.
+>   - `/api/salud/lista` (readiness) revisa la base, las migraciones y el latido del worker.
+>   - Logs JSON con `X-Request-Id`.
+>   - Candado de migraciones (`pg_advisory_lock`); los archivos con sufijo de letra ahora se aplican.
+>   - Dockerfiles de la API y la web (nginx con CSP), `infra/docker-compose.prod.yml` y `docs/operacion.md`, con respaldos.
+> - **Cola:**
+>   - Arrendamiento con latido y control de dueño, concurrencia por tipo, apagado ordenado y purga de `jobs`.
+>   - Outbox en orden por recurso, en lotes de 10, con estado terminal `muerto`.
+>   - El seguimiento de DTE es rotativo y re-encola los `por_emitir` atascados.
+>   - Índices nuevos en la migración 021.
+> - **Cuentas:**
+>   - Cambio de contraseña en «Mi cuenta» (revoca las demás sesiones).
+>   - Cambio obligatorio en el primer ingreso.
+>   - Restablecimiento por el administrador, con clave temporal que se muestra una sola vez y solo para usuarios de una sola empresa.
+>   - Invitaciones que el invitado acepta o rechaza, con respuesta idéntica exista o no la cuenta (migración 022).
+>
+> **Pendientes:**
+> - Migrar `react-router` 7 y `zod` 4, cuando termine C9.3: zod toca todos los esquemas.
+> - Verificación del RUT de la empresa.
+> - Recuperación de contraseña por correo (no hay servicio de correo).
+> - Si el trabajo `dte.seguimiento` de una empresa queda `fallido`, nada lo vuelve a programar.
+> - El registro sigue aceptando claves de 8 caracteres.
+> - Quien tiene invitaciones pero ninguna empresa activa no puede entrar a aceptarlas.
+
 - **CI con Postgres 16 real**, más pruebas de concurrencia con `Promise.all` sobre dos ventas, o una venta y un cierre. Hoy PGlite pone todo en fila, así que los puntos 1 a 3 son invisibles para la suite.
 - **Índices que faltan:** `documentos(tenant_id, api_sii_id)` (el seguimiento de DTE recorre la tabla entera hasta 200 veces por ciclo), `devoluciones(tenant_id, venta_id)` y `comandas(tenant_id, venta_id)`. También conviene reemplazar `to_char(fecha)` y `extract(month)` por rangos de fechas.
 - **Cola de trabajos:**

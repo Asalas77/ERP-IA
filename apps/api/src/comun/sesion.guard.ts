@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { Permiso, tienePermiso } from '../permisos/catalogo';
 import { DbService } from './db.service';
-import { META_INTEGRACION, META_PERMISOS, META_PUBLICO, META_SOLO_SESION, Sesion } from './decoradores';
+import { META_CLAVE_PENDIENTE, META_INTEGRACION, META_PERMISOS, META_PUBLICO, META_SOLO_SESION, Sesion } from './decoradores';
 import { cargarSesion } from './sesion';
 
 export interface PayloadToken {
@@ -47,9 +47,15 @@ export class SesionGuard implements CanActivate {
 
     const sesion = await cargarSesion(this.db, payload.sub, payload.tid);
     if (!sesion || sesion.versionToken !== payload.tv) throw new UnauthorizedException('La sesión ya no es válida');
-    const { versionToken: _version, ...datos } = sesion;
+    const { versionToken: _version, debeCambiarClave, ...datos } = sesion;
     const actual: Sesion = { ...datos, ip: req.ip };
     req.sesion = actual;
+
+    // Con una contraseña temporal pendiente de cambio solo se atienden las rutas que lo permiten (yo, cambiar-clave y
+    // cerrar sesión). El código le sirve a la web para llevar a la pantalla de cambio.
+    if (debeCambiarClave && !this.reflector.getAllAndOverride<boolean>(META_CLAVE_PENDIENTE, destinos)) {
+      throw new ForbiddenException({ message: 'Antes de seguir debes cambiar tu contraseña temporal', codigo: 'cambio_clave_pendiente' });
+    }
 
     const faltan = (requeridos ?? []).filter((p) => !tienePermiso(actual, p));
     if (faltan.length) throw new ForbiddenException(`No tienes permiso para esto (${faltan.join(', ')})`);

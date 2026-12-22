@@ -125,7 +125,8 @@ export class CierreService {
 
       // Los 12 meses cerrados; los que no tienen asientos se cierran en este acto.
       const meses = await q<{ mes: number; estado: string | null; asientos: number }>(
-        `SELECT m.mes, p.estado, (SELECT count(*)::int FROM asientos a WHERE a.anio = $1 AND extract(month FROM a.fecha) = m.mes) AS asientos
+        `SELECT m.mes, p.estado, (SELECT count(*)::int FROM asientos a WHERE a.anio = $1
+                   AND a.fecha >= make_date($1::int, m.mes, 1) AND a.fecha < (make_date($1::int, m.mes, 1) + interval '1 month')) AS asientos
            FROM generate_series(1, 12) AS m(mes) LEFT JOIN periodos p ON p.anio = $1 AND p.mes = m.mes ORDER BY m.mes`,
         [anio],
       );

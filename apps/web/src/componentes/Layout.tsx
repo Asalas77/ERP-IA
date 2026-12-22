@@ -259,6 +259,11 @@ export default function Layout() {
             </span>
           )}
           <div className="espaciador" />
+          {yo.invitacionesPendientes > 0 && (
+            <Link to="/invitaciones" className="insignia aviso-invitaciones" title="Otras empresas te invitaron a trabajar con ellas">
+              {yo.invitacionesPendientes === 1 ? '1 invitación' : `${yo.invitacionesPendientes} invitaciones`}
+            </Link>
+          )}
           <details className="menu-usuario">
             <summary>
               <span className="avatar" aria-hidden="true">{yo.usuario.nombre.slice(0, 1).toUpperCase()}</span>
@@ -266,8 +271,11 @@ export default function Layout() {
                 {yo.usuario.nombre} <span className="tenue">· {yo.rol.nombre}</span>
               </span>
             </summary>
-            <div className="menu-usuario-panel">
+            {/* Al elegir un enlace se cierra el menú (un <details> no se cierra solo al navegar). */}
+            <div className="menu-usuario-panel" onClick={(e) => (e.target as HTMLElement).closest('a') && e.currentTarget.closest('details')?.removeAttribute('open')}>
               <div className="tenue chico">{yo.usuario.email}</div>
+              <Link to="/mi-cuenta" className="boton fantasma">Mi cuenta y contraseña</Link>
+              {yo.invitacionesPendientes > 0 && <Link to="/invitaciones" className="boton fantasma">Invitaciones ({yo.invitacionesPendientes})</Link>}
               <button className="boton secundario" onClick={cerrarSesion}>Cerrar sesión</button>
               <button className="boton fantasma" onClick={() => cerrarTodasLasSesiones()}>Cerrar sesión en todos los dispositivos</button>
             </div>

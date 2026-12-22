@@ -125,11 +125,11 @@ export async function cuentasDeActivo(q: Q, cuentaIds: string[]): Promise<string
 
 /** La base para controlar unas cuentas contra la versión vigente (real del libro tributario). */
 export async function baseControl(q: Q, p: PresupuestoVigente, cuentaIds: string[], excluirOrdenId: string | null = null): Promise<BaseControl> {
-  const [presupuesto, activos] = await Promise.all([lineasPresupuesto(q, p.id, cuentaIds), cuentasDeActivo(q, cuentaIds)]);
-  const [real, compromisos] = await Promise.all([
-    realPorCelda(q, { anio: p.anio, libro: 'tributario', activos, cuentaIds }),
-    compromisosPorCelda(q, { anio: p.anio, cuentaIds, excluirOrdenId }),
-  ]);
+  // En serie: todas usan el mismo cliente de la transacción (pg no admite consultas simultáneas en un cliente).
+  const presupuesto = await lineasPresupuesto(q, p.id, cuentaIds);
+  const activos = await cuentasDeActivo(q, cuentaIds);
+  const real = await realPorCelda(q, { anio: p.anio, libro: 'tributario', activos, cuentaIds });
+  const compromisos = await compromisosPorCelda(q, { anio: p.anio, cuentaIds, excluirOrdenId });
   return { toleranciaPct: p.toleranciaPct, presupuesto, real, compromisos };
 }
 

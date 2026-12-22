@@ -47,7 +47,7 @@ interface Resumen {
 interface EventoSaliente {
   id: string;
   evento: string;
-  estado: 'pendiente' | 'entregado' | 'fallido' | 'descartado';
+  estado: 'pendiente' | 'entregado' | 'fallido' | 'muerto' | 'descartado';
   intentos: number;
   ultimoError: string | null;
   ultimoCodigo: number | null;
@@ -82,6 +82,7 @@ const ESTADOS_EVENTO: Record<EventoSaliente['estado'], { texto: string; clase: s
   pendiente: { texto: 'Por enviar', clase: 'neutra' },
   entregado: { texto: 'Entregado', clase: 'exito' },
   fallido: { texto: 'Sin entregar hace más de 24 h', clase: 'peligro' },
+  muerto: { texto: 'Sin entregar: reintentos agotados', clase: 'peligro' },
   descartado: { texto: 'Descartado', clase: 'neutra' },
 };
 
@@ -103,7 +104,7 @@ export default function ConfigIntegraciones() {
       </header>
       {alertas.fallidos > 0 && (
         <Aviso tipo="error">
-          {plural(alertas.fallidos, 'evento', 'eventos')} sin entregar hace más de 24 horas. Revisa que el otro sistema esté funcionando y usa «Reintentar pendientes».
+          {plural(alertas.fallidos, 'evento', 'eventos')} sin entregar tras 24 horas de reintentos: ya no se reintentan solos. Revisa que el otro sistema esté funcionando y usa «Reintentar pendientes».
         </Aviso>
       )}
       <div className="integraciones">

@@ -1,9 +1,11 @@
 import { Cuerpo } from '../comun/documentacion';
 import { ApiTags } from '@nestjs/swagger';
-import { Body, Controller, Get, HttpCode, Ip, Post, UnauthorizedException } from '@nestjs/common';
-import { Publico, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
-import { CambiarEmpresaSchema, LoginSchema, RefrescarSchema, RegistroSchema } from './auth.esquemas';
+import { Body, Controller, Get, HttpCode, Ip, Param, Post, UnauthorizedException } from '@nestjs/common';
+import { PermiteClavePendiente, Publico, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
+import { parsearId } from '../comun/id';
+import { CambiarClaveSchema, CambiarEmpresaSchema, LoginSchema, RefrescarSchema, RegistroSchema } from './auth.esquemas';
 import { AuthService } from './auth.service';
+import { ClaveActualIncorrecta, CuentaService } from './cuenta.service';
 import { LimitesAuth } from './limites-auth';
 
 @ApiTags('Autenticación')
@@ -12,6 +14,7 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly limites: LimitesAuth,
+    private readonly cuenta: CuentaService,
   ) {}
 
   @Publico()
@@ -69,7 +72,49 @@ export class AuthController {
     return this.auth.cambiarEmpresa(s, CambiarEmpresaSchema.parse(cuerpo).tenantId);
   }
 
+  /**
+   * Cambia la contraseña con la actual. Cierra la sesión en los demás dispositivos y devuelve tokens nuevos para este.
+   * Es también la salida del cambio obligatorio de una contraseña temporal.
+   */
   @SoloSesion()
+  @PermiteClavePendiente()
+  @HttpCode(200)
+  @Post('cambiar-clave')
+  @Cuerpo(CambiarClaveSchema)
+  async cambiarClave(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    const datos = CambiarClaveSchema.parse(cuerpo);
+    this.limites.antesDeCambiarClave(s.usuarioId);
+    try {
+      return await this.cuenta.cambiarClave(s, datos);
+    } catch (e) {
+      if (e instanceof ClaveActualIncorrecta) this.limites.cambioClaveFallido(s.usuarioId);
+      throw e;
+    }
+  }
+
+  /** Invitaciones a otras empresas que la persona aún no acepta ni rechaza. */
+  @SoloSesion()
+  @Get('invitaciones')
+  misInvitaciones(@SesionActual() s: Sesion) {
+    return this.cuenta.misInvitaciones(s.usuarioId);
+  }
+
+  @SoloSesion()
+  @HttpCode(200)
+  @Post('invitaciones/:id/aceptar')
+  aceptarInvitacion(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.cuenta.responder(s.usuarioId, parsearId(id), true, s.ip);
+  }
+
+  @SoloSesion()
+  @HttpCode(200)
+  @Post('invitaciones/:id/rechazar')
+  rechazarInvitacion(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.cuenta.responder(s.usuarioId, parsearId(id), false, s.ip);
+  }
+
+  @SoloSesion()
+  @PermiteClavePendiente()
   @HttpCode(204)
   @Post('cerrar-sesiones')
   async cerrarSesiones(@SesionActual() s: Sesion) {
@@ -77,6 +122,7 @@ export class AuthController {
   }
 
   @SoloSesion()
+  @PermiteClavePendiente()
   @Get('yo')
   yo(@SesionActual() s: Sesion) {
     return this.auth.yo(s);

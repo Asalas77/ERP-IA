@@ -29,10 +29,20 @@ export class FiltroErrores implements ExceptionFilter {
   private readonly log = new Logger('Errores');
 
   catch(err: unknown, host: ArgumentsHost) {
-    const res = host.switchToHttp().getResponse<Response>();
+    const http = host.switchToHttp();
+    const res = http.getResponse<Response>();
     const { estado, cuerpo } = this.traducir(err);
-    if (estado >= 500) this.log.error(err instanceof Error ? (err.stack ?? err.message) : String(err));
     if (err instanceof DemasiadosIntentos) res.setHeader('Retry-After', String(err.reintentarEnSegundos));
+    if (estado >= 500) {
+      // El id de la petición (cabecera X-Request-Id) va en el log y en la respuesta: el usuario lo informa y soporte
+      // encuentra el error en los logs.
+      const idPeticion = http.getRequest<{ idPeticion?: string }>()?.idPeticion;
+      const mensaje = `${idPeticion ? `[${idPeticion}] ` : ''}${err instanceof Error ? err.message : String(err)}`;
+      if (err instanceof Error && err.stack) this.log.error(mensaje, err.stack);
+      else this.log.error(mensaje);
+      res.status(estado).json(idPeticion ? { ...cuerpo, idPeticion } : cuerpo);
+      return;
+    }
     res.status(estado).json(cuerpo);
   }
 

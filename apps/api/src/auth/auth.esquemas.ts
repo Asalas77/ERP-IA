@@ -23,3 +23,12 @@ export type Login = z.infer<typeof LoginSchema>;
 
 export const RefrescarSchema = z.object({ refreshToken: z.string().min(1).max(4000) });
 export const CambiarEmpresaSchema = z.object({ tenantId: z.string().uuid() });
+
+/** Contraseña que elige o recibe una persona: al menos 10 caracteres (la política de cambio de clave). */
+export const ClaveNuevaSchema = z.string().min(10, 'Usa al menos 10 caracteres').max(200);
+
+export const CambiarClaveSchema = z.object({
+  actual: z.string().min(1, 'Escribe tu contraseña actual').max(200),
+  nueva: ClaveNuevaSchema,
+});
+export type CambiarClave = z.infer<typeof CambiarClaveSchema>;

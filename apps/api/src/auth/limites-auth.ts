@@ -7,7 +7,9 @@ const MINUTO = 60_000;
  * Límites de intentos de las rutas públicas de autenticación, contra fuerza bruta y abuso:
  * - login: 10 por minuto por IP, y 5 fallidos cada 15 minutos por correo (un login correcto limpia los fallidos);
  * - registro: 5 por hora por IP;
- * - refrescar y cerrar sesión: 30 por minuto por IP.
+ * - refrescar y cerrar sesión: 30 por minuto por IP;
+ * - cambiar la contraseña: 5 intentos con la contraseña actual incorrecta cada 15 minutos por usuario (con un token
+ *   robado no se puede adivinar la contraseña para quedarse con la cuenta).
  * Se desactivan con LIMITES_AUTH=off (las pruebas hacen muchos logins); las pruebas de límites los activan con `activo`.
  */
 @Injectable()
@@ -17,6 +19,7 @@ export class LimitesAuth {
   fallidosPorCorreo = new LimitadorVentana(5, 15 * MINUTO);
   registroPorIp = new LimitadorVentana(5, 60 * MINUTO);
   refrescoPorIp = new LimitadorVentana(30, MINUTO);
+  cambioClavePorUsuario = new LimitadorVentana(5, 15 * MINUTO);
 
   antesDeLogin(ip: string, email: string): void {
     if (!this.activo) return;
@@ -51,8 +54,18 @@ export class LimitesAuth {
     if (s) throw new DemasiadosIntentos('Demasiadas peticiones de sesión: espera un momento', s);
   }
 
+  antesDeCambiarClave(usuarioId: string): void {
+    if (!this.activo) return;
+    const s = this.cambioClavePorUsuario.espera(usuarioId);
+    if (s) throw new DemasiadosIntentos(`Demasiados intentos con la contraseña actual incorrecta: inténtalo en ${Math.ceil(s / 60)} minuto(s)`, s);
+  }
+
+  cambioClaveFallido(usuarioId: string): void {
+    if (this.activo) this.cambioClavePorUsuario.registrar(usuarioId);
+  }
+
   /** Vacía todas las cuentas (pruebas). */
   reiniciar(): void {
-    for (const l of [this.loginPorIp, this.fallidosPorCorreo, this.registroPorIp, this.refrescoPorIp]) l.reiniciar();
+    for (const l of [this.loginPorIp, this.fallidosPorCorreo, this.registroPorIp, this.refrescoPorIp, this.cambioClavePorUsuario]) l.reiniciar();
   }
 }

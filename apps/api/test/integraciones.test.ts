@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { proximaHoraEnChile } from '../src/comun/fechas';
 import { CuadraturaService } from '../src/integracion/cuadratura.service';
-import { EntregasService, esperaEntrega } from '../src/integracion/outbox.service';
+import { EntregasService, esperaEntrega, OutboxService } from '../src/integracion/outbox.service';
 import { esIpOCidr, ipPermitida, LimitadorPorMinuto } from '../src/integracion/llaves';
 import { Contexto, crearContexto, invitar, registrarEmpresa, rutDePrueba } from './harness';
 
@@ -317,7 +317,7 @@ describe('integraciones', () => {
       expect(await evento(ev.id)).toMatchObject({ estado: 'entregado', intentos: 1, ultimo_codigo: 200 });
     });
 
-    it('un 500 reprograma con espera, un 302 cuenta como fallo y tras 24 horas pasa a fallido', async () => {
+    it('un 500 reprograma con espera, un 302 cuenta como fallo y tras 24 horas pasa a muerto (sin más reintentos automáticos)', async () => {
       const cliente = await crearCliente(c, 'Cliente con Fallas');
       const [{ id }] = await ctx.db.tx(c.tenantId, (q) => q(`SELECT id FROM outbox_eventos WHERE recurso_id = $1`, [cliente.id]));
 
@@ -343,9 +343,11 @@ describe('integraciones', () => {
       respuesta = () => new Response('sigue caído', { status: 503 });
       const r = await entregas.entregarPendientes(c.tenantId);
       ev = await evento(id);
-      expect(ev).toMatchObject({ estado: 'fallido', intentos: 3, ultimo_codigo: 503 });
-      expect(ev.espera).toBeGreaterThan(3500);
-      expect(r.repetirEnSegundos).toBeGreaterThan(3500);
+      expect(ev).toMatchObject({ estado: 'muerto', intentos: 3, ultimo_codigo: 503 });
+      expect(r).toMatchObject({ muertos: 1, fallidos: 0, repetirEnSegundos: null });
+      // Muerto: ya no se toma aunque venza la espera.
+      await ctx.db.pg.query(`UPDATE outbox_eventos SET proximo_intento_en = now() - interval '1 hour' WHERE id = $1`, [id]);
+      expect(await entregas.entregarPendientes(c.tenantId)).toMatchObject({ entregados: 0, fallidos: 0, muertos: 0 });
 
       const alertas = await ctx.http('GET', '/integraciones/alertas', { token: c.tokens.accessToken });
       expect(alertas.cuerpo).toEqual({ fallidos: 1, pendientes: 0 });
@@ -355,7 +357,9 @@ describe('integraciones', () => {
       expect(re.cuerpo).toEqual({ reintentados: 1 });
       respuesta = () => new Response(null, { status: 204 });
       await entregas.entregarPendientes(c.tenantId);
-      expect(await evento(id)).toMatchObject({ estado: 'entregado', intentos: 4 });
+      const final = await evento(id);
+      expect(final).toMatchObject({ estado: 'entregado', intentos: 4 });
+      expect(final.reactivado_en).not.toBeNull();
     });
 
     it('sin conexiones activas no se escribe nada; probar la conexión encola un ping solo a ese sistema', async () => {
@@ -371,6 +375,69 @@ describe('integraciones', () => {
     it('la espera crece al doble hasta una hora', () => {
       expect([0, 1, 2, 3].map(esperaEntrega)).toEqual([30, 60, 120, 240]);
       expect(esperaEntrega(20)).toBe(3600);
+    });
+
+    const encolar = (recursoId: string | null, n = 1) =>
+      ctx.db.tx(c.tenantId, async (q) => {
+        const ids: string[] = [];
+        for (let i = 0; i < n; i++) {
+          ids.push(...(await ctx.app.get(OutboxService).encolarEvento(q, c.tenantId, { evento: 'cliente.guardado', recursoId, cuerpo: { i } })));
+        }
+        return ids;
+      });
+
+    it('entrega en orden por recurso: un evento espera a que se entregue el anterior del mismo recurso', async () => {
+      respuesta = () => new Response(null, { status: 204 });
+      await entregas.entregarPendientes(c.tenantId); // deja la cola vacía
+      const recurso = 'recurso-ordenado';
+      const [primero] = await encolar(recurso);
+      respuesta = () => new Response('caído', { status: 500 });
+      expect(await entregas.entregarPendientes(c.tenantId)).toMatchObject({ entregados: 0, fallidos: 1 });
+
+      // El segundo del mismo recurso está listo, pero el primero sigue sin entregar: no sale. Otro recurso, sí.
+      const [segundo] = await encolar(recurso);
+      const [otro] = await encolar('otro-recurso');
+      respuesta = () => new Response(null, { status: 204 });
+      const antes = llamadas.length;
+      expect(await entregas.entregarPendientes(c.tenantId)).toMatchObject({ entregados: 1, fallidos: 0 });
+      expect(llamadas.slice(antes).map((l) => (l.init.headers as Record<string, string>)['X-Integracion-Id'])).toEqual([otro]);
+      expect((await evento(segundo)).estado).toBe('pendiente');
+      expect((await evento(segundo)).intentos).toBe(0);
+
+      // Vence la espera del primero: sale él y, en la vuelta siguiente, el segundo.
+      await ctx.db.pg.query(`UPDATE outbox_eventos SET proximo_intento_en = now() WHERE id = $1`, [primero]);
+      const r1 = await entregas.entregarPendientes(c.tenantId);
+      expect(r1).toMatchObject({ entregados: 1, repetirEnSegundos: 15 });
+      expect((await evento(primero)).estado).toBe('entregado');
+      expect((await evento(segundo)).estado).toBe('pendiente');
+      expect(await entregas.entregarPendientes(c.tenantId)).toMatchObject({ entregados: 1, repetirEnSegundos: null });
+      expect((await evento(segundo)).estado).toBe('entregado');
+      const ids = llamadas.slice(antes).map((l) => (l.init.headers as Record<string, string>)['X-Integracion-Id']);
+      expect(ids).toEqual([otro, primero, segundo]);
+    });
+
+    it('un evento muerto no bloquea a los siguientes de su recurso', async () => {
+      const recurso = 'recurso-muerto';
+      const [muerto] = await encolar(recurso);
+      await ctx.db.pg.query(`UPDATE outbox_eventos SET creado_en = now() - interval '25 hours' WHERE id = $1`, [muerto]);
+      respuesta = () => new Response('caído', { status: 503 });
+      expect(await entregas.entregarPendientes(c.tenantId)).toMatchObject({ muertos: 1 });
+      expect((await evento(muerto)).estado).toBe('muerto');
+      const [siguiente] = await encolar(recurso);
+      respuesta = () => new Response(null, { status: 204 });
+      expect(await entregas.entregarPendientes(c.tenantId)).toMatchObject({ entregados: 1 });
+      expect((await evento(siguiente)).estado).toBe('entregado');
+      expect((await evento(muerto)).estado).toBe('muerto');
+      // Deja la empresa sin muertos para las pruebas siguientes.
+      await ctx.db.pg.query(`UPDATE outbox_eventos SET estado = 'descartado' WHERE id = $1`, [muerto]);
+    });
+
+    it('envía en lotes y en una misma ejecución vacía la cola', async () => {
+      await encolar(null, 12);
+      respuesta = () => new Response(null, { status: 204 });
+      const antes = llamadas.length;
+      expect(await entregas.entregarPendientes(c.tenantId, 5)).toMatchObject({ entregados: 12, fallidos: 0, repetirEnSegundos: null });
+      expect(llamadas.length - antes).toBe(12);
     });
   });
 

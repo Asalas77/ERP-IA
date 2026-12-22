@@ -9,6 +9,7 @@ import { cargarSesion } from '../comun/sesion';
 import { EmpresasService } from '../empresas/empresas.service';
 import { permisosEfectivos } from '../permisos/catalogo';
 import { Login, Registro } from './auth.esquemas';
+import { CuentaService } from './cuenta.service';
 import { TokensService } from './tokens.service';
 
 @Injectable()
@@ -20,9 +21,16 @@ export class AuthService {
     private readonly tokens: TokensService,
     private readonly empresas: EmpresasService,
     private readonly auditoria: AuditoriaService,
+    private readonly cuenta: CuentaService,
   ) {}
 
-  /** Alta de cuenta y empresa en una sola transacción. */
+  /**
+   * Alta de cuenta y empresa en una sola transacción.
+   *
+   * Enumeración aceptada: "Ese correo ya tiene una cuenta" revela que el correo existe, pero sin ese aviso la persona
+   * no sabría por qué no puede registrarse. Queda acotada por el límite de registros por IP (LimitesAuth.antesDeRegistro,
+   * que el controlador aplica antes de llegar aquí).
+   */
   async registrar(datos: Registro, ip?: string) {
     const hash = await bcrypt.hash(datos.usuario.password, costoBcrypt());
     const { usuarioId, tenantId } = await this.db.transaccion(async (t) => {
@@ -34,18 +42,20 @@ export class AuthService {
       );
       return { usuarioId: u.id, tenantId: await this.empresas.crearEnTransaccion(t, datos.empresa, u.id, ip) };
     });
-    return this.tokens.emitir(usuarioId, tenantId, 0);
+    return { ...(await this.tokens.emitir(usuarioId, tenantId, 0)), debeCambiarClave: false };
   }
 
   async login(datos: Login, ip?: string) {
-    const [u] = await this.db.query<{ id: string; password_hash: string; version_token: number }>(
-      `SELECT id, password_hash, version_token FROM usuarios WHERE email = $1 AND activo`,
+    const [u] = await this.db.query<{ id: string; password_hash: string; version_token: number; debe_cambiar_clave: boolean }>(
+      `SELECT id, password_hash, version_token, debe_cambiar_clave FROM usuarios WHERE email = $1 AND activo`,
       [datos.email],
     );
     // Se compara aunque el usuario no exista, para que la respuesta tarde lo mismo y no revele qué correos existen.
     const ok = await bcrypt.compare(datos.password, u?.password_hash ?? (await this.obtenerHashFalso()));
     if (!u || !ok) throw new UnauthorizedException('Correo o contraseña incorrectos');
 
+    // Primer ingreso de una cuenta creada por una invitación: la invitación se acepta al entrar con la clave temporal.
+    if (u.debe_cambiar_clave) await this.cuenta.aceptarInvitacionesDeCuentaNueva(u.id, ip);
     const empresas = await this.empresasActivas(u.id);
     if (!empresas.length) throw new UnauthorizedException('Tu usuario no tiene acceso a ninguna empresa activa');
     const tenantId = datos.tenantId && empresas.includes(datos.tenantId) ? datos.tenantId : empresas[0];
@@ -53,7 +63,8 @@ export class AuthService {
     await this.db.tx(tenantId, (q) =>
       this.auditoria.registrar(q, { tenantId, actorId: u.id, entidad: 'usuario', entidadId: u.id, accion: 'iniciar_sesion', ip }),
     );
-    return this.tokens.emitir(u.id, tenantId, u.version_token);
+    // debeCambiarClave: la web lleva a la pantalla de cambio; la API rechaza el resto hasta que se cambie.
+    return { ...(await this.tokens.emitir(u.id, tenantId, u.version_token)), debeCambiarClave: u.debe_cambiar_clave };
   }
 
   /** Rota el token de refresco: el recibido queda usado y se emite uno nuevo de la misma familia. */
@@ -103,8 +114,8 @@ export class AuthService {
   }
 
   async yo(s: Sesion) {
-    const [u] = await this.db.query<{ id: string; nombre: string; email: string }>(
-      `SELECT id, nombre, email FROM usuarios WHERE id = $1`,
+    const [u] = await this.db.query<{ id: string; nombre: string; email: string; debe_cambiar_clave: boolean }>(
+      `SELECT id, nombre, email, debe_cambiar_clave FROM usuarios WHERE id = $1`,
       [s.usuarioId],
     );
     const empresas = await this.db.query<{ id: string; rut: number; dv: string; razon_social: string; nombre_fantasia: string | null }>(
@@ -115,7 +126,8 @@ export class AuthService {
       [s.usuarioId],
     );
     return {
-      usuario: u,
+      usuario: { id: u.id, nombre: u.nombre, email: u.email, debeCambiarClave: u.debe_cambiar_clave },
+      invitacionesPendientes: await this.cuenta.contarInvitaciones(s.usuarioId),
       empresa: await this.empresas.obtener(s.tenantId),
       empresas: empresas.map((e) => ({
         id: e.id,

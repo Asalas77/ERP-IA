@@ -1,0 +1,17 @@
+# Contexto de las imágenes Docker (se construyen desde la raíz del repositorio).
+**/node_modules
+**/dist
+**/coverage
+**/.pglite*
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+!**/.env.example
+.git
+.github
+.claude
+.fase1-check
+graphify-out
+docs
+*.log
+.api-sii-simulada.json

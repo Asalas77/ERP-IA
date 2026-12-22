@@ -1,6 +1,6 @@
 import { Cuerpo } from '../comun/documentacion';
 import { ApiTags } from '@nestjs/swagger';
-import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Header, HttpCode, Param, Patch, Post } from '@nestjs/common';
 import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
 import { ActualizarMiembroSchema, InvitarSchema, UsuariosService } from './usuarios.service';
@@ -21,6 +21,27 @@ export class UsuariosController {
   @Cuerpo(InvitarSchema)
   invitar(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.usuarios.invitar(s, InvitarSchema.parse(cuerpo));
+  }
+
+  @Requiere('usuarios.gestionar')
+  @Get('invitaciones')
+  listarInvitaciones(@SesionActual() s: Sesion) {
+    return this.usuarios.listarInvitaciones(s);
+  }
+
+  @Requiere('usuarios.gestionar')
+  @Delete('invitaciones/:id')
+  cancelarInvitacion(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.usuarios.cancelarInvitacion(s, parsearId(id));
+  }
+
+  /** Genera una contraseña temporal (se muestra una sola vez) y cierra las sesiones de la persona. */
+  @Requiere('usuarios.gestionar')
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @Post(':id/restablecer-clave')
+  restablecerClave(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.usuarios.restablecerClave(s, parsearId(id));
   }
 
   @Requiere('usuarios.gestionar')

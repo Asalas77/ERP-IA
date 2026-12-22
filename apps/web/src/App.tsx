@@ -96,6 +96,9 @@ import Margen from './paginas/reportes/Margen';
 import ConfigRoles from './paginas/config/Roles';
 import ConfigSucursales from './paginas/config/Sucursales';
 import ConfigUsuarios from './paginas/config/Usuarios';
+import CambioObligatorio from './paginas/cuenta/CambioObligatorio';
+import Invitaciones from './paginas/cuenta/Invitaciones';
+import MiCuenta from './paginas/cuenta/MiCuenta';
 
 export default function App() {
   const { yo, cargando, puede } = useAuth();
@@ -111,6 +114,9 @@ export default function App() {
     );
   }
 
+  // Con una contraseña temporal, la única pantalla es la de cambiarla (la API tampoco atiende nada más).
+  if (yo.usuario.debeCambiarClave) return <CambioObligatorio />;
+
   return (
     <Routes>
       {/* El POS ocupa toda la pantalla, sin el menú lateral. */}
@@ -119,6 +125,8 @@ export default function App() {
       <Route element={<Layout />}>
         <Route index element={<Inicio />} />
         <Route path="nueva-empresa" element={<NuevaEmpresa />} />
+        <Route path="mi-cuenta" element={<MiCuenta />} />
+        <Route path="invitaciones" element={<Invitaciones />} />
         {puede('reportes.ver') && <Route path="reportes/indicadores" element={<Indicadores />} />}
         {puede('reportes.ver') && <Route path="reportes/margen" element={<Margen />} />}
         {/* La bandeja solo exige sesión: la API filtra las empresas donde el rol tiene contabilidad.ver. */}

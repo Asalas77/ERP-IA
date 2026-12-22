@@ -17,6 +17,7 @@
     "lint": "eslint .",
     "typecheck": "npm run build -w @erpia/dominio && npm run typecheck -w @erpia/api && npm run typecheck -w @erpia/web",
     "test": "npm run build -w @erpia/dominio && npm test -w @erpia/dominio && npm test -w @erpia/api",
+    "test:postgres": "npm run build -w @erpia/dominio && npm run test:postgres -w @erpia/api",
     "api-sii:simulada": "node apps/api/scripts/api-sii-simulada.mts"
   },
   "devDependencies": {

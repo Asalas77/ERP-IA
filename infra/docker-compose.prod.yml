@@ -1,0 +1,82 @@
+# Producción con Docker Compose: Postgres, migraciones, API y web (nginx). Ver docs/operacion.md.
+#   cp infra/prod.env.example infra/prod.env   # y completar los valores
+#   docker compose -f infra/docker-compose.prod.yml --env-file infra/prod.env up -d --build
+# No hay claves fijas: todas vienen de variables. Las que faltan detienen el despliegue (sintaxis ${VAR:?}).
+# Las claves van dentro de URLs de conexión: genéralas en hexadecimal (openssl rand -hex 24) para no tener que codificarlas.
+name: erpia
+
+x-api-imagen: &api-imagen
+  image: ${ERPIA_API_IMAGE:-erpia-api:latest}
+  build:
+    context: ..
+    dockerfile: apps/api/Dockerfile
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: erpia
+      POSTGRES_USER: erpia_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD}
+      ERPIA_APP_PASSWORD: ${ERPIA_APP_PASSWORD:?Define ERPIA_APP_PASSWORD}
+    volumes:
+      - ./db/prod/01-roles.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro
+      - dbdata:/var/lib/postgresql/data
+      - ${BACKUP_DIR:-./respaldos}:/respaldos
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erpia_owner -d erpia"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # Sin puertos publicados: solo la red interna de Compose llega a la base.
+
+  # Job de migración: corre una vez en cada despliegue, con el dueño del esquema, y termina. La API espera a que acabe
+  # bien. Si hay varias réplicas, el candado de scripts/migrate.js evita migraciones simultáneas.
+  migrate:
+    <<: *api-imagen
+    command: ["node", "apps/api/scripts/migrate.js"]
+    restart: "no"
+    environment:
+      MIGRATION_DATABASE_URL: postgres://erpia_owner:${POSTGRES_PASSWORD}@db:5432/erpia
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *api-imagen
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      LOG_FORMATO: ${LOG_FORMATO:-json}
+      DATABASE_URL: postgres://erpia_app:${ERPIA_APP_PASSWORD}@db:5432/erpia
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:?Define JWT_ACCESS_SECRET}
+      JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Define JWT_REFRESH_SECRET}
+      FACTURACION_MASTER_KEY: ${FACTURACION_MASTER_KEY:?Define FACTURACION_MASTER_KEY}
+      API_SII_URL: ${API_SII_URL:-}
+      API_SII_PLATAFORMA_KEY: ${API_SII_PLATAFORMA_KEY:-}
+      CORS_ORIGIN: ${CORS_ORIGIN:?Define CORS_ORIGIN (URL pública de la web)}
+      # La API solo recibe tráfico del nginx de la web (un salto).
+      TRUST_PROXY: ${TRUST_PROXY:-1}
+      WORKER_ENABLED: ${WORKER_ENABLED:-true}
+      DB_POOL_MAX: ${DB_POOL_MAX:-10}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    image: ${ERPIA_WEB_IMAGE:-erpia-web:latest}
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: http://api:3110
+    ports:
+      - "${WEB_PUERTO:-8080}:80"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  dbdata:

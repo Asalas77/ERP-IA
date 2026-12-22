@@ -8,6 +8,7 @@
     "start:dev": "nest start --watch",
     "migrate": "node scripts/migrate.js",
     "test": "vitest run",
+    "test:postgres": "node scripts/test-postgres.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.test.json"
   },
   "dependencies": {

@@ -15,7 +15,10 @@ export interface Empresa {
 }
 
 export interface Yo {
-  usuario: { id: string; nombre: string; email: string };
+  /** debeCambiarClave: entró con una contraseña temporal y debe cambiarla antes de seguir. */
+  usuario: { id: string; nombre: string; email: string; debeCambiarClave: boolean };
+  /** Invitaciones de otras empresas que la persona aún no responde. */
+  invitacionesPendientes: number;
   empresa: Empresa;
   empresas: { id: string; rut: string; razonSocial: string; nombreFantasia: string | null }[];
   rol: { id: string; nombre: string; esDueno: boolean; permisos: string[] };

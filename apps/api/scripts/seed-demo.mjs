@@ -276,7 +276,15 @@ async function main() {
     token = exigir(registro, 201, 'Registro del minimarket').accessToken;
     const roles = exigir(await llamar('GET', '/roles', { token }), 200, 'Roles');
     const rolCajero = roles.find((r) => r.nombre === 'Cajero');
-    exigir(await llamar('POST', '/usuarios', { token, cuerpo: { ...CAJERO, password: CLAVE, rolId: rolCajero.id } }), 201, 'Cajero');
+    // El cajero nace con una contraseña temporal que debe cambiar al entrar: se hace aquí para que entre con CLAVE.
+    const temporal = `${CLAVE}-temporal`;
+    exigir(await llamar('POST', '/usuarios', { token, cuerpo: { ...CAJERO, password: temporal, rolId: rolCajero.id } }), 201, 'Cajero');
+    const cajero = exigir(await llamar('POST', '/auth/login', { cuerpo: { email: CAJERO.email, password: temporal } }), 200, 'Login del cajero');
+    exigir(
+      await llamar('POST', '/auth/cambiar-clave', { token: cajero.accessToken, cuerpo: { actual: temporal, nueva: CLAVE } }),
+      200,
+      'Contraseña del cajero',
+    );
     const plaza = exigir(
       await llamar('POST', '/sucursales', { token, cuerpo: { nombre: 'Local Plaza', direccion: 'Av. Demo 123', comuna: 'Santiago' } }),
       201,

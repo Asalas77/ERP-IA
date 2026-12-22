@@ -62,7 +62,7 @@ export const NuevaLlaveSchema = z.object({
 });
 
 export const ListaSchema = z.object({
-  estado: z.enum(['pendiente', 'entregado', 'fallido', 'descartado']).optional(),
+  estado: z.enum(['pendiente', 'entregado', 'fallido', 'muerto', 'descartado']).optional(),
   limite: z.coerce.number().int().min(1).max(200).default(50),
 });
 
@@ -85,7 +85,7 @@ const SQL_CONEXIONES = `
             FROM webhooks_recibidos w WHERE w.sistema = c.sistema ORDER BY w.recibido_en DESC LIMIT 1) AS ultimo_recibido,
          (SELECT max(o.entregado_en) FROM outbox_eventos o WHERE o.sistema_destino = c.sistema) AS ultima_entrega,
          (SELECT count(*)::int FROM outbox_eventos o WHERE o.sistema_destino = c.sistema AND o.estado = 'pendiente') AS pendientes,
-         (SELECT count(*)::int FROM outbox_eventos o WHERE o.sistema_destino = c.sistema AND o.estado = 'fallido') AS fallidos
+         (SELECT count(*)::int FROM outbox_eventos o WHERE o.sistema_destino = c.sistema AND o.estado IN ('fallido', 'muerto')) AS fallidos
     FROM conexiones_integracion c`;
 
 const aConexion = (c: Record<string, any>) => ({
@@ -125,8 +125,9 @@ export class IntegracionesService {
 
   private async contarAlertas(q: Q) {
     const [a] = await q<{ fallidos: number; pendientes: number }>(
-      `SELECT count(*) FILTER (WHERE estado = 'fallido')::int AS fallidos, count(*) FILTER (WHERE estado = 'pendiente')::int AS pendientes
-         FROM outbox_eventos WHERE estado IN ('pendiente', 'fallido')`,
+      // "fallidos": eventos muertos (sin entrega tras 24 horas; ya no se reintentan solos).
+      `SELECT count(*) FILTER (WHERE estado IN ('fallido', 'muerto'))::int AS fallidos, count(*) FILTER (WHERE estado = 'pendiente')::int AS pendientes
+         FROM outbox_eventos WHERE estado IN ('pendiente', 'fallido', 'muerto')`,
     );
     return a;
   }
@@ -218,7 +219,10 @@ export class IntegracionesService {
   reintentar(s: Sesion, sistema: Sistema) {
     return this.db.tx(s.tenantId, async (q) => {
       const filas = await q(
-        `UPDATE outbox_eventos SET proximo_intento_en = now() WHERE sistema_destino = $1 AND estado IN ('pendiente', 'fallido') RETURNING id`,
+        // Los muertos vuelven a la cola con 24 horas nuevas de plazo.
+        `UPDATE outbox_eventos SET proximo_intento_en = now(), estado = 'pendiente',
+                reactivado_en = CASE WHEN estado = 'pendiente' THEN reactivado_en ELSE now() END
+          WHERE sistema_destino = $1 AND estado IN ('pendiente', 'fallido', 'muerto') RETURNING id`,
         [sistema],
       );
       if (filas.length) await this.outbox.programarEntrega(q, s.tenantId);

@@ -5,6 +5,13 @@ import { montoDe } from '../impuestos/f29';
 import type { LineaF29 } from '../impuestos/f29';
 import type { AjusteRenta, Determinacion, EntradaRenta, Regimen, SaldosRegistros, Socio, TablaIpc } from './calculo';
 
+/** Aplica `fn` a cada elemento uno tras otro (las consultas de una transacción comparten cliente). */
+async function enSerie<T, R>(elementos: T[], fn: (e: T) => Promise<R>): Promise<R[]> {
+  const resultados: R[] = [];
+  for (const e of elementos) resultados.push(await fn(e));
+  return resultados;
+}
+
 /**
  * Lectura de los datos de la renta anual desde el libro (hito C9.1). Los saldos son del libro indicado, sin los asientos
  * de cierre ni de apertura anual (SIN_CIERRES), como los estados financieros. Las reglas están por validar con el contador.
@@ -147,8 +154,10 @@ export async function leerDatos(
   const fin = `${anio}-12-31`;
   const finAnterior = `${anio - 1}-12-31`;
   const cuentas = await cuentasPorId(q);
-  const [impuestoRenta, correccion, impuestoDiferido, capital, retiros, ppmCuenta] = await Promise.all(
-    (['impuesto_renta', 'correccion_monetaria', 'impuesto_diferido', 'capital_pagado', 'retiros_socios', 'ppm'] as ClaveDeterminacion[]).map((c) => cuentaDeClave(q, c)),
+  // En serie: todas usan el mismo cliente de la transacción (pg no admite consultas simultáneas en un cliente).
+  const [impuestoRenta, correccion, impuestoDiferido, capital, retiros, ppmCuenta] = await enSerie(
+    ['impuesto_renta', 'correccion_monetaria', 'impuesto_diferido', 'capital_pagado', 'retiros_socios', 'ppm'] as ClaveDeterminacion[],
+    (c) => cuentaDeClave(q, c),
   );
 
   // Resultado tributario y financiero del año.
@@ -180,7 +189,7 @@ export async function leerDatos(
   // Saldos de balance al 31-12 anterior y al 31-12 del año (desde el origen).
   const tribAnterior = await saldosLibro(q, 'tributario', null, finAnterior);
   const tribFinal = await saldosLibro(q, 'tributario', null, fin);
-  const [clientes, proveedores, inventario] = await Promise.all((['clientes', 'proveedores', 'inventario'] as ClaveDeterminacion[]).map((c) => cuentasDeClave(q, c)));
+  const [clientes, proveedores, inventario] = await enSerie(['clientes', 'proveedores', 'inventario'] as ClaveDeterminacion[], (c) => cuentasDeClave(q, c));
   const par = (ids: string[]): [number, number] => [sumaIds(tribAnterior, ids), sumaIds(tribFinal, ids)];
   const cptInicial = sumaDe(tribAnterior, cuentas, (c) => BALANCE.includes(c.tipo));
   const patrimonioFinal = sumaDe(tribFinal, cuentas, (c) => BALANCE.includes(c.tipo));

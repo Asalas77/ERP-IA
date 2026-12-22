@@ -10,10 +10,10 @@ export async function cargarSesion(
   db: DbService,
   usuarioId: string,
   tenantId: string,
-): Promise<(Omit<Sesion, 'ip'> & { versionToken: number }) | null> {
+): Promise<(Omit<Sesion, 'ip'> & { versionToken: number; debeCambiarClave: boolean }) | null> {
   return db.tx(tenantId, async (q) => {
-    const [fila] = await q<{ version_token: number; rol_id: string; rol_nombre: string; es_dueno: boolean; permisos: string[] }>(
-      `SELECT u.version_token, r.id AS rol_id, r.nombre AS rol_nombre, r.es_dueno, r.permisos
+    const [fila] = await q<{ version_token: number; debe_cambiar_clave: boolean; rol_id: string; rol_nombre: string; es_dueno: boolean; permisos: string[] }>(
+      `SELECT u.version_token, u.debe_cambiar_clave, r.id AS rol_id, r.nombre AS rol_nombre, r.es_dueno, r.permisos
          FROM membresias m
          JOIN usuarios u ON u.id = m.usuario_id
          JOIN tenants t ON t.id = m.tenant_id
@@ -30,6 +30,7 @@ export async function cargarSesion(
       esDueno: fila.es_dueno,
       permisos: fila.permisos.filter(esPermiso),
       versionToken: fila.version_token,
+      debeCambiarClave: fila.debe_cambiar_clave,
     };
   });
 }

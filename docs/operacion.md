@@ -1,0 +1,135 @@
+# Operación en producción
+
+Guía corta para desplegar y operar ERP-IA. Las variables de la API están explicadas en `apps/api/.env.example`.
+
+## Piezas
+
+| Servicio | Imagen | Qué hace |
+|---|---|---|
+| `db` | `postgres:16-alpine` | Base de datos. Sin puertos publicados. |
+| `migrate` | `erpia-api` | Aplica las migraciones pendientes y termina. |
+| `api` | `erpia-api` (`apps/api/Dockerfile`) | API NestJS en el puerto 3110, usuario no root, `HEALTHCHECK` a `/api/salud`. |
+| `web` | `erpia-web` (`apps/web/Dockerfile`) | nginx: sirve la SPA, agrega cabeceras de seguridad y CSP, y reenvía `/api` a la API. |
+
+La web y la API comparten dominio: el navegador solo habla con nginx (`/` y `/api`), así que la CSP es `'self'` y no
+hace falta CORS entre orígenes distintos. Pon TLS delante de nginx (balanceador o un proxy con certificados).
+
+## Despliegue con Docker Compose
+
+```sh
+cp infra/prod.env.example infra/prod.env      # completar; no se versiona
+docker compose -f infra/docker-compose.prod.yml --env-file infra/prod.env up -d --build
+docker compose -f infra/docker-compose.prod.yml --env-file infra/prod.env ps
+curl -fsS http://localhost:8080/api/salud/lista
+```
+
+- La primera vez, `infra/db/prod/01-roles.sh` crea el rol `erpia_app` con `ERPIA_APP_PASSWORD`. Ese rol no es dueño de
+  las tablas ni tiene `BYPASSRLS`, así que queda sujeto a RLS. Las migraciones corren con `erpia_owner`.
+- Orden de arranque: `db` sana, luego `migrate` (debe terminar bien) y después `api`. `web` espera a que la API esté sana.
+- Para actualizar: construye o descarga las nuevas imágenes y repite `up -d`. El job de migración corre en cada despliegue.
+- Claves de base de datos en hexadecimal (`openssl rand -hex 24`): van dentro de URLs de conexión.
+
+### Variables principales
+
+| Variable | Dónde | Nota |
+|---|---|---|
+| `POSTGRES_PASSWORD` | db, migrate | Clave del dueño del esquema (`erpia_owner`). |
+| `ERPIA_APP_PASSWORD` | db, api | Clave del rol de la API (`erpia_app`). |
+| `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | api | 32 bytes al azar, distintos. La API no arranca con valores de ejemplo. |
+| `FACTURACION_MASTER_KEY` | api | 32 bytes en base64. Cifra las keys de API_SII y los secretos de integraciones. |
+| `CORS_ORIGIN` | api | URL pública de la web. |
+| `TRUST_PROXY` | api | Ver abajo. Compose usa `1` (el nginx de la web). |
+| `LIMITES_AUTH` | api | Límites de intentos de login, registro y refresco. Activos por defecto; no los apagues en producción. |
+| `WORKER_ENABLED` | api | `false` en réplicas que no deben procesar la cola. Varias réplicas con worker son seguras (SKIP LOCKED). |
+| `LOG_FORMATO` | api | `json` por defecto en producción. |
+| `DB_POOL_MAX`, `DB_STATEMENT_TIMEOUT_MS`, `DB_IDLE_TX_TIMEOUT_MS`, `DB_CONNECT_TIMEOUT_MS` | api | Pool de Postgres. Réplicas x `DB_POOL_MAX` debe quedar bajo `max_connections`. |
+
+### TRUST_PROXY
+
+Define cuántos proxies hay delante de la API para que `req.ip` sea la IP real del cliente. De eso dependen los límites
+de intentos del login (`LIMITES_AUTH`) y las IP permitidas de las llaves de integración.
+
+- Solo el nginx de la web delante: `TRUST_PROXY=1`.
+- Balanceador + nginx: `TRUST_PROXY=2`, o la lista de IP de los proxies.
+- Nunca `true` si la API es alcanzable directamente desde Internet: cualquiera podría falsear `X-Forwarded-For`.
+
+## Migraciones
+
+- `node apps/api/scripts/migrate.js` (o `npm run migrate`) con `MIGRATION_DATABASE_URL` (dueño del esquema).
+- Toma `pg_advisory_lock`: si dos instancias migran a la vez, la segunda espera y luego no encuentra pendientes.
+- Cada archivo corre en su propia transacción y se registra en `schema_migrations`. Si uno falla, se revierte solo ese
+  archivo, el proceso termina con error y la API no arranca (Compose espera `service_completed_successfully`).
+- Orden lexicográfico por nombre: `019_` < `019a_` < `019b_` < `020_`. Usa siempre tres dígitos.
+- Solo hacia adelante: no hay "down". Para revertir, una migración nueva o restaurar un respaldo.
+- La API con `DATABASE_URL` no migra al arrancar. Sin `DATABASE_URL` (PGlite, solo desarrollo) migra al iniciar con el
+  mismo candado.
+
+## Monitoreo
+
+- `GET /api/salud`: vida. Liviano (un `SELECT 1`). Lo usa el `HEALTHCHECK` del contenedor.
+- `GET /api/salud/lista`: preparación. 200 si todo está bien, 503 si no. Revisa:
+  - `baseDeDatos`: responde.
+  - `migraciones`: no hay archivos de `infra/db/migrations` sin aplicar (una imagen nueva sin migrar da 503).
+  - `worker`: si `WORKER_ENABLED` no es `false`, que haya completado un ciclo hace menos de `SALUD_WORKER_MINUTOS` (2).
+    Y que no haya más de `SALUD_MAX_ATRASADOS` (100) trabajos pendientes vencidos hace más de `SALUD_ATRASO_MINUTOS` (15).
+- Úsalo en el balanceador y en un monitor externo (cada 1 min; alerta tras 3 fallos seguidos).
+- Logs: JSON de una línea en stdout/stderr con `ts`, `nivel`, `contexto`, `mensaje` e `idPeticion`. El log de acceso
+  agrega `metodo`, `ruta` (sin query), `estado`, `ms` y `tenant`. No incluye cuerpos ni cabeceras. Los errores 500
+  devuelven `idPeticion` al cliente: búscalo en los logs. nginx reenvía `X-Request-Id` (lo genera si no viene).
+- Alertas útiles: 5xx > 1 % en 5 min, `/api/salud/lista` en 503, crecimiento de `jobs` con estado `fallido`.
+
+## Respaldos
+
+Respaldo lógico diario con `pg_dump` en formato custom, conservando 14 diarios y copiando fuera del servidor.
+
+```sh
+# /etc/cron.d/erpia-respaldo  (03:15 todos los días)
+15 3 * * * root /opt/erpia/respaldo.sh >> /var/log/erpia-respaldo.log 2>&1
+```
+
+```sh
+#!/bin/sh
+# /opt/erpia/respaldo.sh
+set -eu
+cd /opt/erpia
+archivo="erpia-$(date +%Y%m%d-%H%M).dump"
+docker compose -f infra/docker-compose.prod.yml --env-file infra/prod.env exec -T db \
+  pg_dump -U erpia_owner -d erpia -Fc -f "/respaldos/$archivo"
+# Retención local: 14 días.
+find infra/respaldos -name 'erpia-*.dump' -mtime +14 -delete
+# Copia fuera del servidor (S3, otro host, etc.). Ejemplo:
+# aws s3 cp "infra/respaldos/$archivo" s3://mi-bucket/erpia/ --storage-class STANDARD_IA
+```
+
+- `BACKUP_DIR` (por defecto `infra/respaldos`) se monta en `/respaldos` del contenedor `db`.
+- Retención sugerida fuera del servidor: 14 diarios, 8 semanales y 12 mensuales (regla del bucket).
+- Los respaldos contienen datos tributarios y personales: cífralos en reposo y restringe el acceso.
+- `FACTURACION_MASTER_KEY` no está en el respaldo y sin ella no se descifran las keys de API_SII. Guárdala aparte, en
+  un gestor de secretos.
+
+### Prueba de restauración (mensual)
+
+```sh
+docker run -d --name erpia-restauracion -e POSTGRES_PASSWORD=temporal postgres:16-alpine
+docker exec erpia-restauracion sh -c 'until pg_isready -U postgres; do sleep 1; done'
+docker exec erpia-restauracion psql -U postgres -c "CREATE ROLE erpia_app LOGIN PASSWORD 'temporal'" -c "CREATE ROLE erpia_owner LOGIN" -c "CREATE DATABASE erpia OWNER erpia_owner"
+docker cp infra/respaldos/erpia-AAAAMMDD-HHMM.dump erpia-restauracion:/tmp/r.dump
+docker exec erpia-restauracion pg_restore -U postgres -d erpia --exit-on-error /tmp/r.dump
+docker exec erpia-restauracion psql -U postgres -d erpia -c "SELECT count(*) FROM tenants" -c "SELECT max(nombre) FROM schema_migrations"
+docker rm -f erpia-restauracion
+```
+
+Anota la fecha, el tamaño del respaldo y el tiempo que tomó. Un respaldo que nunca se restauró no cuenta.
+
+## Rotación de secretos
+
+| Secreto | Cómo rotar | Efecto |
+|---|---|---|
+| `JWT_ACCESS_SECRET` | Cambiar y reiniciar la API. | Los tokens de acceso vigentes dejan de valer; el front los renueva con el refresh. |
+| `JWT_REFRESH_SECRET` | Cambiar y reiniciar. | Todas las sesiones se cierran: hay que volver a iniciar sesión. |
+| `ERPIA_APP_PASSWORD` | `ALTER ROLE erpia_app PASSWORD '...'` como `erpia_owner`, actualizar `prod.env` y `up -d api`. | Breve corte de la API mientras reinicia. |
+| `POSTGRES_PASSWORD` | `ALTER ROLE erpia_owner PASSWORD '...'` y actualizar `prod.env`. | Solo afecta al job de migración y a los respaldos. |
+| `FACTURACION_MASTER_KEY` | No se rota en caliente: hay que reconectar cada empresa con API_SII y reconfigurar sus integraciones. | Planificar una ventana. |
+
+Cambiar `POSTGRES_PASSWORD` o `ERPIA_APP_PASSWORD` en `prod.env` no cambia la clave de una base ya inicializada: hay
+que hacer el `ALTER ROLE`. Rota los secretos si una persona con acceso deja el equipo o si se filtran.

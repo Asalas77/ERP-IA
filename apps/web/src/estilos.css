@@ -1041,3 +1041,24 @@ li.inactiva,
     transition: none !important;
   }
 }
+
+/* ---------- Cuenta ---------- */
+
+/* Contraseña temporal recién generada: grande y en monoespaciada para dictarla o copiarla sin confundir letras. */
+.clave-temporal {
+  padding: 14px;
+  border: 1px dashed var(--borde, #d0d5dd);
+  border-radius: 10px;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 24px;
+  letter-spacing: 0.08em;
+  text-align: center;
+  user-select: all;
+}
+
+/* Aviso en la barra cuando hay invitaciones de otras empresas por responder. */
+.insignia.aviso-invitaciones {
+  background: #fef3c7;
+  color: #92400e;
+  text-decoration: none;
+}
