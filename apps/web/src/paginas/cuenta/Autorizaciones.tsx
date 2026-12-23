@@ -36,7 +36,7 @@ export default function Autorizaciones() {
     <div className="pagina">
       <header className="pagina-encabezado">
         <h1>Autorizaciones</h1>
-        <p className="tenue">Lo que tu equipo te pide aprobar. Cada autorización sirve para una sola operación. Para autorizar en la misma caja, crea tu PIN en <Link to="/mi-cuenta">Mi cuenta</Link>.</p>
+        <p className="tenue">Lo que tu equipo te pide aprobar. Cada autorización sirve para una sola operación. Para autorizar en la misma caja, crea tu PIN en <Link to="/mi-cuenta">Mi cuenta</Link>. Los montos que no necesitan autorización están en <Link to="/configuracion/empresa#autorizacion">Empresa</Link>.</p>
       </header>
       {error && <Aviso tipo="error">{mensajeError(error)}</Aviso>}
       <section className="tarjeta">

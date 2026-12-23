@@ -196,7 +196,7 @@ export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
   {
     grupo: 'Configuración',
     items: [
-      { a: '/configuracion/empresa', texto: 'Empresa', icono: <IconoEmpresa />, palabras: 'rut giro razon social' },
+      { a: '/configuracion/empresa', texto: 'Empresa', icono: <IconoEmpresa />, palabras: 'rut giro razon social reglas autorizacion tope descuento monto' },
       { a: '/configuracion/sucursales', texto: 'Sucursales y cajas', icono: <IconoSucursal />, palabras: 'local bodega' },
       { a: '/configuracion/monedas', texto: 'Monedas y tipos de cambio', icono: <IconoEtiqueta />, palabras: 'dolar uf euro' },
       { a: '/configuracion/facturacion', texto: 'Facturación electrónica', icono: <IconoEscudo />, permiso: 'configuracion.editar', palabras: 'certificado digital caf folios sii' },

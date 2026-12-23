@@ -34,6 +34,10 @@ export const ActualizarEmpresaSchema = z.object({
   giro: textoOpcional(80).optional(),
   rubro: z.enum(RUBROS).optional(),
   topeDescuento: z.number().min(0).max(100).optional(),
+  /** Pesos que una persona sin caja.retirar puede sacar en un turno sin autorización. 0: siempre la pide. */
+  retiroSinAutorizacion: z.number().int().min(0).max(1_000_000_000).optional(),
+  /** Pesos que una persona sin devoluciones.crear puede devolver en un día sin autorización. 0: siempre la pide. */
+  devolucionSinAutorizacion: z.number().int().min(0).max(1_000_000_000).optional(),
   formatoBalanza: z.enum(['peso', 'precio']).optional(),
 });
 export type ActualizarEmpresa = z.infer<typeof ActualizarEmpresaSchema>;

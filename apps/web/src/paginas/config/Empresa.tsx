@@ -1,5 +1,7 @@
-import { FormEvent, useState } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { FormEvent, useEffect, useState } from 'react';
+import { formatearPesos, parsearMonto } from '@erpia/dominio';
+import { useLocation } from 'react-router';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, erroresDeCampos, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo, SelectorRubro } from '../../componentes/Campos';
@@ -87,6 +89,63 @@ function FormularioEmpresa({ empresa, editable }: { empresa: Empresa; editable: 
           <p className="tenue chico">Solo quien puede editar la configuración cambia estos datos.</p>
         )}
       </form>
+
+      <ReglasAutorizacion empresa={empresa} editable={editable} />
     </div>
+  );
+}
+
+const texto = (n: number) => (n ? formatearPesos(n) : '0');
+
+/** Hasta dónde llega quien no tiene el permiso, antes de pedir el PIN de un encargado. */
+function ReglasAutorizacion({ empresa, editable }: { empresa: Empresa; editable: boolean }) {
+  const qc = useQueryClient();
+  const { hash } = useLocation();
+  const [f, setF] = useState({
+    tope: String(empresa.topeDescuento).replace('.', ','), retiro: texto(empresa.retiroSinAutorizacion), devolucion: texto(empresa.devolucionSinAutorizacion),
+  });
+  const [errores, setErrores] = useState<Record<string, string>>({});
+  const guardar = useMutation({
+    mutationFn: async (cambios: Pick<Empresa, 'topeDescuento' | 'retiroSinAutorizacion' | 'devolucionSinAutorizacion'>) => api.patch('/empresa', cambios),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['yo'] }),
+  });
+  useEffect(() => {
+    if (hash === '#autorizacion') document.getElementById('autorizacion')?.scrollIntoView();
+  }, [hash]);
+
+  const enviar = (e: FormEvent) => {
+    e.preventDefault();
+    guardar.reset();
+    const tope = Number(f.tope.trim().replace(',', '.'));
+    const retiro = parsearMonto(f.retiro);
+    const devolucion = parsearMonto(f.devolucion);
+    const monto = (n: number | null) => (n === null || n < 0 ? 'Escribe un monto en pesos, por ejemplo 20.000' : '');
+    const fallas = {
+      tope: f.tope.trim() === '' || !(tope >= 0 && tope <= 100) ? 'Entre 0 y 100' : '', retiro: monto(retiro), devolucion: monto(devolucion),
+    };
+    setErrores(fallas);
+    if (Object.values(fallas).some(Boolean)) return;
+    guardar.mutate({ topeDescuento: tope, retiroSinAutorizacion: retiro!, devolucionSinAutorizacion: devolucion! });
+  };
+
+  return (
+    <form className="tarjeta" id="autorizacion" onSubmit={enviar}>
+      <h2>Reglas de autorización</h2>
+      <p className="tenue">Hasta aquí llega quien no tiene el permiso en su rol. Si lo pasa, un encargado debe autorizarlo con su PIN o desde su sesión.</p>
+      <fieldset disabled={!editable} className="sin-borde">
+        <div className="rejilla-2">
+          <Campo etiqueta="Descuento máximo (%)" inputMode="decimal" required valor={f.tope} alCambiar={(tope) => setF({ ...f, tope })} error={errores.tope} ayuda="Por línea de venta." />
+          <Campo etiqueta="Retiros de caja sin autorización ($)" inputMode="numeric" required valor={f.retiro} alCambiar={(retiro) => setF({ ...f, retiro })} error={errores.retiro} ayuda="Suma de cada persona en el turno. Con 0, siempre se pide." />
+          <Campo etiqueta="Devoluciones sin autorización ($)" inputMode="numeric" required valor={f.devolucion} alCambiar={(devolucion) => setF({ ...f, devolucion })} error={errores.devolucion} ayuda="Suma de cada persona en el día. Con 0, siempre se pide." />
+        </div>
+      </fieldset>
+      {guardar.isSuccess && <Aviso tipo="exito">Reglas guardadas</Aviso>}
+      {guardar.error && <Aviso tipo="error">{mensajeError(guardar.error)}</Aviso>}
+      {editable && (
+        <div className="acciones">
+          <button className="boton primario" disabled={guardar.isPending}>{guardar.isPending ? 'Guardando…' : 'Guardar reglas'}</button>
+        </div>
+      )}
+    </form>
   );
 }

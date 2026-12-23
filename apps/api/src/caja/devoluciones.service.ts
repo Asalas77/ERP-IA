@@ -3,7 +3,7 @@ import { calcularTotales, descuentoDevuelto, redondearEfectivo, unidadAdmiteDeci
 import { z } from 'zod';
 import { exigirPermiso } from '../autorizaciones/exigir';
 import { AuditoriaService } from '../auditoria/auditoria.service';
-import { DbService } from '../comun/db.service';
+import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { contabilizar } from '../contabilidad/automaticos';
 import { FacturacionService } from '../facturacion/facturacion.service';
@@ -29,6 +29,17 @@ export const DevolucionSchema = z.object({
 /** Quien vende puede buscar la venta y armar la devolución; registrarla exige devoluciones.crear o la autorización de alguien que lo tenga. */
 function exigirAcceso(s: Sesion) {
   if (!tienePermiso(s, 'devoluciones.crear') && !tienePermiso(s, 'ventas.crear')) throw new ForbiddenException('No tienes permiso para esto (devoluciones.crear)');
+}
+
+/** Lo que esta persona devolvió hoy sin autorización. El candado evita que dos devoluciones a la vez usen el mismo monto libre. */
+async function devueltoHoy(q: Q, s: Sesion): Promise<number> {
+  await q(`SELECT pg_advisory_xact_lock(hashtext('devoluciones:' || $1::text || ':' || $2::text))`, [s.tenantId, s.usuarioId]);
+  const [r] = await q<{ total: string }>(
+    `SELECT COALESCE(sum(total), 0) AS total FROM devoluciones
+      WHERE usuario_id = $1 AND autorizado_por IS NULL AND creada_en >= date_trunc('day', now() AT TIME ZONE 'America/Santiago') AT TIME ZONE 'America/Santiago'`,
+    [s.usuarioId],
+  );
+  return Number(r.total);
 }
 
 /**
@@ -104,7 +115,11 @@ export class DevolucionesService {
         const saldo = Number(venta.saldo) - aplicadoSaldo;
         await q(`UPDATE ventas SET saldo = $2::bigint, estado_cobro = CASE WHEN $2::bigint = 0 THEN 'pagada' ELSE estado_cobro END WHERE id = $1`, [ventaId, saldo]);
       }
-      const autorizadoPor = await exigirPermiso(q, s, 'devoluciones.crear', { valor: totales.total, referencia: d.id, mensaje: 'Una devolución debe autorizarla un encargado' });
+      const [regla] = await q<{ limite: string }>(`SELECT devolucion_sin_autorizacion AS limite FROM tenants WHERE id = $1`, [s.tenantId]);
+      const autorizadoPor = await exigirPermiso(q, s, 'devoluciones.crear', {
+        valor: totales.total, referencia: d.id, mensaje: 'Este monto a devolver debe autorizarlo un encargado',
+        libre: { limite: Number(regla.limite), por: 'en el día', usado: () => devueltoHoy(q, s) },
+      });
       const devuelto = totales.total - aplicadoSaldo;
 
       let turnoId: string | null = null;
@@ -117,9 +132,9 @@ export class DevolucionesService {
       }
 
       await q(
-        `INSERT INTO devoluciones (id, tenant_id, venta_id, cliente_id, codigo_referencia, motivo, total, reingresa_stock, medio, turno_id, usuario_id, aplicado_saldo)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
-        [d.id, s.tenantId, ventaId, clienteId, codigoReferencia, d.motivo, totales.total, d.reingresaStock, d.medio, turnoId, s.usuarioId, aplicadoSaldo],
+        `INSERT INTO devoluciones (id, tenant_id, venta_id, cliente_id, codigo_referencia, motivo, total, reingresa_stock, medio, turno_id, usuario_id, aplicado_saldo, autorizado_por)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
+        [d.id, s.tenantId, ventaId, clienteId, codigoReferencia, d.motivo, totales.total, d.reingresaStock, d.medio, turnoId, s.usuarioId, aplicadoSaldo, autorizadoPor],
       );
       if (d.reingresaStock) {
         // Todos los productos que reingresan (y los insumos de sus recetas), bloqueados juntos en orden de id.

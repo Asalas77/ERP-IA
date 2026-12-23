@@ -19,6 +19,8 @@ interface FilaEmpresa {
   ambiente_sii: string;
   estado: string;
   tope_descuento: string;
+  retiro_sin_autorizacion: string;
+  devolucion_sin_autorizacion: string;
   formato_balanza: string;
   facturacion_activa: boolean;
   creado_en: Date;
@@ -35,6 +37,8 @@ function aRespuesta(f: FilaEmpresa) {
     ambienteSii: f.ambiente_sii,
     estado: f.estado,
     topeDescuento: Number(f.tope_descuento),
+    retiroSinAutorizacion: Number(f.retiro_sin_autorizacion),
+    devolucionSinAutorizacion: Number(f.devolucion_sin_autorizacion),
     formatoBalanza: f.formato_balanza,
     facturacionActiva: f.facturacion_activa,
     creadoEn: f.creado_en,
@@ -139,7 +143,9 @@ export class EmpresasService {
             giro = CASE WHEN $5::boolean THEN $6 ELSE giro END,
             rubro = COALESCE($7, rubro),
             tope_descuento = COALESCE($8, tope_descuento),
-            formato_balanza = COALESCE($9, formato_balanza)
+            formato_balanza = COALESCE($9, formato_balanza),
+            retiro_sin_autorizacion = COALESCE($10, retiro_sin_autorizacion),
+            devolucion_sin_autorizacion = COALESCE($11, devolucion_sin_autorizacion)
           WHERE id = $1 RETURNING *`,
         [
           s.tenantId,
@@ -151,6 +157,8 @@ export class EmpresasService {
           datos.rubro ?? null,
           datos.topeDescuento ?? null,
           datos.formatoBalanza ?? null,
+          datos.retiroSinAutorizacion ?? null,
+          datos.devolucionSinAutorizacion ?? null,
         ],
       );
       const cambios = this.auditoria.diferencias(aRespuesta(antes), {
@@ -159,6 +167,8 @@ export class EmpresasService {
         giro: datos.giro,
         rubro: datos.rubro,
         topeDescuento: datos.topeDescuento,
+        retiroSinAutorizacion: datos.retiroSinAutorizacion,
+        devolucionSinAutorizacion: datos.devolucionSinAutorizacion,
         formatoBalanza: datos.formatoBalanza,
       });
       if (Object.keys(cambios).length) {

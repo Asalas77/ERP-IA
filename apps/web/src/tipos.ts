@@ -10,6 +10,9 @@ export interface Empresa {
   rubro: Rubro;
   ambienteSii: 'certificacion' | 'produccion';
   estado: 'puesta_en_marcha' | 'activa' | 'suspendida';
+  topeDescuento: number;
+  retiroSinAutorizacion: number;
+  devolucionSinAutorizacion: number;
   facturacionActiva: boolean;
   creadoEn: string;
 }

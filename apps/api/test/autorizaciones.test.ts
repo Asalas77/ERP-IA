@@ -151,6 +151,34 @@ describe('PIN del encargado y autorizaciones', () => {
     expect((await conPin('caja.retirar', 1000, turnoId, '7391')).estado).toBe(400);
   });
 
+  it('reglas por monto: bajo el límite no se pide; la suma cuenta, lo autorizado no, y en cero siempre se pide', async () => {
+    expect((await llamar('PATCH', '/empresa', cajero, { retiroSinAutorizacion: 999 })).estado).toBe(403);
+    const r = await llamar('PATCH', '/empresa', dueno, { retiroSinAutorizacion: 10_000, devolucionSinAutorizacion: 1500 });
+    expect(r.cuerpo).toMatchObject({ retiroSinAutorizacion: 10_000, devolucionSinAutorizacion: 1500, topeDescuento: 10 });
+    await llamar('PUT', '/autorizaciones/pin', encargado, { clave: CLAVE, pin: PIN });
+
+    // Los retiros de las pruebas anteriores fueron autorizados: no descuentan.
+    const retirar = (monto: number, a?: string) => llamar('POST', `/turnos/${turnoId}/movimientos`, cajero, { tipo: 'retiro', monto, motivo: 'Sencillo' }, a);
+    expect((await retirar(4000)).estado).toBe(201);
+    const pasa = await retirar(6001);
+    expect(pasa).toMatchObject({ estado: 403, cuerpo: { codigo: 'requiere_autorizacion', valor: 6001 } });
+    expect(pasa.cuerpo.mensaje).toContain('$10.000 en el turno');
+    expect((await retirar(6001, (await conPin('caja.retirar', 6001, turnoId)).cuerpo.id)).estado).toBe(201);
+    // Dos a la vez por lo que queda: solo entra uno.
+    expect((await Promise.all([retirar(6000), retirar(6000)])).map((x) => x.estado).sort()).toEqual([201, 403]);
+
+    const v = await llamar('POST', '/ventas', cajero, venta(0, randomUUID(), 1));
+    const w = await llamar('POST', '/ventas', cajero, venta(0, randomUUID(), 1));
+    const devolver = (id: string) =>
+      llamar('POST', `/ventas/${id}/devoluciones`, cajero, { id: randomUUID(), lineas: [{ linea: 1, cantidad: 1 }], motivo: 'Producto dañado', medio: 'debito', reingresaStock: false });
+    // Cada una cabe, las dos no: ni partiéndolas en ventas distintas ni a la vez.
+    expect((await Promise.all([devolver(v.cuerpo.id), devolver(w.cuerpo.id)])).map((x) => x.estado).sort()).toEqual([201, 403]);
+
+    await llamar('PATCH', '/empresa', dueno, { retiroSinAutorizacion: 0 });
+    expect((await retirar(1)).estado).toBe(403);
+    expect((await llamar('PATCH', '/empresa', dueno, { retiroSinAutorizacion: -1 })).estado).toBe(400);
+  });
+
   it('aislamiento: otra empresa no ve ni usa las solicitudes', async () => {
     const id = (await llamar('POST', '/autorizaciones', cajero, { permiso: 'caja.retirar', valor: 10, referencia: turnoId })).cuerpo.id;
     const otra = (await registrarEmpresa(ctx, { razonSocial: 'Vecina SpA', rubro: 'minimarket' })).tokens.accessToken;

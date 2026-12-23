@@ -101,7 +101,7 @@ function Autorizar({ pedido, alTerminar }: { pedido: PedidoAutorizacion; alTermi
         <p className="tenue">Cargando…</p>
       ) : (
         <form className="formulario" onSubmit={enviar} autoComplete="off">
-          <p><strong>{pedido.detalle}</strong></p>
+          <p><strong>{pedido.detalle}</strong><br /><span className="tenue chico">{pedido.mensaje}</span></p>
           {conPin.length > 0 ? (
             <>
               <label className="campo">

@@ -137,13 +137,28 @@ export class TurnosService {
       const turno = await this.turnoAbierto(q, turnoId);
       let autorizadoPor: string | null = null;
       if (d.tipo === 'retiro') {
-        autorizadoPor = await exigirPermiso(q, s, 'caja.retirar', { valor: d.monto, referencia: turnoId, mensaje: 'Un retiro de caja debe autorizarlo un encargado' });
+        const [regla] = await q<{ limite: string }>(`SELECT retiro_sin_autorizacion AS limite FROM tenants WHERE id = $1`, [s.tenantId]);
+        autorizadoPor = await exigirPermiso(q, s, 'caja.retirar', {
+          valor: d.monto, referencia: turnoId, mensaje: 'Este retiro debe autorizarlo un encargado',
+          // El turno está bloqueado: dos retiros a la vez no pueden usar el mismo monto libre.
+          libre: {
+            limite: Number(regla.limite), por: 'en el turno',
+            usado: async () => {
+              const [r] = await q<{ total: string }>(
+                `SELECT COALESCE(sum(monto), 0) AS total FROM movimientos_caja
+                  WHERE turno_id = $1 AND usuario_id = $2 AND tipo = 'retiro' AND devolucion_id IS NULL AND autorizado_por IS NULL`,
+                [turnoId, s.usuarioId],
+              );
+              return Number(r.total);
+            },
+          },
+        });
         const { esperado } = await calcularEsperado(q, turno);
         if (d.monto > esperado.efectivo) throw new BadRequestException('No hay tanto efectivo en la caja');
       }
       const [movimiento] = await q<{ id: string }>(
-        `INSERT INTO movimientos_caja (tenant_id, turno_id, tipo, monto, motivo, usuario_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-        [s.tenantId, turnoId, d.tipo, d.monto, d.motivo, s.usuarioId],
+        `INSERT INTO movimientos_caja (tenant_id, turno_id, tipo, monto, motivo, usuario_id, autorizado_por) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+        [s.tenantId, turnoId, d.tipo, d.monto, d.motivo, s.usuarioId, autorizadoPor],
       );
       await contabilizar(q, s.tenantId, { tipo: 'movimiento_caja', id: String(movimiento.id) }, s.usuarioId);
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'turno', entidadId: turnoId, accion: d.tipo, cambios: { ...d, ...(autorizadoPor ? { autorizadoPor } : {}) }, ip: s.ip });
