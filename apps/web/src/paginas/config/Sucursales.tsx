@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, erroresDeCampos, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
+import { useConfirmar } from '../../componentes/Confirmar';
 import { IconoMas } from '../../componentes/Iconos';
 import { MODOS_POS, plural } from '../../formato';
 import type { Caja, ModoPos, Sucursal } from '../../tipos';
@@ -149,8 +150,22 @@ function TarjetaSucursal({ sucursal, editable }: { sucursal: Sucursal; editable:
 
 function FilaCaja({ caja, editable }: { caja: Caja; editable: boolean }) {
   const qc = useQueryClient();
+  const { yo } = useAuth();
+  const { confirmar } = useConfirmar();
   const [error, setError] = useState('');
-  const actualizar = async (cambios: Partial<Pick<Caja, 'modoPos' | 'activa'>>) => {
+  // Emitiendo boletas, sin conexión no hay folio que entregar; en restaurante, la comanda pasa por el servidor.
+  const puedeSinConexion = !yo?.empresa.facturacionActiva && caja.modoPos !== 'restaurante';
+  const cambiarSinConexion = async () => {
+    if (caja.sinConexion) return actualizar({ sinConexion: false });
+    const detalle = (
+      <>
+        Si se corta internet, esta caja sigue cobrando boletas con los precios que ya tiene y sube las ventas al volver. Mientras no suben, están solo en ese equipo: si se pierde o se
+        borran los datos del navegador, se pierden. El turno se abre y se cierra con conexión. Cuando empieces a emitir boletas electrónicas, se desactiva solo.
+      </>
+    );
+    if (await confirmar({ titulo: `¿Vender sin conexión en ${caja.nombre}?`, detalle, accion: 'Activar' })) await actualizar({ sinConexion: true });
+  };
+  const actualizar = async (cambios: Partial<Pick<Caja, 'modoPos' | 'activa' | 'sinConexion'>>) => {
     setError('');
     try {
       await api.patch(`/cajas/${caja.id}`, cambios);
@@ -170,6 +185,10 @@ function FilaCaja({ caja, editable }: { caja: Caja; editable: boolean }) {
           </option>
         ))}
       </select>
+      {caja.sinConexion && <span className="insignia exito">Vende sin conexión</span>}
+      {editable && (caja.sinConexion || puedeSinConexion) && (
+        <button className="boton fantasma chico" onClick={cambiarSinConexion}>{caja.sinConexion ? 'Quitar venta sin conexión' : 'Permitir vender sin conexión'}</button>
+      )}
       {editable ? (
         <button className="boton fantasma chico" onClick={() => actualizar({ activa: !caja.activa })}>
           {caja.activa ? 'Desactivar' : 'Activar'}

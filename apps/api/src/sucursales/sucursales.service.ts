@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService } from '../comun/db.service';
@@ -33,6 +33,8 @@ export const CajaSchema = z.object({ nombre: z.string().trim().min(1).max(40), m
 export const ActualizarCajaSchema = z.object({
   nombre: z.string().trim().min(1).max(40).optional(),
   modoPos: z.enum(MODOS_POS).optional(),
+  /** Seguir vendiendo si se corta internet; las ventas suben al volver. */
+  sinConexion: z.boolean().optional(),
   activa: z.boolean().optional(),
 });
 
@@ -51,12 +53,13 @@ interface FilaCaja {
   nombre: string;
   modo_pos: string;
   activa: boolean;
+  sin_conexion: boolean;
 }
 
 const aSucursal = (f: FilaSucursal) => ({
   id: f.id, nombre: f.nombre, direccion: f.direccion, comuna: f.comuna, codigoSii: f.codigo_sii, listaPrecioId: f.lista_precio_id, activa: f.activa,
 });
-const aCaja = (f: FilaCaja) => ({ id: f.id, sucursalId: f.sucursal_id, nombre: f.nombre, modoPos: f.modo_pos, activa: f.activa });
+const aCaja = (f: FilaCaja) => ({ id: f.id, sucursalId: f.sucursal_id, nombre: f.nombre, modoPos: f.modo_pos, activa: f.activa, sinConexion: f.sin_conexion });
 
 /** Construye un UPDATE solo con los campos presentes. Las columnas vienen del código, nunca del cliente. */
 function setParcial(columnas: Record<string, unknown>) {
@@ -136,7 +139,12 @@ export class SucursalesService {
     return this.db.tx(s.tenantId, async (q) => {
       const [antes] = await q<FilaCaja>(`SELECT * FROM cajas WHERE id = $1 FOR UPDATE`, [id]);
       if (!antes) throw new NotFoundException('La caja no existe');
-      const { sql, valores } = setParcial({ nombre: datos.nombre, modo_pos: datos.modoPos, activa: datos.activa });
+      if (datos.sinConexion ?? antes.sin_conexion) {
+        if ((datos.modoPos ?? antes.modo_pos) === 'restaurante') throw new BadRequestException('Una caja de restaurante todavía no puede vender sin conexión: las comandas pasan por el servidor');
+        const [t] = await q<{ facturacion_activa: boolean }>(`SELECT facturacion_activa FROM tenants WHERE id = $1`, [s.tenantId]);
+        if (t.facturacion_activa) throw new BadRequestException('Tu empresa emite boletas electrónicas y sin conexión todavía no se pueden entregar con folio');
+      }
+      const { sql, valores } = setParcial({ nombre: datos.nombre, modo_pos: datos.modoPos, activa: datos.activa, sin_conexion: datos.sinConexion });
       const [despues] = sql ? await q<FilaCaja>(`UPDATE cajas SET ${sql} WHERE id = $1 RETURNING *`, [id, ...valores]) : [antes];
       const cambios = this.auditoria.diferencias(aCaja(antes), datos);
       if (Object.keys(cambios).length) {

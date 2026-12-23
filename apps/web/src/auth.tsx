@@ -2,6 +2,8 @@ import { createContext, ReactNode, useContext, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, revocarSesion, Tokens, tokens } from './api';
 import { olvidarRecientes } from './componentes/persistente';
+import { olvidarCopias } from './sin-conexion/almacen';
+import { conCopia } from './sin-conexion/red';
 import type { Rubro, Yo } from './tipos';
 
 export interface DatosEmpresa {
@@ -38,13 +40,14 @@ export function ProveedorAuth({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
   // Contador de sesión: al cambiar, se descartan los datos de la sesión anterior y se vuelve a pedir /auth/yo.
   const [sesion, setSesion] = useState(tokens.acceso ? 1 : 0);
-  const pedirYo = async () => (await api.get<Yo>('/auth/yo')).data;
+  const pedirYo = () => conCopia('yo', async (timeout) => (await api.get<Yo>('/auth/yo', { timeout })).data);
   const { data: yo, isLoading } = useQuery({
     queryKey: ['yo', sesion],
     queryFn: pedirYo,
     enabled: sesion > 0,
     retry: false,
     staleTime: 60_000,
+    networkMode: 'always',
   });
 
   const nuevaSesion = async (t: Tokens) => {
@@ -78,13 +81,14 @@ export function ProveedorAuth({ children }: { children: ReactNode }) {
       tokens.borrar();
       olvidarRecientes();
       qc.clear();
-      window.location.assign('/login');
+      void olvidarCopias().finally(() => window.location.assign('/login'));
     },
     async cerrarTodasLasSesiones() {
       await api.post('/auth/cerrar-sesiones');
       tokens.borrar();
       olvidarRecientes();
       qc.clear();
+      await olvidarCopias();
       window.location.assign('/login');
     },
     async cambiarClave(actual, nueva) {

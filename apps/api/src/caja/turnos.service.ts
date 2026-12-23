@@ -76,8 +76,8 @@ export class TurnosService {
   /** La caja y su turno abierto. En el cierre ciego, el cajero no ve cuánto efectivo espera el sistema. */
   actual(s: Sesion, cajaId: string) {
     return this.db.tx(s.tenantId, async (q) => {
-      const [caja] = await q<{ id: string; nombre: string; modo_pos: string; activa: boolean; sucursal_id: string; sucursal: string }>(
-        `SELECT c.id, c.nombre, c.modo_pos, c.activa, c.sucursal_id, su.nombre AS sucursal
+      const [caja] = await q<{ id: string; nombre: string; modo_pos: string; activa: boolean; sin_conexion: boolean; sucursal_id: string; sucursal: string }>(
+        `SELECT c.id, c.nombre, c.modo_pos, c.activa, c.sin_conexion, c.sucursal_id, su.nombre AS sucursal
            FROM cajas c JOIN sucursales su ON su.id = c.sucursal_id WHERE c.id = $1`,
         [cajaId],
       );
@@ -106,7 +106,7 @@ export class TurnosService {
         };
       }
       return {
-        caja: { id: caja.id, nombre: caja.nombre, modoPos: caja.modo_pos, activa: caja.activa, sucursal: { id: caja.sucursal_id, nombre: caja.sucursal } },
+        caja: { id: caja.id, nombre: caja.nombre, modoPos: caja.modo_pos, activa: caja.activa, sinConexion: caja.sin_conexion, sucursal: { id: caja.sucursal_id, nombre: caja.sucursal } },
         configuracion: { topeDescuento: Number(empresa.tope_descuento), formatoBalanza: empresa.formato_balanza },
         turno: resumen,
       };

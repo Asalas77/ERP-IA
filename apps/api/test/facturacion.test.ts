@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { calcularCobro, calcularTotales } from '@erpia/dominio';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { hoyEnChile } from '../src/comun/fechas';
 import { FacturacionService } from '../src/facturacion/facturacion.service';
 import { crearApiSiiFalsa } from './api-sii-falsa';
 import { Contexto, crearContexto, invitar, registrarEmpresa } from './harness';
@@ -101,7 +102,7 @@ describe('facturación electrónica con API_SII', () => {
     const enviado = falsa.documentos.at(-1)!;
     expect(enviado.idempotencia).toBe(`erpia:${tenantId}:${r.cuerpo.documento.id}`);
     expect(enviado.cuerpo).toMatchObject({
-      idDoc: { tipoDte: 39, indServicio: 3 },
+      idDoc: { tipoDte: 39, indServicio: 3, fechaEmision: hoyEnChile() },
       detalle: [
         { nombre: 'Martillo carpintero', cantidad: 2, precioUnitario: 8990, descuentoPorcentaje: 5, unidad: 'UN' },
         { nombre: 'Cable eléctrico 2,5 mm', cantidad: 3.5, precioUnitario: 990, unidad: 'MT' },
@@ -180,7 +181,7 @@ describe('facturación electrónica con API_SII', () => {
     expect(parcial.estado).toBe(201);
     expect(parcial.cuerpo).toMatchObject({ codigoReferencia: 3, documento: { tipoDte: 61, folio: 1, estado: 'emitido' } });
     const nota = falsa.documentos.at(-1)!.cuerpo;
-    expect(nota.referencias).toEqual([{ tipoDocRef: '39', folioRef: boleta.folio, fechaRef: '2026-12-01', codRef: 3, razonRef: 'Producto fallado' }]);
+    expect(nota.referencias).toEqual([{ tipoDocRef: '39', folioRef: boleta.folio, fechaRef: hoyEnChile(), codRef: 3, razonRef: 'Producto fallado' }]);
     expect(nota.receptor).toMatchObject({ rut: '12345678-5', razonSocial: 'Cliente de Mesón' });
     expect(parcial.cuerpo.total).toBe(calcularTotales([{ cantidad: 1, precioUnitario: 8990 }], 'factura').total);
     expect((await ctx.http('GET', `/productos/${productos['Martillo carpintero'].id}`, { token: t })).cuerpo.stock).toBe(stockAntes + 1);
@@ -249,6 +250,30 @@ describe('facturación electrónica con API_SII', () => {
       falla.mockRestore();
       await ctx.db.pg.query(`UPDATE tenants SET facturacion_activa = true WHERE id = $1`, [tenantId]);
     }
+  });
+
+  it('una boleta que se emite otro día lleva la fecha de la venta, y al conectar las cajas dejan de vender sin conexión', async () => {
+    const turno = (await ctx.http('GET', `/cajas/${cajaId}/turno`, { token: t })).cuerpo.turno;
+    const ayer = new Date(Date.now() - 24 * 3_600_000);
+    await ctx.db.pg.query(`UPDATE turnos_caja SET abierto_en = $2 WHERE id = $1`, [turno.id, new Date(ayer.getTime() - 3_600_000)]);
+    const yo = (await ctx.http('GET', '/auth/yo', { token: t })).cuerpo.usuario.id;
+    const p = productos['Martillo carpintero'];
+    const { efectivoACobrar } = calcularCobro(p.precio, 0);
+    const id = randomUUID();
+    const r = await ctx.http('POST', '/ventas/sin-conexion', {
+      token: t,
+      cuerpo: {
+        id, cajaId, turnoId: turno.id, vendedorId: yo, ocurridaEn: ayer.toISOString(), total: p.precio, pagos: [{ medio: 'efectivo', monto: efectivoACobrar }],
+        lineas: [{ productoId: p.id, descripcion: 'Martillo carpintero', cantidad: 1, precio: p.precio, precioBase: p.precio, exento: false }],
+      },
+    });
+    expect(r.estado, JSON.stringify(r.cuerpo)).toBe(200);
+    expect(falsa.documentos.at(-1)!.cuerpo.idDoc.fechaEmision).toBe(ayer.toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' }));
+    // Una empresa que ya emite boletas no puede activarlo.
+    expect((await ctx.http('PATCH', `/cajas/${cajaId}`, { token: t, cuerpo: { sinConexion: true } })).cuerpo.mensaje).toMatch(/boletas electrónicas/);
+    await ctx.db.pg.query(`UPDATE cajas SET sin_conexion = true WHERE id = $1`, [cajaId]);
+    expect((await ctx.http('POST', '/facturacion/conectar', { token: t })).estado).toBe(200);
+    expect((await ctx.http('GET', `/cajas/${cajaId}/turno`, { token: t })).cuerpo.caja.sinConexion).toBe(false);
   });
 
   it('el seguimiento rota: con más de 200 documentos en curso, todos se van consultando', async () => {

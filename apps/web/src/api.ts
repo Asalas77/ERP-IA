@@ -25,6 +25,16 @@ export const tokens = {
   },
 };
 
+/** De quién es la sesión, según su token: otra pestaña puede haber cambiado de empresa. */
+export function sesionDelToken(): { usuarioId: string; empresaId: string } | null {
+  try {
+    const datos = JSON.parse(atob(tokens.acceso!.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    return { usuarioId: datos.sub, empresaId: datos.tid };
+  } catch {
+    return null;
+  }
+}
+
 export const api = axios.create({ baseURL: '/api' });
 
 api.interceptors.request.use((cfg) => {

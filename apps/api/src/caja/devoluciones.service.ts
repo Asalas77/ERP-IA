@@ -197,11 +197,15 @@ export class DevolucionesService {
     });
   }
 
-  /** Venta por número, con lo ya devuelto por línea, para armar la devolución. */
-  async ventaPorNumero(s: Sesion, numero: number) {
+  /** Venta por número (o por la referencia SC-… de un comprobante sin conexión), con lo ya devuelto por línea, para armar la devolución. */
+  async ventaPorNumero(s: Sesion, numero: number | string) {
     exigirAcceso(s);
-    const [v] = await this.db.tx(s.tenantId, (q) => q<{ id: string }>(`SELECT id FROM ventas WHERE numero = $1`, [numero]));
-    if (!v) throw new NotFoundException(`No existe la venta N° ${numero}`);
+    const [v] = await this.db.tx(s.tenantId, (q) => 
+      typeof numero === 'number'
+        ? q<{ id: string }>(`SELECT id FROM ventas WHERE numero = $1`, [numero])
+        : q<{ id: string }>(`SELECT venta_id AS id FROM ventas_sin_conexion WHERE venta_id::text LIKE $1 ORDER BY recibida_en DESC LIMIT 1`, [`${numero.slice(3).toLowerCase()}-%`]),
+    );
+    if (!v) throw new NotFoundException(typeof numero === 'number' ? `No existe la venta N° ${numero}` : `No existe la venta ${numero}: puede que su caja todavía no la suba`);
     return this.ventas.obtener(s, v.id);
   }
 }

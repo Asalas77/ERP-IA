@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { ContextoPrecios } from '@erpia/dominio';
 import { api } from '../../api';
 import type { Producto } from '../../tipos';
+import { conCopia } from '../../sin-conexion/red';
 import { desfaseReloj, momentoCorregido } from './precios';
 
 const CINCO_MINUTOS = 5 * 60_000;
@@ -16,15 +17,18 @@ const quitarTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').t
 export function useCatalogoPos(sucursalId: string) {
   const consulta = useQuery({
     queryKey: ['pos-catalogo', sucursalId],
-    queryFn: async () => {
-      const todos: Producto[] = [];
-      for (let desde = 0; ; desde += 200) {
-        const { data } = await api.get<{ datos: Producto[]; total: number }>('/productos', { params: { limite: 200, desde, sucursalId } });
-        todos.push(...data.datos);
-        if (todos.length >= data.total || data.datos.length === 0) break;
-      }
-      return todos;
-    },
+    queryFn: () =>
+      conCopia(`catalogo:${sucursalId}`, async (timeout) => {
+        const todos: Producto[] = [];
+        for (let desde = 0; ; desde += 200) {
+          const { data } = await api.get<{ datos: Producto[]; total: number }>('/productos', { params: { limite: 200, desde, sucursalId }, timeout });
+          // El punto de venta no usa el costo: así tampoco queda en la copia del equipo.
+          todos.push(...data.datos.map(({ costoPromedio: _costo, ...p }) => p));
+          if (todos.length >= data.total || data.datos.length === 0) break;
+        }
+        return todos;
+      }, 20_000),
+    networkMode: 'always',
     staleTime: CINCO_MINUTOS,
     refetchInterval: CINCO_MINUTOS,
   });
@@ -67,10 +71,12 @@ export function useCatalogoPos(sucursalId: string) {
 export function usePreciosPos(sucursalId: string, clienteId: string | null) {
   const consulta = useQuery({
     queryKey: ['precios', 'vigentes', sucursalId, clienteId],
-    queryFn: async () => {
-      const { data } = await api.get<{ contexto: ContextoPrecios; ahora: string }>('/precios/vigentes', { params: { sucursalId, ...(clienteId ? { clienteId } : {}) } });
-      return { contexto: data.contexto, desfase: desfaseReloj(data.ahora, Date.now()) };
-    },
+    queryFn: () =>
+      conCopia(`precios:${sucursalId}:${clienteId ?? ''}`, async (timeout) => {
+        const { data } = await api.get<{ contexto: ContextoPrecios; ahora: string }>('/precios/vigentes', { params: { sucursalId, ...(clienteId ? { clienteId } : {}) }, timeout });
+        return { contexto: data.contexto, desfase: desfaseReloj(data.ahora, Date.now()) };
+      }),
+    networkMode: 'always',
     staleTime: CINCO_MINUTOS,
     refetchInterval: CINCO_MINUTOS,
     placeholderData: keepPreviousData,
@@ -87,6 +93,8 @@ export function usePreciosPos(sucursalId: string, clienteId: string | null) {
   const contexto = useMemo(() => data && { ...data.contexto, momento: { fecha, hora } }, [data, fecha, hora]);
   return {
     contexto,
+    /** La hora del servidor, aunque ahora no conteste. */
+    ahora: () => new Date(Date.now() + (data?.desfase ?? 0)),
     /** Los precios son los de este cliente. Mientras cargan se ven los del anterior, y con esos no se cobra. */
     listos: !!data && !consulta.isPlaceholderData,
     error: data ? null : consulta.error,

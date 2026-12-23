@@ -365,7 +365,7 @@ En paralelo a los hitos 0 a 2, API_SII debe completar su certificación ante el 
 |---|---|
 | API_SII todavía no está probada contra el SII real | Certificarla en paralelo a los hitos 0 a 2, con una empresa propia o con la del primer piloto |
 | Cada RUT debe certificarse (el riesgo R-09 de API_SII estima de 4 a 8 semanas), lo que choca con "vender desde el primer día" | Modo práctica y acompañamiento en la puesta en marcha. Verificar con el SII si inscribir API_SII como software de mercado simplifica la certificación de cada cliente |
-| Sin internet o sin API_SII, el local no puede emitir | Ambos servicios en la misma nube y con monitoreo, más reintentos. El POS sin conexión es la primera prioridad de la fase 2 |
+| Sin internet o sin API_SII, el local no puede emitir | Ambos servicios en la misma nube y con monitoreo, más reintentos. El POS ya vende sin conexión en empresas que no emiten boletas; con folio, falta la etapa 2 de [diseno-caja-sin-conexion.md](diseno-caja-sin-conexion.md) |
 | Cuatro rubros a la vez | Un solo núcleo, presets y modos de POS. Las mesas del restaurante pasan a la fase 2 |
 | Normativa que cambia (ILA, propinas y la Ley 21.719 de datos personales, vigente desde el 1 de diciembre de 2026) | Parámetros en tablas, revisión con un contador y consentimiento para los datos de los clientes |
 | Hardware muy variado | Una lista corta de impresoras, lectores y cajones probados para los pilotos |

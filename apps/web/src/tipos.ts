@@ -34,6 +34,8 @@ export interface Caja {
   nombre: string;
   modoPos: ModoPos;
   activa: boolean;
+  /** Sigue vendiendo si se corta internet. */
+  sinConexion: boolean;
 }
 
 export interface Sucursal {

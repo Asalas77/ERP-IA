@@ -106,8 +106,8 @@ export default function Devolucion({ cajaId, alCerrar, alTerminar }: { cajaId: s
       {!venta ? (
         <form className="formulario" onSubmit={buscar}>
           <div className="campo">
-            <label htmlFor="num-venta">N° de venta (está en el comprobante)</label>
-            <input id="num-venta" inputMode="numeric" className="grande" required value={numero} onChange={(e) => setNumero(e.target.value.replace(/\D/g, ''))} />
+            <label htmlFor="num-venta">N° de venta o código SC-… (está en el comprobante)</label>
+            <input id="num-venta" autoComplete="off" className="grande" required value={numero} onChange={(e) => setNumero(e.target.value.toUpperCase().replace(/[^0-9A-FS-]/g, ''))} />
           </div>
           {error && <div className="aviso aviso-error">{error}</div>}
           <div className="acciones">

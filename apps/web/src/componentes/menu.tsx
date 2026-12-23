@@ -65,6 +65,7 @@ export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
       { a: '/cocina', texto: 'Pantalla de cocina', icono: <IconoPlato />, permiso: 'ventas.crear', rubros: ['restaurante'], palabras: 'comandas platos' },
       { a: '/cotizaciones', texto: 'Cotizaciones', icono: <IconoEtiqueta />, permiso: 'ventas.crear', exacto: false, rubros: ['ferreteria', 'minimarket', 'botilleria'], palabras: 'presupuesto para cliente' },
       { a: '/documentos', texto: 'Documentos', icono: <IconoHistorial />, permiso: 'documentos.leer', palabras: 'boletas facturas notas de credito sii pdf folio' },
+      { a: '/ventas-sin-conexion', texto: 'Ventas sin conexión', icono: <IconoHistorial />, permiso: 'reportes.ver', palabras: 'offline internet corte caja revisar diferencia' },
       { a: '/exportaciones', texto: 'Exportaciones', icono: <IconoSubir />, permiso: 'documentos.leer', exacto: false, palabras: 'factura exportacion aduana dus' },
       { a: '/clientes', texto: 'Clientes', icono: <IconoUsuarios />, palabras: 'rut comprador' },
     ],

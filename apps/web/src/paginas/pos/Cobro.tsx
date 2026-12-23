@@ -27,6 +27,7 @@ export default function Cobro({
   enviando,
   error,
   credito,
+  sinConexion,
   alAutorizar,
   textoAutorizar,
   alConfirmar,
@@ -38,6 +39,8 @@ export default function Cobro({
   error: string;
   /** Si viene, se ofrece vender a crédito (factura a un cliente con límite de crédito). */
   credito?: CreditoCliente;
+  /** Hay un corte: lo pagado con tarjeta o transferencia no se puede comprobar desde aquí. */
+  sinConexion?: boolean;
   /** Si viene, la API rechazó el crédito por límite o bloqueo y se puede autorizar igual, o pedírselo a un encargado. */
   alAutorizar?(): void;
   textoAutorizar: string;
@@ -234,6 +237,11 @@ export default function Cobro({
         {montoDeMas && !pagosDeMas && <p className="texto-peligro" role="alert">Con {nombreMedio(medio).toLowerCase()} se cobra a lo más lo que falta: {formatearPesos(cobro.efectivoExacto)}.</p>}
         </>
         )}
+
+        {sinConexion && (medio === 'transferencia' || otros.some((p) => p.medio === 'transferencia')) && (
+          <p className="aviso aviso-practica" role="status">Sin conexión no se puede comprobar la transferencia: revisa en el banco que haya llegado antes de entregar.</p>
+        )}
+        {sinConexion && (medio === 'debito' || medio === 'credito') && <p className="tenue chico">Cobra en la máquina de tarjetas y confirma aquí solo si la aprobó.</p>}
 
         {error && (
           <div className="aviso aviso-error" role="alert">

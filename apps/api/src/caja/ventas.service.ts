@@ -1,6 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { fechaIso, hoyEnChile, sumarDias } from '../comun/fechas';
-import { calcularCobro } from '@erpia/dominio';
 import { z } from 'zod';
 import { exigirPermiso } from '../autorizaciones/exigir';
 import { AuditoriaService } from '../auditoria/auditoria.service';
@@ -12,7 +11,9 @@ import { FacturacionService } from '../facturacion/facturacion.service';
 import { tipoDte } from '../facturacion/mapeo';
 import { descontarVenta } from '../produccion/consumo-venta';
 import { bloquearCotizacion, preciosCotizados } from './cotizaciones.service';
+import { guardarLineas, guardarPagos } from './guardar-venta';
 import { LineaPreparada, LineaSchema, prepararLineas, siguiente, totalesDe, validarCliente } from './lineas';
+import { PagoSchema, pesos, redondeoAlContado, revisarPagos } from './pagos';
 
 export const VentaSchema = z.object({
   /** UUID generado por el POS: si la venta se reenvía, no se duplica. */
@@ -26,16 +27,7 @@ export const VentaSchema = z.object({
   /** Propina (restaurante): se cobra junto con la venta, pero no va en la boleta. */
   propina: z.number().int().min(0).max(10_000_000).default(0),
   lineas: z.array(LineaSchema).min(1).max(300),
-  pagos: z
-    .array(
-      z.object({
-        medio: z.enum(['efectivo', 'debito', 'credito', 'transferencia']),
-        monto: z.number().int().positive().max(1_000_000_000),
-        recibido: z.number().int().positive().max(1_000_000_000).optional(),
-        referencia: z.string().trim().max(60).optional(),
-      }),
-    )
-    .max(6),
+  pagos: z.array(PagoSchema).max(6),
   /** A crédito: solo factura con cliente; los pagos son el abono inicial (pueden faltar). */
   condicion: z.enum(['contado', 'credito']).default('contado'),
   /** Con el permiso credito.autorizar: vender a crédito sobre el límite o a un cliente bloqueado. */
@@ -46,9 +38,6 @@ export const VentaSchema = z.object({
    */
   totalMostrado: z.number().int().min(0).optional(),
 });
-
-const pesos = (n: number) => `$${n.toLocaleString('es-CL')}`;
-/** Fecha de hoy en Chile (AAAA-MM-DD): el número de pedido se reinicia cada día. */
 
 @Injectable()
 export class VentasService {
@@ -93,34 +82,17 @@ export class VentasService {
 
       // Los pagos cubren el total más la propina; el redondeo del efectivo se aplica sobre esa suma.
       const aCobrar = totales.total + d.propina;
-      const efectivo = d.pagos.filter((p) => p.medio === 'efectivo');
-      if (efectivo.length > 1) throw new BadRequestException('Indica el efectivo en un solo pago');
-      d.pagos.forEach((p) => {
-        if (p.medio !== 'efectivo' && p.recibido !== undefined) throw new BadRequestException('Solo el efectivo lleva monto recibido');
-      });
+      revisarPagos(d.pagos);
       let redondeo = 0;
       let credito: { saldo: number; vencimiento: string; estadoCobro: 'pendiente' | 'pagada' } | null = null;
       if (d.condicion === 'credito') {
         // A crédito los pagos son un abono: pueden faltar o cubrir solo una parte, pero nunca más que el total.
         const pagado = d.pagos.reduce((t, p) => t + p.monto, 0);
         if (pagado > aCobrar) throw new BadRequestException(`Los pagos superan el total de ${pesos(aCobrar)}`);
-        if (efectivo.length && (efectivo[0].recibido ?? efectivo[0].monto) < efectivo[0].monto) throw new BadRequestException('El efectivo recibido no alcanza');
+        if (d.pagos.some((p) => (p.recibido ?? p.monto) < p.monto)) throw new BadRequestException('El efectivo recibido no alcanza');
         credito = await this.validarCredito(q, s, d, aCobrar - pagado);
       } else {
-        const sinEfectivo = d.pagos.filter((p) => p.medio !== 'efectivo').reduce((t, p) => t + p.monto, 0);
-        if (sinEfectivo > aCobrar) throw new BadRequestException(`Los pagos con tarjeta o transferencia superan el total de ${pesos(aCobrar)}`);
-        const cobro = calcularCobro(aCobrar, sinEfectivo);
-        if (cobro.efectivoACobrar > 0) {
-          if (!efectivo.length) throw new BadRequestException(`Falta pagar ${pesos(cobro.efectivoExacto)}`);
-          if (efectivo[0].monto !== cobro.efectivoACobrar) {
-            throw new BadRequestException(`El pago en efectivo debe ser de ${pesos(cobro.efectivoACobrar)} (redondeado a $10)`);
-          }
-          if ((efectivo[0].recibido ?? efectivo[0].monto) < efectivo[0].monto) throw new BadRequestException('El efectivo recibido no alcanza');
-        } else if (efectivo.length) {
-          throw new BadRequestException('La venta ya está pagada con los otros medios: quita el efectivo');
-        }
-        // Cuando el redondeo a $10 deja el efectivo en cero, la diferencia (de 1 a 5 pesos) se descuenta en la caja.
-        redondeo = cobro.redondeo;
+        redondeo = redondeoAlContado(d.pagos, aCobrar);
       }
 
       const numero = await siguiente(q, s.tenantId, 'venta');
@@ -135,33 +107,15 @@ export class VentasService {
           credito?.saldo ?? 0, credito?.estadoCobro ?? null,
         ],
       );
-      await q(
-        `INSERT INTO venta_lineas (tenant_id, venta_id, linea, producto_id, descripcion, cantidad, precio_unitario, descuento_porcentaje, descuento, total, exento, modificadores, nota,
-                                   precio_base, lista_precio_id, promocion_id, promocion_nombre, descuento_promocion)
-         SELECT $1, $2, x.linea, x.producto_id, x.descripcion, x.cantidad, x.precio, x.pct, x.descuento, x.total, x.exento, x.modificadores, x.nota,
-                x.precio_base, x.lista_id, x.promocion_id, x.promocion_nombre, x.descuento_promocion
-           FROM jsonb_to_recordset($3::jsonb)
-             AS x(linea int, producto_id uuid, descripcion text, cantidad numeric, precio bigint, pct numeric, descuento bigint, total bigint, exento boolean,
-                  modificadores jsonb, nota text, precio_base bigint, lista_id uuid, promocion_id uuid, promocion_nombre text, descuento_promocion bigint)`,
-        [
-          s.tenantId,
-          d.id,
-          JSON.stringify(
-            lineas.map((l, i) => ({
-              linea: i + 1, producto_id: l.productoId, descripcion: l.descripcion, cantidad: l.cantidad, precio: l.precio,
-              pct: l.descuentoPorcentaje, descuento: totales.lineas[i].descuento, total: totales.lineas[i].total, exento: l.producto.exento,
-              modificadores: l.opciones, nota: l.nota ?? null, precio_base: l.precioBase, lista_id: l.listaId,
-              promocion_id: l.promocion?.id ?? null, promocion_nombre: l.promocion?.nombre ?? null, descuento_promocion: l.descuentoPromocion,
-            })),
-          ),
-        ],
+      await guardarLineas(
+        q, s.tenantId, d.id,
+        lineas.map((l, i) => ({
+          productoId: l.productoId, descripcion: l.descripcion, cantidad: l.cantidad, precio: l.precio, descuentoPorcentaje: l.descuentoPorcentaje,
+          descuento: totales.lineas[i].descuento, total: totales.lineas[i].total, exento: l.producto.exento, modificadores: l.opciones, nota: l.nota ?? null,
+          precioBase: l.precioBase, listaId: l.listaId, promocion: l.promocion, descuentoPromocion: l.descuentoPromocion,
+        })),
       );
-      for (const p of d.pagos) {
-        const recibido = p.medio === 'efectivo' ? (p.recibido ?? p.monto) : null;
-        await q(`INSERT INTO pagos (tenant_id, venta_id, medio, monto, recibido, vuelto, referencia) VALUES ($1,$2,$3,$4,$5,$6,$7)`, [
-          s.tenantId, d.id, p.medio, p.monto, recibido, recibido === null ? null : recibido - p.monto, p.referencia ?? null,
-        ]);
-      }
+      await guardarPagos(q, s.tenantId, d.id, d.pagos);
       // Hito C8.2: un plato con receta de venta descuenta sus insumos; lo demás, su propio stock como siempre.
       await descontarVenta(
         q,

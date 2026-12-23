@@ -44,6 +44,7 @@ import { ApiSiiCliente } from './facturacion/api-sii.cliente';
 import { FacturacionController } from './facturacion/facturacion.controller';
 import { FacturacionService } from './facturacion/facturacion.service';
 import { TurnosService } from './caja/turnos.service';
+import { SinConexionService } from './caja/sin-conexion.service';
 import { VentasService } from './caja/ventas.service';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
@@ -186,6 +187,7 @@ const areas = [precios, inventario, pedidos, reportesMedida, asistente, buscador
     ImportacionService,
     StockService,
     TurnosService,
+    SinConexionService,
     VentasService,
     CobrosService,
     CobranzaService,

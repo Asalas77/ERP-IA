@@ -692,3 +692,35 @@ input.grande {
     margin-bottom: 4px;
   }
 }
+
+/* Franja de la caja sin conexión y ventas que faltan por subir. */
+.franja-conexion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 8px 16px;
+  border-bottom: 1px solid #fedf89;
+  background: var(--aviso-suave);
+  color: #7a2e0e;
+}
+
+.franja-conexion.alerta {
+  border-color: var(--peligro);
+  background: var(--peligro-suave);
+  color: var(--peligro);
+}
+
+.franja-ventas {
+  max-height: 50vh;
+  overflow-y: auto;
+}
+
+.franja-ventas .campo-error {
+  display: block;
+}
+
+.pos:has(> .franja-conexion) {
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+}

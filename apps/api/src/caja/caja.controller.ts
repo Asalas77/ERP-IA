@@ -7,7 +7,11 @@ import { parsearId } from '../comun/id';
 import { CotizacionesService, CotizacionSchema, ListarCotizacionesSchema } from './cotizaciones.service';
 import { DevolucionesService, DevolucionSchema } from './devoluciones.service';
 import { AbrirTurnoSchema, CerrarTurnoSchema, MovimientoCajaSchema, TurnosService } from './turnos.service';
+import { ListarSinConexionSchema, SinConexionService, VentaSinConexionSchema } from './sin-conexion.service';
 import { VentaSchema, VentasService } from './ventas.service';
+
+/** El número de la venta, o la referencia «SC-1A2B3C4D» de una hecha sin conexión. */
+const NumeroVentaSchema = z.union([z.string().trim().toUpperCase().regex(/^SC-[0-9A-F]{8}$/), z.coerce.number().int().positive()]);
 
 @ApiTags('Caja y ventas')
 @Controller()
@@ -17,6 +21,7 @@ export class CajaController {
     private readonly ventas: VentasService,
     private readonly devoluciones: DevolucionesService,
     private readonly cotizaciones: CotizacionesService,
+    private readonly sinConexion: SinConexionService,
   ) {}
 
   @Requiere('ventas.crear')
@@ -50,7 +55,7 @@ export class CajaController {
   @SoloSesion()
   @Get('ventas')
   ventaPorNumero(@SesionActual() s: Sesion, @Query('numero') numero: unknown) {
-    return this.devoluciones.ventaPorNumero(s, z.coerce.number().int().positive().parse(numero));
+    return this.devoluciones.ventaPorNumero(s, NumeroVentaSchema.parse(numero));
   }
 
   /** Sin devoluciones.crear, necesita la autorización de alguien que lo tenga. */
@@ -101,6 +106,32 @@ export class CajaController {
   @Cuerpo(VentaSchema)
   vender(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.ventas.registrar(s, VentaSchema.parse(cuerpo));
+  }
+
+  /**
+   * Sube una venta que la caja ya cobró e imprimió mientras no había conexión. Se registra con lo cobrado y su hora real;
+   * lo que no calza (precio, permisos, turno cerrado) no la rechaza: queda por revisar. Repetirla no la duplica.
+   */
+  @Requiere('ventas.crear')
+  @HttpCode(200)
+  @Post('ventas/sin-conexion')
+  @Cuerpo(VentaSinConexionSchema)
+  subir(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.sinConexion.registrar(s, VentaSinConexionSchema.parse(cuerpo));
+  }
+
+  @Requiere('reportes.ver')
+  @Get('ventas/sin-conexion')
+  @Consulta(ListarSinConexionSchema)
+  listarSinConexion(@SesionActual() s: Sesion, @Query() consulta: unknown) {
+    return this.sinConexion.listar(s, ListarSinConexionSchema.parse(consulta));
+  }
+
+  @Requiere('ventas.anular')
+  @HttpCode(200)
+  @Post('ventas/:id/revisada')
+  revisada(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.sinConexion.revisar(s, parsearId(id));
   }
 
   @Requiere('ventas.crear')

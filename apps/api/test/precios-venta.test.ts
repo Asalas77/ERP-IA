@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { calcularCobro, momentoEnChile } from '@erpia/dominio';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { hoyEnChile } from '../src/comun/fechas';
 import { crearApiSiiFalsa } from './api-sii-falsa';
 import { Contexto, crearContexto, registrarEmpresa } from './harness';
 
@@ -103,7 +104,7 @@ describe('precios en la venta', () => {
     expect(r.estado, JSON.stringify(r.cuerpo)).toBe(201);
     expect(r.cuerpo.lineas.map((l: any) => [l.precioBase, l.precioUnitario])).toEqual([[700, 630], [5990, 5000]]);
     expect(r.cuerpo.totales).toMatchObject({ neto: 4731, iva: 899, total: 5630 });
-    expect((falsa.documentos.at(-1)!.cuerpo as any).idDoc).toEqual({ tipoDte: 33, formaPago: 1 });
+    expect((falsa.documentos.at(-1)!.cuerpo as any).idDoc).toEqual({ tipoDte: 33, fechaEmision: hoyEnChile(), formaPago: 1 });
     const asientos = (await ctx.http('GET', `/contabilidad/asientos?origen=venta&limite=50`, { token: t })).cuerpo.datos;
     expect(asientos.some((a: any) => a.glosa.includes(`Venta N° ${r.cuerpo.numero} `))).toBe(true);
 
@@ -153,7 +154,7 @@ describe('precios en la venta', () => {
     await sql(`UPDATE clientes SET limite_credito = 1000000, dias_credito = 30 WHERE id = $1`, [clienteId]);
     const r = await vender([{ productoId: p.vino, cantidad: 1 }], 0, { tipoDocumento: 'factura', clienteId, condicion: 'credito' });
     expect(r.estado, JSON.stringify(r.cuerpo)).toBe(201);
-    expect((falsa.documentos.at(-1)!.cuerpo as any).idDoc).toEqual({ tipoDte: 33, formaPago: 2, fechaVencimiento: r.cuerpo.vencimiento });
+    expect((falsa.documentos.at(-1)!.cuerpo as any).idDoc).toEqual({ tipoDte: 33, fechaEmision: hoyEnChile(), formaPago: 2, fechaVencimiento: r.cuerpo.vencimiento });
   });
 
   it('el margen y el asiento de una devolución con promoción cuadran con el libro', async () => {

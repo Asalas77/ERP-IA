@@ -46,7 +46,7 @@ export interface VentaEnEspera {
 }
 
 export interface EstadoCaja {
-  caja: { id: string; nombre: string; modoPos: string; activa: boolean; sucursal: { id: string; nombre: string } };
+  caja: { id: string; nombre: string; modoPos: string; activa: boolean; sinConexion: boolean; sucursal: { id: string; nombre: string } };
   configuracion: { topeDescuento: number; formatoBalanza: 'peso' | 'precio' };
   turno: null | {
     id: string;
@@ -64,6 +64,8 @@ export interface VentaRegistrada {
   id: string;
   documento: { id: string; tipoDte: number; folio: number | null; estado: string; error: string | null } | null;
   numero: number;
+  /** Hecha sin conexión: mientras no sube no tiene número, y se reconoce por este código. */
+  referencia?: string;
   creadaEn: string;
   caja: string;
   sucursal: string;

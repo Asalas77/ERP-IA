@@ -37,6 +37,8 @@ export const ORIGENES = [
   'orden_produccion',
   // Hito M2: traslado recibido entre sucursales. Hito M3: guía de despacho de venta.
   'traslado', 'despacho',
+  // Venta hecha sin conexión que subió con su turno ya cerrado (id = el de la venta).
+  'venta_tardia',
 ] as const;
 export type Origen = (typeof ORIGENES)[number];
 
@@ -266,7 +268,13 @@ async function deExportacion(ctx: Contexto, id: string): Promise<Borrador | null
   return { fecha: v.fecha, glosa: `Factura de exportación N° ${v.numero} a ${v.razon_social}`, partida: p };
 }
 
-/** Cierre de turno: un asiento resumido con las ventas sin factura, su costo y la diferencia de caja del cierre. */
+/** Ventas que subieron con el turno ya cerrado: no estaban en su cierre, así que tienen su propio asiento. */
+const TARDIAS = `SELECT x.venta_id FROM ventas_sin_conexion x WHERE x.cuadre_antes IS NOT NULL`;
+
+/**
+ * Cierre de turno: un asiento resumido con las ventas sin factura, su costo y la diferencia de caja, tal como estaban al
+ * cerrar. Lo que llegó después se descuenta de lo esperado, para que rehacer este asiento dé lo mismo.
+ */
 async function deTurno(ctx: Contexto, id: string): Promise<Borrador | null> {
   const [t] = await ctx.q<{ estado: string; sucursal_id: string; caja: string; fecha: string; declarado: Record<string, number> | null; esperado: Record<string, number> | null }>(
     `SELECT t.estado, c.sucursal_id, c.nombre AS caja, ${FECHA_CL('t.cerrado_en')} AS fecha, t.declarado, t.esperado
@@ -275,12 +283,16 @@ async function deTurno(ctx: Contexto, id: string): Promise<Borrador | null> {
   );
   if (!t || t.estado !== 'cerrado') return null;
   const centroCostoId = await ctx.centroDeSucursal(t.sucursal_id);
-  const ventas = await ctx.q<{ id: string }>(`SELECT id FROM ventas WHERE turno_id = $1 AND estado = 'pagada' AND tipo_documento <> 'factura'`, [id]);
+  const ventas = await ctx.q<{ id: string }>(`SELECT id FROM ventas WHERE turno_id = $1 AND estado = 'pagada' AND tipo_documento <> 'factura' AND id NOT IN (${TARDIAS})`, [id]);
+  const despues = await ctx.q<{ medio: string; total: string }>(
+    `SELECT p.medio, sum(p.monto) AS total FROM pagos p JOIN ventas v ON v.id = p.venta_id WHERE v.turno_id = $1 AND v.id IN (${TARDIAS}) GROUP BY p.medio`,
+    [id],
+  );
   const p = ctx.partida();
   if (ventas.length) await agregarVentas(ctx, p, ventas.map((v) => v.id), centroCostoId, null);
   let diferencia = 0;
   for (const medio of Object.keys(CUENTA_MEDIO)) {
-    const d = Number(t.declarado?.[medio] ?? 0) - Number(t.esperado?.[medio] ?? 0);
+    const d = Number(t.declarado?.[medio] ?? 0) - Number(t.esperado?.[medio] ?? 0) + Number(despues.find((x) => x.medio === medio)?.total ?? 0);
     diferencia += d;
     if (d > 0) {
       await p.debe(CUENTA_MEDIO[medio], d);
@@ -293,6 +305,32 @@ async function deTurno(ctx: Contexto, id: string): Promise<Borrador | null> {
   const partes = [`${ventas.length} venta${ventas.length === 1 ? '' : 's'} sin factura`];
   if (diferencia) partes.push(`${diferencia > 0 ? 'sobrante' : 'faltante'} de ${pesos(Math.abs(diferencia))}`);
   return { fecha: t.fecha, glosa: `Cierre de turno de ${t.caja}: ${partes.join(', ')}`, partida: p };
+}
+
+/**
+ * Venta sin conexión que subió con su turno cerrado. La plata ya se contó en el cierre, donde quedó como sobrante (o tapó
+ * un faltante): por eso, además de la venta, se corrige esa diferencia por el mismo monto en cada medio de pago.
+ */
+async function deVentaTardia(ctx: Contexto, id: string): Promise<Borrador | null> {
+  const [v] = await ctx.q<{ numero: string; sucursal_id: string; caja: string; fecha: string; antes: Record<string, number> }>(
+    `SELECT v.numero, v.sucursal_id, c.nombre AS caja, x.fecha_contable::text AS fecha, x.cuadre_antes AS antes
+       FROM ventas_sin_conexion x JOIN ventas v ON v.id = x.venta_id JOIN cajas c ON c.id = v.caja_id
+      WHERE v.id = $1 AND x.cuadre_antes IS NOT NULL AND v.estado = 'pagada'`,
+    [id],
+  );
+  if (!v) return null;
+  const centroCostoId = await ctx.centroDeSucursal(v.sucursal_id);
+  const p = ctx.partida();
+  await agregarVentas(ctx, p, [id], centroCostoId, null);
+  const pagos = await ctx.q<{ medio: string; monto: string }>(`SELECT medio, sum(monto) AS monto FROM pagos WHERE venta_id = $1 GROUP BY medio ORDER BY medio`, [id]);
+  for (const pago of pagos) {
+    const monto = Number(pago.monto);
+    const sobraba = Math.min(Math.max(Number(v.antes[pago.medio] ?? 0), 0), monto);
+    await p.debe('sobrante_caja', sobraba, { centroCostoId });
+    await p.debe('faltante_caja', monto - sobraba, { centroCostoId });
+    await p.haber(CUENTA_MEDIO[pago.medio] ?? 'banco', monto);
+  }
+  return { fecha: v.fecha, glosa: `Venta N° ${v.numero} hecha sin conexión en ${v.caja}, recibida con el turno cerrado`, partida: p };
 }
 
 /** Retiro de efectivo: Debe efectivo en tránsito / Haber caja. Ingreso: al revés. */
@@ -596,6 +634,7 @@ const CONSTRUCTORES: Record<Origen, (ctx: Contexto, id: string) => Promise<Borra
   orden_produccion: deOrdenProduccion,
   traslado: deTraslado,
   despacho: deDespacho,
+  venta_tardia: deVentaTardia,
 };
 
 /* ------------------------------------------------------------------------------------------------ pendientes */
@@ -610,8 +649,14 @@ export const HECHOS_SQL = `
   UNION ALL
   SELECT 'turno', t.id::text, ${FECHA_CL('t.cerrado_en')}::date FROM turnos_caja t
    WHERE t.estado = 'cerrado'
-     AND (t.declarado IS DISTINCT FROM t.esperado
-          OR EXISTS (SELECT 1 FROM ventas v WHERE v.turno_id = t.id AND v.estado = 'pagada' AND v.tipo_documento <> 'factura'))
+     AND (EXISTS (SELECT 1 FROM ventas v WHERE v.turno_id = t.id AND v.estado = 'pagada' AND v.tipo_documento <> 'factura' AND v.id NOT IN (${TARDIAS}))
+          -- ¿Cerró con diferencia? Si después llegaron ventas, lo esperado cambió: vale lo que había antes de la primera.
+          OR COALESCE((SELECT EXISTS (SELECT 1 FROM jsonb_each_text(x.cuadre_antes) m WHERE m.value::bigint <> 0)
+                         FROM ventas_sin_conexion x JOIN ventas v ON v.id = x.venta_id
+                        WHERE v.turno_id = t.id AND x.cuadre_antes IS NOT NULL ORDER BY x.recibida_en LIMIT 1),
+                      t.declarado IS DISTINCT FROM t.esperado))
+  UNION ALL
+  SELECT 'venta_tardia', x.venta_id::text, x.fecha_contable FROM ventas_sin_conexion x WHERE x.cuadre_antes IS NOT NULL
   UNION ALL
   SELECT 'movimiento_caja', m.id::text, ${FECHA_CL('m.creado_en')}::date FROM movimientos_caja m WHERE m.devolucion_id IS NULL
   UNION ALL

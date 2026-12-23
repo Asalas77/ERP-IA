@@ -7,6 +7,10 @@ import { abrirPdf, api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { fechaDia, nombreDocumento, plural, cantidad as textoCantidad } from '../../formato';
 import type { Categoria, Cliente, Cotizacion, GrupoModificadores, Producto, Sucursal } from '../../tipos';
+import { equipoPreparado, olvidarCopias, prepararEquipo } from '../../sin-conexion/almacen';
+import { dejarPorSubir, estaPorSubir, referencia, useVentasPorSubir } from '../../sin-conexion/cola';
+import Franja from '../../sin-conexion/Franja';
+import { conCopia, ESPERA, esCorte, hayCorte, marcarCorte, useCorte } from '../../sin-conexion/red';
 import { AbrirTurno, CerrarTurno, MovimientoCaja } from './Caja';
 import { useCatalogoPos, usePreciosPos } from './catalogo';
 import Cobro, { type CreditoCliente } from './Cobro';
@@ -65,14 +69,30 @@ export default function Pos() {
   const { yo, puede } = useAuth();
   const qc = useQueryClient();
   const [cajaId, setCajaId] = useState(() => localStorage.getItem(CLAVE_CAJA) ?? '');
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useQuery({
+    queryKey: ['sucursales'],
+    queryFn: () => conCopia('sucursales', async (timeout) => (await api.get<Sucursal[]>('/sucursales', { timeout })).data),
+    networkMode: 'always',
+  });
   const cajas = (sucursales.data ?? []).filter((s) => s.activa).flatMap((s) => s.cajas.filter((c) => c.activa).map((c) => ({ ...c, sucursal: s.nombre })));
   const valida = cajas.some((c) => c.id === cajaId);
   const estado = useQuery({
     queryKey: ['pos-caja', cajaId],
-    queryFn: async () => (await api.get<EstadoCaja>(`/cajas/${cajaId}/turno`)).data,
+    queryFn: () => conCopia(`caja:${cajaId}`, async (timeout) => (await api.get<EstadoCaja>(`/cajas/${cajaId}/turno`, { timeout })).data),
     enabled: valida,
+    networkMode: 'always',
   });
+  const corte = useCorte();
+  // Este equipo se prepara (o deja de estarlo) según la caja que usa. La primera vez se vuelve a leer todo, para guardarlo.
+  const sinConexion = estado.data?.caja.sinConexion;
+  useEffect(() => {
+    if (sinConexion === undefined) return;
+    if (!sinConexion) return void olvidarCopias();
+    const nuevo = !equipoPreparado();
+    void prepararEquipo().then(() => {
+      if (nuevo) void qc.invalidateQueries({ predicate: (q) => ['yo', 'sucursales', 'pos-caja', 'pos-catalogo', 'precios', 'categorias'].includes(String(q.queryKey[0])) });
+    });
+  }, [sinConexion, qc]);
 
   const elegir = (id: string) => {
     localStorage.setItem(CLAVE_CAJA, id);
@@ -105,10 +125,26 @@ export default function Pos() {
     );
   }
 
-  const datos = estado.data!;
+  const datos = estado.data;
+  if (!datos) {
+    return (
+      <div className="pos-fondo">
+        <div className="tarjeta pos-centro">
+          <h2>No pudimos abrir la caja</h2>
+          <p className="tenue">{mensajeError(estado.error)}</p>
+          <div className="acciones-linea">
+            <button className="boton primario" onClick={() => estado.refetch()}>Reintentar</button>
+            <button className="boton fantasma" onClick={() => elegir('')}>Cambiar de caja</button>
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (!datos.turno) {
     return (
       <div className="pos-fondo">
+        <Franja />
+        {corte && <p className="tenue">El turno se abre con conexión.</p>}
         {puede('caja.abrir') ? (
           <AbrirTurno cajaId={cajaId} alAbrir={refrescar} />
         ) : (
@@ -139,7 +175,11 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     queryFn: async () => (await api.get<GrupoModificadores[]>('/modificadores')).data,
     enabled: esRestaurante,
   });
-  const categorias = useQuery({ queryKey: ['categorias'], queryFn: async () => (await api.get<Categoria[]>('/categorias')).data });
+  const categorias = useQuery({
+    queryKey: ['categorias'],
+    queryFn: () => conCopia('categorias', async (timeout) => (await api.get<Categoria[]>('/categorias', { timeout })).data),
+    networkMode: 'always',
+  });
   const claveEspera = `erpia.espera.${estado.caja.id}`;
   const buscador = useRef<HTMLInputElement>(null);
 
@@ -180,6 +220,9 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
   });
 
   const turno = estado.turno!;
+  const corte = useCorte();
+  const { ventas: porSubir } = useVentasPorSubir(yo?.empresa.id);
+  const deEstaCaja = porSubir.filter((v) => v.cuerpo.cajaId === estado.caja.id);
   const precios = usePreciosPos(estado.caja.sucursal.id, cliente?.id ?? null);
   const datosPrecios = useMemo(
     () => ({
@@ -398,18 +441,75 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     setCotizacion(null);
   };
 
+  /** Las ventas que faltan por subir son de este turno: si se cierra antes, el cuadre saldría con diferencia. */
+  const cerrarTurno = () => {
+    const faltan = deEstaCaja.filter((v) => !v.error).length;
+    if (faltan) return avisar(`Todavía ${faltan === 1 ? 'falta subir 1 venta' : `faltan subir ${faltan} ventas`} de este turno. Espera un momento y ciérralo después.`);
+    setDialogo('cerrar');
+  };
+
   const abrirCobro = () => {
     if (!puedeCobrar) return;
+    if (corte && (cotizacion || tipoDocumento === 'factura')) return avisar(`Sin conexión no se puede vender una ${cotizacion ? 'cotización' : 'factura'}: déjala en espera (F8) hasta que vuelva`);
     setErrorCobro('');
     setTotalACobrar(totales.total);
     setDialogo('cobro');
+  };
+
+  /**
+   * Guarda la venta en este equipo para subirla después. Va con lo que se cobró, y el servidor no lo recalcula: por eso
+   * aquí se revisa lo que en línea revisaría él. Entrega por qué no se puede, o vacío si quedó guardada.
+   */
+  const registrarSinConexion = async (pagos: PagoCarrito[]): Promise<string> => {
+    if (totales.total !== totalACobrar) {
+      setTotalACobrar(totales.total);
+      return `Los precios cambiaron: el total ahora es ${formatearPesos(totales.total)}. Avísale al cliente y confirma de nuevo.`;
+    }
+    const tope = estado.configuracion.topeDescuento;
+    if (!puede('descuentos.sobre_tope') && carrito.lineas.some((l) => l.descuentoPorcentaje > tope)) {
+      return `Hay un descuento sobre tu tope de ${tope} % y sin conexión nadie puede autorizarlo: bájalo o deja la venta en espera.`;
+    }
+    const creadaEn = precios.ahora().toISOString();
+    const productos = lineas.map((l) => catalogo.porId.get(l.producto.id) ?? l.producto);
+    try {
+      await dejarPorSubir({
+        id: ventaId, empresaId: yo!.empresa.id, caja: estado.caja.nombre,
+        cuerpo: {
+          id: ventaId, cajaId: estado.caja.id, turnoId: turno.id, vendedorId: yo!.usuario.id, clienteId: cliente?.id ?? null, ocurridaEn: creadaEn, pagos, total: totales.total,
+          lineas: carrito.lineas.map((p, i) => ({
+            productoId: productos[i].id, descripcion: productos[i].nombre, cantidad: lineas[i].cantidad, precio: p.precioUnitario, precioBase: p.precioBase,
+            descuentoPorcentaje: p.descuentoPorcentaje, descuentoPromocion: p.descuentoPromocion, exento: productos[i].exento, listaId: p.listaId,
+            promocion: p.promocion && { id: p.promocion.id, nombre: p.promocion.nombre },
+          })),
+        },
+      });
+    } catch {
+      return 'Este equipo no pudo guardar la venta, así que no quedó registrada. Libera espacio en el disco o espera a que vuelva la conexión.';
+    }
+    const cobrado = pagos.reduce((t, p) => t + p.monto, 0);
+    setUltima({
+      id: ventaId, documento: null, numero: 0, referencia: referencia(ventaId), creadaEn, caja: estado.caja.nombre, sucursal: estado.caja.sucursal.nombre, vendedor: yo!.usuario.nombre,
+      lineas: carrito.lineas.map((p, i) => ({
+        descripcion: productos[i].nombre, cantidad: lineas[i].cantidad, precioUnitario: p.precioUnitario, descuento: totales.lineas[i].descuento, total: p.total, nota: null,
+        promocion: p.promocion && { id: p.promocion.id, nombre: p.promocion.nombre },
+      })),
+      totales, redondeo: cobrado - totales.total, propina: 0, pedido: null, comandas: [], totalCobrado: cobrado,
+      pagos: pagos.map((p) => ({ medio: p.medio, monto: p.monto, recibido: p.medio === 'efectivo' ? (p.recibido ?? p.monto) : null, vuelto: p.medio === 'efectivo' ? (p.recibido ?? p.monto) - p.monto : null })),
+    });
+    limpiarCarrito();
+    setVentaId(crypto.randomUUID());
+    setDialogo('exito');
+    return '';
   };
 
   const confirmarVenta = async (pagos: PagoCarrito[], propina: number, aCredito = false, autorizar = false) => {
     setEnviando(true);
     setErrorCobro('');
     setRechazoCredito(null);
+    // Lo que esta caja puede vender aunque el servidor no conteste.
+    const seGuarda = estado.caja.sinConexion && tipoDocumento === 'boleta' && !cotizacion && !aCredito;
     try {
+      if (seGuarda && hayCorte()) return setErrorCobro(await registrarSinConexion(pagos));
       const { data } = await api.post<VentaRegistrada>('/ventas', {
         id: ventaId,
         cajaId: estado.caja.id,
@@ -421,13 +521,18 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         ...(cliente ? { clienteId: cliente.id } : {}),
         ...(cotizacion ? { cotizacionId: cotizacion.id } : {}),
         ...(aCredito ? { condicion: 'credito', ...(autorizar ? { autorizarSobreLimite: true } : {}) } : {}),
-      });
+      }, seGuarda ? { timeout: ESPERA } : {});
       setUltima(data);
       limpiarCarrito();
       setVentaId(crypto.randomUUID());
       setDialogo('exito');
       alRefrescar();
     } catch (err) {
+      // No contestó: se sigue sin él. Si la venta alcanzó a llegar, al subirla el servidor la reconoce por su id.
+      if (seGuarda && esCorte(err)) {
+        marcarCorte();
+        return setErrorCobro(await registrarSinConexion(pagos));
+      }
       const respuesta = (err as AxiosError<{ codigo?: string; total: number }>).response;
       if (respuesta?.data?.codigo === 'total_cambio') {
         // No se registró: se muestra el total nuevo y quien vende decide si cobra de nuevo.
@@ -454,7 +559,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     if (!borrador) return;
     let vigente = true;
     avisar('Recuperamos la venta que estaba en curso');
-    api.get(`/ventas/${borrador.id}`).then(
+    estaPorSubir(borrador.id).then(async (guardada) => void (guardada || (await api.get(`/ventas/${borrador.id}`)))).then(
       () => {
         if (!vigente) return;
         limpiarCarrito();
@@ -478,7 +583,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         F6: () => seleccion >= 0 && puede('descuentos.aplicar') && setDialogo('descuento'),
         F8: dejarEnEspera,
         F9: () => enEspera.length && setDialogo('espera'),
-        F7: () => esMeson && puedeCobrar && !cotizacion && setDialogo('cotizar'),
+        F7: () => esMeson && puedeCobrar && !cotizacion && !corte && setDialogo('cotizar'),
         F10: () => (tipoDocumento === 'factura' ? (setTipoDocumento('boleta'), !esMeson && setCliente(null)) : setDialogo('cliente')),
         F12: abrirCobro,
         Delete: () => seleccion >= 0 && quitar(seleccion),
@@ -506,17 +611,18 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         <Link to="/" className="marca"><span className="marca-logo">E</span><span className="solo-escritorio">ERP-IA</span></Link>
         <div className="pos-caja">
           <strong>{estado.caja.nombre}</strong>
-          <span className="tenue chico">{estado.caja.sucursal.nombre} · turno de {turno.abiertoPor} · {turno.ventas} ventas</span>
+          <span className="tenue chico">{estado.caja.sucursal.nombre} · turno de {turno.abiertoPor} · {turno.ventas + deEstaCaja.length} ventas</span>
         </div>
         {yo?.empresa.ambienteSii === 'certificacion' && <span className="insignia practica">Modo práctica</span>}
         <div className="espaciador" />
-        {esMeson && <button className="boton fantasma chico" onClick={() => setDialogo('cotizaciones')}>Vender cotización</button>}
+        {esMeson && <button className="boton fantasma chico" disabled={corte} onClick={() => setDialogo('cotizaciones')}>Vender cotización</button>}
         {esRestaurante && <Link to="/cocina" target="_blank" className="boton fantasma chico">Pantalla de cocina</Link>}
-        <button className="boton fantasma chico" onClick={() => setDialogo('devolucion')}>Devolución</button>
-        <button className="boton fantasma chico" onClick={() => setDialogo('movimiento')}>Ingreso / retiro</button>
-        {puede('caja.cerrar') && <button className="boton fantasma chico" onClick={() => setDialogo('cerrar')}>Cerrar turno</button>}
+        <button className="boton fantasma chico" disabled={corte} onClick={() => setDialogo('devolucion')}>Devolución</button>
+        <button className="boton fantasma chico" disabled={corte} onClick={() => setDialogo('movimiento')}>Ingreso / retiro</button>
+        {puede('caja.cerrar') && <button className="boton fantasma chico" disabled={corte} onClick={cerrarTurno}>Cerrar turno</button>}
         <button className="boton fantasma chico" onClick={alCambiarCaja}>Cambiar caja</button>
       </header>
+      <Franja />
 
       <main className="pos-cuerpo">
         <section className="pos-venta">
@@ -655,7 +761,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
               Cobrar <span className="tecla">F12</span>
             </button>
             {esMeson && (
-              <button className="boton secundario" disabled={!puedeCobrar || !!cotizacion} onClick={() => setDialogo('cotizar')}>
+              <button className="boton secundario" disabled={!puedeCobrar || !!cotizacion || corte} onClick={() => setDialogo('cotizar')}>
                 Guardar como cotización <span className="tenue">F7</span>
               </button>
             )}
@@ -773,6 +879,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
           total={totalACobrar}
           propinaSugerida={esRestaurante ? Math.round(totalACobrar / 10) : undefined}
           enviando={enviando}
+          sinConexion={corte}
           error={errorCobro}
           credito={ofertaCredito}
           textoAutorizar={puede('credito.autorizar') ? 'Autorizar igual' : 'Pedir autorización'}
@@ -782,7 +889,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         />
       )}
       {dialogo === 'exito' && ultima && (
-        <Modal titulo={`Venta N° ${ultima.numero} registrada`} alCerrar={() => { setDialogo(null); setImprimirComandas(false); enfocar(); }}>
+        <Modal titulo={ultima.referencia ? `Venta ${ultima.referencia} guardada en este equipo` : `Venta N° ${ultima.numero} registrada`} alCerrar={() => { setDialogo(null); setImprimirComandas(false); enfocar(); }}>
           <div className="formulario">
             {ultima.pedido !== null && (
               <div className="pedido-grande">
@@ -807,6 +914,8 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
                 ? ultima.documento.folio
                   ? `${nombreDocumento(ultima.documento.tipoDte, ultima.documento.folio)} emitida.`
                   : 'El documento quedó por emitir: API_SII no respondió y se reintentará solo.'
+                : ultima.referencia
+                ? 'Venta sin conexión: sube sola al volver, y ahí recibe su número. El comprobante lleva este código.'
                 : 'Comprobante interno: la empresa todavía no emite documentos electrónicos.'}
             </p>
             <div className="acciones">

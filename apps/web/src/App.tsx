@@ -7,6 +7,7 @@ import Layout from './componentes/Layout';
 import Login from './paginas/Login';
 import { LimiteErrores } from './componentes/LimiteErrores';
 import { NoEncontrada, SinPermiso } from './paginas/Borde';
+import { SubirVentas } from './sin-conexion/Franja';
 
 // Cada página se descarga la primera vez que se abre: el punto de venta no carga la contabilidad, ni al revés.
 const Inicio = lazy(() => import('./paginas/Inicio'));
@@ -28,6 +29,7 @@ const Clientes = lazy(() => import('./paginas/ventas/Clientes'));
 const Cotizacion = lazy(() => import('./paginas/ventas/Cotizacion'));
 const Cotizaciones = lazy(() => import('./paginas/ventas/Cotizaciones'));
 const Documentos = lazy(() => import('./paginas/ventas/Documentos'));
+const VentasSinConexion = lazy(() => import('./paginas/ventas/SinConexion'));
 const Compra = lazy(() => import('./paginas/compras/Compra'));
 const Compras = lazy(() => import('./paginas/compras/Compras'));
 const CuentasPorPagar = lazy(() => import('./paginas/compras/CuentasPorPagar'));
@@ -185,6 +187,7 @@ const PAGINAS: Pagina[] = [
   ['cotizaciones', Cotizaciones, 'ventas.crear'],
   ['cotizaciones/:id', Cotizacion, 'ventas.crear'],
   ['documentos', Documentos, 'documentos.leer'],
+  ['ventas-sin-conexion', VentasSinConexion, 'reportes.ver'],
   ['exportaciones', Exportaciones, 'documentos.leer'],
   ['exportaciones/nueva', NuevaExportacion, 'ventas.crear'],
   ['exportaciones/:id', Exportacion, 'documentos.leer'],
@@ -290,6 +293,7 @@ export default function App() {
           <Rutas />
         </Suspense>
         <DialogoAutorizacion />
+        <SubirVentas />
       </ProveedorConfirmar>
     </LimiteErrores>
   );

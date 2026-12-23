@@ -169,6 +169,8 @@ export class FacturacionService {
       });
     await this.db.tx(s.tenantId, async (q) => {
       await q(`UPDATE tenants SET api_sii_key_cifrada = $2, facturacion_activa = true WHERE id = $1`, [s.tenantId, cifrar(clave, s.tenantId)]);
+      // Sin conexión la caja todavía no puede entregar una boleta con folio: desde ahora solo vende en línea.
+      await q(`UPDATE cajas SET sin_conexion = false WHERE sin_conexion`);
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'empresa', entidadId: s.tenantId, accion: 'conectar_facturacion', cambios: { rut }, ip: s.ip });
     });
     return { ok: true };
@@ -466,11 +468,11 @@ export class FacturacionService {
       const lineas = await this.lineasVenta(q, doc.venta_id);
       const receptor = v.cliente_id ? await this.receptor(q, v.cliente_id) : null;
       const vencimiento = v.condicion === 'credito' ? fechaIso(v.vencimiento) : null;
-      const base = { id: v.id, numero: Number(v.numero), tipo: doc.tipo_dte, lineas, receptor };
+      const base = { id: v.id, numero: Number(v.numero), tipo: doc.tipo_dte, lineas, receptor, fechaEmision: v.fecha as string };
       if (v.canal !== 'empresa') return cuerpoVenta({ ...base, vencimiento });
-      // Hito M3: manda la fecha de la venta, aunque se emita después. Si no vence más tarde que su fecha, va como contado.
+      // Hito M3: si no vence más tarde que su fecha, va como contado.
       return cuerpoVenta({
-        ...base, fechaEmision: v.fecha, vencimiento: vencimiento && vencimiento > v.fecha ? vencimiento : null, referencias: await this.referenciasVenta(q, v.id),
+        ...base, vencimiento: vencimiento && vencimiento > v.fecha ? vencimiento : null, referencias: await this.referenciasVenta(q, v.id),
       });
     }
     const [dev] = await q<Record<string, any>>(`SELECT * FROM devoluciones WHERE id = $1`, [doc.devolucion_id]);

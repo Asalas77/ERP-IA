@@ -2,8 +2,12 @@ import { Fragment, type RefObject, Suspense, useEffect, useRef, useState } from 
 import { useIsFetching } from '@tanstack/react-query';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../auth';
-import { nombreRubro } from '../formato';
+import { nombreRubro, plural } from '../formato';
+import { cuantasPorSubir } from '../sin-conexion/cola';
+import Franja from '../sin-conexion/Franja';
+import { hayCorte } from '../sin-conexion/red';
 import Buscador from './Buscador';
+import { useConfirmar } from './Confirmar';
 import { IconoEstrella, IconoFlecha, IconoMenu } from './Iconos';
 import { LimiteErrores } from './LimiteErrores';
 import { type ItemMenu, MENU, useMenu } from './menu';
@@ -142,7 +146,18 @@ export default function Layout() {
     window.addEventListener('keydown', tecla);
     return () => window.removeEventListener('keydown', tecla);
   }, [menuAbierto]);
+  const { confirmar } = useConfirmar();
   if (!yo) return null;
+
+  /** Con ventas por subir, salir las deja esperando en este equipo: se avisa antes. */
+  const alSalir = async (salir: () => unknown) => {
+    const n = await cuantasPorSubir();
+    const detalle = [
+      n > 0 && `Este equipo tiene ${plural(n, 'venta')} por subir. Quedan guardadas aquí y suben cuando alguien vuelva a entrar.`,
+      hayCorte() && 'No hay conexión: no podrás volver a entrar hasta que vuelva.',
+    ].filter(Boolean).join(' ');
+    if (!detalle || (await confirmar({ titulo: '¿Cerrar la sesión?', detalle, accion: 'Cerrar sesión', peligro: true }))) await salir();
+  };
 
   const alCambiarEmpresa = async (id: string) => {
     // Lo que está abierto por su id (una compra, un cliente) es de la empresa anterior: se vuelve a su sección.
@@ -213,11 +228,12 @@ export default function Layout() {
               <Link to="/mi-cuenta" className="boton fantasma">Mi cuenta y contraseña</Link>
               <Link to="/nueva-empresa" className="boton fantasma">Crear otra empresa</Link>
               {yo.invitacionesPendientes > 0 && <Link to="/invitaciones" className="boton fantasma">Invitaciones ({yo.invitacionesPendientes})</Link>}
-              <button className="boton secundario" onClick={cerrarSesion}>Cerrar sesión</button>
-              <button className="boton fantasma" onClick={() => cerrarTodasLasSesiones()}>Cerrar sesión en todos los dispositivos</button>
+              <button className="boton secundario" onClick={() => void alSalir(cerrarSesion)}>Cerrar sesión</button>
+              <button className="boton fantasma" onClick={() => void alSalir(cerrarTodasLasSesiones)}>Cerrar sesión en todos los dispositivos</button>
             </div>
           </details>
         </header>
+        <Franja />
         <LineaCarga />
         <main className="contenido" ref={contenido}>
           <LimiteErrores clave={ubicacion.pathname}>

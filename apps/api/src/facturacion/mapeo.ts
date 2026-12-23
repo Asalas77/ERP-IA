@@ -96,7 +96,7 @@ export function cuerpoVenta(v: {
   receptor: Receptor | null;
   /** Vencimiento (AAAA-MM-DD) de una venta a crédito; nulo si es al contado. */
   vencimiento?: string | null;
-  /** Sin indicar, API_SII usa la de hoy. En la venta a empresas puede ser del mes en que se entregó (hito M3). */
+  /** La de la venta, aunque se emita después (por ejemplo, pasada la medianoche). Sin indicar, API_SII usa la de hoy. */
   fechaEmision?: string;
   referencias?: ReferenciaDocumento[];
 }) {
@@ -104,7 +104,7 @@ export function cuerpoVenta(v: {
   // Forma de pago del documento (FmaPago): 1 contado, 2 crédito.
   const pago = v.vencimiento ? { formaPago: 2, fechaVencimiento: v.vencimiento } : { formaPago: 1 };
   return {
-    idDoc: boleta ? { tipoDte: v.tipo, indServicio: 3 } : { tipoDte: v.tipo, ...(v.fechaEmision ? { fechaEmision: v.fechaEmision } : {}), ...pago },
+    idDoc: { tipoDte: v.tipo, ...(v.fechaEmision ? { fechaEmision: v.fechaEmision } : {}), ...(boleta ? { indServicio: 3 } : pago) },
     ...(v.receptor ? { receptor: receptorDte(v.receptor) } : {}),
     detalle: boleta ? detalleBruto(v.lineas) : detalleNeto(v.lineas),
     ...referenciasDte(v.referencias),

@@ -13,7 +13,8 @@ export default function Comprobante({ venta, empresa }: { venta: VentaRegistrada
       <div className="comprobante">
         <strong className="centro">{empresa}</strong>
         <div className="centro">{venta.sucursal} · {venta.caja}</div>
-        <div className="centro">Venta N° {venta.numero}</div>
+        <div className="centro">{venta.referencia ? `Venta ${venta.referencia}` : `Venta N° ${venta.numero}`}</div>
+        {venta.referencia && <div className="centro chico">Venta sin conexión</div>}
         {venta.pedido !== null && <div className="centro total">Pedido {venta.pedido}</div>}
         <div className="centro">{fechaHora(venta.creadaEn)}</div>
         <hr />
