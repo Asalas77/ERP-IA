@@ -284,6 +284,40 @@ describe('compras y proveedores (hito C1)', () => {
     expect(Number((await stockDe(bebida)).stock)).toBe(antes);
   });
 
+  it('regla por monto: bajo el límite del día la orden queda aprobada sola; la suma cuenta y lo anulado no', async () => {
+    const te = (await invitar(ctx, t, { rol: 'Encargado' })).tokens.accessToken;
+    const [prov] = (await ctx.http('GET', '/proveedores?buscar=Distribuidora', { token: t })).cuerpo;
+    const pedir = (costoUnitario: number, token = te) =>
+      ctx.http('POST', '/ordenes-compra', { token, cuerpo: { proveedorId: prov.id, sucursalId, lineas: [{ productoId: agua, cantidad: 10, costoUnitario }] } });
+    const regla = (monto: number, token = t) => ctx.http('PATCH', '/empresa', { token, cuerpo: { compraSinAprobacion: monto } });
+
+    expect((await pedir(1)).cuerpo).toMatchObject({ estado: 'por_aprobar', motivoPorAprobar: null });
+    expect((await regla(100_000)).cuerpo).toMatchObject({ compraSinAprobacion: 100_000 });
+    expect((await regla(-1)).estado).toBe(400);
+
+    const a = await pedir(6000);
+    expect(a.cuerpo).toMatchObject({ estado: 'aprobada', aprobadaPor: null, aprobadaPorRegla: true, motivoPorAprobar: null });
+    expect(a.cuerpo.aprobadaEn).not.toBeNull();
+    // Cada una cabe, las dos no: ni partiendo la compra ni a la vez.
+    const dos = await Promise.all([pedir(3000), pedir(3000)]);
+    expect(dos.map((x) => x.cuerpo.estado).sort()).toEqual(['aprobada', 'por_aprobar']);
+    const espera = dos.find((x) => x.cuerpo.estado === 'por_aprobar')!.cuerpo;
+    expect(espera).toMatchObject({ aprobadaPorRegla: false, motivoPorAprobar: 'Lo pedido en el día sin aprobación pasaría de $100.000 netos' });
+    // La aprueba el dueño: queda a su nombre y no descuenta del monto del encargado.
+    expect((await ctx.http('POST', `/ordenes-compra/${espera.id}/aprobar`, { token: t })).cuerpo).toMatchObject({ estado: 'aprobada', aprobadaPorRegla: false, motivoPorAprobar: null });
+    expect((await pedir(1000)).cuerpo.estado).toBe('aprobada');
+    expect((await pedir(1)).cuerpo.estado).toBe('por_aprobar');
+    // Lo anulado libera el monto; sin costo no se puede medir.
+    expect((await ctx.http('POST', `/ordenes-compra/${a.cuerpo.id}/anular`, { token: te })).estado).toBe(200);
+    expect((await pedir(6000)).cuerpo.estado).toBe('aprobada');
+    await regla(1_000_000);
+    expect((await pedir(0)).cuerpo).toMatchObject({ estado: 'por_aprobar', motivoPorAprobar: 'Tiene productos sin costo' });
+    // Quien puede aprobar no pasa por la regla.
+    expect((await pedir(900_000, t)).cuerpo).toMatchObject({ estado: 'aprobada', aprobadaPorRegla: false, aprobadaPor: expect.any(String) });
+    await regla(0);
+    expect((await pedir(1)).cuerpo.estado).toBe('por_aprobar');
+  });
+
   it('el aislamiento por empresa también cubre las compras', async () => {
     const otra = await registrarEmpresa(ctx, { razonSocial: 'Otra Empresa SpA' });
     const to = otra.tokens.accessToken;

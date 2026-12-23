@@ -83,7 +83,8 @@ interface LineaOrden {
 
 function FormOrden({ alCancelar, alCrear }: { alCancelar(): void; alCrear(o: OrdenDetalle): void }) {
   const qc = useQueryClient();
-  const { puede } = useAuth();
+  const { yo, puede } = useAuth();
+  const limite = yo?.empresa.compraSinAprobacion ?? 0;
   const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
   const [proveedor, setProveedor] = useState<Proveedor | null>(null);
   const [sucursalId, setSucursalId] = useState('');
@@ -158,7 +159,9 @@ function FormOrden({ alCancelar, alCrear }: { alCancelar(): void; alCrear(o: Ord
           <span className="tenue chico">
             {control?.excede && control.control === 'bloquear'
               ? 'Excede el presupuesto: quedará por aprobar hasta que la autorice quien puede aprobar excesos.'
-              : puede('compras.aprobar') ? 'Queda aprobada al crearla.' : 'Queda esperando la aprobación de quien autoriza compras.'}
+              : puede('compras.aprobar') ? 'Queda aprobada al crearla.'
+                : limite ? `Queda aprobada si lo que pides hoy no pasa de ${formatearPesos(limite)} netos; si pasa, espera la aprobación de quien autoriza compras.`
+                  : 'Queda esperando la aprobación de quien autoriza compras.'}
           </span>
         </p>
         {avisado && excede && (

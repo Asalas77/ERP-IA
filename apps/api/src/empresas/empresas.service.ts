@@ -21,6 +21,7 @@ interface FilaEmpresa {
   tope_descuento: string;
   retiro_sin_autorizacion: string;
   devolucion_sin_autorizacion: string;
+  compra_sin_aprobacion: string;
   formato_balanza: string;
   facturacion_activa: boolean;
   creado_en: Date;
@@ -39,6 +40,7 @@ function aRespuesta(f: FilaEmpresa) {
     topeDescuento: Number(f.tope_descuento),
     retiroSinAutorizacion: Number(f.retiro_sin_autorizacion),
     devolucionSinAutorizacion: Number(f.devolucion_sin_autorizacion),
+    compraSinAprobacion: Number(f.compra_sin_aprobacion),
     formatoBalanza: f.formato_balanza,
     facturacionActiva: f.facturacion_activa,
     creadoEn: f.creado_en,
@@ -145,7 +147,8 @@ export class EmpresasService {
             tope_descuento = COALESCE($8, tope_descuento),
             formato_balanza = COALESCE($9, formato_balanza),
             retiro_sin_autorizacion = COALESCE($10, retiro_sin_autorizacion),
-            devolucion_sin_autorizacion = COALESCE($11, devolucion_sin_autorizacion)
+            devolucion_sin_autorizacion = COALESCE($11, devolucion_sin_autorizacion),
+            compra_sin_aprobacion = COALESCE($12, compra_sin_aprobacion)
           WHERE id = $1 RETURNING *`,
         [
           s.tenantId,
@@ -159,6 +162,7 @@ export class EmpresasService {
           datos.formatoBalanza ?? null,
           datos.retiroSinAutorizacion ?? null,
           datos.devolucionSinAutorizacion ?? null,
+          datos.compraSinAprobacion ?? null,
         ],
       );
       const cambios = this.auditoria.diferencias(aRespuesta(antes), {
@@ -169,6 +173,7 @@ export class EmpresasService {
         topeDescuento: datos.topeDescuento,
         retiroSinAutorizacion: datos.retiroSinAutorizacion,
         devolucionSinAutorizacion: datos.devolucionSinAutorizacion,
+        compraSinAprobacion: datos.compraSinAprobacion,
         formatoBalanza: datos.formatoBalanza,
       });
       if (Object.keys(cambios).length) {

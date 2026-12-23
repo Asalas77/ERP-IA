@@ -13,6 +13,7 @@ export interface Empresa {
   topeDescuento: number;
   retiroSinAutorizacion: number;
   devolucionSinAutorizacion: number;
+  compraSinAprobacion: number;
   facturacionActiva: boolean;
   creadoEn: string;
 }

@@ -103,10 +103,11 @@ function ReglasAutorizacion({ empresa, editable }: { empresa: Empresa; editable:
   const { hash } = useLocation();
   const [f, setF] = useState({
     tope: String(empresa.topeDescuento).replace('.', ','), retiro: texto(empresa.retiroSinAutorizacion), devolucion: texto(empresa.devolucionSinAutorizacion),
+    compra: texto(empresa.compraSinAprobacion),
   });
   const [errores, setErrores] = useState<Record<string, string>>({});
   const guardar = useMutation({
-    mutationFn: async (cambios: Pick<Empresa, 'topeDescuento' | 'retiroSinAutorizacion' | 'devolucionSinAutorizacion'>) => api.patch('/empresa', cambios),
+    mutationFn: async (cambios: Pick<Empresa, 'topeDescuento' | 'retiroSinAutorizacion' | 'devolucionSinAutorizacion' | 'compraSinAprobacion'>) => api.patch('/empresa', cambios),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['yo'] }),
   });
   useEffect(() => {
@@ -119,24 +120,27 @@ function ReglasAutorizacion({ empresa, editable }: { empresa: Empresa; editable:
     const tope = Number(f.tope.trim().replace(',', '.'));
     const retiro = parsearMonto(f.retiro);
     const devolucion = parsearMonto(f.devolucion);
+    const compra = parsearMonto(f.compra);
     const monto = (n: number | null) => (n === null || n < 0 ? 'Escribe un monto en pesos, por ejemplo 20.000' : '');
     const fallas = {
       tope: f.tope.trim() === '' || !(tope >= 0 && tope <= 100) ? 'Entre 0 y 100' : '', retiro: monto(retiro), devolucion: monto(devolucion),
+      compra: monto(compra),
     };
     setErrores(fallas);
     if (Object.values(fallas).some(Boolean)) return;
-    guardar.mutate({ topeDescuento: tope, retiroSinAutorizacion: retiro!, devolucionSinAutorizacion: devolucion! });
+    guardar.mutate({ topeDescuento: tope, retiroSinAutorizacion: retiro!, devolucionSinAutorizacion: devolucion!, compraSinAprobacion: compra! });
   };
 
   return (
     <form className="tarjeta" id="autorizacion" onSubmit={enviar}>
       <h2>Reglas de autorización</h2>
-      <p className="tenue">Hasta aquí llega quien no tiene el permiso en su rol. Si lo pasa, un encargado debe autorizarlo con su PIN o desde su sesión.</p>
+      <p className="tenue">Hasta aquí llega quien no tiene el permiso en su rol. Si lo pasa, un encargado debe autorizarlo con su PIN o desde su sesión; una orden de compra queda por aprobar.</p>
       <fieldset disabled={!editable} className="sin-borde">
         <div className="rejilla-2">
           <Campo etiqueta="Descuento máximo (%)" inputMode="decimal" required valor={f.tope} alCambiar={(tope) => setF({ ...f, tope })} error={errores.tope} ayuda="Por línea de venta." />
           <Campo etiqueta="Retiros de caja sin autorización ($)" inputMode="numeric" required valor={f.retiro} alCambiar={(retiro) => setF({ ...f, retiro })} error={errores.retiro} ayuda="Suma de cada persona en el turno. Con 0, siempre se pide." />
           <Campo etiqueta="Devoluciones sin autorización ($)" inputMode="numeric" required valor={f.devolucion} alCambiar={(devolucion) => setF({ ...f, devolucion })} error={errores.devolucion} ayuda="Suma de cada persona en el día. Con 0, siempre se pide." />
+          <Campo etiqueta="Órdenes de compra sin aprobación ($ netos)" inputMode="numeric" required valor={f.compra} alCambiar={(compra) => setF({ ...f, compra })} error={errores.compra} ayuda="Suma de cada persona en el día. Con 0, todas esperan aprobación." />
         </div>
       </fieldset>
       {guardar.isSuccess && <Aviso tipo="exito">Reglas guardadas</Aviso>}

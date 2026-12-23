@@ -205,6 +205,8 @@ export interface Orden {
 export interface OrdenDetalle extends Orden {
   aprobadaPor: string | null;
   aprobadaEn: string | null;
+  /** La aprobó la regla por monto de la empresa, no una persona. */
+  aprobadaPorRegla: boolean;
   /** Control del presupuesto (C8.1); null sin presupuesto vigente o con control «ninguno». */
   presupuesto?: PresupuestoOrden | null;
   /** Quién aprobó el exceso, cuándo y por qué. */

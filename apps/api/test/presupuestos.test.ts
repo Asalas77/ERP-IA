@@ -206,6 +206,12 @@ describe('presupuestos, real contra presupuesto y compromisos (hito C8.1)', () =
     expect(o.cuerpo.presupuesto).toMatchObject({ presupuestoId: v2, control: 'bloquear', excede: true });
     expect(o.cuerpo.presupuesto.detalle[0]).toMatchObject({ cuenta: { id: inventarioCuenta }, ambito: 'empresa', mes, presupuesto: 100_000, real: 20_000, compromisos: 0, disponible: 80_000, monto: 100_000, exceso: 20_000, excede: true });
 
+    // El bloqueo manda sobre la regla de compras sin aprobación.
+    await ctx.http('PATCH', '/empresa', { token: t, cuerpo: { compraSinAprobacion: 1_000_000 } });
+    const pide = (await invitar(ctx, t, { rol: 'Encargado' })).tokens.accessToken;
+    expect((await orden(pide, 20)).cuerpo).toMatchObject({ estado: 'por_aprobar', aprobadaPorRegla: false, motivoPorAprobar: 'Excede el presupuesto' });
+    await ctx.http('PATCH', '/empresa', { token: t, cuerpo: { compraSinAprobacion: 0 } });
+
     // Quien aprueba compras pero no excesos de presupuesto.
     await ctx.http('POST', '/roles', { token: t, cuerpo: { nombre: 'Comprador', permisos: ['compras.ver', 'compras.editar', 'compras.aprobar'] } });
     const comprador = (await invitar(ctx, t, { rol: 'Comprador' })).tokens.accessToken;

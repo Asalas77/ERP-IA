@@ -38,6 +38,8 @@ export const ActualizarEmpresaSchema = z.object({
   retiroSinAutorizacion: z.number().int().min(0).max(1_000_000_000).optional(),
   /** Pesos que una persona sin devoluciones.crear puede devolver en un día sin autorización. 0: siempre la pide. */
   devolucionSinAutorizacion: z.number().int().min(0).max(1_000_000_000).optional(),
+  /** Pesos netos que una persona sin compras.aprobar puede pedir en un día en órdenes de compra sin aprobación. 0: siempre esperan. */
+  compraSinAprobacion: z.number().int().min(0).max(1_000_000_000).optional(),
   formatoBalanza: z.enum(['peso', 'precio']).optional(),
 });
 export type ActualizarEmpresa = z.infer<typeof ActualizarEmpresaSchema>;

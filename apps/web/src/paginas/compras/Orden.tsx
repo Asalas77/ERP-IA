@@ -62,7 +62,7 @@ export default function Orden() {
             {o.fechaEntrega ? ` · Entrega esperada el ${fechaDia(o.fechaEntrega)}` : ''}
           </p>
           <p className="tenue chico">
-            Creada por {o.creadaPor} el {fechaHora(o.creadaEn)}{o.aprobadaPor && o.aprobadaEn ? ` · Aprobada por ${o.aprobadaPor} el ${fechaHora(o.aprobadaEn)}` : ''}
+            Creada por {o.creadaPor} el {fechaHora(o.creadaEn)}{o.aprobadaPor && o.aprobadaEn ? ` · Aprobada por ${o.aprobadaPor} el ${fechaHora(o.aprobadaEn)}` : o.aprobadaPorRegla ? ' · Aprobada por la regla de monto de la empresa' : ''}
           </p>
         </div>
         <div className="acciones-linea">
