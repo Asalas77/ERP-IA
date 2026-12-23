@@ -5,6 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
+import { useConfirmar } from '../../componentes/Confirmar';
 import { IconoMas } from '../../componentes/Iconos';
 import { fechaDia } from '../../formato';
 import { nombreOrigen, numeroAsiento, ORIGENES, TIPOS_ASIENTO, type AsientoResumen, type Recurrente } from './tipos';
@@ -117,6 +118,7 @@ export default function Asientos() {
 /** Asientos que se generan solos cada mes (arriendo, sueldos fijos, depreciación…). */
 function Recurrentes() {
   const { puede } = useAuth();
+  const { confirmar } = useConfirmar();
   const qc = useQueryClient();
   const [error, setError] = useState('');
   const lista = useQuery({ queryKey: ['contabilidad', 'recurrentes'], queryFn: async () => (await api.get<Recurrente[]>('/contabilidad/recurrentes')).data });
@@ -124,7 +126,8 @@ function Recurrentes() {
   if (!activos.length) return null;
 
   const desactivar = async (r: Recurrente) => {
-    if (!window.confirm(`¿Dejar de generar "${r.glosa}" cada mes? Los asientos ya generados se mantienen.`)) return;
+    const seguir = await confirmar({ titulo: `¿Dejar de generar «${r.glosa}» cada mes?`, detalle: 'Los asientos ya generados se mantienen.', accion: 'Dejar de generar', peligro: true });
+    if (!seguir) return;
     setError('');
     try {
       await api.post(`/contabilidad/recurrentes/${r.id}/desactivar`);

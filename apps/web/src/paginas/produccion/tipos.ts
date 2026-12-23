@@ -180,6 +180,8 @@ export interface OrdenProduccionDetalle extends OrdenProduccionResumen {
   costoEstandarProducido: number | null;
   variaciones: { consumo: number; precio: number; rendimiento: number } | null;
   asientoId: string | null;
+  /** Lote con que entra lo producido, si el producto los controla (M2). Antes de terminar es el propuesto, sin id. */
+  lote?: { id: string | null; codigo: string; vencimiento: string | null } | null;
   consumos: ConsumoOrden[];
   advertencias?: string[];
 }

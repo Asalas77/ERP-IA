@@ -1,16 +1,19 @@
 import { useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { formatearPesos } from '@erpia/dominio';
 import { abrirPdf, api, mensajeError } from '../../api';
+import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
 import { ESTADOS_DOCUMENTO, fechaHora, NOMBRES_DTE, nombreDocumento } from '../../formato';
 import type { Documento } from '../../tipos';
 
 const POR_PAGINA = 50;
 
-/** Boletas, facturas y notas de crédito emitidas, con su estado en el SII. */
+/** Boletas, facturas, guías de despacho y notas de crédito emitidas, con su estado en el SII. */
 export default function Documentos() {
   const qc = useQueryClient();
+  const { puede } = useAuth();
   const [estado, setEstado] = useState('');
   const [tipo, setTipo] = useState('');
   const [desde, setDesde] = useState(0);
@@ -57,7 +60,7 @@ export default function Documentos() {
         ) : (
           <table className="tabla">
             <thead>
-              <tr><th>Documento</th><th className="solo-escritorio">Venta</th><th className="numero">Total</th><th>Estado</th><th /></tr>
+              <tr><th>Documento</th><th className="solo-escritorio">Origen</th><th className="numero">Total</th><th>Estado</th><th /></tr>
             </thead>
             <tbody>
               {lista.data?.datos.map((d) => {
@@ -68,16 +71,19 @@ export default function Documentos() {
                       <strong>{nombreDocumento(d.tipoDte, d.folio)}</strong>
                       <div className="tenue chico">{fechaHora(d.creadoEn)}{d.cliente ? ` · ${d.cliente}` : ''}</div>
                     </td>
-                    <td className="solo-escritorio tenue">{d.ventaNumero ? `N° ${d.ventaNumero}` : d.devolucionId ? 'Devolución' : '—'}</td>
+                    <td className="solo-escritorio tenue">{d.despacho ? (
+                      puede('pedidos.ver') ? <Link to={`/despachos/${d.despacho.id}`}>Guía N° {d.despacho.numero}</Link> : `Guía N° ${d.despacho.numero}`
+                    ) : d.ventaNumero ? `Venta N° ${d.ventaNumero}` : d.devolucionId ? 'Devolución' : '—'}</td>
                     <td className="numero">{formatearPesos(d.montoTotal)}</td>
                     <td>
                       <span className={`insignia ${e.tono}`}>{e.texto}</span>
+                      {d.despacho?.anulado && d.estado !== 'anulado' && <div className="tenue chico">Guía anulada</div>}
                       {(d.ultimoError && d.estado === 'por_emitir') || d.glosaSii ? <div className="tenue chico">{d.estado === 'por_emitir' ? d.ultimoError : d.glosaSii}</div> : null}
                     </td>
                     <td className="numero">
                       {d.folio ? (
                         <button className="boton fantasma chico" onClick={() => accion(() => abrirPdf(d.id))}>PDF</button>
-                      ) : (
+                      ) : d.estado !== 'anulado' && (
                         <button className="boton secundario chico" onClick={() => accion(() => api.post(`/documentos/${d.id}/reintentar`))}>Reintentar</button>
                       )}
                     </td>

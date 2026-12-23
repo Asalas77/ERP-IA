@@ -7,6 +7,7 @@ import { diasEntre, fechaIso, sumarDias } from '../comun/fechas';
 import { politicaVigente, SIN_CIERRES } from '../contabilidad/estados.service';
 import { Determinacion, pesos } from '../contabilidad/motor';
 import { ClaveDeterminacion } from '../contabilidad/plan';
+import { enTransitoAl } from '../inventario/en-transito';
 import {
   calcularDeterioro, HistoriaDeterioro, MESES_HISTORIA, saldosPorTramo, TasaTramo, tasasAUsar, tasasHistoricas, TramoCalculado, TramoDeterioro,
 } from './deterioro-deudores';
@@ -174,8 +175,8 @@ export async function parametrosAjustes(q: Q): Promise<{ gastoVentaPct: number; 
 async function vnr(c: ContextoAjuste, o: OpcionesTipo): Promise<AjusteCalculado> {
   const params = await parametrosAjustes(c.q);
   const desdeRotacion = sumarDias(c.fecha, -params.diasSinRotacion);
-  // Stock a la fecha: el saldo del último movimiento del kardex de cada sucursal hasta ese día. El costo es el promedio
-  // vigente del producto (el kardex no guarda el promedio histórico).
+  // Stock a la fecha: el saldo del último movimiento del kardex de cada sucursal hasta ese día, más lo que ese día iba en
+  // camino entre sucursales. El costo es el promedio vigente del producto (el kardex no guarda el promedio histórico).
   const filas = await c.q<{
     id: string; sku: string; nombre: string; precio: string; costo_promedio: string; exento: boolean; stock: string | null; primero: string | null; vendio: boolean;
     manual_monto: string | null; manual_motivo: string | null;
@@ -184,7 +185,10 @@ async function vnr(c: ContextoAjuste, o: OpcionesTipo): Promise<AjusteCalculado>
        SELECT DISTINCT ON (m.producto_id, m.sucursal_id) m.producto_id, m.saldo FROM movimientos_stock m
         WHERE (m.creado_en AT TIME ZONE 'America/Santiago')::date <= $1::date
         ORDER BY m.producto_id, m.sucursal_id, m.id DESC
-     ), stock AS (SELECT producto_id, sum(saldo) AS stock FROM ultimos GROUP BY producto_id)
+     ), existencias AS (
+       SELECT producto_id, saldo AS cantidad FROM ultimos
+       UNION ALL SELECT producto_id, cantidad FROM ${enTransitoAl(`(($1::date + 1)::timestamp AT TIME ZONE 'America/Santiago')`)} t
+     ), stock AS (SELECT producto_id, sum(cantidad) AS stock FROM existencias GROUP BY producto_id)
      SELECT p.id, p.sku, p.nombre, p.precio, p.costo_promedio, p.exento, s.stock, vm.monto AS manual_monto, vm.motivo AS manual_motivo,
             (SELECT min((m.creado_en AT TIME ZONE 'America/Santiago')::date)::text FROM movimientos_stock m WHERE m.producto_id = p.id) AS primero,
             EXISTS (SELECT 1 FROM movimientos_stock m WHERE m.producto_id = p.id AND m.tipo = 'venta'

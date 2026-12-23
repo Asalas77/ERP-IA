@@ -81,7 +81,7 @@ export async function margenEn(q: Q, desde: string, hasta: string, filtro: Filtr
       await q<{ id: string; sku: string; nombre: string; categoria_id: string | null; categoria: string | null; con_receta: boolean }>(
         `SELECT p.id, p.sku, p.nombre, p.categoria_id, c.nombre AS categoria,
                 EXISTS (SELECT 1 FROM movimientos_stock m
-                         WHERE m.producto_venta_id = p.id AND m.origen_tipo IN ('venta', 'devolucion')
+                         WHERE m.producto_venta_id = p.id AND m.origen_tipo IN ('venta', 'despacho', 'devolucion')
                            AND (m.creado_en AT TIME ZONE 'America/Santiago')::date BETWEEN $2::date AND $3::date) AS con_receta
            FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id WHERE p.id = ANY($1::uuid[])`,
         [totales.map((t) => t.productoId), desde, hasta],

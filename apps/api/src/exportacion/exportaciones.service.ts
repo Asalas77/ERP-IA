@@ -245,7 +245,7 @@ export class ExportacionesService {
       for (const m of movimientos) {
         await registrarMovimiento(q, {
           tenantId: s.tenantId, productoId: m.producto_id, sucursalId: m.sucursal_id, tipo: 'devolucion', cantidad: -Number(m.cantidad),
-          motivo: `Anulación de la exportación ${v.numero}`, usuarioId: s.usuarioId, origen: { tipo: 'anulacion_venta', id },
+          motivo: `Anulación de la exportación ${v.numero}`, usuarioId: s.usuarioId, origen: { tipo: 'anulacion_venta', id }, devuelveDe: { tipo: 'venta', id },
         });
       }
       await q(`UPDATE ventas SET estado = 'anulada', saldo = 0, saldo_origen = 0, motivo_anulacion = $2, anulada_en = now() WHERE id = $1`, [id, d.motivo]);

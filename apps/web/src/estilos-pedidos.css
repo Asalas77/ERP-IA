@@ -1,0 +1,101 @@
+/* Pedidos de venta y guías de despacho (M3). */
+.precio-origen {
+  color: var(--acento-texto);
+}
+
+.calculando {
+  opacity: 0.55;
+}
+
+.selector-producto .resultados li.activa {
+  background: var(--acento-suave);
+}
+
+/* Qué sigue en un pedido: confirmar, entregar, facturar, cobrar. */
+.pasos-pedido {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: 12px 0 14px;
+  padding: 0;
+  list-style: none;
+}
+
+.pasos-pedido li {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  border-radius: var(--radio-chico);
+  background: var(--gris-suave);
+  color: var(--tenue);
+}
+
+.pasos-pedido li.listo strong {
+  color: var(--exito);
+}
+
+.pasos-pedido li.listo strong::after {
+  content: ' ✓';
+}
+
+.pasos-pedido li.actual {
+  background: var(--acento-suave);
+  color: var(--texto);
+}
+
+.transporte {
+  min-width: 0;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-chico);
+}
+
+.transporte legend {
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.opciones-transporte {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 20px;
+  margin-bottom: 8px;
+}
+
+.datos-guia {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px 20px;
+  margin: 0 0 12px;
+}
+
+.datos-guia dt {
+  color: var(--tenue);
+  font-size: 13px;
+}
+
+.datos-guia dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.grupo-facturar,
+.guia-traslado {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+}
+
+.guia-traslado {
+  justify-content: flex-start;
+}
+
+@media (max-width: 640px) {
+  .pasos-pedido {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

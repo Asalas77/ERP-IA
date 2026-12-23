@@ -5,6 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo, CampoRut } from '../../componentes/Campos';
+import { type Confirmacion, useConfirmar } from '../../componentes/Confirmar';
 import { fechaDia, fechaHora, rutVisible } from '../../formato';
 import { hoy, type CategoriaGasto } from '../compras/tipos';
 import { useCentrosCosto } from '../contabilidad/comun';
@@ -18,6 +19,7 @@ export default function Rendicion() {
   const { puede } = useAuth();
   const gestionar = puede('tesoreria.gestionar');
   const qc = useQueryClient();
+  const { confirmar } = useConfirmar();
   const consulta = useQuery({ queryKey: ['tesoreria', 'rendicion', id], queryFn: async () => (await api.get<RendicionDetalle>(`/tesoreria/rendiciones/${id}`)).data });
   const [agregando, setAgregando] = useState(false);
   const [cerrando, setCerrando] = useState(false);
@@ -31,8 +33,8 @@ export default function Rendicion() {
   const diferencia = r.montoEntregado - r.totalGastos;
 
   const refrescar = () => qc.invalidateQueries({ queryKey: ['tesoreria'] });
-  const accion = async (hacer: () => Promise<unknown>, confirmar?: string) => {
-    if (confirmar && !window.confirm(confirmar)) return;
+  const accion = async (hacer: () => Promise<unknown>, aviso?: Confirmacion) => {
+    if (aviso && !(await confirmar(aviso))) return;
     setError('');
     try {
       await hacer();
@@ -41,9 +43,9 @@ export default function Rendicion() {
       setError(mensajeError(err));
     }
   };
-  const quitar = (gastoId: string) => accion(() => api.delete(`/tesoreria/rendiciones/${r.id}/gastos/${gastoId}`), '¿Quitar este gasto de la rendición?');
-  const rendir = () => accion(() => api.post(`/tesoreria/rendiciones/${r.id}/rendir`), `Se registrará el asiento de los gastos por ${formatearPesos(r.totalGastos)} y ya no se podrán modificar. ¿Rendir?`);
-  const cerrarCaja = () => accion(() => api.post(`/tesoreria/rendiciones/${r.id}/cerrar`, {}), `Se repondrán ${formatearPesos(r.totalGastos)} a la caja chica desde el banco. ¿Seguir?`);
+  const quitar = (gastoId: string) => accion(() => api.delete(`/tesoreria/rendiciones/${r.id}/gastos/${gastoId}`), { titulo: '¿Quitar este gasto de la rendición?', accion: 'Quitar gasto', peligro: true });
+  const rendir = () => accion(() => api.post(`/tesoreria/rendiciones/${r.id}/rendir`), { titulo: '¿Rendir los gastos?', detalle: `Se registrará su asiento por ${formatearPesos(r.totalGastos)} y ya no se podrán modificar.`, accion: 'Rendir' });
+  const cerrarCaja = () => accion(() => api.post(`/tesoreria/rendiciones/${r.id}/cerrar`, {}), { titulo: '¿Reponer la caja chica?', detalle: `Se pasarán ${formatearPesos(r.totalGastos)} desde el banco.`, accion: 'Reponer caja chica' });
 
   return (
     <div className="pagina">

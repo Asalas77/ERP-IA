@@ -40,6 +40,8 @@ export interface Sucursal {
   codigoSii: number | null;
   activa: boolean;
   cajas: Caja[];
+  /** Lista de precios de la sucursal; null: precio de góndola (M1). */
+  listaPrecioId?: string | null;
 }
 
 export interface Miembro {
@@ -119,10 +121,14 @@ export interface Producto {
   stock: number | null;
   /** Tiene receta vigente, de venta o de producción (C8.2). */
   conReceta?: boolean;
+  /** Lotes y vencimientos (M2). Un pack responde por su producto base. */
+  controlLotes?: boolean;
+  diasAvisoVencimiento?: number;
+  vidaUtilDias?: number | null;
 }
 
 export interface ProductoDetalle extends Producto {
-  stockPorSucursal: { sucursal: { id: string; nombre: string; activa: boolean }; cantidad: number }[];
+  stockPorSucursal: { sucursal: { id: string; nombre: string; activa: boolean }; cantidad: number; enCamino?: number; comprometido?: number; disponible?: number }[];
   envase: { id: string; nombre: string | null } | null;
   productoBase: { id: string; nombre: string | null } | null;
   /** Receta vigente (C8.2); los costos vienen null si quien consulta no ve costos. */
@@ -141,6 +147,8 @@ export interface Movimiento {
   usuario: string | null;
   /** El plato vendido que originó el consumo de este insumo (C8.2). */
   productoVenta?: { id: string; nombre: string } | null;
+  /** Lotes que movió (M2). */
+  lotes?: { id: string; codigo: string; vencimiento: string | null; cantidad: number }[];
 }
 
 export interface AlertaStock {
@@ -150,6 +158,8 @@ export interface AlertaStock {
   unidad: Unidad;
   stockMinimo: number;
   stock: number;
+  /** En camino entre sucursales (M2). */
+  enCamino?: number;
 }
 
 export interface Cliente {
@@ -179,6 +189,8 @@ export interface Cliente {
   activo?: boolean;
   /** Deuda vigente: saldo de facturas a crédito pendientes más cheques protestados. */
   deuda?: number;
+  /** Lista de precios del cliente; null: la de la sucursal (M1). */
+  listaPrecioId?: string | null;
 }
 
 export interface Documento {
@@ -193,6 +205,8 @@ export interface Documento {
   ventaId: string | null;
   ventaNumero: number | null;
   devolucionId: string | null;
+  /** La guía de despacho que emitió este documento (M3). */
+  despacho?: { id: string; numero: number; anulado: boolean } | null;
   intentos: number;
   ultimoError: string | null;
   creadoEn: string;
@@ -226,7 +240,7 @@ export interface GrupoModificadores {
 export interface CotizacionResumen {
   id: string;
   numero: number;
-  estado: 'vigente' | 'vendida' | 'anulada';
+  estado: 'vigente' | 'vendida' | 'pedida' | 'anulada';
   vencida: boolean;
   total: number;
   validaHasta: string;
@@ -239,7 +253,7 @@ export interface CotizacionResumen {
 export interface Cotizacion {
   id: string;
   numero: number;
-  estado: 'vigente' | 'vendida' | 'anulada';
+  estado: 'vigente' | 'vendida' | 'pedida' | 'anulada';
   vencida: boolean;
   tipoDocumento: 'boleta' | 'factura';
   validaHasta: string;
@@ -248,8 +262,16 @@ export interface Cotizacion {
   sucursal: { nombre: string; direccion: string | null };
   nota: string | null;
   venta: { id: string; numero: number } | null;
+  /** El pedido que la tomó (M3). */
+  pedido?: { id: string; numero: number } | null;
   cliente: Omit<Cliente, 'facturable'> | null;
-  lineas: { linea: number; productoId: string; descripcion: string; cantidad: number; precioUnitario: number; descuentoPorcentaje: number; descuento: number; total: number; exento: boolean }[];
+  lineas: {
+    linea: number; productoId: string; descripcion: string; cantidad: number; precioUnitario: number; descuentoPorcentaje: number; descuento: number; total: number; exento: boolean;
+    /** La promoción que ya viene dentro del precio o del descuento (M1). */
+    promocion?: { id: string; nombre: string } | null;
+    /** Precio de góndola del día en que se cotizó. */
+    precioBase?: number | null;
+  }[];
   totales: { descuento: number; neto: number; exento: number; iva: number; total: number };
 }
 

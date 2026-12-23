@@ -37,6 +37,7 @@ curl -fsS http://localhost:8080/api/salud/lista
 | `ERPIA_APP_PASSWORD` | db, api | Clave del rol de la API (`erpia_app`). |
 | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | api | 32 bytes al azar, distintos. La API no arranca con valores de ejemplo. |
 | `FACTURACION_MASTER_KEY` | api | 32 bytes en base64. Cifra las keys de API_SII y los secretos de integraciones. |
+| `ANTHROPIC_API_KEY`, `ASISTENTE_MODELO` | api | Asistente con IA. Opcionales: ver [Asistente con IA](#asistente-con-ia). |
 | `CORS_ORIGIN` | api | URL pública de la web. |
 | `TRUST_PROXY` | api | Ver abajo. Compose usa `1` (el nginx de la web). |
 | `LIMITES_AUTH` | api | Límites de intentos de login, registro y refresco. Activos por defecto; no los apagues en producción. |
@@ -52,6 +53,23 @@ de intentos del login (`LIMITES_AUTH`) y las IP permitidas de las llaves de inte
 - Solo el nginx de la web delante: `TRUST_PROXY=1`.
 - Balanceador + nginx: `TRUST_PROXY=2`, o la lista de IP de los proxies.
 - Nunca `true` si la API es alcanzable directamente desde Internet: cualquiera podría falsear `X-Forwarded-For`.
+
+### Asistente con IA
+
+Funciona solo si el servidor tiene `ANTHROPIC_API_KEY` y la empresa lo activa en Configuración > Asistente con IA.
+
+- La API llama a `https://api.anthropic.com`: el servidor necesita salida a Internet por HTTPS. Ignora `ANTHROPIC_BASE_URL`,
+  `ANTHROPIC_AUTH_TOKEN` y `ANTHROPIC_CUSTOM_HEADERS`, que pueden ser de otra herramienta.
+- `ASISTENTE_MODELO` acepta `claude-opus-5-6` (por defecto), `claude-opus-5-5`, `claude-sonnet-5-6` y `claude-sonnet-5-5`. Con
+  otro valor avisa en el log y usa el modelo por defecto. Los precios están en `apps/api/src/asistente/modelos.ts`: revísalos si
+  Anthropic los cambia, porque de ahí salen el gasto y el tope.
+- El tope es por empresa y mes (10 dólares si no se cambia). El gasto es una estimación: si alguien detiene una respuesta, el
+  razonamiento de ese tramo no se alcanza a medir. Fija además un límite de gasto en la consola de Anthropic.
+- Con Claude Opus 5.6, Anthropic exige conservar los datos 30 días
+  ([fuente](https://platform.claude.com/docs/en/manage-claude/api-and-data-retention)).
+- Los logs llevan el tipo de error y el id de la petición, nunca la clave, las preguntas ni los datos.
+- La respuesta llega en vivo (`text/event-stream`). Un proxy delante del nginx no debe guardarla en búfer.
+- Para rotar la clave: crea otra en la consola, cámbiala, reinicia la API y revoca la anterior.
 
 ## Migraciones
 

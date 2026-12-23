@@ -23,6 +23,8 @@ export interface LineaVenta {
   precioUnitario: number;
   /** Descuento de la línea, de 0 a 100. */
   descuentoPorcentaje?: number;
+  /** Descuento de la línea en pesos (el de una promoción). Se usa este o el porcentaje, nunca los dos (regla de API_SII). */
+  descuentoMonto?: number;
   exento?: boolean;
 }
 
@@ -60,8 +62,12 @@ export function calcularTotales(lineas: LineaVenta[], modo: ModoDocumento = 'bol
     if (!(l.precioUnitario >= 0)) throw new RangeError('El precio no puede ser negativo');
     const pct = l.descuentoPorcentaje ?? 0;
     if (pct < 0 || pct > 100) throw new RangeError('El descuento debe estar entre 0 y 100 %');
+    const monto = l.descuentoMonto ?? 0;
+    if (!Number.isInteger(monto) || monto < 0) throw new RangeError('El descuento en pesos debe ser un entero positivo');
+    if (monto > 0 && pct > 0) throw new RangeError('Una línea lleva descuento en pesos o en porcentaje, no ambos');
     const bruto = redondear(l.cantidad * l.precioUnitario);
-    const descuento = pct > 0 ? redondear((bruto * pct) / 100) : 0;
+    if (monto > bruto) throw new RangeError('El descuento supera el valor de la línea');
+    const descuento = pct > 0 ? redondear((bruto * pct) / 100) : monto;
     const total = bruto - descuento;
     return { bruto, descuento, total, neto: l.exento ? total : netoDesdeBruto(total) };
   });

@@ -7,7 +7,9 @@ import { Sesion } from '../comun/decoradores';
 import { TrabajosService } from '../trabajos/trabajos.service';
 import { TrabajosWorker } from '../trabajos/trabajos.worker';
 import { ApiSiiCliente, DocumentoApiSii, ErrorApiSii, ItemEstadoApiSii } from './api-sii.cliente';
-import { AduanaVenta, cuerpoExportacion, cuerpoNotaCredito, cuerpoNotaDebito, cuerpoVenta, LineaDocumento, Receptor } from './mapeo';
+import {
+  AduanaVenta, cuerpoExportacion, cuerpoGuia, cuerpoNotaCredito, cuerpoNotaDebito, cuerpoVenta, LineaDocumento, Receptor, ReferenciaDocumento, Transporte,
+} from './mapeo';
 import { MONEDAS_EXPORTACION } from '../exportacion/tablas-aduana';
 import { cifrar, descifrar } from './secretos';
 
@@ -205,13 +207,13 @@ export class FacturacionService {
   }
 
   /**
-   * Deja un documento "por emitir" dentro de la transacción de la venta o devolución, con su trabajo de respaldo
+   * Deja un documento "por emitir" dentro de la transacción de la venta, devolución o despacho, con su trabajo de respaldo
    * (patrón outbox): si la emisión inmediata falla o la API se cae, la cola lo emite después.
    */
-  async prepararDocumento(q: Q, tenantId: string, d: { ventaId?: string; devolucionId?: string; tipoDte: number; total: number; referenciaId?: string }) {
+  async prepararDocumento(q: Q, tenantId: string, d: { ventaId?: string; devolucionId?: string; despachoId?: string; tipoDte: number; total: number; referenciaId?: string }) {
     const [doc] = await q<{ id: string }>(
-      `INSERT INTO documentos (tenant_id, venta_id, devolucion_id, tipo_dte, monto_total, documento_referencia_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-      [tenantId, d.ventaId ?? null, d.devolucionId ?? null, d.tipoDte, d.total, d.referenciaId ?? null],
+      `INSERT INTO documentos (tenant_id, venta_id, devolucion_id, despacho_id, tipo_dte, monto_total, documento_referencia_id) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+      [tenantId, d.ventaId ?? null, d.devolucionId ?? null, d.despachoId ?? null, d.tipoDte, d.total, d.referenciaId ?? null],
     );
     await this.trabajos.encolar(q, tenantId, { tipo: 'dte.emitir', payload: { documentoId: doc.id }, ejecutarEn: new Date(Date.now() + 30_000), claveUnica: `emitir:${doc.id}`, maxIntentos: 10 });
     await this.trabajos.encolar(q, tenantId, { tipo: 'dte.seguimiento', ejecutarEn: new Date(Date.now() + 60_000), claveUnica: 'seguimiento', maxIntentos: 20 });
@@ -240,11 +242,12 @@ export class FacturacionService {
         cuerpo: preparado.cuerpo,
         idempotencia: `erpia:${tenantId}:${documentoId}`,
       });
+      // Una guía que se anuló mientras se emitía ya gastó su folio: se guarda igual, porque va en el libro de guías.
       await this.db.tx(tenantId, (q) =>
         q(
           `UPDATE documentos SET folio = $2, api_sii_id = $3, estado = $4, fecha_emision = $5, estado_sii = $6, glosa_sii = $7,
                   intentos = intentos + 1, ultimo_error = NULL, actualizado_en = now()
-            WHERE id = $1 AND estado = 'por_emitir'`,
+            WHERE id = $1 AND (estado = 'por_emitir' OR (estado = 'anulado' AND folio IS NULL))`,
           [documentoId, r.folio, r.id, r.estado, r.fechaEmision, r.estadoSii, r.glosaSii],
         ),
       );
@@ -378,7 +381,8 @@ export class FacturacionService {
   async documento(tenantId: string, id: string) {
     const [d] = await this.db.tx(tenantId, (q) =>
       q<Record<string, any>>(
-        `SELECT d.*, v.numero AS venta_numero FROM documentos d LEFT JOIN ventas v ON v.id = d.venta_id WHERE d.id = $1`,
+        `SELECT d.*, v.numero AS venta_numero, de.numero AS despacho_numero, de.estado AS despacho_estado
+           FROM documentos d LEFT JOIN ventas v ON v.id = d.venta_id LEFT JOIN despachos de ON de.id = d.despacho_id WHERE d.id = $1`,
         [id],
       ),
     );
@@ -392,12 +396,12 @@ export class FacturacionService {
       const params = [filtro.estado ?? null, filtro.tipoDte ?? null];
       const [{ total }] = await q<{ total: number }>(`SELECT count(*)::int AS total FROM documentos d WHERE ${condicion}`, params);
       const filas = await q<Record<string, any>>(
-        `SELECT d.*, v.numero AS venta_numero, COALESCE(cv.razon_social, cd.razon_social) AS cliente
+        `SELECT d.*, v.numero AS venta_numero, de.numero AS despacho_numero, de.estado AS despacho_estado, c.razon_social AS cliente
            FROM documentos d
            LEFT JOIN ventas v ON v.id = d.venta_id
-           LEFT JOIN clientes cv ON cv.id = v.cliente_id
            LEFT JOIN devoluciones dv ON dv.id = d.devolucion_id
-           LEFT JOIN clientes cd ON cd.id = dv.cliente_id
+           LEFT JOIN despachos de ON de.id = d.despacho_id
+           LEFT JOIN clientes c ON c.id = COALESCE(v.cliente_id, dv.cliente_id, de.cliente_id)
           WHERE ${condicion}
           ORDER BY d.creado_en DESC LIMIT $3 OFFSET $4`,
         [...params, filtro.limite, filtro.desde],
@@ -421,6 +425,7 @@ export class FacturacionService {
   // ---------- Internos ----------
 
   private async cuerpo(q: Q, doc: Record<string, any>) {
+    if (doc.despacho_id) return this.cuerpoDespacho(q, doc);
     if (doc.venta_id && Number(doc.tipo_dte) === 56) {
       const [v] = await q<Record<string, any>>(`SELECT * FROM ventas WHERE id = $1`, [doc.venta_id]);
       const [ref] = await q<Record<string, any>>(`SELECT tipo_dte, folio, fecha_emision FROM documentos WHERE id = $1`, [doc.documento_referencia_id]);
@@ -446,19 +451,28 @@ export class FacturacionService {
       });
     }
     if (doc.venta_id) {
-      const [v] = await q<Record<string, any>>(`SELECT * FROM ventas WHERE id = $1`, [doc.venta_id]);
+      const [v] = await q<Record<string, any>>(`SELECT *, (creada_en AT TIME ZONE 'America/Santiago')::date::text AS fecha FROM ventas WHERE id = $1`, [doc.venta_id]);
       const lineas = await this.lineasVenta(q, doc.venta_id);
       const receptor = v.cliente_id ? await this.receptor(q, v.cliente_id) : null;
-      return cuerpoVenta({ id: v.id, numero: Number(v.numero), tipo: doc.tipo_dte, lineas, receptor });
+      const vencimiento = v.condicion === 'credito' ? fechaIso(v.vencimiento) : null;
+      const base = { id: v.id, numero: Number(v.numero), tipo: doc.tipo_dte, lineas, receptor };
+      if (v.canal !== 'empresa') return cuerpoVenta({ ...base, vencimiento });
+      // Hito M3: manda la fecha de la venta, aunque se emita después. Si no vence más tarde que su fecha, va como contado.
+      return cuerpoVenta({
+        ...base, fechaEmision: v.fecha, vencimiento: vencimiento && vencimiento > v.fecha ? vencimiento : null, referencias: await this.referenciasVenta(q, v.id),
+      });
     }
     const [dev] = await q<Record<string, any>>(`SELECT * FROM devoluciones WHERE id = $1`, [doc.devolucion_id]);
     const [ref] = await q<Record<string, any>>(`SELECT tipo_dte, folio, fecha_emision FROM documentos WHERE id = $1`, [doc.documento_referencia_id]);
     if (!ref?.folio) throw new ConflictException('El documento original todavía no tiene folio');
     const vendidas = await this.lineasVenta(q, dev.venta_id);
-    const devueltas = await q<{ linea: number; cantidad: string }>(`SELECT linea, cantidad FROM devolucion_lineas WHERE devolucion_id = $1 ORDER BY linea`, [dev.id]);
+    const devueltas = await q<{ linea: number; cantidad: string; descuento_promocion: string }>(
+      `SELECT linea, cantidad, descuento_promocion FROM devolucion_lineas WHERE devolucion_id = $1 ORDER BY linea`,
+      [dev.id],
+    );
     return cuerpoNotaCredito({
       devolucionId: dev.id,
-      lineas: devueltas.map((d) => ({ ...vendidas[d.linea - 1], cantidad: Number(d.cantidad) })),
+      lineas: devueltas.map((d) => ({ ...vendidas[d.linea - 1], cantidad: Number(d.cantidad), descuentoMonto: Number(d.descuento_promocion) })),
       receptor: await this.receptor(q, dev.cliente_id),
       referencia: { tipoDte: ref.tipo_dte, folio: ref.folio, fecha: fechaIso(ref.fecha_emision)! },
       codigoReferencia: dev.codigo_referencia,
@@ -466,15 +480,58 @@ export class FacturacionService {
     });
   }
 
+  /** Guía de despacho (hito M3): de venta, con los precios del pedido, o de traslado entre sucursales, a nombre de la empresa. */
+  private async cuerpoDespacho(q: Q, doc: Record<string, any>) {
+    const [d] = await q<Record<string, any>>(
+      `SELECT d.*, d.fecha::text AS fecha, s.direccion AS origen_direccion, s.comuna AS origen_comuna
+         FROM despachos d JOIN sucursales s ON s.id = d.sucursal_id WHERE d.id = $1`,
+      [doc.despacho_id],
+    );
+    const lineas = await q<Record<string, any>>(
+      `SELECT l.*, p.sku, p.unidad FROM despacho_lineas l JOIN productos p ON p.id = l.producto_id WHERE l.despacho_id = $1 ORDER BY l.linea`,
+      [d.id],
+    );
+    const t = await this.tenantEn(q, doc.tenant_id);
+    return cuerpoGuia({
+      id: d.id, numero: Number(d.numero), tipo: d.tipo, fecha: d.fecha, lineas: lineas.map(aLinea),
+      receptor: d.cliente_id
+        ? await this.receptor(q, d.cliente_id)
+        : { rut: Number(t.rut), dv: t.dv, razonSocial: t.razon_social, giro: t.giro, direccion: t.direccion, comuna: t.comuna, ciudad: t.ciudad, email: null },
+      origen: d.origen_direccion && d.origen_comuna ? { direccion: d.origen_direccion.slice(0, 70), comuna: d.origen_comuna.slice(0, 20) } : null,
+      destino: { direccion: d.destino_direccion, comuna: d.destino_comuna, ciudad: d.destino_ciudad },
+      transporte: d.transporte as Transporte,
+      referencias: await this.ordenesDeCompra(q, d.pedido_id ? [d.pedido_id] : []),
+    });
+  }
+
+  /** Lo que referencia una factura a empresa: las guías que cobra y las órdenes de compra del cliente (hito M3). */
+  private async referenciasVenta(q: Q, ventaId: string): Promise<ReferenciaDocumento[]> {
+    const guias = await q<{ folio: string; fecha: string }>(
+      `SELECT doc.folio, d.fecha::text AS fecha FROM despachos d JOIN documentos doc ON doc.despacho_id = d.id
+        WHERE d.venta_id = $1 AND doc.folio IS NOT NULL ORDER BY doc.folio`,
+      [ventaId],
+    );
+    const pedidos = await q<{ pedido_id: string }>(`SELECT DISTINCT pedido_id FROM venta_lineas WHERE venta_id = $1 AND pedido_id IS NOT NULL`, [ventaId]);
+    return [...guias.map((g) => ({ tipo: 52 as const, folio: Number(g.folio), fecha: g.fecha })), ...(await this.ordenesDeCompra(q, pedidos.map((p) => p.pedido_id)))];
+  }
+
+  /** Órdenes de compra de los clientes de unos pedidos, sin repetir. Llevan la fecha del pedido: la de la orden no se pide. */
+  private async ordenesDeCompra(q: Q, pedidoIds: string[]): Promise<ReferenciaDocumento[]> {
+    if (!pedidoIds.length) return [];
+    const filas = await q<{ orden: string; fecha: string }>(
+      `SELECT orden_cliente AS orden, min((creado_en AT TIME ZONE 'America/Santiago')::date)::text AS fecha FROM pedidos
+        WHERE id = ANY($1::uuid[]) AND orden_cliente IS NOT NULL GROUP BY orden_cliente ORDER BY orden_cliente`,
+      [pedidoIds],
+    );
+    return filas.map((f) => ({ tipo: 801 as const, folio: f.orden, fecha: f.fecha }));
+  }
+
   private async lineasVenta(q: Q, ventaId: string): Promise<LineaDocumento[]> {
     const filas = await q<Record<string, any>>(
       `SELECT l.*, p.sku, p.unidad FROM venta_lineas l JOIN productos p ON p.id = l.producto_id WHERE l.venta_id = $1 ORDER BY l.linea`,
       [ventaId],
     );
-    return filas.map((l) => ({
-      descripcion: l.descripcion, sku: l.sku, unidad: l.unidad, cantidad: Number(l.cantidad), precioUnitario: Number(l.precio_unitario),
-      descuentoPorcentaje: Number(l.descuento_porcentaje), exento: l.exento,
-    }));
+    return filas.map(aLinea);
   }
 
   private async receptor(q: Q, clienteId: string): Promise<Receptor> {
@@ -507,6 +564,12 @@ export class FacturacionService {
   }
 }
 
+/** Fila de venta_lineas o de despacho_lineas (que no llevan descuento en pesos) con el sku y la unidad del producto. */
+const aLinea = (l: Record<string, any>): LineaDocumento => ({
+  descripcion: l.descripcion, sku: l.sku, unidad: l.unidad, cantidad: Number(l.cantidad), precioUnitario: Number(l.precio_unitario),
+  descuentoPorcentaje: Number(l.descuento_porcentaje), descuentoMonto: Number(l.descuento_promocion ?? 0), exento: l.exento,
+});
+
 function aDocumento(d: Record<string, any>) {
   return {
     id: d.id as string,
@@ -521,6 +584,8 @@ function aDocumento(d: Record<string, any>) {
     ventaId: d.venta_id as string | null,
     ventaNumero: d.venta_numero === undefined || d.venta_numero === null ? null : Number(d.venta_numero),
     devolucionId: d.devolucion_id as string | null,
+    /** Guía de despacho (hito M3). Una anulada conserva su folio y su estado en el SII. */
+    despacho: d.despacho_id ? { id: d.despacho_id as string, numero: Number(d.despacho_numero), anulado: d.despacho_estado === 'anulado' } : null,
     intentos: Number(d.intentos),
     ultimoError: d.ultimo_error as string | null,
     creadoEn: d.creado_en,

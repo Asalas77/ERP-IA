@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { api, erroresDeCampos, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
+import { useConfirmar } from '../../componentes/Confirmar';
 import { IconoMas } from '../../componentes/Iconos';
 import Modal from '../pos/Modal';
 import { normalizar, textoCuenta, useCuentas } from './comun';
@@ -16,6 +17,7 @@ export default function Cuentas() {
   const { puede } = useAuth();
   const editable = puede('contabilidad.configurar');
   const qc = useQueryClient();
+  const { confirmar } = useConfirmar();
   const [todas, setTodas] = useState(false);
   const [texto, setTexto] = useState('');
   const [buscar, setBuscar] = useState('');
@@ -48,7 +50,10 @@ export default function Cuentas() {
     await qc.invalidateQueries({ queryKey: ['contabilidad', 'cuentas'] });
   };
   const alternar = async (c: Cuenta) => {
-    if (c.activa && !window.confirm(`¿Desactivar ${textoCuenta(c)}? No se podrá usar en asientos nuevos; sus movimientos se mantienen.`)) return;
+    if (c.activa) {
+      const seguir = await confirmar({ titulo: `¿Desactivar ${textoCuenta(c)}?`, detalle: 'No se podrá usar en asientos nuevos; sus movimientos se mantienen.', accion: 'Desactivar cuenta', peligro: true });
+      if (!seguir) return;
+    }
     setError('');
     try {
       await api.patch(`/contabilidad/cuentas/${c.id}`, { activa: !c.activa });

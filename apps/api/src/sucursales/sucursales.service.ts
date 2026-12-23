@@ -5,9 +5,13 @@ import { DbService } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { crearCentrosDeSucursales } from '../contabilidad/plan';
 import { MODOS_POS } from '../empresas/rubros';
+import { cambioDeLista } from '../precios/comun';
 
 const textoOpcional = (max: number) =>
   z.string().trim().max(max).nullish().transform((v) => (v ? v : null));
+
+/** Lista de precios de quienes compran ahí sin tener una propia. Cambiarla exige precios.editar. */
+const ListaPrecio = z.string().uuid().nullable().optional();
 
 // Largos máximos de dirección y comuna que acepta el SII.
 export const SucursalSchema = z.object({
@@ -15,12 +19,14 @@ export const SucursalSchema = z.object({
   direccion: textoOpcional(70),
   comuna: textoOpcional(20),
   codigoSii: z.number().int().positive().nullish().transform((v) => v ?? null),
+  listaPrecioId: ListaPrecio,
 });
 export const ActualizarSucursalSchema = z.object({
   nombre: z.string().trim().min(2).max(60).optional(),
   direccion: textoOpcional(70).optional(),
   comuna: textoOpcional(20).optional(),
   codigoSii: z.number().int().positive().nullable().optional(),
+  listaPrecioId: ListaPrecio,
   activa: z.boolean().optional(),
 });
 export const CajaSchema = z.object({ nombre: z.string().trim().min(1).max(40), modoPos: z.enum(MODOS_POS) });
@@ -36,6 +42,7 @@ interface FilaSucursal {
   direccion: string | null;
   comuna: string | null;
   codigo_sii: number | null;
+  lista_precio_id: string | null;
   activa: boolean;
 }
 interface FilaCaja {
@@ -47,7 +54,7 @@ interface FilaCaja {
 }
 
 const aSucursal = (f: FilaSucursal) => ({
-  id: f.id, nombre: f.nombre, direccion: f.direccion, comuna: f.comuna, codigoSii: f.codigo_sii, activa: f.activa,
+  id: f.id, nombre: f.nombre, direccion: f.direccion, comuna: f.comuna, codigoSii: f.codigo_sii, listaPrecioId: f.lista_precio_id, activa: f.activa,
 });
 const aCaja = (f: FilaCaja) => ({ id: f.id, sucursalId: f.sucursal_id, nombre: f.nombre, modoPos: f.modo_pos, activa: f.activa });
 
@@ -81,13 +88,15 @@ export class SucursalesService {
 
   crear(s: Sesion, datos: z.infer<typeof SucursalSchema>) {
     return this.db.tx(s.tenantId, async (q) => {
+      const { listaPrecioId = null, ...propios } = datos;
+      const lista = await cambioDeLista(q, s, null, listaPrecioId);
       const [fila] = await q<FilaSucursal>(
-        `INSERT INTO sucursales (tenant_id, nombre, direccion, comuna, codigo_sii) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
-        [s.tenantId, datos.nombre, datos.direccion, datos.comuna, datos.codigoSii],
+        `INSERT INTO sucursales (tenant_id, nombre, direccion, comuna, codigo_sii, lista_precio_id) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+        [s.tenantId, datos.nombre, datos.direccion, datos.comuna, datos.codigoSii, listaPrecioId],
       );
       // Cada sucursal nace con su centro de costo.
       await crearCentrosDeSucursales(q, s.tenantId);
-      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'sucursal', entidadId: fila.id, accion: 'crear', cambios: datos, ip: s.ip });
+      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'sucursal', entidadId: fila.id, accion: 'crear', cambios: { ...propios, ...lista }, ip: s.ip });
       return { ...aSucursal(fila), cajas: [] };
     });
   }
@@ -96,11 +105,13 @@ export class SucursalesService {
     return this.db.tx(s.tenantId, async (q) => {
       const [antes] = await q<FilaSucursal>(`SELECT * FROM sucursales WHERE id = $1 FOR UPDATE`, [id]);
       if (!antes) throw new NotFoundException('La sucursal no existe');
+      const { listaPrecioId, ...propios } = datos;
+      const lista = await cambioDeLista(q, s, antes.lista_precio_id, listaPrecioId);
       const { sql, valores } = setParcial({
-        nombre: datos.nombre, direccion: datos.direccion, comuna: datos.comuna, codigo_sii: datos.codigoSii, activa: datos.activa,
+        nombre: datos.nombre, direccion: datos.direccion, comuna: datos.comuna, codigo_sii: datos.codigoSii, lista_precio_id: listaPrecioId, activa: datos.activa,
       });
       const [despues] = sql ? await q<FilaSucursal>(`UPDATE sucursales SET ${sql} WHERE id = $1 RETURNING *`, [id, ...valores]) : [antes];
-      const cambios = this.auditoria.diferencias(aSucursal(antes), datos);
+      const cambios = { ...this.auditoria.diferencias(aSucursal(antes), propios), ...lista };
       if (Object.keys(cambios).length) {
         await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'sucursal', entidadId: id, accion: 'editar', cambios, ip: s.ip });
       }

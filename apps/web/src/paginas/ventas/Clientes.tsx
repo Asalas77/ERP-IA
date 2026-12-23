@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { formatearPesos } from '@erpia/dominio';
 import { api } from '../../api';
 import { useAuth } from '../../auth';
@@ -14,9 +14,12 @@ export default function Clientes() {
   const editable = puede('clientes.editar') || puede('credito.autorizar');
   const verCobranza = puede('cobranza.ver');
   const qc = useQueryClient();
-  const [texto, setTexto] = useState('');
-  const [buscar, setBuscar] = useState('');
+  // El buscador general llega con ?buscar=, también si esta página ya estaba abierta.
+  const enDireccion = useSearchParams()[0].get('buscar') ?? '';
+  const [texto, setTexto] = useState(enDireccion);
+  const [buscar, setBuscar] = useState(enDireccion.trim());
   const [editando, setEditando] = useState<Cliente | 'nuevo' | null>(null);
+  useEffect(() => setTexto(enDireccion), [enDireccion]);
   useEffect(() => {
     const espera = setTimeout(() => setBuscar(texto.trim()), 250);
     return () => clearTimeout(espera);

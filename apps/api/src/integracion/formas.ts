@@ -72,6 +72,12 @@ export async function productoIntegracion(q: Q, id: string) {
   return p ? aProductoIntegracion(p) : null;
 }
 
+/** Varios productos a la vez, listos para `OutboxService.encolarLote`. */
+export async function productosIntegracion(q: Q, ids: string[]) {
+  const filas = await q(`${SQL_PRODUCTO} WHERE p.id = ANY($1::uuid[]) ORDER BY p.id`, [ids]);
+  return filas.map((p) => ({ recursoId: p.id as string, cuerpo: aProductoIntegracion(p) }));
+}
+
 /* ------------------------------------------------------------------ paginación */
 
 export const PaginaSchema = z.object({

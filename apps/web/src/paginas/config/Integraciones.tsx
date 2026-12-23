@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, erroresDeCampos, mensajeError } from '../../api';
 import { Aviso, Campo } from '../../componentes/Campos';
+import { useConfirmar } from '../../componentes/Confirmar';
 import { fechaDia, fechaHora, plural } from '../../formato';
 
 type Sistema = 'crmv' | 'rrhh' | 'inventario';
@@ -149,6 +150,7 @@ function estadoConexion(c: Conexion | null): { texto: string; clase: string } {
 
 function TarjetaConexion({ sistema, conexion }: { sistema: (typeof SISTEMAS)[number]; conexion: Conexion | null }) {
   const qc = useQueryClient();
+  const { confirmar } = useConfirmar();
   const [editando, setEditando] = useState(false);
   const [secreto, setSecreto] = useState<string | null>(null);
   const [mensaje, setMensaje] = useState<Mensaje>(null);
@@ -170,8 +172,13 @@ function TarjetaConexion({ sistema, conexion }: { sistema: (typeof SISTEMAS)[num
       setOcupado(false);
     }
   };
-  const rotar = () => {
-    if (!window.confirm(`¿Crear un secreto nuevo para ${sistema.nombre}? El actual seguirá valiendo 24 horas, para que alcances a cambiarlo en ${sistema.nombre}.`)) return;
+  const rotar = async () => {
+    const seguir = await confirmar({
+      titulo: `¿Crear un secreto nuevo para ${sistema.nombre}?`,
+      detalle: `El actual seguirá valiendo 24 horas, para que alcances a cambiarlo en ${sistema.nombre}.`,
+      accion: 'Crear secreto',
+    });
+    if (!seguir) return;
     void accion('rotar-secreto', () => 'Secreto nuevo creado');
   };
 
@@ -393,12 +400,19 @@ function EventosConexion({ sistema }: { sistema: Sistema }) {
 
 function SeccionLlaves({ llaves }: { llaves: Llave[] }) {
   const qc = useQueryClient();
+  const { confirmar } = useConfirmar();
   const [creando, setCreando] = useState(false);
   const [nueva, setNueva] = useState<string | null>(null);
   const [error, setError] = useState('');
 
   const revocar = async (l: Llave) => {
-    if (!window.confirm(`¿Revocar la llave "${l.nombre}"? El sistema que la usa dejará de conectarse de inmediato. No se puede deshacer.`)) return;
+    const seguir = await confirmar({
+      titulo: `¿Revocar la llave «${l.nombre}»?`,
+      detalle: 'El sistema que la usa dejará de conectarse de inmediato. No se puede deshacer.',
+      accion: 'Revocar llave',
+      peligro: true,
+    });
+    if (!seguir) return;
     setError('');
     try {
       await api.post(`/integraciones/llaves/${l.id}/revocar`);

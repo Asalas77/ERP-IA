@@ -106,6 +106,8 @@ La base está sana. No hay hallazgos críticos de aislamiento entre empresas.
 
 ## Fase 3 — Experiencia de uso (alto impacto para la dueña y la cajera)
 
+> **Avance al 22-dic-2026** (con los hitos M1 a M6). Hecho: páginas cargadas por ruta (la primera descarga bajó de 1.244 a 321 kB), menú plegable, búsqueda con Ctrl+K, páginas de error, confirmaciones unificadas, aviso «sin permiso», título de cada pestaña y carrito del POS que sobrevive a una recarga. Pendiente: ventas sin conexión, `useMutation` con fábrica de claves, estados de carga y `scope` en las tablas.
+
 - **División del código por ruta.** `App.tsx` importa unas 100 páginas sin `React.lazy`. La cajera descarga IFRS, Renta y Consolidación antes de ver el POS. **Arreglo:** cargar por módulo con `lazy` y `Suspense`, dejando POS y Login en un bloque liviano.
 - **Menú sobrecargado.** Tiene 71 opciones en 15 grupos y jerga como «Mapeo a estados» o «DJ 1879». **Arreglo:** perfiles por rol (Cajera / Dueña / Contador), con lo contable avanzado plegado en «Contador ▸», y una paleta Ctrl+K para buscar pantallas, productos, clientes y folios.
 - **No hay ErrorBoundary.** Si una página falla, la app queda en blanco, incluido el POS.

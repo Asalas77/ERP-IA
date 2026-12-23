@@ -3,7 +3,7 @@ import { fechaIso, hoyEnChile, sumarDias } from '../comun/fechas';
 import { calcularCobro } from '@erpia/dominio';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
-import { deudaCliente } from '../cobranza/credito';
+import { exposicionCliente, problemaDeCredito } from '../cobranza/credito';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { tienePermiso } from '../permisos/catalogo';
@@ -11,7 +11,8 @@ import { contabilizar } from '../contabilidad/automaticos';
 import { FacturacionService } from '../facturacion/facturacion.service';
 import { tipoDte } from '../facturacion/mapeo';
 import { descontarVenta } from '../produccion/consumo-venta';
-import { LineaPreparada, LineaSchema, prepararLineas, PreciosCotizados, siguiente, totalesDe, validarCliente } from './lineas';
+import { bloquearCotizacion, preciosCotizados } from './cotizaciones.service';
+import { LineaPreparada, LineaSchema, prepararLineas, siguiente, totalesDe, validarCliente } from './lineas';
 
 export const VentaSchema = z.object({
   /** UUID generado por el POS: si la venta se reenvía, no se duplica. */
@@ -39,6 +40,11 @@ export const VentaSchema = z.object({
   condicion: z.enum(['contado', 'credito']).default('contado'),
   /** Con el permiso credito.autorizar: vender a crédito sobre el límite o a un cliente bloqueado. */
   autorizarSobreLimite: z.boolean().default(false),
+  /**
+   * Total que vio quien vende, sin propina. Si al registrar da otro (cambió un precio o empezó o terminó una promoción),
+   * la venta se rechaza con 409 y `codigo: 'total_cambio'` para que el POS muestre el nuevo antes de cobrar.
+   */
+  totalMostrado: z.number().int().min(0).optional(),
 });
 
 const pesos = (n: number) => `$${n.toLocaleString('es-CL')}`;
@@ -72,10 +78,17 @@ export class VentasService {
       );
       if (!turno) throw new ConflictException('La caja no tiene un turno abierto');
 
-      const cotizados = d.cotizacionId ? await this.tomarCotizacion(q, d.cotizacionId) : undefined;
-      const lineas = await prepararLineas(q, s, d.lineas, cotizados);
+      if (d.cotizacionId) await bloquearCotizacion(q, d.cotizacionId);
+      const cotizados = d.cotizacionId ? await preciosCotizados(q, d.cotizacionId) : undefined;
+      const lineas = await prepararLineas(q, s, d.lineas, { sucursalId: turno.sucursal_id, clienteId: d.clienteId, cotizados });
       await validarCliente(q, d.tipoDocumento, d.clienteId);
       const totales = totalesDe(lineas, d.tipoDocumento);
+      if (d.totalMostrado !== undefined && d.totalMostrado !== totales.total) {
+        throw new ConflictException({
+          message: `Los precios cambiaron mientras armabas la venta: ahora el total es ${pesos(totales.total)} (antes ${pesos(d.totalMostrado)})`,
+          codigo: 'total_cambio', total: totales.total,
+        });
+      }
       if (d.propina > totales.total) throw new BadRequestException('La propina no puede superar el total de la venta');
 
       // Los pagos cubren el total más la propina; el redondeo del efectivo se aplica sobre esa suma.
@@ -123,11 +136,13 @@ export class VentasService {
         ],
       );
       await q(
-        `INSERT INTO venta_lineas (tenant_id, venta_id, linea, producto_id, descripcion, cantidad, precio_unitario, descuento_porcentaje, descuento, total, exento, modificadores, nota)
-         SELECT $1, $2, x.linea, x.producto_id, x.descripcion, x.cantidad, x.precio, x.pct, x.descuento, x.total, x.exento, x.modificadores, x.nota
+        `INSERT INTO venta_lineas (tenant_id, venta_id, linea, producto_id, descripcion, cantidad, precio_unitario, descuento_porcentaje, descuento, total, exento, modificadores, nota,
+                                   precio_base, lista_precio_id, promocion_id, promocion_nombre, descuento_promocion)
+         SELECT $1, $2, x.linea, x.producto_id, x.descripcion, x.cantidad, x.precio, x.pct, x.descuento, x.total, x.exento, x.modificadores, x.nota,
+                x.precio_base, x.lista_id, x.promocion_id, x.promocion_nombre, x.descuento_promocion
            FROM jsonb_to_recordset($3::jsonb)
              AS x(linea int, producto_id uuid, descripcion text, cantidad numeric, precio bigint, pct numeric, descuento bigint, total bigint, exento boolean,
-                  modificadores jsonb, nota text)`,
+                  modificadores jsonb, nota text, precio_base bigint, lista_id uuid, promocion_id uuid, promocion_nombre text, descuento_promocion bigint)`,
         [
           s.tenantId,
           d.id,
@@ -135,7 +150,8 @@ export class VentasService {
             lineas.map((l, i) => ({
               linea: i + 1, producto_id: l.productoId, descripcion: l.descripcion, cantidad: l.cantidad, precio: l.precio,
               pct: l.descuentoPorcentaje, descuento: totales.lineas[i].descuento, total: totales.lineas[i].total, exento: l.producto.exento,
-              modificadores: l.opciones, nota: l.nota ?? null,
+              modificadores: l.opciones, nota: l.nota ?? null, precio_base: l.precioBase, lista_id: l.listaId,
+              promocion_id: l.promocion?.id ?? null, promocion_nombre: l.promocion?.nombre ?? null, descuento_promocion: l.descuentoPromocion,
             })),
           ),
         ],
@@ -149,7 +165,7 @@ export class VentasService {
       // Hito C8.2: un plato con receta de venta descuenta sus insumos; lo demás, su propio stock como siempre.
       await descontarVenta(
         q,
-        { tenantId: s.tenantId, sucursalId: turno.sucursal_id, ventaId: d.id, motivo: `Venta ${numero}`, usuarioId: s.usuarioId },
+        { tenantId: s.tenantId, sucursalId: turno.sucursal_id, origen: { tipo: 'venta', id: d.id }, motivo: `Venta ${numero}`, usuarioId: s.usuarioId },
         lineas.map((l, i) => ({ linea: i + 1, productoId: l.productoId, tipo: l.producto.tipo, cantidad: l.cantidad, modificadores: l.opciones.map((o) => o.id) })),
       );
       if (pedido !== null) await this.crearComandas(q, s.tenantId, d.id, turno.sucursal_id, pedido, lineas);
@@ -169,8 +185,9 @@ export class VentasService {
   }
 
   /**
-   * Venta a crédito: solo factura con cliente. Si el cliente está bloqueado o la deuda vigente más este saldo supera su
-   * límite, se rechaza con 409; quien tiene credito.autorizar puede pasar con autorizarSobreLimite, y queda auditado.
+   * Venta a crédito: solo factura con cliente. Si el cliente está bloqueado o lo que debe (con lo ya entregado con guía
+   * por facturar) más este saldo supera su límite, se rechaza con 409; quien tiene credito.autorizar puede pasar con
+   * autorizarSobreLimite, y queda auditado.
    */
   private async validarCredito(q: Q, s: Sesion, d: z.infer<typeof VentaSchema>, saldo: number) {
     if (d.tipoDocumento !== 'factura' || !d.clienteId) throw new BadRequestException('Solo se vende a crédito con factura y cliente');
@@ -181,37 +198,16 @@ export class VentasService {
     if (!c.activo) throw new BadRequestException(`El cliente ${c.razon_social} está inactivo`);
     const vencimiento = sumarDias(hoyEnChile(), Number(c.dias_credito));
     if (saldo <= 0) return { saldo: 0, vencimiento, estadoCobro: 'pagada' as const };
-    const deuda = await deudaCliente(q, d.clienteId);
-    const limite = Number(c.limite_credito);
-    const disponible = Math.max(0, limite - deuda);
-    let problema: string | null = null;
-    if (c.bloqueado) problema = `El cliente ${c.razon_social} está bloqueado${c.motivo_bloqueo ? ` (${c.motivo_bloqueo})` : ''}: deuda ${pesos(deuda)}, disponible ${pesos(disponible)}`;
-    else if (limite === 0) problema = `El cliente ${c.razon_social} no tiene crédito aprobado: deuda ${pesos(deuda)}, disponible ${pesos(0)}`;
-    else if (deuda + saldo > limite) problema = `La venta supera el límite de crédito de ${c.razon_social}: deuda ${pesos(deuda)}, disponible ${pesos(disponible)}, esta venta deja ${pesos(saldo)} por cobrar`;
+    const { deuda, guiasPorFacturar } = await exposicionCliente(q, d.clienteId);
+    const problema = problemaDeCredito(c, { deuda, guiasPorFacturar, pedidosPorEntregar: 0 }, saldo, 'venta');
     if (problema) {
       if (!d.autorizarSobreLimite || !tienePermiso(s, 'credito.autorizar')) throw new ConflictException(problema);
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'venta', entidadId: d.id, accion: 'autorizar_credito',
-        cambios: { clienteId: d.clienteId, deuda, limite, saldo, bloqueado: c.bloqueado, motivo: problema }, ip: s.ip,
+        cambios: { clienteId: d.clienteId, deuda, guiasPorFacturar, limite: Number(c.limite_credito), saldo, bloqueado: c.bloqueado, motivo: problema }, ip: s.ip,
       });
     }
     return { saldo, vencimiento, estadoCobro: 'pendiente' as const };
-  }
-
-  /** Bloquea la cotización y devuelve sus precios, si sigue vigente. */
-  private async tomarCotizacion(q: Q, id: string): Promise<PreciosCotizados> {
-    const [c] = await q<{ estado: string; vencida: boolean; numero: string }>(
-      `SELECT estado, valida_hasta < (now() AT TIME ZONE 'America/Santiago')::date AS vencida, numero FROM cotizaciones WHERE id = $1 FOR UPDATE`,
-      [id],
-    );
-    if (!c) throw new BadRequestException('La cotización no existe');
-    if (c.estado !== 'vigente') throw new ConflictException(`La cotización N° ${c.numero} ya está ${c.estado}`);
-    if (c.vencida) throw new ConflictException(`La cotización N° ${c.numero} está vencida: hazla de nuevo con los precios de hoy`);
-    const lineas = await q<{ producto_id: string; precio_unitario: string; descuento_porcentaje: string }>(
-      `SELECT producto_id, precio_unitario, descuento_porcentaje FROM cotizacion_lineas WHERE cotizacion_id = $1`,
-      [id],
-    );
-    return new Map(lineas.map((l) => [l.producto_id, { precio: Number(l.precio_unitario), descuentoPorcentaje: Number(l.descuento_porcentaje) }]));
   }
 
   /** Una comanda por estación con lo que se prepara allí (según la categoría de cada producto). */
@@ -251,6 +247,8 @@ export class VentasService {
     return {
       id: v.id,
       numero: Number(v.numero),
+      /** 'empresa': factura de un pedido o de sus guías, sin caja (hito M3). */
+      canal: v.canal as 'pos' | 'empresa',
       tipoDocumento: v.tipo_documento,
       estado: v.estado,
       creadaEn: v.creada_en,
@@ -267,6 +265,9 @@ export class VentasService {
         devuelta: Number(devueltas.find((x) => Number(x.linea) === Number(l.linea))?.cantidad ?? 0),
         productoId: l.producto_id, descripcion: l.descripcion, cantidad: Number(l.cantidad), precioUnitario: Number(l.precio_unitario),
         descuentoPorcentaje: Number(l.descuento_porcentaje), descuento: Number(l.descuento), total: Number(l.total), exento: l.exento,
+        precioBase: l.precio_base === null ? null : Number(l.precio_base),
+        promocion: l.promocion_id ? { id: l.promocion_id as string, nombre: (l.promocion_nombre ?? '') as string } : null,
+        descuentoPromocion: Number(l.descuento_promocion),
         modificadores: l.modificadores, nota: l.nota,
       })),
       totales: { descuento: Number(v.descuento), neto: Number(v.neto), exento: Number(v.exento), iva: Number(v.iva), total: Number(v.total) },

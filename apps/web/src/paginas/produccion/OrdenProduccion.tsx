@@ -99,6 +99,12 @@ export default function OrdenProduccion() {
         </Aviso>
       )}
       {o.estado === 'anulada' && <Aviso tipo="info">La orden se anuló sin mover stock{o.motivoAnulacion ? `. Motivo: ${o.motivoAnulacion}` : '.'}</Aviso>}
+      {terminada && o.lote && (
+        <p className="tenue">
+          Entró al lote {o.lote.id && puede('stock.ajustar') ? <Link to={`/inventario/lotes/${o.lote.id}`}>{o.lote.codigo}</Link> : o.lote.codigo}
+          {o.lote.vencimiento ? `, que vence el ${fechaDia(o.lote.vencimiento)}` : ''}
+        </p>
+      )}
       {o.nota && <p className="tenue">Nota: {o.nota}</p>}
 
       {terminada ? <ResultadoOrden orden={o} /> : <ConsumosTeoricos orden={o} />}
@@ -291,6 +297,7 @@ function DialogoTerminar({ orden: o, alCerrar, alListo }: { orden: OrdenProducci
   const [producida, setProducida] = useState(String(o.cantidadPlanificada));
   const [reales, setReales] = useState<Record<string, string>>(Object.fromEntries(o.consumos.map((c) => [c.producto.id, String(c.cantidadTeorica)])));
   const [nota, setNota] = useState('');
+  const [lote, setLote] = useState({ codigo: o.lote?.codigo ?? '', vencimiento: o.lote?.vencimiento ?? '' });
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
   const costosHoy = useQuery({
@@ -332,6 +339,7 @@ function DialogoTerminar({ orden: o, alCerrar, alListo }: { orden: OrdenProducci
         cantidadProducida: cantProducida,
         consumos: filas.map((f) => ({ productoId: f.c.producto.id, cantidadReal: f.real })),
         nota: nota.trim() || undefined,
+        ...(o.lote ? { lote: { codigo: lote.codigo, vencimiento: lote.vencimiento || null } } : {}),
       });
       await alListo(data);
     } catch (err) {
@@ -400,6 +408,12 @@ function DialogoTerminar({ orden: o, alCerrar, alListo }: { orden: OrdenProducci
           {conCostoHoy ? 'Estimado con el costo de hoy de cada insumo.' : 'Estimado con el costo estándar de cada insumo.'} El costo definitivo es el
           promedio del kardex al terminar. {quedanNegativos.length > 0 ? 'Se puede terminar aunque el stock quede negativo.' : ''}
         </p>
+        {o.lote && (
+          <div className="rejilla-2">
+            <Campo etiqueta="Lote de lo producido" required maxLength={40} valor={lote.codigo} alCambiar={(codigo) => setLote({ ...lote, codigo })} />
+            <Campo etiqueta="Vence" type="date" valor={lote.vencimiento} alCambiar={(vencimiento) => setLote({ ...lote, vencimiento })} ayuda="Déjala vacía si no vence" />
+          </div>
+        )}
         <Campo etiqueta="Nota (opcional)" valor={nota} alCambiar={setNota} maxLength={500} />
         {error && <Aviso tipo="error">{error}</Aviso>}
         <div className="acciones">

@@ -8,6 +8,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';
 import { aPesos, esPesos, fechaDia, formatearMoneda, leerDecimalMoneda, siglaMoneda, textoTipoCambio } from '../../formato';
 import { ESTADOS_COMPRA, hoy, nombreCompra, nombrePais, type Compra } from '../compras/tipos';
+import { aEntradas, aEscritos, EditorLotes, errorLotes, type LoteEscrito } from '../inventario/EditorLotes';
 import Modal from '../pos/Modal';
 import { aEntero, SelectorCuentaTesoreria } from '../tesoreria/comun';
 import { CRITERIOS_PRORRATEO, ESTADOS_IMPORTACION, nombreImportacion, type CriterioProrrateo, type Din, type ImportacionDetalle, type LineaProrrateo } from './tipos';
@@ -224,6 +225,15 @@ export default function Importacion() {
           <dt><strong>Total al inventario</strong></dt><dd><strong>{formatearPesos(d.resumen.total)}</strong></dd>
         </dl>
       </section>
+
+      {d.estado !== 'anulada' && d.prorrateo.lineas.some((l) => l.producto.controlLotes) && (
+        <SeccionLotes
+          importacion={d}
+          editable={editable}
+          ocupado={ocupado}
+          alGuardar={(lotes) => ejecutar(() => api.patch<ImportacionDetalle>(`/importaciones/${d.id}`, { lotes }), 'Lotes guardados.')}
+        />
+      )}
 
       <p className="tenue chico">Creada por {d.creadaPor} el {fechaDia(d.creadaEn.slice(0, 10))}.</p>
 
@@ -500,6 +510,59 @@ function TablaCosteo({ importacion: d, editable, ocupado, alGuardarPesos }: {
         </div>
       )}
     </>
+  );
+}
+
+/** Con qué lotes entrará cada producto que los controla. Se guardan antes de costear. */
+function SeccionLotes({ importacion: d, editable, ocupado, alGuardar }: {
+  importacion: ImportacionDetalle;
+  editable: boolean;
+  ocupado: boolean;
+  alGuardar(lotes: { compraId: string; linea: number; lotes: ReturnType<typeof aEntradas> }[]): Promise<boolean>;
+}) {
+  const lineas = d.prorrateo.lineas.filter((l) => l.producto.controlLotes);
+  const [cambios, setCambios] = useState<Record<string, LoteEscrito[]>>({});
+  const unidades = (l: LineaProrrateo) => Math.round(l.cantidad * (l.producto.packCantidad ?? 1) * 1000) / 1000;
+  const cambiadas = lineas.filter((l) => cambios[claveLinea(l)]);
+  const malas = cambiadas.some((l) => cambios[claveLinea(l)].length > 0 && errorLotes(cambios[claveLinea(l)], unidades(l)));
+  return (
+    <section className="tarjeta">
+      <h2>Lotes</h2>
+      {editable && <p className="tenue chico">Indica en qué lotes llega cada producto. Entran al costear; lo que no indiques queda sin lote.</p>}
+      {lineas.map((l) => (
+        <div key={claveLinea(l)}>
+          <strong>{l.producto.nombre}</strong> <span className="tenue">· {l.cantidad.toLocaleString('es-CL')}</span>
+          {editable ? (
+            <EditorLotes
+              lotes={cambios[claveLinea(l)] ?? aEscritos(l.lotes)}
+              alCambiar={(lotes) => setCambios({ ...cambios, [claveLinea(l)]: lotes })}
+              total={unidades(l)}
+              unidad={l.producto.packCantidad ? 'UN' : l.producto.unidad}
+              de={l.producto.nombre}
+            />
+          ) : l.lotes?.length ? (
+            l.lotes.map((x) => <div key={x.codigo} className="tenue chico">Lote {x.codigo}{x.vencimiento ? `, vence ${fechaDia(x.vencimiento)}` : ''}: {x.cantidad.toLocaleString('es-CL')}</div>)
+          ) : (
+            <div className="tenue chico">Sin lotes indicados</div>
+          )}
+        </div>
+      ))}
+      {editable && cambiadas.length > 0 && (
+        <div className="acciones">
+          <button type="button" className="boton secundario" disabled={ocupado} onClick={() => setCambios({})}>Descartar</button>
+          <button
+            type="button"
+            className="boton primario"
+            disabled={ocupado || malas}
+            onClick={async () => {
+              if (await alGuardar(cambiadas.map((l) => ({ compraId: l.compraId, linea: l.linea, lotes: aEntradas(cambios[claveLinea(l)]) })))) setCambios({});
+            }}
+          >
+            Guardar lotes
+          </button>
+        </div>
+      )}
+    </section>
   );
 }
 

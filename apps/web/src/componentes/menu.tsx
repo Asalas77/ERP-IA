@@ -1,0 +1,221 @@
+import type { ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '../auth';
+import { consultaBandeja } from '../paginas/reportes/consultas';
+import {
+  IconoAsistente,
+  IconoBalanza,
+  IconoCaja,
+  IconoCalendario,
+  IconoCamion,
+  IconoCampana,
+  IconoCarro,
+  IconoEmpresa,
+  IconoEscudo,
+  IconoEtiqueta,
+  IconoGrafico,
+  IconoHistorial,
+  IconoInicio,
+  IconoLibro,
+  IconoPlato,
+  IconoSubir,
+  IconoSucursal,
+  IconoTuerca,
+  IconoUsuarios,
+} from './Iconos';
+
+export interface ItemMenu {
+  a: string;
+  texto: string;
+  icono: ReactNode;
+  /** Si se indica, el ítem solo aparece para quien tiene ese permiso (con varios, basta uno). */
+  permiso?: string | string[];
+  /** false: también queda marcado en las subpáginas (por ejemplo, el detalle de un producto). */
+  exacto?: boolean;
+  /** Si se indica, el ítem solo aparece en empresas de esos rubros. */
+  rubros?: string[];
+  /** La bandeja del contador no depende del rol en la empresa activa, sino de las demás empresas del usuario. */
+  bandeja?: boolean;
+  /** Otras palabras con que se busca (sin tildes). */
+  palabras?: string;
+}
+
+export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
+  {
+    items: [
+      { a: '/', texto: 'Inicio', icono: <IconoInicio />, palabras: 'panel resumen tablero principal' },
+      { a: '/asistente', texto: 'Asistente', icono: <IconoAsistente />, permiso: 'asistente.usar', exacto: false, palabras: 'ia inteligencia artificial preguntar chat' },
+    ],
+  },
+  {
+    grupo: 'Reportes',
+    items: [
+      { a: '/reportes/indicadores', texto: 'Indicadores', icono: <IconoBalanza />, permiso: 'reportes.ver', palabras: 'kpi razones liquidez rentabilidad' },
+      { a: '/reportes/margen', texto: 'Margen por producto', icono: <IconoEtiqueta />, permiso: 'reportes.ver', palabras: 'ganancia utilidad costo rentabilidad' },
+      { a: '/reportes/medida', texto: 'Reportes a medida', icono: <IconoGrafico />, permiso: 'reportes.disenar', exacto: false, palabras: 'informe consulta excel exportar' },
+      { a: '/alertas', texto: 'Mis alertas', icono: <IconoCampana />, permiso: 'reportes.disenar', palabras: 'avisame notificacion aviso' },
+      { a: '/reportes/bandeja', texto: 'Bandeja del contador', icono: <IconoHistorial />, bandeja: true, palabras: 'clientes contador empresas' },
+    ],
+  },
+  {
+    grupo: 'Ventas',
+    items: [
+      { a: '/pos', texto: 'Punto de venta', icono: <IconoCarro />, permiso: 'ventas.crear', palabras: 'pos caja vender cobrar boleta turno' },
+      { a: '/cocina', texto: 'Pantalla de cocina', icono: <IconoPlato />, permiso: 'ventas.crear', rubros: ['restaurante'], palabras: 'comandas platos' },
+      { a: '/cotizaciones', texto: 'Cotizaciones', icono: <IconoEtiqueta />, permiso: 'ventas.crear', exacto: false, rubros: ['ferreteria', 'minimarket', 'botilleria'], palabras: 'presupuesto para cliente' },
+      { a: '/documentos', texto: 'Documentos', icono: <IconoHistorial />, permiso: 'documentos.leer', palabras: 'boletas facturas notas de credito sii pdf folio' },
+      { a: '/exportaciones', texto: 'Exportaciones', icono: <IconoSubir />, permiso: 'documentos.leer', exacto: false, palabras: 'factura exportacion aduana dus' },
+      { a: '/clientes', texto: 'Clientes', icono: <IconoUsuarios />, palabras: 'rut comprador' },
+    ],
+  },
+  {
+    grupo: 'Venta a empresas',
+    items: [
+      { a: '/pedidos', texto: 'Pedidos', icono: <IconoLibro />, permiso: 'pedidos.ver', exacto: false, palabras: 'orden de venta nota de venta reserva' },
+      { a: '/despachos', texto: 'Guías de despacho', icono: <IconoCamion />, permiso: 'pedidos.ver', exacto: false, palabras: 'despacho entrega transporte chofer patente' },
+      { a: '/despachos/por-facturar', texto: 'Guías por facturar', icono: <IconoHistorial />, permiso: 'pedidos.facturar', palabras: 'facturar guias fin de mes' },
+    ],
+  },
+  {
+    grupo: 'Precios',
+    items: [
+      { a: '/precios/promociones', texto: 'Promociones', icono: <IconoEtiqueta />, permiso: 'precios.editar', exacto: false, palabras: 'oferta 3x2 2x1 descuento liquidacion' },
+      { a: '/precios/listas', texto: 'Listas de precios', icono: <IconoLibro />, permiso: 'precios.editar', exacto: false, palabras: 'mayorista precio especial tarifa' },
+    ],
+  },
+  {
+    grupo: 'Compras',
+    items: [
+      { a: '/compras', texto: 'Documentos de proveedores', icono: <IconoHistorial />, permiso: 'compras.ver', exacto: false, palabras: 'facturas recibidas aceptar reclamar gasto' },
+      { a: '/ordenes-compra', texto: 'Órdenes de compra', icono: <IconoCarro />, permiso: 'compras.ver', exacto: false, palabras: 'oc pedir recepcion' },
+      { a: '/importaciones', texto: 'Importaciones', icono: <IconoCaja />, permiso: 'compras.ver', exacto: false, palabras: 'din internacion aduana' },
+      { a: '/cuentas-por-pagar', texto: 'Cuentas por pagar', icono: <IconoCaja />, permiso: 'compras.ver', palabras: 'deuda proveedores vencimientos' },
+      { a: '/proveedores', texto: 'Proveedores', icono: <IconoEmpresa />, permiso: 'compras.ver', palabras: 'rut vendedor' },
+    ],
+  },
+  {
+    grupo: 'Producción',
+    items: [
+      { a: '/recetas', texto: 'Recetas', icono: <IconoPlato />, permiso: 'recetas.ver', exacto: false, palabras: 'costo insumos ingredientes' },
+      { a: '/produccion', texto: 'Órdenes de producción', icono: <IconoCaja />, permiso: 'produccion.ver', exacto: false, palabras: 'elaborar fabricar' },
+      { a: '/produccion/variaciones', texto: 'Estándar contra real', icono: <IconoBalanza />, permiso: 'produccion.ver', palabras: 'variacion merma desviacion' },
+      { a: '/compras/sugeridas', texto: 'Compras sugeridas', icono: <IconoCarro />, permiso: 'compras.ver', palabras: 'reposicion que comprar quiebre stock' },
+    ],
+  },
+  {
+    grupo: 'Tesorería',
+    items: [
+      { a: '/tesoreria', texto: 'Bancos y cuentas', icono: <IconoCaja />, permiso: 'tesoreria.ver', exacto: false, palabras: 'cartola conciliacion saldo' },
+      { a: '/tesoreria/flujo', texto: 'Flujo de caja', icono: <IconoCalendario />, permiso: 'tesoreria.ver', palabras: 'proyeccion liquidez' },
+      { a: '/tesoreria/cheques', texto: 'Cheques', icono: <IconoEtiqueta />, permiso: 'tesoreria.ver', palabras: 'documentos en cartera' },
+      { a: '/tesoreria/rendiciones', texto: 'Caja chica y rendiciones', icono: <IconoHistorial />, permiso: 'tesoreria.ver', exacto: false, palabras: 'gastos fondo por rendir' },
+      { a: '/tesoreria/financiamiento', texto: 'Créditos e inversiones', icono: <IconoBalanza />, permiso: 'tesoreria.ver', palabras: 'prestamo deposito a plazo cuotas' },
+      { a: '/tesoreria/nominas', texto: 'Nóminas de pago', icono: <IconoLibro />, permiso: ['pagos.crear', 'nominas.aprobar'], exacto: false, palabras: 'pagar proveedores transferencia' },
+    ],
+  },
+  {
+    grupo: 'Cobranza',
+    items: [
+      { a: '/cobranza', texto: 'Cuentas por cobrar', icono: <IconoCaja />, permiso: 'cobranza.ver', exacto: false, palabras: 'fiado deuda morosos credito' },
+      { a: '/cobranza/cobros', texto: 'Cobros', icono: <IconoHistorial />, permiso: 'cobranza.ver', palabras: 'pagos recibidos abono' },
+    ],
+  },
+  {
+    grupo: 'Impuestos',
+    items: [
+      { a: '/impuestos', texto: 'IVA y PPM (F29)', icono: <IconoCalendario />, permiso: 'impuestos.ver', exacto: false, palabras: 'formulario 29 declaracion mensual impuesto' },
+      { a: '/impuestos/libros', texto: 'Libros de compras y ventas', icono: <IconoLibro />, permiso: 'impuestos.ver', palabras: 'iva' },
+      { a: '/impuestos/rcv', texto: 'Cuadratura con el RCV', icono: <IconoBalanza />, permiso: 'impuestos.ver', palabras: 'registro de compras y ventas sii' },
+      { a: '/impuestos/honorarios', texto: 'Boletas de honorarios', icono: <IconoUsuarios />, permiso: 'impuestos.ver', palabras: 'retencion bhe' },
+      { a: '/impuestos/renta', texto: 'Renta anual', icono: <IconoBalanza />, permiso: 'impuestos.ver', palabras: 'rli primera categoria impuesto' },
+      { a: '/impuestos/f22', texto: 'Formulario 22', icono: <IconoCalendario />, permiso: 'impuestos.ver', palabras: 'operacion renta declaracion anual' },
+      { a: '/impuestos/dj1879', texto: 'DJ 1879 (honorarios)', icono: <IconoLibro />, permiso: 'impuestos.ver', palabras: 'declaracion jurada retenciones' },
+      { a: '/impuestos/configuracion', texto: 'Configuración tributaria', icono: <IconoTuerca />, permiso: 'impuestos.ver', palabras: 'regimen pro pyme ppm utm' },
+    ],
+  },
+  {
+    grupo: 'Contabilidad',
+    items: [
+      { a: '/contabilidad', texto: 'Resumen', icono: <IconoInicio />, permiso: 'contabilidad.ver' },
+      { a: '/contabilidad/asientos', texto: 'Asientos', icono: <IconoHistorial />, permiso: 'contabilidad.ver', exacto: false, palabras: 'comprobante voucher manual recurrente reversa' },
+      { a: '/contabilidad/diario', texto: 'Libro diario', icono: <IconoLibro />, permiso: 'contabilidad.ver' },
+      { a: '/contabilidad/mayor', texto: 'Libro mayor', icono: <IconoLibro />, permiso: 'contabilidad.ver' },
+      { a: '/contabilidad/balance', texto: 'Balance de 8 columnas', icono: <IconoBalanza />, permiso: 'contabilidad.ver', palabras: 'tributario comprobacion saldos' },
+      { a: '/contabilidad/estados', texto: 'Estados financieros', icono: <IconoLibro />, permiso: 'contabilidad.ver', palabras: 'balance general estado de resultados ifrs flujo de efectivo' },
+      { a: '/contabilidad/cuentas', texto: 'Plan de cuentas', icono: <IconoEtiqueta />, permiso: 'contabilidad.ver' },
+      { a: '/contabilidad/determinacion', texto: 'Determinación de cuentas', icono: <IconoTuerca />, permiso: 'contabilidad.configurar' },
+      { a: '/contabilidad/centros-costo', texto: 'Centros de costo', icono: <IconoSucursal />, permiso: 'contabilidad.configurar' },
+      { a: '/contabilidad/cierre', texto: 'Cierre de mes', icono: <IconoCalendario />, permiso: 'contabilidad.ver', palabras: 'periodo cerrar mes reabrir' },
+      { a: '/contabilidad/politicas', texto: 'Políticas contables', icono: <IconoEscudo />, permiso: 'contabilidad.ver' },
+      { a: '/contabilidad/mapeo', texto: 'Mapeo a estados', icono: <IconoTuerca />, permiso: 'contabilidad.ver' },
+      { a: '/contabilidad/ajustes', texto: 'Ajustes IFRS', icono: <IconoBalanza />, permiso: 'contabilidad.ver', palabras: 'deterioro provision valor neto realizable' },
+      { a: '/contabilidad/diferencias-cambio', texto: 'Diferencias de cambio', icono: <IconoBalanza />, permiso: 'contabilidad.ver' },
+      { a: '/contabilidad/ingresos-diferidos', texto: 'Ingresos diferidos', icono: <IconoCalendario />, permiso: 'contabilidad.ver' },
+      { a: '/contabilidad/arrendamientos', texto: 'Arrendamientos', icono: <IconoEmpresa />, permiso: 'contabilidad.ver', exacto: false, palabras: 'ifrs 16 leasing' },
+      { a: '/contabilidad/indemnizaciones', texto: 'Indemnizaciones', icono: <IconoUsuarios />, permiso: 'contabilidad.ver', palabras: 'beneficios empleados anos de servicio' },
+      { a: '/contabilidad/inversiones', texto: 'Inversiones a valor razonable', icono: <IconoBalanza />, permiso: 'contabilidad.ver', exacto: false },
+      { a: '/contabilidad/notas', texto: 'Notas a los estados', icono: <IconoLibro />, permiso: 'contabilidad.ver' },
+      { a: '/contabilidad/hechos-posteriores', texto: 'Hechos posteriores', icono: <IconoCalendario />, permiso: 'contabilidad.ver' },
+      { a: '/contabilidad/transicion', texto: 'Transición a IFRS', icono: <IconoEscudo />, permiso: 'contabilidad.ver' },
+      { a: '/contabilidad/apertura', texto: 'Saldos de apertura', icono: <IconoSubir />, permiso: 'contabilidad.asientos', palabras: 'saldos iniciales migracion' },
+    ],
+  },
+  {
+    grupo: 'Consolidación',
+    items: [
+      { a: '/consolidacion', texto: 'Grupos de empresas', icono: <IconoEmpresa />, permiso: 'consolidacion.ver', exacto: false, palabras: 'matriz filial' },
+    ],
+  },
+  {
+    grupo: 'Presupuestos',
+    items: [
+      { a: '/presupuestos', texto: 'Presupuestos', icono: <IconoCalendario />, permiso: 'presupuestos.ver', exacto: false, palabras: 'meta plan anual' },
+      { a: '/presupuestos/control', texto: 'Real contra presupuesto', icono: <IconoBalanza />, permiso: 'presupuestos.ver' },
+    ],
+  },
+  {
+    grupo: 'Activo fijo',
+    items: [
+      { a: '/activos', texto: 'Activos', icono: <IconoCaja />, permiso: 'contabilidad.ver', exacto: false, palabras: 'maquinaria vehiculos muebles' },
+      { a: '/activos/depreciacion', texto: 'Depreciación', icono: <IconoCalendario />, permiso: 'contabilidad.ver' },
+      { a: '/activos/clases', texto: 'Clases de activo', icono: <IconoEtiqueta />, permiso: 'contabilidad.ver' },
+    ],
+  },
+  {
+    grupo: 'Inventario',
+    items: [
+      { a: '/productos', texto: 'Productos', icono: <IconoCaja />, exacto: false, palabras: 'stock catalogo precio articulo sku' },
+      { a: '/productos/categorias', texto: 'Categorías', icono: <IconoEtiqueta /> },
+      { a: '/productos/modificadores', texto: 'Modificadores', icono: <IconoPlato />, rubros: ['restaurante'] },
+      { a: '/productos/importar', texto: 'Importar productos', icono: <IconoSubir />, permiso: 'productos.editar', palabras: 'excel csv planilla carga masiva' },
+      { a: '/inventario/traslados', texto: 'Traslados', icono: <IconoCamion />, permiso: 'stock.trasladar', exacto: false, palabras: 'mover bodega sucursal' },
+      { a: '/inventario/vencimientos', texto: 'Lotes y vencimientos', icono: <IconoCalendario />, permiso: 'stock.ajustar', palabras: 'caducidad fecha merma trazabilidad' },
+    ],
+  },
+  {
+    grupo: 'Configuración',
+    items: [
+      { a: '/configuracion/empresa', texto: 'Empresa', icono: <IconoEmpresa />, palabras: 'rut giro razon social' },
+      { a: '/configuracion/sucursales', texto: 'Sucursales y cajas', icono: <IconoSucursal />, palabras: 'local bodega' },
+      { a: '/configuracion/monedas', texto: 'Monedas y tipos de cambio', icono: <IconoEtiqueta />, palabras: 'dolar uf euro' },
+      { a: '/configuracion/facturacion', texto: 'Facturación electrónica', icono: <IconoEscudo />, permiso: 'configuracion.editar', palabras: 'certificado digital caf folios sii' },
+      { a: '/configuracion/asistente', texto: 'Asistente con IA', icono: <IconoAsistente />, permiso: 'configuracion.editar' },
+      { a: '/configuracion/usuarios', texto: 'Usuarios', icono: <IconoUsuarios />, permiso: 'usuarios.gestionar', palabras: 'cajeros invitar equipo clave' },
+      { a: '/configuracion/roles', texto: 'Roles y permisos', icono: <IconoEscudo />, permiso: 'usuarios.gestionar' },
+      { a: '/configuracion/integraciones', texto: 'Integraciones', icono: <IconoTuerca />, permiso: 'integraciones.gestionar', palabras: 'api webhook llave conexion crmv' },
+      { a: '/configuracion/auditoria', texto: 'Auditoría', icono: <IconoHistorial />, permiso: 'auditoria.ver', palabras: 'historial quien cambio' },
+    ],
+  },
+];
+
+/** El menú de esta persona en la empresa activa: lo comparten la barra lateral y la búsqueda. */
+export function useMenu() {
+  const { yo, puede } = useAuth();
+  // Con contabilidad.ver en la empresa activa basta; si no, y hay otras empresas, se pregunta a la bandeja (una vez).
+  const verContabilidad = puede('contabilidad.ver');
+  const bandeja = useQuery({ ...consultaBandeja, enabled: !!yo && !verContabilidad && yo.empresas.length > 1, retry: false });
+  const verBandeja = verContabilidad || (bandeja.data?.empresas.length ?? 0) > 0;
+  const visible = (it: ItemMenu) =>
+    !!yo && (!it.permiso || [it.permiso].flat().some(puede)) && (!it.bandeja || verBandeja) && (!it.rubros || it.rubros.includes(yo.empresa.rubro));
+  return MENU.map((g) => ({ ...g, items: g.items.filter(visible) })).filter((g) => g.items.length > 0);
+}

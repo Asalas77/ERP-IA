@@ -8,6 +8,8 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { SelectorProducto } from '../../componentes/SelectorProducto';
 import type { Categoria, GrupoModificadores, ProductoDetalle, TipoProducto, Unidad } from '../../tipos';
 import PanelStock from './PanelStock';
+import SeccionLotes from './SeccionLotes';
+import SeccionPrecios from './SeccionPrecios';
 
 /** Crear (ruta /productos/nuevo) o ver y editar un producto, con su stock y kardex. */
 export default function Producto() {
@@ -33,6 +35,8 @@ export default function Producto() {
         <Formulario key={detalle.data?.id ?? 'nuevo'} producto={detalle.data} />
         {!nuevo && detalle.data!.tipo !== 'servicio' && <PanelStock producto={detalle.data!} />}
       </div>
+      {!nuevo && <SeccionPrecios producto={detalle.data!} />}
+      {!nuevo && <SeccionLotes producto={detalle.data!} />}
     </div>
   );
 }
@@ -79,6 +83,10 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
     packCantidad: producto?.packCantidad ? String(producto.packCantidad) : '',
     stockMinimo: producto ? String(producto.stockMinimo) : '',
     ubicacion: producto?.ubicacion ?? '',
+    // Un pack informa el control de su producto base: el suyo está siempre apagado.
+    controlLotes: producto?.tipo !== 'pack' && !!producto?.controlLotes,
+    diasAvisoVencimiento: String(producto?.diasAvisoVencimiento ?? 30),
+    vidaUtilDias: producto?.vidaUtilDias ? String(producto.vidaUtilDias) : '',
     activo: producto?.activo ?? true,
   });
   const [envase, setEnvase] = useState(producto?.envase ?? null);
@@ -90,6 +98,7 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
   const [mensaje, setMensaje] = useState<{ tipo: 'exito' | 'error'; texto: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const cambiar = (p: Partial<typeof f>) => setF({ ...f, ...p });
+  const llevaStock = f.tipo === 'simple' || f.tipo === 'pesable';
 
   // El lector de códigos termina con Enter: se agrega el código sin enviar el formulario.
   const agregarCodigo = (e?: KeyboardEvent) => {
@@ -122,6 +131,8 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
       packCantidad: f.tipo === 'pack' && f.packCantidad ? Number(f.packCantidad.replace(',', '.')) : null,
       stockMinimo: f.stockMinimo ? Number(f.stockMinimo.replace(',', '.')) : 0,
       ubicacion: f.ubicacion || null,
+      controlLotes: llevaStock && f.controlLotes,
+      ...(llevaStock && f.controlLotes ? { diasAvisoVencimiento: Number(f.diasAvisoVencimiento || 0), vidaUtilDias: f.vidaUtilDias ? Number(f.vidaUtilDias) : null } : {}),
       codigosBarra: codigos,
       gruposModificadores: gruposElegidos,
       ...(producto ? { activo: f.activo } : f.costo ? { costo: parsearMonto(f.costo) ?? 0 } : {}),
@@ -133,6 +144,7 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
       if (producto) {
         await api.patch(`/productos/${producto.id}`, cuerpo);
         await qc.invalidateQueries({ queryKey: ['producto', producto.id] });
+        await qc.invalidateQueries({ queryKey: ['lotes'] });
         setMensaje({ tipo: 'exito', texto: 'Cambios guardados' });
       } else {
         const { data } = await api.post<{ id: string }>('/productos', cuerpo);
@@ -263,6 +275,18 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
           </div>
           <SelectorProducto etiqueta="Envase retornable" valor={envase} alCambiar={setEnvase} tipos={['simple']} excluirId={producto?.id} deshabilitado={!editable} />
         </div>
+        {llevaStock && (
+          <div className="campo">
+            <label className="casilla"><input type="checkbox" checked={f.controlLotes} onChange={(e) => cambiar({ controlLotes: e.target.checked })} /> Controlar lotes y vencimientos</label>
+            {errores.controlLotes && <small className="campo-error">{errores.controlLotes}</small>}
+            {f.controlLotes && (
+              <div className="rejilla-2">
+                <Campo etiqueta="Avisar antes de vencer (días)" type="number" required min={1} max={365} step={1} valor={f.diasAvisoVencimiento} alCambiar={(diasAvisoVencimiento) => cambiar({ diasAvisoVencimiento })} error={errores.diasAvisoVencimiento} />
+                <Campo etiqueta="Vida útil (días)" type="number" min={1} max={3650} step={1} valor={f.vidaUtilDias} alCambiar={(vidaUtilDias) => cambiar({ vidaUtilDias })} error={errores.vidaUtilDias} ayuda="Opcional: propone la fecha del lote al terminar una producción" />
+              </div>
+            )}
+          </div>
+        )}
         <div className="casillas">
           <label className="casilla"><input type="checkbox" checked={f.esAlcohol} onChange={(e) => cambiar({ esAlcohol: e.target.checked })} /> Contiene alcohol: el POS pide verificar la mayoría de edad</label>
           <label className="casilla"><input type="checkbox" checked={f.exento} onChange={(e) => cambiar({ exento: e.target.checked })} /> Exento de IVA</label>

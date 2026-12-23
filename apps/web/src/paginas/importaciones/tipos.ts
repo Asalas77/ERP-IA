@@ -95,7 +95,9 @@ export interface LineaProrrateo {
   compraId: string;
   linea: number;
   productoId: string;
-  producto: { nombre: string; sku: string; unidad: string };
+  producto: { nombre: string; sku: string; unidad: string; controlLotes?: boolean; packCantidad?: number | null };
+  /** Con qué lotes entrará al costear, en unidades del producto (M2). */
+  lotes?: { codigo: string; vencimiento: string | null; cantidad: number }[];
   cantidad: number;
   peso: number | null;
   valorOrigen: number;

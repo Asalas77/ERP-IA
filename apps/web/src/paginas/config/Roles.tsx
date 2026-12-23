@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
+import { useConfirmar } from '../../componentes/Confirmar';
 import { IconoMas } from '../../componentes/Iconos';
 import { plural } from '../../formato';
 import type { PermisoCatalogo, Rol } from '../../tipos';
@@ -33,11 +34,12 @@ export default function ConfigRoles() {
 
 function TarjetaRol({ rol, catalogo }: { rol: Rol; catalogo: PermisoCatalogo[] }) {
   const qc = useQueryClient();
+  const { confirmar } = useConfirmar();
   const [editando, setEditando] = useState(false);
   const [error, setError] = useState('');
 
   const eliminar = async () => {
-    if (!confirm(`¿Eliminar el rol ${rol.nombre}?`)) return;
+    if (!(await confirmar({ titulo: `¿Eliminar el rol ${rol.nombre}?`, detalle: 'No se puede deshacer.', accion: 'Eliminar rol', peligro: true }))) return;
     try {
       await api.delete(`/roles/${rol.id}`);
       await qc.invalidateQueries({ queryKey: ['roles'] });

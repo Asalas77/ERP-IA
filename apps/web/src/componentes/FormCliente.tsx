@@ -3,6 +3,7 @@ import { api, erroresDeCampos, mensajeError } from '../api';
 import { useAuth } from '../auth';
 import CamposCredito, { cuerpoCredito, datosCreditoIniciales } from '../paginas/cobranza/CamposCredito';
 import { useTablasAduana } from '../paginas/exportaciones/tipos';
+import { SelectorLista } from '../paginas/precios/SelectorLista';
 import type { Cliente } from '../tipos';
 import { Aviso, Campo, CampoRut } from './Campos';
 
@@ -44,6 +45,7 @@ export default function FormCliente({
   const conCredito = puede('credito.autorizar');
   const soloCredito = !!cliente && conCredito && !puede('clientes.editar');
   const [credito, setCredito] = useState(datosCreditoIniciales(cliente));
+  const [listaPrecioId, setListaPrecioId] = useState(cliente?.listaPrecioId ?? null);
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const cambiar = (p: Partial<typeof f>) => setF({ ...f, ...p });
@@ -59,7 +61,7 @@ export default function FormCliente({
     const { rut: _rut, extranjero, pais, identificadorFiscal, ...resto } = f;
     // Los campos de cliente extranjero solo se envían para los extranjeros: un cliente chileno se guarda igual que antes.
     const datosExtranjero = extranjero ? { pais: Number(pais), identificadorFiscal: identificadorFiscal.trim() || null } : {};
-    const datos = { ...resto, email: resto.email.trim() || null, ...datosExtranjero };
+    const datos = { ...resto, email: resto.email.trim() || null, ...datosExtranjero, ...(listaPrecioId !== (cliente?.listaPrecioId ?? null) ? { listaPrecioId } : {}) };
     try {
       let data: Cliente;
       if (soloCredito) data = cliente;
@@ -124,6 +126,7 @@ export default function FormCliente({
         <Campo etiqueta="Ciudad" maxLength={20} valor={f.ciudad} alCambiar={(ciudad) => cambiar({ ciudad })} />
         <Campo etiqueta="Correo" type="email" maxLength={80} valor={f.email} alCambiar={(email) => cambiar({ email })} error={errores.email} />
         <Campo etiqueta="Teléfono" maxLength={20} valor={f.telefono} alCambiar={(telefono) => cambiar({ telefono })} />
+        <SelectorLista valor={listaPrecioId} alCambiar={setListaPrecioId} sinLista="La de la sucursal" ayuda="Los precios que se le cobran al elegirlo en la caja." error={errores.listaPrecioId} />
       </div>
       </fieldset>
       {conCredito && <CamposCredito valor={credito} alCambiar={setCredito} />}

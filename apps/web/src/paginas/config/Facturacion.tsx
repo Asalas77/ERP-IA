@@ -200,7 +200,7 @@ function PasoCaf({ estado, alSubir }: { estado: EstadoFacturacion; alSubir(): Pr
   return (
     <section className="tarjeta">
       <h2>4. Folios (CAF)</h2>
-      <p className="tenue chico">Descarga del SII un archivo de folios por cada tipo de documento (boleta, factura y nota de crédito) y súbelo aquí.</p>
+      <p className="tenue chico">Descarga del SII un archivo de folios por cada tipo de documento (boleta, factura y nota de crédito) y súbelo aquí. Si vas a despachar con guía electrónica, carga también el de guías de despacho (tipo 52).</p>
       {estado.errorFolios && <Aviso tipo="error">No pudimos consultar los folios: {estado.errorFolios}</Aviso>}
       {estado.folios && estado.folios.length > 0 ? (
         <table className="tabla compacta">

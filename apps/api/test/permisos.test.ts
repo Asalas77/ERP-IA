@@ -66,6 +66,7 @@ describe('permisos', () => {
           'tesoreria.ver', 'tesoreria.conciliar', 'cobranza.ver', 'impuestos.ver', 'impuestos.gestionar',
           'contabilidad.politicas', 'activos.gestionar', 'contabilidad.ajustes', 'presupuestos.ver', 'presupuestos.editar',
           'recetas.ver', 'produccion.ver', 'consolidacion.ver', 'consolidacion.gestionar',
+          'pedidos.ver', 'reportes.disenar', 'asistente.usar',
         ],
       },
     });

@@ -1,4 +1,5 @@
 import { calcularTotales, Moneda, redondearEfectivo, redondearTipoCambio } from '@erpia/dominio';
+import { FilaLineaGuardada, lineaGuardada } from '../caja/lineas-guardadas';
 import { Q } from '../comun/db.service';
 import { fechaIso, hoyEnChile } from '../comun/fechas';
 import { Determinacion, Partida, pesos, prorratear, registrarAsiento, reversarAsiento } from './motor';
@@ -13,6 +14,8 @@ import { deAjusteIfrs, deIngresoDiferido } from './automaticos-ajustes';
 import { deDiferenciaCambio } from '../monedas/automaticos-moneda';
 import { deCosteoImportacion, dePagoDin } from '../importaciones/automaticos-importacion';
 import { deOrdenProduccion } from '../produccion/automaticos-produccion';
+import { deTraslado } from '../inventario/automaticos-traslado';
+import { agregarCostoGuias, deDespacho } from '../pedidos/automaticos-despacho';
 
 /** Hechos que generan un asiento automático. `origen` del asiento = `tipo` del hecho. */
 export const ORIGENES = [
@@ -32,6 +35,8 @@ export const ORIGENES = [
   'pago_din', 'costeo_importacion',
   // Hito C8.2: orden de producción terminada.
   'orden_produccion',
+  // Hito M2: traslado recibido entre sucursales. Hito M3: guía de despacho de venta.
+  'traslado', 'despacho',
 ] as const;
 export type Origen = (typeof ORIGENES)[number];
 
@@ -217,7 +222,7 @@ async function agregarCosto(ctx: Contexto, p: Partida, origen: 'venta' | 'devolu
   }
 }
 
-/** Venta con factura: su propio asiento, con el cliente como auxiliar. */
+/** Venta con factura: su propio asiento, con el cliente como auxiliar. Si cobra guías, el costo salió con ellas (hito M3). */
 async function deVenta(ctx: Contexto, id: string): Promise<Borrador | null> {
   const [v] = await ctx.q<{
     numero: string; tipo_documento: string; estado: string; sucursal_id: string; cliente_id: string | null; fecha: string; razon_social: string | null;
@@ -232,7 +237,9 @@ async function deVenta(ctx: Contexto, id: string): Promise<Borrador | null> {
   if (!v || v.tipo_documento !== 'factura' || v.estado !== 'pagada') return null;
   const p = ctx.partida();
   const credito = v.condicion === 'credito' ? Number(v.a_credito) : 0;
-  await agregarVentas(ctx, p, [id], await ctx.centroDeSucursal(v.sucursal_id), v.cliente_id, credito);
+  const centroCostoId = await ctx.centroDeSucursal(v.sucursal_id);
+  await agregarVentas(ctx, p, [id], centroCostoId, v.cliente_id, credito);
+  await agregarCostoGuias(ctx, p, id, centroCostoId);
   const condicion = v.condicion === 'credito' ? ' a crédito' : '';
   return { fecha: v.fecha, glosa: `Venta N° ${v.numero}${condicion} con factura${v.razon_social ? ` a ${v.razon_social}` : ''}`, partida: p };
 }
@@ -321,18 +328,15 @@ async function deDevolucion(ctx: Contexto, id: string): Promise<Borrador | null>
     [id],
   );
   if (!d) return null;
-  const lineas = await q<{ cantidad: string; precio_unitario: string; descuento_porcentaje: string; exento: boolean; categoria_id: string | null }>(
-    `SELECT dl.cantidad, vl.precio_unitario, vl.descuento_porcentaje, vl.exento, pr.categoria_id
+  const lineas = await q<FilaLineaGuardada & { categoria_id: string | null }>(
+    `SELECT dl.cantidad, vl.precio_unitario, vl.descuento_porcentaje, dl.descuento_promocion, vl.exento, pr.categoria_id
        FROM devolucion_lineas dl JOIN venta_lineas vl ON vl.venta_id = $2 AND vl.linea = dl.linea JOIN productos pr ON pr.id = vl.producto_id
       WHERE dl.devolucion_id = $1 ORDER BY dl.linea`,
     [id, d.venta_id],
   );
   // Mismo cálculo que hizo la devolución: con documento tributario, la nota de crédito usa precios netos.
   const modo = d.con_documento ? 'factura' : (d.tipo_documento as 'boleta' | 'factura');
-  const totales = calcularTotales(
-    lineas.map((l) => ({ cantidad: Number(l.cantidad), precioUnitario: Number(l.precio_unitario), descuentoPorcentaje: Number(l.descuento_porcentaje), exento: l.exento })),
-    modo,
-  );
+  const totales = calcularTotales(lineas.map(lineaGuardada), modo);
   const total = Number(d.total);
   const iva = totales.iva + (total - totales.total);
   const centroCostoId = await ctx.centroDeSucursal(d.sucursal_id);
@@ -590,6 +594,8 @@ const CONSTRUCTORES: Record<Origen, (ctx: Contexto, id: string) => Promise<Borra
   pago_din: dePagoDin,
   costeo_importacion: deCosteoImportacion,
   orden_produccion: deOrdenProduccion,
+  traslado: deTraslado,
+  despacho: deDespacho,
 };
 
 /* ------------------------------------------------------------------------------------------------ pendientes */
@@ -666,7 +672,15 @@ export const HECHOS_SQL = `
   UNION ALL
   SELECT 'costeo_importacion', im.id::text, im.costeada_en FROM importaciones im WHERE im.estado = 'costeada' AND im.costo_total > 0
   UNION ALL
-  SELECT 'orden_produccion', op.id::text, ${FECHA_CL('op.terminada_en')}::date FROM ordenes_produccion op WHERE op.estado = 'terminada' AND op.costo_real > 0`;
+  SELECT 'orden_produccion', op.id::text, ${FECHA_CL('op.terminada_en')}::date FROM ordenes_produccion op WHERE op.estado = 'terminada' AND op.costo_real > 0
+  UNION ALL
+  SELECT 'traslado', tr.id::text, ${FECHA_CL('tr.recibido_en')}::date FROM traslados tr
+   WHERE tr.estado = 'recibido' AND EXISTS (SELECT 1 FROM centros_costo cc WHERE cc.sucursal_id IN (tr.origen_id, tr.destino_id) AND cc.activo)
+     AND EXISTS (SELECT 1 FROM traslado_lineas l WHERE l.traslado_id = tr.id AND l.cantidad * l.costo_unitario >= 0.5)
+  UNION ALL
+  SELECT 'despacho', de.id::text, de.fecha FROM despachos de
+   WHERE de.tipo = 'venta' AND de.estado <> 'anulado'
+     AND EXISTS (SELECT 1 FROM movimientos_stock m WHERE m.origen_tipo = 'despacho' AND m.origen_id = de.id AND -m.cantidad * m.costo_unitario >= 0.5)`;
 // Los ajustes IFRS y las diferencias de cambio no son hechos: los decide el contador cada mes (no se recontabilizan solos).
 
 

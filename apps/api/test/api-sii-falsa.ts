@@ -133,7 +133,7 @@ export async function crearApiSiiFalsa(
       req.on('end', () => ok(Buffer.concat(partes)));
     });
   const aRespuesta = (d: DocumentoFalso) => ({
-    id: d.id, tipoDte: d.tipoDte, folio: d.folio, fechaEmision: '2026-12-01', estado: d.estado, estadoSii: null, glosaSii: null, totales: { montoTotal: 0 },
+    id: d.id, tipoDte: d.tipoDte, folio: d.folio, fechaEmision: d.cuerpo.idDoc?.fechaEmision ?? '2026-12-01', estado: d.estado, estadoSii: null, glosaSii: null, totales: { montoTotal: 0 },
   });
 
   /** Facturas de ejemplo de dos proveedores, para ver la bandeja de compras en desarrollo. */
@@ -209,6 +209,16 @@ export async function crearApiSiiFalsa(
       // Hito C7.2: la factura de exportación exige su bloque de exportación con Aduana y la dirección del receptor.
       if (json.idDoc?.tipoDte === 110 && !(json.exportacion?.aduana && json.exportacion?.extranjero && json.receptor?.direccion)) {
         return responder(res, 422, { code: 'DOCUMENTO_INVALIDO', detail: 'exportacion: es obligatorio en los documentos de exportación (110, 111, 112)' });
+      }
+      // Hito M3: lo que API_SII exige de una guía de despacho (52): tipo de traslado, datos del transporte y precio si es venta.
+      if (json.idDoc?.tipoDte === 52) {
+        const { idDoc, traslado: t, detalle } = json;
+        const falta = !idDoc.indTraslado ? 'idDoc.indTraslado'
+          : !(t?.categoria && t.destino?.direccion && t.destino?.comuna) ? 'traslado'
+          : t.categoria === 'autogestionado' && !(t.transportista?.rut && t.chofer?.rut && t.chofer?.nombre && t.patente && t.fechaSalida) ? 'traslado: datos del transporte'
+          : idDoc.indTraslado === 1 && detalle.some((l: { precioUnitario?: number }) => !((l.precioUnitario ?? 0) > 0)) ? 'detalle.precioUnitario'
+          : null;
+        if (falta) return responder(res, 422, { code: 'DOCUMENTO_INVALIDO', detail: `${falta}: es obligatorio en la guía de despacho (52)` });
       }
       const error = opciones.validar?.(json);
       if (error) return responder(res, 422, { code: 'DOCUMENTO_INVALIDO', detail: error });

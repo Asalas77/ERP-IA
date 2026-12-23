@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
-import { LineaSchema, prepararLineas, siguiente, totalesDe, validarCliente } from './lineas';
+import { LineaSchema, prepararLineas, PreciosCotizados, siguiente, totalesDe, validarCliente } from './lineas';
 
 export const CotizacionSchema = z.object({
   /** La sucursal sale de la caja donde se cotiza. */
@@ -19,9 +19,40 @@ export const CotizacionSchema = z.object({
 export const ListarCotizacionesSchema = z.object({
   numero: z.coerce.number().int().positive().optional(),
   buscar: z.string().trim().max(80).optional(),
-  estado: z.enum(['vigente', 'vendida', 'anulada']).optional(),
+  estado: z.enum(['vigente', 'pedida', 'vendida', 'anulada']).optional(),
   limite: z.coerce.number().int().min(1).max(100).default(30),
 });
+
+const yaEsta = (estado: string) => `ya está ${estado === 'pedida' ? 'en un pedido' : estado}`;
+
+/** Bloquea la cotización que se va a vender o a tomar en un pedido. Falla si ya se usó, se anuló o venció. */
+export async function bloquearCotizacion(q: Q, id: string) {
+  const [c] = await q<Record<string, any>>(
+    `SELECT *, valida_hasta < (now() AT TIME ZONE 'America/Santiago')::date AS vencida FROM cotizaciones WHERE id = $1 FOR UPDATE`,
+    [id],
+  );
+  if (!c) throw new BadRequestException('La cotización no existe');
+  if (c.estado !== 'vigente') throw new ConflictException(`La cotización N° ${c.numero} ${yaEsta(c.estado)}`);
+  if (c.vencida) throw new ConflictException(`La cotización N° ${c.numero} está vencida: hazla de nuevo con los precios de hoy`);
+  return c;
+}
+
+/** Los precios ofrecidos en una cotización, por producto. */
+export async function preciosCotizados(q: Q, id: string): Promise<PreciosCotizados> {
+  const lineas = await q<{ producto_id: string; precio_unitario: string; descuento_porcentaje: string; lista_precio_id: string | null; promocion_id: string | null; promocion_nombre: string | null }>(
+    `SELECT producto_id, precio_unitario, descuento_porcentaje, lista_precio_id, promocion_id, promocion_nombre FROM cotizacion_lineas WHERE cotizacion_id = $1 ORDER BY linea`,
+    [id],
+  );
+  return new Map(
+    lineas.map((l) => [
+      l.producto_id,
+      {
+        precio: Number(l.precio_unitario), descuentoPorcentaje: Number(l.descuento_porcentaje), listaId: l.lista_precio_id,
+        promocion: l.promocion_id ? { id: l.promocion_id, nombre: l.promocion_nombre ?? '' } : null,
+      },
+    ]),
+  );
+}
 
 @Injectable()
 export class CotizacionesService {
@@ -35,7 +66,10 @@ export class CotizacionesService {
     return this.db.tx(s.tenantId, async (q) => {
       const [caja] = await q<{ sucursal_id: string }>(`SELECT sucursal_id FROM cajas WHERE id = $1 AND activa`, [d.cajaId]);
       if (!caja) throw new BadRequestException('La caja no existe o está inactiva');
-      const lineas = await prepararLineas(q, s, d.lineas.map((l) => ({ ...l, modificadores: [] })));
+      // Precio por unidad: al vender la cotización pueden llevar solo una parte (y las de "lleva N, paga M" no se cotizan).
+      const lineas = await prepararLineas(q, s, d.lineas.map((l) => ({ ...l, modificadores: [] })), {
+        sucursalId: caja.sucursal_id, clienteId: d.clienteId, modo: 'unitario',
+      });
       await validarCliente(q, d.tipoDocumento, d.clienteId);
       const totales = totalesDe(lineas, d.tipoDocumento);
       const numero = await siguiente(q, s.tenantId, 'cotizacion');
@@ -48,10 +82,13 @@ export class CotizacionesService {
         ],
       );
       await q(
-        `INSERT INTO cotizacion_lineas (tenant_id, cotizacion_id, linea, producto_id, descripcion, cantidad, precio_unitario, descuento_porcentaje, descuento, total, exento)
-         SELECT $1, $2, x.linea, x.producto_id, x.descripcion, x.cantidad, x.precio, x.pct, x.descuento, x.total, x.exento
+        `INSERT INTO cotizacion_lineas (tenant_id, cotizacion_id, linea, producto_id, descripcion, cantidad, precio_unitario, descuento_porcentaje, descuento, total, exento,
+                                        precio_base, lista_precio_id, promocion_id, promocion_nombre)
+         SELECT $1, $2, x.linea, x.producto_id, x.descripcion, x.cantidad, x.precio, x.pct, x.descuento, x.total, x.exento,
+                x.precio_base, x.lista_id, x.promocion_id, x.promocion_nombre
            FROM jsonb_to_recordset($3::jsonb)
-             AS x(linea int, producto_id uuid, descripcion text, cantidad numeric, precio bigint, pct numeric, descuento bigint, total bigint, exento boolean)`,
+             AS x(linea int, producto_id uuid, descripcion text, cantidad numeric, precio bigint, pct numeric, descuento bigint, total bigint, exento boolean,
+                  precio_base bigint, lista_id uuid, promocion_id uuid, promocion_nombre text)`,
         [
           s.tenantId,
           c.id,
@@ -59,6 +96,7 @@ export class CotizacionesService {
             lineas.map((l, i) => ({
               linea: i + 1, producto_id: l.productoId, descripcion: l.descripcion, cantidad: l.cantidad, precio: l.precio,
               pct: l.descuentoPorcentaje, descuento: totales.lineas[i].descuento, total: totales.lineas[i].total, exento: l.producto.exento,
+              precio_base: l.precioBase, lista_id: l.listaId, promocion_id: l.promocion?.id ?? null, promocion_nombre: l.promocion?.nombre ?? null,
             })),
           ),
         ],
@@ -98,7 +136,7 @@ export class CotizacionesService {
     return this.db.tx(s.tenantId, async (q) => {
       const [c] = await q<{ estado: string }>(`SELECT estado FROM cotizaciones WHERE id = $1 FOR UPDATE`, [id]);
       if (!c) throw new NotFoundException('La cotización no existe');
-      if (c.estado !== 'vigente') throw new ConflictException(`La cotización ya está ${c.estado}`);
+      if (c.estado !== 'vigente') throw new ConflictException(`La cotización ${yaEsta(c.estado)}`);
       await q(`UPDATE cotizaciones SET estado = 'anulada' WHERE id = $1`, [id]);
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'cotizacion', entidadId: id, accion: 'anular', cambios: {}, ip: s.ip });
       return this.obtenerEn(q, id);
@@ -108,9 +146,10 @@ export class CotizacionesService {
   private async obtenerEn(q: Q, id: string) {
     const [c] = await q<Record<string, any>>(
       `SELECT co.*, co.valida_hasta::text AS valida_hasta, co.valida_hasta < (now() AT TIME ZONE 'America/Santiago')::date AS vencida, u.nombre AS vendedor, su.nombre AS sucursal,
-              su.direccion AS sucursal_direccion, v.numero AS venta_numero
+              su.direccion AS sucursal_direccion, v.numero AS venta_numero, p.id AS pedido_id, p.numero AS pedido_numero
          FROM cotizaciones co JOIN usuarios u ON u.id = co.vendedor_id JOIN sucursales su ON su.id = co.sucursal_id
          LEFT JOIN ventas v ON v.id = co.venta_id
+         LEFT JOIN pedidos p ON p.cotizacion_id = co.id AND p.estado <> 'anulado'
         WHERE co.id = $1`,
       [id],
     );
@@ -131,6 +170,7 @@ export class CotizacionesService {
       sucursal: { nombre: c.sucursal, direccion: c.sucursal_direccion },
       nota: c.nota,
       venta: c.venta_id ? { id: c.venta_id, numero: Number(c.venta_numero) } : null,
+      pedido: c.pedido_id ? { id: c.pedido_id as string, numero: Number(c.pedido_numero) } : null,
       cliente: cliente
         ? {
             id: cliente.id, rut: cliente.rut === null ? null : `${cliente.rut}-${cliente.dv}`, razonSocial: cliente.razon_social, giro: cliente.giro, direccion: cliente.direccion,
@@ -140,6 +180,8 @@ export class CotizacionesService {
       lineas: lineas.map((l) => ({
         linea: Number(l.linea), productoId: l.producto_id, descripcion: l.descripcion, cantidad: Number(l.cantidad), precioUnitario: Number(l.precio_unitario),
         descuentoPorcentaje: Number(l.descuento_porcentaje), descuento: Number(l.descuento), total: Number(l.total), exento: l.exento,
+        precioBase: l.precio_base === null ? null : Number(l.precio_base),
+        promocion: l.promocion_id ? { id: l.promocion_id as string, nombre: (l.promocion_nombre ?? '') as string } : null,
       })),
       totales: { descuento: Number(c.descuento), neto: Number(c.neto), exento: Number(c.exento), iva: Number(c.iva), total: Number(c.total) },
     };

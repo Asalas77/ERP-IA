@@ -5,6 +5,8 @@ import { DbService } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { hoyEnChile } from '../comun/fechas';
 import { OrdenesService } from '../compras/ordenes.service';
+import { EN_TRANSITO } from '../inventario/en-transito';
+import { comprometidoDe } from '../pedidos/comprometido';
 import { agruparPorProveedor, redondear2, redondear3, sugerirCompra } from './calculo';
 
 export const ComprasSugeridasSchema = z.object({
@@ -26,8 +28,9 @@ const EN_BASE = `CASE WHEN lp.tipo = 'pack' THEN lp.pack_cantidad ELSE 1 END`;
 
 /**
  * Compras sugeridas desde el consumo (MRP simple, hito C8.2): por cada producto comprable, el consumo diario del
- * histórico, lo comprometido en producción, lo que viene en camino y el stock mínimo dan la necesidad para los días de
- * cobertura pedidos. Las órdenes se crean como cualquier orden de compra (aprobación y presupuesto de C8.1).
+ * histórico, lo comprometido en producción y en pedidos por entregar, lo que viene en camino (de proveedores o de otra
+ * sucursal) y el stock mínimo dan la necesidad para los días de cobertura pedidos. Las órdenes se crean como cualquier
+ * orden de compra (aprobación y presupuesto de C8.1).
  */
 @Injectable()
 export class ComprasSugeridasService {
@@ -53,11 +56,15 @@ export class ComprasSugeridasService {
                            WHERE (c.producto_id = p.id OR lp.pack_de = p.id) AND o.estado IN ('planificada', 'en_proceso') AND ($1::uuid IS NULL OR o.sucursal_id = $1)), 0) AS comprometido,
                 COALESCE((SELECT sum(greatest(l.cantidad - l.recibida, 0) * ${EN_BASE}) FROM orden_compra_lineas l JOIN ordenes_compra o ON o.id = l.orden_compra_id
                             JOIN productos lp ON lp.id = l.producto_id
-                           WHERE (l.producto_id = p.id OR lp.pack_de = p.id) AND o.estado IN ('aprobada', 'recibida_parcial') AND ($1::uuid IS NULL OR o.sucursal_id = $1)), 0) AS en_camino
+                           WHERE (l.producto_id = p.id OR lp.pack_de = p.id) AND o.estado IN ('aprobada', 'recibida_parcial') AND ($1::uuid IS NULL OR o.sucursal_id = $1)), 0)
+                  + COALESCE(t.cantidad, 0) AS en_camino
            FROM productos p
+           LEFT JOIN (SELECT producto_id, sum(cantidad) AS cantidad FROM ${EN_TRANSITO} x WHERE $1::uuid IS NULL OR x.destino_id = $1 GROUP BY producto_id) t ON t.producto_id = p.id
           WHERE p.activo AND p.tipo IN ('simple', 'pesable') AND NOT EXISTS (SELECT 1 FROM recetas r WHERE r.producto_id = p.id AND r.vigente)`,
         [sucursal, hoyEnChile(), f.historico],
       );
+      const enPedidos = new Map<string, number>();
+      for (const c of await comprometidoDe(q)) if (!sucursal || c.sucursalId === sucursal) enPedidos.set(c.productoId, (enPedidos.get(c.productoId) ?? 0) + c.cantidad);
       // Proveedor y costo de la última recepción o compra de cada producto (el kardex ya está en la unidad base).
       const ultimas = new Map(
         (
@@ -78,7 +85,8 @@ export class ComprasSugeridasService {
           const u = ultimas.get(p.id);
           const costoUnitario = redondear2(Number(u?.costo_unitario ?? p.costo_promedio));
           const datos = {
-            unidad: p.unidad, stock: Number(p.stock), stockMinimo: Number(p.stock_minimo), salidas: Number(p.salidas), comprometido: redondear3(Number(p.comprometido)),
+            unidad: p.unidad, stock: Number(p.stock), stockMinimo: Number(p.stock_minimo), salidas: Number(p.salidas),
+            comprometido: redondear3(Number(p.comprometido) + (enPedidos.get(p.id) ?? 0)),
             enCamino: redondear3(Number(p.en_camino)), costoUnitario,
           };
           const r = sugerirCompra(datos, f.dias, f.historico);

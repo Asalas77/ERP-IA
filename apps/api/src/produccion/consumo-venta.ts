@@ -1,5 +1,5 @@
 import { Q } from '../comun/db.service';
-import { NuevoMovimiento, redondear3, registrarMovimiento, registrarMovimientos } from '../stock/movimientos';
+import { NuevoMovimiento, OrigenSalida, redondear3, registrarMovimiento, registrarMovimientos } from '../stock/movimientos';
 import { consumoPorUnidad } from './calculo';
 import { recetasVigentes } from './datos';
 
@@ -17,13 +17,14 @@ export interface LineaStock {
 interface Contexto {
   tenantId: string;
   sucursalId: string;
-  ventaId: string;
+  /** La venta o, en la venta a empresas, la guía de despacho con que sale la mercadería. */
+  origen: OrigenSalida;
   motivo: string;
   usuarioId: string;
 }
 
 /**
- * Descuenta el stock de lo vendido (hito C8.2). Un producto sin receta de venta vigente descuenta su propio stock, como
+ * Descuenta el stock de lo vendido, al cobrar una venta o al emitir una guía de despacho (hito C8.2). Un producto sin receta de venta vigente descuenta su propio stock, como
  * siempre. Uno con receta de venta (un plato) no mueve su stock: descuenta cada insumo por la cantidad vendida × su
  * consumo por unidad (más o menos lo que agregan o quitan los modificadores elegidos), al costo del kardex del insumo y
  * con el plato en `producto_venta_id`. Un insumo elaborado se descuenta de su propio stock (no se explota en sus
@@ -48,7 +49,7 @@ export async function descontarVenta(q: Q, c: Contexto, lineas: LineaStock[]): P
     if (receta?.modo !== 'venta') {
       movimientos.push({
         tenantId: c.tenantId, productoId: l.productoId, sucursalId: c.sucursalId, tipo: 'venta', cantidad: -l.cantidad,
-        motivo: c.motivo, usuarioId: c.usuarioId, origen: { tipo: 'venta', id: c.ventaId },
+        motivo: c.motivo, usuarioId: c.usuarioId, origen: c.origen,
       });
       continue;
     }
@@ -63,23 +64,34 @@ export async function descontarVenta(q: Q, c: Contexto, lineas: LineaStock[]): P
       if (cantidad <= 0) continue;
       movimientos.push({
         tenantId: c.tenantId, productoId: insumoId, sucursalId: c.sucursalId, tipo: 'venta', cantidad: -cantidad, motivo: c.motivo,
-        usuarioId: c.usuarioId, origen: { tipo: 'venta', id: c.ventaId }, productoVenta: { id: l.productoId, linea: l.linea }, fraccionable: true,
+        usuarioId: c.usuarioId, origen: c.origen, productoVenta: { id: l.productoId, linea: l.linea }, fraccionable: true,
       });
     }
   }
   await registrarMovimientos(q, movimientos);
 }
 
+/** Con qué salió una línea vendida: `linea` es la de la venta o la de la guía de despacho que la entregó. */
+export interface SalidaLinea {
+  origen: OrigenSalida;
+  linea: number;
+}
+
+/** De una fila de venta_lineas, con qué documento salió su mercadería. */
+export const salidaDeLinea = (v: { venta_id: string; linea: number | string; despacho_id: string | null; despacho_linea: number | string | null }): SalidaLinea =>
+  v.despacho_id ? { origen: { tipo: 'despacho', id: v.despacho_id }, linea: Number(v.despacho_linea) } : { origen: { tipo: 'venta', id: v.venta_id }, linea: Number(v.linea) };
+
 /**
- * Productos cuyo stock puede mover la devolución de estas líneas de una venta: los vendidos y los insumos que descontaron
- * sus recetas. La devolución los bloquea juntos (bloquearProductos) antes de reingresar nada.
+ * Productos cuyo stock puede mover la devolución de estas líneas vendidas: los vendidos y los insumos que descontaron sus
+ * recetas. La devolución los bloquea juntos (bloquearProductos) antes de reingresar nada.
  */
-export async function productosDeDevolucion(q: Q, ventaId: string, lineas: { linea: number; productoId: string }[]): Promise<string[]> {
+export async function productosDeDevolucion(q: Q, lineas: { salida: SalidaLinea; productoId: string }[]): Promise<string[]> {
   if (!lineas.length) return [];
   const insumos = await q<{ producto_id: string }>(
-    `SELECT DISTINCT producto_id FROM movimientos_stock
-      WHERE origen_tipo = 'venta' AND origen_id = $1 AND venta_linea = ANY($2::int[]) AND producto_venta_id IS NOT NULL AND tipo = 'venta'`,
-    [ventaId, lineas.map((l) => l.linea)],
+    `SELECT DISTINCT m.producto_id FROM movimientos_stock m
+       JOIN unnest($1::text[], $2::uuid[], $3::int[]) AS x(tipo, id, linea) ON x.tipo = m.origen_tipo AND x.id = m.origen_id AND x.linea = m.venta_linea
+      WHERE m.producto_venta_id IS NOT NULL AND m.tipo = 'venta'`,
+    [lineas.map((l) => l.salida.origen.tipo), lineas.map((l) => l.salida.origen.id), lineas.map((l) => l.salida.linea)],
   );
   return [...new Set([...lineas.map((l) => l.productoId), ...insumos.map((i) => i.producto_id)])];
 }
@@ -91,13 +103,13 @@ export async function productosDeDevolucion(q: Q, ventaId: string, lineas: { lin
  */
 export async function devolverInsumos(
   q: Q,
-  c: { tenantId: string; sucursalId: string; ventaId: string; devolucionId: string; motivo: string; usuarioId: string },
-  linea: { linea: number; cantidadVendida: number; cantidadDevuelta: number },
+  c: { tenantId: string; sucursalId: string; devolucionId: string; motivo: string; usuarioId: string },
+  linea: { linea: number; salida: SalidaLinea; cantidadVendida: number; cantidadDevuelta: number },
 ): Promise<boolean> {
   const salidas = await q<{ producto_id: string; producto_venta_id: string; cantidad: string; costo_unitario: string }>(
     `SELECT producto_id, producto_venta_id, cantidad, costo_unitario FROM movimientos_stock
-      WHERE origen_tipo = 'venta' AND origen_id = $1 AND venta_linea = $2 AND producto_venta_id IS NOT NULL AND tipo = 'venta' ORDER BY id`,
-    [c.ventaId, linea.linea],
+      WHERE origen_tipo = $1 AND origen_id = $2 AND venta_linea = $3 AND producto_venta_id IS NOT NULL AND tipo = 'venta' ORDER BY id`,
+    [linea.salida.origen.tipo, linea.salida.origen.id, linea.salida.linea],
   );
   if (!salidas.length) return false;
   const proporcion = linea.cantidadDevuelta / linea.cantidadVendida;
@@ -107,7 +119,7 @@ export async function devolverInsumos(
     await registrarMovimiento(q, {
       tenantId: c.tenantId, productoId: m.producto_id, sucursalId: c.sucursalId, tipo: 'devolucion', cantidad, costoUnitario: Number(m.costo_unitario),
       motivo: c.motivo, usuarioId: c.usuarioId, origen: { tipo: 'devolucion', id: c.devolucionId }, productoVenta: { id: m.producto_venta_id, linea: linea.linea },
-      fraccionable: true,
+      fraccionable: true, devuelveDe: linea.salida.origen,
     });
   }
   return true;

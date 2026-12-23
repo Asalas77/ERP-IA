@@ -5,6 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo, CampoRut } from '../../componentes/Campos';
+import { useConfirmar } from '../../componentes/Confirmar';
 import { esPesos, fechaDia, formatearMoneda, rutVisible, textoTipoCambio } from '../../formato';
 import { hoy } from '../compras/tipos';
 import Modal from '../pos/Modal';
@@ -21,6 +22,7 @@ export default function FichaCliente() {
   const { id } = useParams();
   const { puede } = useAuth();
   const cobrar = puede('cobros.crear');
+  const { confirmar, preguntar } = useConfirmar();
   const qc = useQueryClient();
   const consulta = useQuery({ queryKey: ['cobranza', 'cliente', id], queryFn: async () => (await api.get<TFicha>(`/cobranza/clientes/${id}`)).data });
   const [dialogo, setDialogo] = useState<Dialogo>(null);
@@ -50,18 +52,25 @@ export default function FichaCliente() {
       setError(mensajeError(err));
     }
   };
-  const castigar = (v: VentaCredito) => {
-    const motivo = window.prompt(`Castigar ${nombreVenta(v)} por ${formatearPesos(v.saldo)}: se da por incobrable y pasa a gasto. ¿Por qué?`);
-    if (!motivo) return;
-    accion(() => api.post(`/cobranza/ventas/${v.id}/castigar`, { motivo }));
+  const castigar = async (v: VentaCredito) => {
+    const motivo = await preguntar({
+      titulo: `¿Castigar la deuda de ${nombreVenta(v)}?`, detalle: `Los ${formatearPesos(v.saldo)} se dan por incobrables y pasan a gasto.`,
+      etiqueta: 'Motivo', accion: 'Castigar deuda', peligro: true,
+    });
+    if (motivo) await accion(() => api.post(`/cobranza/ventas/${v.id}/castigar`, { motivo }));
   };
-  const pagadaPorDeudor = (v: VentaCredito) => {
-    if (!v.cesion || !window.confirm(`¿El cliente le pagó ${nombreVenta(v)} a ${v.cesion.factoringNombre}? Se salda la obligación con el factoring.`)) return;
-    accion(() => api.post(`/cobranza/cesiones/${v.cesion!.id}/pagada-por-deudor`));
+  const pagadaPorDeudor = async (v: VentaCredito) => {
+    if (!v.cesion) return;
+    const seguro = await confirmar({
+      titulo: `¿El cliente le pagó ${nombreVenta(v)} a ${v.cesion.factoringNombre}?`, detalle: 'Se salda la obligación con el factoring.', accion: 'Marcar como pagada',
+    });
+    if (seguro) await accion(() => api.post(`/cobranza/cesiones/${v.cesion!.id}/pagada-por-deudor`));
   };
-  const anularCobro = (cobroId: string, numero: number) => {
-    if (!window.confirm(`¿Anular el cobro N° ${numero}? La deuda vuelve a quedar pendiente y se reversa su asiento.`)) return;
-    accion(() => api.post(`/cobros/${cobroId}/anular`));
+  const anularCobro = async (cobroId: string, numero: number) => {
+    const seguro = await confirmar({
+      titulo: `¿Anular el cobro N° ${numero}?`, detalle: 'La deuda vuelve a quedar pendiente y se reversa su asiento.', accion: 'Anular cobro', peligro: true,
+    });
+    if (seguro) await accion(() => api.post(`/cobros/${cobroId}/anular`));
   };
 
   const ventas = f.ventas.filter((v) => verPagadas || (v.estadoCobro === 'pendiente' && v.saldo > 0));
@@ -312,6 +321,7 @@ function DialogoCeder({ venta, alCerrar, alCeder }: { venta: VentaCredito; alCer
 }
 
 function DialogoIntereses({ clienteId, alCerrar, alEmitir }: { clienteId: string; alCerrar(): void; alEmitir(): Promise<void> }) {
+  const { confirmar } = useConfirmar();
   const [hasta] = useState(hoy());
   const calculo = useQuery({
     queryKey: ['cobranza', 'intereses', clienteId, hasta],
@@ -329,8 +339,11 @@ function DialogoIntereses({ clienteId, alCerrar, alEmitir }: { clienteId: string
   const emitir = async () => {
     if (!p) return;
     if (valor <= 0) return setError('Indica el monto de los intereses');
-    if (!window.confirm(`Se emitirá una nota de débito electrónica por ${formatearPesos(valor)} más IVA a nombre del cliente. ¿Seguir?`)) return;
     setError('');
+    const seguro = await confirmar({
+      titulo: '¿Emitir la nota de débito?', detalle: `Será electrónica, por ${formatearPesos(valor)} más IVA, a nombre del cliente.`, accion: 'Emitir nota de débito',
+    });
+    if (!seguro) return;
     setEnviando(true);
     try {
       await api.post('/cobranza/intereses/emitir', { clienteId, ventaIds: p.ventas.map((v) => v.id), monto: valor });

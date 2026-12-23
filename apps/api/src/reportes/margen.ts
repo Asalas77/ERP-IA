@@ -1,4 +1,5 @@
 import { calcularTotales } from '@erpia/dominio';
+import { FilaLineaGuardada, lineaGuardada } from '../caja/lineas-guardadas';
 import { Q } from '../comun/db.service';
 import { prorratear } from '../contabilidad/motor';
 
@@ -6,7 +7,8 @@ import { prorratear } from '../contabilidad/motor';
  * Margen por producto (hito C5.3). La venta es la neta (sin IVA) de las ventas vigentes del rango, menos las
  * devoluciones del rango; el costo es el que registró el kardex al vender (el costo del movimiento de stock de la venta)
  * menos el de lo que reingresó con las devoluciones. Es la misma fuente del costo de ventas contable
- * (`agregarCosto` en contabilidad/automaticos.ts), así la suma del costo coincide con el costo de ventas del libro.
+ * (`agregarCosto` en contabilidad/automaticos.ts), así la suma del costo coincide con el costo de ventas del libro. Lo
+ * entregado con guía cuenta cuando se factura, con el costo del kardex de la guía (hito M3).
  *
  * Sobre la fecha: la venta cuenta el día en que se hizo. Las boletas se contabilizan al cerrar el turno, así que un
  * turno que cruza la medianoche del fin de mes, o que sigue abierto, puede dejar una diferencia contra el libro.
@@ -25,8 +27,8 @@ export interface LineaVendida {
   /** Costo del kardex sin redondear (negativo en una devolución). */
   costo: number;
   /**
-   * Asiento y categoría donde la contabilidad agrupa y redondea este costo: turno (boletas), venta (facturas) o
-   * devolución, y la categoría del producto que movió el stock.
+   * Asiento y categoría donde la contabilidad agrupa y redondea este costo: turno (boletas), venta (facturas), guía de
+   * despacho o devolución, y la categoría del producto que movió el stock.
    */
   grupoCosto: string;
 }
@@ -108,16 +110,17 @@ export async function lineasVendidas(q: Q, desde: string, hasta: string, f: Filt
   );
   if (ventas.length) {
     const ids = ventas.map((v) => v.id);
-    const lineas = await q<{ venta_id: string; producto_id: string; cantidad: string; total: string; exento: boolean; tipo: string; pack_de: string | null }>(
-      `SELECT l.venta_id, l.producto_id, l.cantidad, l.total, l.exento, p.tipo, p.pack_de
+    const lineas = await q<{ venta_id: string; despacho_id: string | null; producto_id: string; cantidad: string; total: string; exento: boolean; tipo: string; pack_de: string | null }>(
+      `SELECT l.venta_id, l.despacho_id, l.producto_id, l.cantidad, l.total, l.exento, p.tipo, p.pack_de
          FROM venta_lineas l JOIN productos p ON p.id = l.producto_id WHERE l.venta_id = ANY($1::uuid[]) ORDER BY l.venta_id, l.linea`,
       [ids],
     );
     const movimientos = await q<Movimiento>(
       `SELECT m.origen_id, m.producto_id, m.producto_venta_id, ${CATEGORIAS_COSTO} AS categorias, (-m.cantidad * m.costo_unitario)::text AS costo
          FROM movimientos_stock m JOIN productos p ON p.id = m.producto_id LEFT JOIN productos pv ON pv.id = m.producto_venta_id
-        WHERE m.origen_tipo = 'venta' AND m.origen_id = ANY($1::uuid[]) ORDER BY m.origen_id, m.id`,
-      [ids],
+        WHERE ((m.origen_tipo = 'venta' AND m.origen_id = ANY($1::uuid[])) OR (m.origen_tipo = 'despacho' AND m.origen_id = ANY($2::uuid[]) AND m.tipo = 'venta'))
+        ORDER BY m.origen_id, m.id`,
+      [ids, [...new Set(lineas.flatMap((l) => l.despacho_id ?? []))]],
     );
     const lineasDe = agrupar(lineas, (l) => l.venta_id);
     const movsDe = agrupar(movimientos, (m) => m.origen_id);
@@ -128,14 +131,16 @@ export async function lineasVendidas(q: Q, desde: string, hasta: string, f: Filt
       const afectas = ls.filter((l) => !l.exento);
       const netos = prorratear(Number(v.neto), afectas.map((l) => Number(l.total)));
       const netoDe = new Map(afectas.map((l, i) => [l, netos[i]]));
-      const grupo = v.tipo_documento === 'boleta' ? `t:${v.turno_id}` : `v:${v.id}`;
-      const { asignados, sueltos } = emparejar(ls, movsDe.get(v.id) ?? []);
-      for (const l of ls) {
-        const base = { fecha: v.fecha, productoId: l.producto_id, unidades: Number(l.cantidad), venta: l.exento ? Number(l.total) : netoDe.get(l)! };
-        resultado.push(...porGrupo(base, grupo, asignados.get(l) ?? []));
-      }
-      for (const m of sueltos) {
-        resultado.push({ fecha: v.fecha, productoId: m.producto_id, unidades: 0, venta: 0, costo: Number(m.costo), grupoCosto: `${grupo}:${m.categorias}` });
+      for (const [origen, lineasOrigen] of agrupar(ls, (l) => l.despacho_id ?? v.id)) {
+        const grupo = origen !== v.id ? `g:${origen}` : v.tipo_documento === 'boleta' ? `t:${v.turno_id}` : `v:${v.id}`;
+        const { asignados, sueltos } = emparejar(lineasOrigen, movsDe.get(origen) ?? []);
+        for (const l of lineasOrigen) {
+          const base = { fecha: v.fecha, productoId: l.producto_id, unidades: Number(l.cantidad), venta: l.exento ? Number(l.total) : netoDe.get(l)! };
+          resultado.push(...porGrupo(base, grupo, asignados.get(l) ?? []));
+        }
+        for (const m of sueltos) {
+          resultado.push({ fecha: v.fecha, productoId: m.producto_id, unidades: 0, venta: 0, costo: Number(m.costo), grupoCosto: `${grupo}:${m.categorias}` });
+        }
       }
     }
   }
@@ -151,10 +156,8 @@ export async function lineasVendidas(q: Q, desde: string, hasta: string, f: Filt
   );
   if (devoluciones.length) {
     const ids = devoluciones.map((d) => d.id);
-    const lineas = await q<{
-      devolucion_id: string; producto_id: string; cantidad: string; precio_unitario: string; descuento_porcentaje: string; exento: boolean; tipo: string; pack_de: string | null;
-    }>(
-      `SELECT dl.devolucion_id, vl.producto_id, dl.cantidad, vl.precio_unitario, vl.descuento_porcentaje, vl.exento, p.tipo, p.pack_de
+    const lineas = await q<FilaLineaGuardada & { devolucion_id: string; producto_id: string; tipo: string; pack_de: string | null }>(
+      `SELECT dl.devolucion_id, vl.producto_id, dl.cantidad, vl.precio_unitario, vl.descuento_porcentaje, dl.descuento_promocion, vl.exento, p.tipo, p.pack_de
          FROM devolucion_lineas dl JOIN devoluciones d ON d.id = dl.devolucion_id
          JOIN venta_lineas vl ON vl.venta_id = d.venta_id AND vl.linea = dl.linea JOIN productos p ON p.id = vl.producto_id
         WHERE dl.devolucion_id = ANY($1::uuid[]) ORDER BY dl.devolucion_id, dl.linea`,
@@ -172,10 +175,7 @@ export async function lineasVendidas(q: Q, desde: string, hasta: string, f: Filt
       const ls = (lineasDe.get(d.id) ?? []).map((l) => ({ ...l, productoId: l.producto_id, packDe: l.pack_de, conStock: l.tipo !== 'servicio' }));
       // Mismo cálculo que el asiento de la devolución: con documento tributario, la nota de crédito usa precios netos.
       const modo = d.con_documento ? 'factura' : (d.tipo_documento as 'boleta' | 'factura');
-      const totales = calcularTotales(
-        ls.map((l) => ({ cantidad: Number(l.cantidad), precioUnitario: Number(l.precio_unitario), descuentoPorcentaje: Number(l.descuento_porcentaje), exento: l.exento })),
-        modo,
-      );
+      const totales = calcularTotales(ls.map(lineaGuardada), modo);
       const afectas = ls.map((l, i) => ({ l, peso: totales.lineas[i].total })).filter((x) => !x.l.exento);
       const netos = prorratear(totales.neto, afectas.map((x) => x.peso));
       const netoDe = new Map(afectas.map((x, i) => [x.l, netos[i]]));

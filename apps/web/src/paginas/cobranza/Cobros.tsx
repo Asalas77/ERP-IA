@@ -5,18 +5,25 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
+import { useConfirmar } from '../../componentes/Confirmar';
 import { esPesos, fechaDia, formatearMoneda, rutVisible, textoTipoCambio } from '../../formato';
 import { MEDIOS_COBRO, type Cobro } from './tipos';
 
 /** Cobros a clientes registrados, con la opción de anularlos. */
 export default function Cobros() {
   const { puede } = useAuth();
+  const { confirmar } = useConfirmar();
   const qc = useQueryClient();
   const [error, setError] = useState('');
   const lista = useQuery({ queryKey: ['cobranza', 'cobros'], queryFn: async () => (await api.get<{ datos: Cobro[] }>('/cobros')).data.datos });
 
   const anular = async (c: Cobro) => {
-    if (!window.confirm(`¿Anular el cobro N° ${c.numero} de ${formatearPesos(c.monto)} a ${c.cliente.razonSocial}? Las facturas vuelven a quedar pendientes y se reversa su asiento.`)) return;
+    const seguro = await confirmar({
+      titulo: `¿Anular el cobro N° ${c.numero}?`,
+      detalle: `Es de ${formatearPesos(c.monto)}, de ${c.cliente.razonSocial}. Las facturas vuelven a quedar pendientes y se reversa su asiento.`,
+      accion: 'Anular cobro', peligro: true,
+    });
+    if (!seguro) return;
     setError('');
     try {
       await api.post(`/cobros/${c.id}/anular`);

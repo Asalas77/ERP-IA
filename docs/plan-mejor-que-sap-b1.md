@@ -1,0 +1,80 @@
+# Plan: mejor que SAP Business One
+
+> 22-dic-2026. Estado: hitos M1 a M6 hechos. Este documento dice con qué me comparé, qué faltaba, qué se construyó y qué queda por comprobar.
+
+## 1. Qué significa «mejor» aquí
+
+Mejor **para una pyme chilena** de comercio o gastronomía (restaurante, minimarket, botillería, ferretería), no para cualquier empresa del mundo. SAP Business One (B1) seguirá ganando en cosas que esta app no busca: presencia en muchos países, red de socios y años de complementos de terceros.
+
+Tres criterios:
+1. **No falta nada que una pyme de estos rubros use en B1.** Donde faltaba, se agrega.
+2. **Lo que en B1 pide un consultor, un complemento o SQL, aquí lo hace la persona sola.**
+3. **La app conoce el negocio y la ley chilena**, así que avisa a tiempo en vez de solo guardar datos.
+
+## 2. Comparación
+
+| Área | SAP Business One | ERP-IA antes de este plan | Con este plan |
+|---|---|---|---|
+| Contabilidad, impuestos y cierre | Contabilidad completa; lo chileno va por complementos o socios | F29, RCV, renta, IFRS, consolidación, activos y presupuestos incluidos | Igual |
+| Punto de venta | No confirmado si es propio o de un socio | Cuatro modos de caja, comandas, balanza, turnos | Precios y promociones en vivo |
+| Listas de precios y descuentos | Listas, descuentos por período y por volumen | Un solo precio | **M1**: listas por cliente y sucursal, por cantidad y promociones «3x2», por día y por hora, con resultado medido |
+| Lotes, vencimientos y traslados | Lotes, series y traslados | No había | **M2**: lotes que se manejan solos, sobrante estimado antes de vencer, traslados sugeridos. Series, después |
+| Pedido, guía y factura | Ciclo completo | Solo venta por caja y cotización | **M3**: pedido, guía electrónica, una factura para varias guías y plazos del SII vigilados |
+| Reportes propios y alertas | Consultas SQL guardadas, alertas basadas en ellas | Reportes fijos | **M4**: armador sin SQL, con los permisos de cada persona, y «avísame cuando…» |
+| Inteligencia artificial | «Ask AI» y consultas con IA desde agosto de 2026, solo lectura; agentes anunciados para la versión 11 | No había | **M5**: asistente que consulta los datos permitidos a cada persona y deja propuestas para confirmar |
+| Uso diario | Los reclamos frecuentes son costo, curva de aprendizaje y lentitud | Web en español, menú largo | **M6**: búsqueda con Ctrl+K, menú plegable y confirmaciones claras |
+| Remuneraciones | Sin módulo propio | Se conectará con RRHH | Sin cambio: necesita tu autorización para tocar RRHH |
+| CRM y conteo físico | CRM y conteo incluidos | Se conectarán con CRMV e INVENTARIO | Sin cambio: cada dato tiene un solo dueño |
+
+## 3. Hitos
+
+| Hito | Qué entrega | Estado |
+|---|---|---|
+| Base común | Migraciones 023 a 027, permisos, rutas y menú, carga diferida de páginas, reglas de precio compartidas entre la API y la caja | Hecha |
+| M1 Precios | Listas, precios por cantidad, promociones, cambio masivo con vista previa, resultados de cada promoción | Hecho |
+| M2 Bodega | Traslados con guía, lotes y vencimientos, trazabilidad, mercadería en tránsito en todos los cálculos | Hecho |
+| M3 Venta a empresas | Pedidos, entregas parciales, guía de despacho electrónica, factura de varias guías, límite de crédito por exposición | Hecho |
+| M4 Reportes a medida | Armador, plantillas, alertas propias, notificaciones, exportación | Hecho |
+| M5 Asistente | Preguntas en lenguaje natural sobre M4, propuestas que la persona confirma, tope de gasto mensual | Hecho, sin probar con la API real de Claude |
+| M6 Navegación | Búsqueda global, menú plegable, confirmaciones y páginas de error | Hecho |
+
+### Decisiones que conviene conocer
+
+- **Precios:** una cotización no aplica promociones «3x2», porque depende de lo que se lleve al final. Una promoción no puede empezar antes de hoy. El cambio masivo modifica el precio base, no las listas ni los precios por cantidad.
+- **Bodega:** lo que falta al recibir un traslado queda como merma de la sucursal que recibe. El mismo lote con otra fecha de vencimiento se rechaza. Las sugerencias de traslado usan la venta de 28 días.
+- **Venta a empresas:** las guías se agrupan por cliente, sucursal y mes. Lo entregado y no facturado queda en la cuenta 1.1.04.005. Sin facturación electrónica, el despacho es un documento interno.
+- **Reportes a medida:** un reporte se corta a los 30 segundos y se calculan hasta 4 a la vez. Con 60.000 ventas, el margen por producto de un año completo demoró entre 7 y 14 segundos; el resto, menos de 2.
+- **Asistente:** usa la API de mensajes con el bucle en este servidor, para que cada consulta pase por los permisos y el aislamiento de la empresa. Solo lee: lo que propone se guarda si la persona pulsa el botón. Viene apagado.
+- **Bloqueo de productos:** los movimientos de stock usan `FOR NO KEY UPDATE`. Con `FOR UPDATE`, dos traslados cruzados se bloqueaban entre sí en PostgreSQL.
+
+### Sin comprobar
+
+- El asistente con la API real de Claude: se probó con una simulada.
+- La emisión real ante el SII, la impresión y un lector de códigos físico.
+- Guías anuladas: API_SII no ofrece cómo informarle la anulación, así que su libro de guías no la refleja. El de esta app sí.
+
+## 4. Reglas chilenas que el sistema cuida
+
+- **Facturar guías:** la factura puede emitirse hasta el día 10 del mes siguiente a la entrega, fechada en el mes de la entrega ([SII](https://www.sii.cl/preguntas_frecuentes/factura_electronica/001_003_6609.htm)). La app agrupa las guías, avisa el plazo y no deja fechar en un mes con el F29 ya presentado.
+- **Registro del comprador:** para que el comprador registre la factura en el mes de la entrega, además debe ir a crédito y referir la guía ([SII](https://www.sii.cl/servicios_online/guia_aceptacion_reclamo_dte_2.pdf)). La app lo hace sola.
+- **Anular una guía:** no se informa al SII; se anota en el libro de guías ([SII](https://www.sii.cl/preguntas_frecuentes/factura_electronica/001_003_2167.htm)).
+- **Datos del transporte:** la Resolución Exenta 144 de 2026 los hace obligatorios desde el 1 de mayo de 2027 y voluntarios desde el 1 de noviembre de 2026 ([SII](https://www.sii.cl/noticias/2026/241126noti02aav.htm)). API_SII ya los exige; la app los pide desde el comienzo.
+
+## 5. Después de estos hitos
+
+- PIN del encargado y reglas de aprobación configurables, archivos adjuntos, campos propios, mapa de documentos relacionados.
+- Caja que sigue vendiendo sin conexión.
+- Carga del catálogo asistida con IA desde cualquier planilla.
+- Números de serie y servicio técnico.
+- Con tu autorización: RRHH (remuneraciones), CRMV, INVENTARIO e Identidad.
+
+## 6. Fuentes y límites de la comparación
+
+No tuve acceso a una instalación de B1: me basé en documentación y artículos, y varios son de socios o competidores.
+
+- Módulos: [Tipalti](https://tipalti.com/blog/sap-business-one-modules/) (competidor). Remuneraciones: [TechTarget](https://www.techtarget.com/enterprise-software/feature/SAP-Business-One-overview-Features-benefits-and-more?amp=1).
+- Precios: [curso de SAP](https://learning.sap.com/courses/managing-logistics-in-sap-business-one/exploring-the-pricing-concepts). La lección no menciona promociones «3x2», por día ni por hora; eso no prueba que no existan.
+- Aprobaciones y alertas: [curso de SAP](https://learning.sap.com/courses/implementing-sap-business-one/implementing-the-approval-processes-in-sap-business-one) y [Vision33](https://blog.vision33.com/sap-business-one-tips-and-tricks-setting-up-alerts-and-approvals) (socio).
+- IA: [SAP Brasil, noviembre de 2026](https://news.sap.com/brazil/2026/11/sap-business-one-completa-30-anos-e-avanca-em-inteligencia-artificial-para-pmes/) y [hoja de ruta](https://sap-b1-blog.com/en/sap-business-one-road-map-2026/) (socio).
+- Reclamos de usuarios: [Capterra](https://www.capterra.com/p/214667/SAP-Business-One/reviews/) y [G2](https://www.g2.com/products/sap-business-one).
+- Facturación electrónica chilena: [Simplo](https://simplo.cl/herramientas/facturacion-electronica/emitir-desde/sap-business-one/) (proveedor).

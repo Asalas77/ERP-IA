@@ -13,6 +13,7 @@ import { GLOSA_PAIS } from '../exportacion/tablas';
 import { clienteIntegracion } from '../integracion/formas';
 import { OutboxService } from '../integracion/outbox.service';
 import { tienePermiso } from '../permisos/catalogo';
+import { cambioDeLista } from '../precios/comun';
 
 const textoOpcional = (max: number) => z.string().trim().max(max).nullish().transform((v) => (v ? v : null));
 
@@ -43,6 +44,8 @@ const CamposCliente = z.object({
   diasCredito: z.number().int().min(0).max(365).optional(),
   bloqueado: z.boolean().optional(),
   motivoBloqueo: z.string().trim().max(200).nullish(),
+  /** Lista de precios con que se le vende; sin ella, la de la sucursal o el precio de góndola. Cambiarla exige precios.editar. */
+  listaPrecioId: z.string().uuid().nullable().optional(),
 });
 export const ClienteSchema = CamposCliente.superRefine((d, ctx) => {
   if (d.extranjero) {
@@ -89,6 +92,7 @@ export const aCliente = (c: Record<string, any>, deuda = 0) => ({
   bloqueado: Boolean(c.bloqueado),
   motivoBloqueo: (c.motivo_bloqueo ?? null) as string | null,
   activo: c.activo !== false,
+  listaPrecioId: (c.lista_precio_id ?? null) as string | null,
   /** Deuda vigente: ventas a crédito pendientes y cheques protestados sin regularizar. */
   deuda,
   /** Crédito disponible: límite menos deuda (0 si no tiene crédito o lo excede). */
@@ -160,19 +164,20 @@ export class ClientesService {
         const [existe] = await q(`SELECT 1 FROM clientes WHERE rut = $1`, [d.rut.cuerpo]);
         if (existe) throw new ConflictException('Ya hay un cliente con ese RUT');
       }
+      const lista = await cambioDeLista(q, s, null, d.listaPrecioId ?? null);
       const [c] = await q(
         `INSERT INTO clientes (tenant_id, rut, dv, razon_social, giro, direccion, comuna, ciudad, email, telefono, activo, limite_credito, dias_credito,
-                               bloqueado, motivo_bloqueo, extranjero, pais, identificador_fiscal)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
+                               bloqueado, motivo_bloqueo, extranjero, pais, identificador_fiscal, lista_precio_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING *`,
         [
           s.tenantId, d.rut?.cuerpo ?? null, d.rut?.dv ?? null, d.razonSocial, d.giro, d.direccion, d.comuna, d.ciudad, d.email, d.telefono, d.activo ?? true,
           d.limiteCredito ?? 0, d.diasCredito ?? 30, d.bloqueado ?? false, d.motivoBloqueo || null, d.extranjero, d.extranjero ? d.pais : null,
-          d.identificadorFiscal,
+          d.identificadorFiscal, d.listaPrecioId ?? null,
         ],
       );
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'cliente', entidadId: c.id, accion: 'crear',
-        cambios: { rut: d.rut ? normalizarRut(d.rut) : null, razonSocial: d.razonSocial, ...(d.extranjero ? { extranjero: true, pais: d.pais } : {}) }, ip: s.ip,
+        cambios: { rut: d.rut ? normalizarRut(d.rut) : null, razonSocial: d.razonSocial, ...(d.extranjero ? { extranjero: true, pais: d.pais } : {}), ...lista }, ip: s.ip,
       });
       await this.avisar(q, s.tenantId, c.id);
       return aCliente(c, 0);
@@ -184,18 +189,21 @@ export class ClientesService {
       this.exigirPermisoCredito(s, d);
       const [antes] = await q(`SELECT * FROM clientes WHERE id = $1 FOR UPDATE`, [id]);
       if (!antes) throw new NotFoundException('El cliente no existe');
+      const { listaPrecioId, ...datos } = d;
+      const lista = await cambioDeLista(q, s, antes.lista_precio_id, listaPrecioId);
       const columnas: Record<string, unknown> = {
         razon_social: d.razonSocial, giro: d.giro, direccion: d.direccion, comuna: d.comuna, ciudad: d.ciudad, email: d.email, telefono: d.telefono,
         activo: d.activo, limite_credito: d.limiteCredito, dias_credito: d.diasCredito, bloqueado: d.bloqueado,
         motivo_bloqueo: d.motivoBloqueo === undefined ? undefined : d.motivoBloqueo || null,
         // Hito C7.2: el país solo aplica a los clientes extranjeros.
         pais: antes.extranjero ? (d.pais ?? undefined) : undefined, identificador_fiscal: d.identificadorFiscal,
+        lista_precio_id: listaPrecioId,
       };
       const presentes = Object.entries(columnas).filter(([, v]) => v !== undefined);
       const [despues] = presentes.length
         ? await q(`UPDATE clientes SET ${presentes.map(([c], i) => `${c} = $${i + 2}`).join(', ')}, actualizado_en = now() WHERE id = $1 RETURNING *`, [id, ...presentes.map(([, v]) => v)])
         : [antes];
-      const cambios = this.auditoria.diferencias(aCliente(antes), d);
+      const cambios = { ...this.auditoria.diferencias(aCliente(antes), datos), ...lista };
       if (Object.keys(cambios).length) {
         await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'cliente', entidadId: id, accion: 'editar', cambios, ip: s.ip });
         await this.avisar(q, s.tenantId, id);

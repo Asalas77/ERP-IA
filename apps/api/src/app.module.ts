@@ -105,6 +105,15 @@ import { HechosPosterioresService } from './ifrs/hechos-posteriores.service';
 import { InversionesService } from './ifrs/inversiones.service';
 import { RevisionesService } from './ifrs/revisiones.service';
 import { XbrlService } from './ifrs/xbrl.service';
+// Cada área nueva publica sus controladores y servicios en su propio index.ts.
+import * as asistente from './asistente';
+import * as buscador from './buscador';
+import * as inventario from './inventario';
+import * as pedidos from './pedidos';
+import * as precios from './precios';
+import * as reportesMedida from './reportes-medida';
+
+const areas = [precios, inventario, pedidos, reportesMedida, asistente, buscador];
 
 @Module({
   imports: [JwtModule.register({})],
@@ -153,6 +162,7 @@ import { XbrlService } from './ifrs/xbrl.service';
     InversionesController,
     HechosPosterioresController,
     XbrlController,
+    ...areas.flatMap((a) => a.controladores),
   ],
   providers: [
     { provide: DbService, useFactory: crearDb },
@@ -225,6 +235,7 @@ import { XbrlService } from './ifrs/xbrl.service';
     InversionesService,
     HechosPosterioresService,
     XbrlService,
+    ...areas.flatMap((a) => a.proveedores),
     { provide: APP_GUARD, useClass: SesionGuard },
   ],
 })

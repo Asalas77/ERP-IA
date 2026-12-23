@@ -6,6 +6,8 @@ import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { cantidad, fechaHora } from '../../formato';
 import type { Movimiento, ProductoDetalle } from '../../tipos';
+import { aEntradas, EditorLotes, errorLotes, type LoteEscrito } from '../inventario/EditorLotes';
+import { NOMBRE_MOVIMIENTO } from '../inventario/tipos';
 
 const TIPOS = [
   { valor: 'ingreso', nombre: 'Ingreso', ayuda: 'Llegó mercadería' },
@@ -13,9 +15,6 @@ const TIPOS = [
   { valor: 'conteo', nombre: 'Conteo', ayuda: 'Contaste el stock: se ajusta la diferencia' },
   { valor: 'ajuste', nombre: 'Ajuste', ayuda: 'Suma o resta una cantidad' },
 ] as const;
-const NOMBRE_TIPO: Record<string, string> = { inicial: 'Stock inicial', ingreso: 'Ingreso', ajuste: 'Ajuste', merma: 'Merma', venta: 'Venta', devolucion: 'Devolución',
-  produccion_consumo: 'Consumo de producción', produccion_ingreso: 'Ingreso de producción',
-};
 
 /** Stock por sucursal, movimientos de stock y kardex de un producto. */
 export default function PanelStock({ producto }: { producto: ProductoDetalle }) {
@@ -23,13 +22,14 @@ export default function PanelStock({ producto }: { producto: ProductoDetalle }) 
   const puedeMover = puede('stock.ajustar');
   const unidad = producto.tipo === 'pack' ? 'UN' : producto.unidad;
   const total = producto.stockPorSucursal.reduce((t, s) => t + s.cantidad, 0);
+  const enCamino = producto.stockPorSucursal.reduce((t, s) => t + (s.enCamino ?? 0), 0);
 
   return (
     <div className="columna">
       <section className="tarjeta">
         <div className="tarjeta-encabezado">
           <h2>Stock</h2>
-          <strong className={producto.stockMinimo > 0 && total < producto.stockMinimo ? 'texto-peligro' : ''}>{cantidad(total, unidad)}</strong>
+          <strong className={producto.stockMinimo > 0 && total + enCamino < producto.stockMinimo ? 'texto-peligro' : ''}>{cantidad(total, unidad)}</strong>
         </div>
         {producto.tipo === 'pack' && (
           <p className="tenue chico">Packs completos según el stock de {producto.productoBase?.nombre}. Los movimientos se registran en ese producto.</p>
@@ -38,7 +38,15 @@ export default function PanelStock({ producto }: { producto: ProductoDetalle }) 
           {producto.stockPorSucursal.map((s) => (
             <li key={s.sucursal.id} className={s.sucursal.activa ? '' : 'inactiva'}>
               <span>{s.sucursal.nombre}</span>
-              <span>{cantidad(s.cantidad, unidad)}</span>
+              <span className="existencia">
+                {cantidad(s.cantidad, unidad)}
+                {!!s.enCamino && <small className="tenue linea-dialogo">+{s.enCamino.toLocaleString('es-CL')} en camino</small>}
+                {!!s.comprometido && (
+                  <small className={`linea-dialogo ${(s.disponible ?? 0) < 0 ? 'texto-peligro' : 'tenue'}`}>
+                    {s.comprometido.toLocaleString('es-CL')} en pedidos · {(s.disponible ?? 0).toLocaleString('es-CL')} disponible
+                  </small>
+                )}
+              </span>
             </li>
           ))}
         </ul>
@@ -57,9 +65,13 @@ function FormMovimiento({ producto }: { producto: ProductoDetalle }) {
   const [cantidadTexto, setCantidadTexto] = useState('');
   const [costo, setCosto] = useState('');
   const [motivo, setMotivo] = useState('');
+  const [lotes, setLotes] = useState<LoteEscrito[]>([]);
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [mensaje, setMensaje] = useState<{ tipo: 'exito' | 'error'; texto: string } | null>(null);
   const esPack = producto.tipo === 'pack';
+  const conLotes = tipo === 'ingreso' && !!producto.controlLotes;
+  // Los lotes de un pack van en unidades del producto base.
+  const enUnidades = Math.round((parsearCantidad(cantidadTexto) ?? 0) * (esPack ? (producto.packCantidad ?? 1) : 1) * 1000) / 1000;
   const tipos = esPack ? TIPOS.filter((t) => t.valor !== 'conteo') : TIPOS;
 
   const registrar = async (e: FormEvent) => {
@@ -71,6 +83,7 @@ function FormMovimiento({ producto }: { producto: ProductoDetalle }) {
       setErrores({ cantidad: 'Escribe una cantidad, por ejemplo 12 o 2,5' });
       return;
     }
+    if (conLotes && lotes.length && errorLotes(lotes, enUnidades)) return;
     try {
       const { data } = await api.post<{ sinCambios: boolean; saldo: number }>('/stock/movimientos', {
         productoId: producto.id,
@@ -79,16 +92,19 @@ function FormMovimiento({ producto }: { producto: ProductoDetalle }) {
         cantidad: n,
         ...(tipo === 'ingreso' && costo ? { costoUnitario: parsearNumero(costo) ?? undefined } : {}),
         ...(motivo.trim() ? { motivo: motivo.trim() } : {}),
+        ...(conLotes && lotes.length ? { lotes: aEntradas(lotes) } : {}),
       });
       setCantidadTexto('');
       setCosto('');
       setMotivo('');
+      setLotes([]);
       setMensaje({ tipo: 'exito', texto: data.sinCambios ? 'El conteo coincide con el sistema: no hubo cambios' : 'Movimiento registrado' });
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['producto', producto.id] }),
         qc.invalidateQueries({ queryKey: ['kardex', producto.id] }),
         qc.invalidateQueries({ queryKey: ['productos'] }),
         qc.invalidateQueries({ queryKey: ['alertas-stock'] }),
+        qc.invalidateQueries({ queryKey: ['lotes'] }),
       ]);
     } catch (err) {
       setErrores(erroresDeCampos(err));
@@ -129,6 +145,7 @@ function FormMovimiento({ producto }: { producto: ProductoDetalle }) {
           <Campo etiqueta={esPack ? 'Costo por pack (sin IVA)' : 'Costo unitario (sin IVA)'} inputMode="numeric" valor={costo} alCambiar={setCosto} error={errores.costoUnitario} ayuda="Opcional: actualiza el costo promedio" />
         )}
       </div>
+      {conLotes && <EditorLotes lotes={lotes} alCambiar={setLotes} total={enUnidades} unidad={esPack ? 'UN' : producto.unidad} de={producto.nombre} />}
       {tipo !== 'ingreso' && (
         <Campo etiqueta="Motivo" maxLength={200} required={tipo !== 'conteo'} valor={motivo} alCambiar={setMotivo} error={errores.motivo} placeholder={tipo === 'merma' ? 'Producto vencido' : tipo === 'conteo' ? 'Toma de inventario' : 'Corrección de un error de ingreso'} />
       )}
@@ -171,10 +188,11 @@ function Kardex({ producto }: { producto: ProductoDetalle }) {
                   {new Date(m.creadoEn).toLocaleString('es-CL', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}
                 </td>
                 <td>
-                  {NOMBRE_TIPO[m.tipo] ?? m.tipo}
+                  {NOMBRE_MOVIMIENTO[m.tipo] ?? m.tipo}
                   <div className="tenue chico">
                     {[m.productoVenta ? `por ${m.productoVenta.nombre}` : null, m.motivo, varias ? m.sucursal.nombre : null, m.usuario, m.tipo === 'ingreso' || m.tipo === 'inicial' || m.tipo === 'produccion_ingreso' ? `costo ${formatearPesos(m.costoUnitario)}` : null].filter(Boolean).join(' · ')}
                   </div>
+                  {!!m.lotes?.length && <div className="tenue chico">Lotes: {m.lotes.map((l) => `${l.codigo} (${Math.abs(l.cantidad).toLocaleString('es-CL')})`).join(', ')}</div>}
                 </td>
                 <td className={`numero ${m.cantidad < 0 ? 'texto-peligro' : 'texto-exito'}`}>{m.cantidad > 0 ? '+' : ''}{m.cantidad.toLocaleString('es-CL')}</td>
                 <td className="numero">{m.saldo.toLocaleString('es-CL')}</td>

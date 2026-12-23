@@ -141,4 +141,16 @@ describe('exportaciones (hito C7.2)', () => {
     ]);
     expect((await ok('GET', '/exportaciones')).datos.map((x: any) => x.id)).toEqual([pendiente.id, v.id, expect.any(String)]);
   });
+
+  it('al anular, un producto con lotes vuelve a los mismos de donde salió', async () => {
+    const { id: conLotes } = await ok('POST', '/productos', { nombre: 'Vino por lotes', precio: 9990, controlLotes: true });
+    const lotes = [{ codigo: 'A', vencimiento: '2040-01-31', cantidad: 3 }, { codigo: 'B', vencimiento: '2040-02-28', cantidad: 4 }];
+    await ok('POST', '/stock/movimientos', { sucursalId, productoId: conLotes, tipo: 'ingreso', cantidad: 7, costoUnitario: 3000, lotes });
+    const enLotes = async () => Object.fromEntries((await ok('GET', `/inventario/lotes?productoId=${conLotes}`)).sucursales[0].lotes.map((l: any) => [l.codigo, l.cantidad]));
+    falsa.fallarProximas(1);
+    const e = (await exportar({ lineas: [{ productoId: conLotes, cantidad: 5, precioUnitario: 10 }] })).cuerpo;
+    expect(await enLotes()).toEqual({ B: 2 });
+    await ok('POST', `/exportaciones/${e.id}/anular`, { motivo: 'El cliente canceló' });
+    expect(await enLotes()).toEqual({ A: 3, B: 4 });
+  });
 });

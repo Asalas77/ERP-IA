@@ -1,0 +1,115 @@
+/* Traslados, lotes y vencimientos (M2). */
+.tabla-ancha {
+  overflow-x: auto;
+}
+
+.tabla-ancha .tabla td:first-child {
+  min-width: 130px;
+}
+
+.cifras.cifras-2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.editor-lotes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  margin: 8px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-chico);
+  text-align: left;
+}
+
+.editor-lotes legend {
+  padding: 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.fila-lote {
+  display: grid;
+  grid-template-columns: minmax(90px, 2fr) minmax(130px, 2fr) minmax(70px, 1fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+
+.fila-lote .campo {
+  min-width: 0;
+  margin: 0;
+}
+
+.pie-lotes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.linea-compra .editor-lotes {
+  grid-column: 1 / -1;
+}
+
+.falta-traslado {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 190px;
+}
+
+.fila-sucursal th {
+  background: var(--gris-suave);
+}
+
+.acciones-vencimiento {
+  justify-content: flex-end;
+}
+
+.existencia {
+  text-align: right;
+}
+
+.linea-dialogo {
+  display: block;
+}
+
+.firmas-traslado {
+  display: flex;
+  gap: 48px;
+  margin: 72px 0 16px;
+}
+
+.firmas-traslado span {
+  flex: 1;
+  padding-top: 6px;
+  border-top: 1px solid var(--texto);
+  text-align: center;
+}
+
+.hoja-traslado {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .fila-lote {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .cifras.cifras-2 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .acciones-vencimiento {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
+@media print {
+  .hoja-traslado {
+    display: block;
+    page: auto;
+  }
+}

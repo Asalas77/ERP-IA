@@ -1,12 +1,15 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
+import { useConfirmar } from '../../componentes/Confirmar';
 import { fechaDia, fechaHora, rutVisible } from '../../formato';
 import type { Cotizacion as TCotizacion } from '../../tipos';
+import { BuscadorCliente, refrescarVenta } from '../pedidos/comun';
+import Modal from '../pos/Modal';
 import { ESTADOS_COTIZACION } from './Cotizaciones';
 
 /**
@@ -16,7 +19,11 @@ import { ESTADOS_COTIZACION } from './Cotizaciones';
 export default function Cotizacion() {
   const { id } = useParams();
   const [parametros] = useSearchParams();
-  const { yo } = useAuth();
+  const { yo, puede } = useAuth();
+  const navegar = useNavigate();
+  const [eligiendo, setEligiendo] = useState(false);
+  const [ocupado, setOcupado] = useState(false);
+  const { confirmar } = useConfirmar();
   const qc = useQueryClient();
   const [error, setError] = useState('');
   const consulta = useQuery({ queryKey: ['cotizacion', id], queryFn: async () => (await api.get<TCotizacion>(`/cotizaciones/${id}`)).data });
@@ -32,7 +39,7 @@ export default function Cotizacion() {
   const estado = c.estado === 'vigente' && c.vencida ? { texto: 'Vencida', tono: 'peligro' } : ESTADOS_COTIZACION[c.estado];
 
   const anular = async () => {
-    if (!window.confirm(`¿Anular la cotización N° ${c.numero}? Ya no se podrá vender.`)) return;
+    if (!(await confirmar({ titulo: `¿Anular la cotización N° ${c.numero}?`, detalle: 'Ya no se podrá vender.', accion: 'Anular cotización', peligro: true }))) return;
     setError('');
     try {
       await api.post(`/cotizaciones/${c.id}/anular`);
@@ -40,6 +47,19 @@ export default function Cotizacion() {
       await qc.invalidateQueries({ queryKey: ['cotizaciones'] });
     } catch (err) {
       setError(mensajeError(err));
+    }
+  };
+  const crearPedido = async (clienteId?: string) => {
+    setEligiendo(false);
+    setError('');
+    setOcupado(true);
+    try {
+      const { data } = await api.post<{ id: string }>('/pedidos/desde-cotizacion', { cotizacionId: c.id, clienteId });
+      await refrescarVenta(qc);
+      navegar(`/pedidos/${data.id}`);
+    } catch (err) {
+      setError(mensajeError(err));
+      setOcupado(false);
     }
   };
 
@@ -50,13 +70,25 @@ export default function Cotizacion() {
           <Link to="/cotizaciones" className="tenue chico">← Cotizaciones</Link>
           <h1>Cotización N° {c.numero} <span className={`insignia ${estado.tono}`}>{estado.texto}</span></h1>
           {c.venta && <p className="tenue">Vendida en la venta N° {c.venta.numero}.</p>}
+          {c.pedido && <p className="tenue">En el {puede('pedidos.ver') ? <Link to={`/pedidos/${c.pedido.id}`}>pedido N° {c.pedido.numero}</Link> : `pedido N° ${c.pedido.numero}`}.</p>}
         </div>
         <div className="acciones-linea">
           {c.estado === 'vigente' && <button className="boton secundario" onClick={anular}>Anular</button>}
+          {c.estado === 'vigente' && !c.vencida && puede('pedidos.crear') && (
+            <button className="boton secundario" disabled={ocupado} onClick={() => (c.cliente ? crearPedido() : setEligiendo(true))}>{ocupado ? 'Creando…' : 'Crear pedido'}</button>
+          )}
           <button className="boton primario" onClick={() => window.print()}>Imprimir o guardar PDF</button>
         </div>
       </header>
       {error && <Aviso tipo="error">{error}</Aviso>}
+      {eligiendo && (
+        <Modal titulo="¿Para qué cliente es el pedido?" alCerrar={() => setEligiendo(false)}>
+          <div className="formulario">
+            <BuscadorCliente alElegir={(cliente) => crearPedido(cliente.id)} />
+            <div className="acciones"><button type="button" className="boton secundario" onClick={() => setEligiendo(false)}>Cancelar</button></div>
+          </div>
+        </Modal>
+      )}
 
       <article className="hoja-carta tarjeta">
         <div className="hoja-encabezado">
@@ -103,9 +135,9 @@ export default function Cotizacion() {
           <tbody>
             {c.lineas.map((l) => (
               <tr key={l.linea}>
-                <td>{l.descripcion}{l.exento ? ' (exento)' : ''}</td>
+                <td>{l.descripcion}{l.exento ? ' (exento)' : ''}{l.promocion && <div className="tenue chico">{l.promocion.nombre}</div>}</td>
                 <td className="numero">{l.cantidad.toLocaleString('es-CL')}</td>
-                <td className="numero">{formatearPesos(l.precioUnitario)}</td>
+                <td className="numero">{formatearPesos(l.precioUnitario)}{l.promocion && !!l.precioBase && l.precioBase > l.precioUnitario && <div className="tenue chico">Normal {formatearPesos(l.precioBase)}</div>}</td>
                 <td className="numero">{l.descuentoPorcentaje ? `${l.descuentoPorcentaje.toLocaleString('es-CL')} %` : ''}</td>
                 <td className="numero">{formatearPesos(l.total)}</td>
               </tr>

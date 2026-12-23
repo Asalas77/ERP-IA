@@ -5,8 +5,9 @@ import { AuditoriaService } from '../auditoria/auditoria.service';
 import { siguiente } from '../caja/lineas';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
-import { fechaIso, hoyEnChile } from '../comun/fechas';
+import { fechaIso, hoyEnChile, sumarDias } from '../comun/fechas';
 import { contabilizar } from '../contabilidad/automaticos';
+import { CodigoLoteSchema, VencimientoSchema } from '../stock/lotes';
 import { bloquearProductos, registrarMovimiento } from '../stock/movimientos';
 import { consumoPorUnidad, porcentaje, redondear2, redondear3, separarVariacion } from './calculo';
 import { costosPromedio, recetasVigentes } from './datos';
@@ -26,6 +27,8 @@ export const TerminarOrdenSchema = z.object({
   cantidadProducida: z.number().positive('La cantidad producida debe ser mayor que cero').max(1_000_000),
   consumos: z.array(z.object({ productoId: z.string().uuid(), cantidadReal: z.number().min(0, 'El consumo real no puede ser negativo').max(1_000_000) })).max(60).default([]),
   nota: z.string().trim().max(500).optional(),
+  /** Lote en que entra lo elaborado, si el producto los controla. Por defecto, OP-<número> con vencimiento hoy más su vida útil. */
+  lote: z.object({ codigo: CodigoLoteSchema.optional(), vencimiento: VencimientoSchema.nullable().optional() }).optional(),
 });
 
 export const AnularOrdenSchema = z.object({ motivo: z.string().trim().max(300).optional() });
@@ -43,8 +46,13 @@ const corto = (p: { id: string; sku: string; nombre: string; unidad: string; tip
 const iso = (f: Date | string | null) => (f ? new Date(f).toISOString() : null);
 const num = (v: string | number | null) => (v === null ? null : Number(v));
 
+/** Lote que se propone para lo elaborado en una orden (hito M2). */
+const loteDeOrden = (numero: string | number, vidaUtilDias: number | null) => ({
+  codigo: `OP-${numero}`, vencimiento: vidaUtilDias === null ? null : sumarDias(hoyEnChile(), Number(vidaUtilDias)),
+});
+
 const CABECERA_SQL = `
-  SELECT o.*, p.sku, p.nombre, p.unidad, p.tipo, r.version, r.rendimiento, su.nombre AS sucursal, u.nombre AS creada_por_nombre, t.nombre AS terminada_por_nombre
+  SELECT o.*, p.sku, p.nombre, p.unidad, p.tipo, p.control_lotes, p.vida_util_dias, r.version, r.rendimiento, su.nombre AS sucursal, u.nombre AS creada_por_nombre, t.nombre AS terminada_por_nombre
     FROM ordenes_produccion o JOIN productos p ON p.id = o.producto_id JOIN recetas r ON r.id = o.receta_id JOIN sucursales su ON su.id = o.sucursal_id
     JOIN usuarios u ON u.id = o.creada_por LEFT JOIN usuarios t ON t.id = o.terminada_por`;
 
@@ -195,7 +203,10 @@ export class ProduccionService {
         if (reales.has(c.productoId)) throw new BadRequestException('Hay un insumo repetido en los consumos');
         reales.set(c.productoId, c.cantidadReal);
       }
-      const [producto] = await q<{ nombre: string; unidad: string }>(`SELECT nombre, unidad FROM productos WHERE id = $1`, [o.producto_id]);
+      const [producto] = await q<{ nombre: string; unidad: string; control_lotes: boolean; vida_util_dias: number | null }>(
+        `SELECT nombre, unidad, control_lotes, vida_util_dias FROM productos WHERE id = $1`,
+        [o.producto_id],
+      );
       if (!unidadAdmiteDecimales(producto.unidad) && !Number.isInteger(d.cantidadProducida)) {
         throw new BadRequestException(`${producto.nombre} se cuenta por unidades: la cantidad producida debe ser entera`);
       }
@@ -229,6 +240,7 @@ export class ProduccionService {
       await registrarMovimiento(q, {
         tenantId: s.tenantId, productoId: o.producto_id, sucursalId: o.sucursal_id, tipo: 'produccion_ingreso', cantidad: d.cantidadProducida,
         costoUnitario: costoExacto / d.cantidadProducida, motivo, usuarioId: s.usuarioId, origen,
+        lotes: producto.control_lotes || d.lote ? [{ ...loteDeOrden(o.numero, producto.vida_util_dias), ...d.lote, cantidad: d.cantidadProducida }] : undefined,
       });
       await q(
         `UPDATE ordenes_produccion SET estado = 'terminada', cantidad_producida = $2, costo_real = $3, variacion = $4, variacion_consumo = $5, variacion_precio = $6,
@@ -275,6 +287,16 @@ export class ProduccionService {
     const [asiento] = await q<{ id: string }>(`SELECT id FROM asientos WHERE origen = 'orden_produccion' AND origen_id = $1 AND vigente AND tipo <> 'reversa' LIMIT 1`, [id]);
     const terminada = o.estado === 'terminada';
     const producida = num(o.cantidad_producida);
+    // El lote en que entró lo elaborado; antes de terminar, el que se propone.
+    const [entro] = terminada
+      ? await q<{ id: string; codigo: string; vencimiento: string | null }>(
+          `SELECT l.id, l.codigo, l.vencimiento::text AS vencimiento
+             FROM movimientos_stock m JOIN movimientos_lote ml ON ml.tenant_id = m.tenant_id AND ml.movimiento_id = m.id JOIN lotes l ON l.id = ml.lote_id
+            WHERE m.origen_tipo = 'orden_produccion' AND m.origen_id = $1 AND m.tipo = 'produccion_ingreso'`,
+          [id],
+        )
+      : [];
+    const lote = terminada ? (entro ?? null) : o.control_lotes ? { id: null, ...loteDeOrden(o.numero, o.vida_util_dias) } : null;
     return {
       ...aResumen(o),
       iniciadaEn: iso(o.iniciada_en),
@@ -287,6 +309,7 @@ export class ProduccionService {
       costoEstandarProducido: terminada ? Number(o.costo_real) - Number(o.variacion) : null,
       variaciones: terminada ? { consumo: Number(o.variacion_consumo), precio: Number(o.variacion_precio), rendimiento: Number(o.variacion_rendimiento) } : null,
       asientoId: asiento?.id ?? null,
+      lote,
       consumos: consumos.map((c) => {
         const teorica = Number(c.cantidad_teorica);
         const real = num(c.cantidad_real);

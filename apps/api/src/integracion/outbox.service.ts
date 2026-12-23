@@ -70,6 +70,24 @@ export class OutboxService {
     return ids;
   }
 
+  /**
+   * El mismo evento para muchos recursos de una vez (un cambio de precios de miles de productos). `cuerpos` arma los datos
+   * con una sola consulta y solo se llama si hay a quién avisar.
+   */
+  async encolarLote(q: Q, tenantId: string, evento: string, cuerpos: () => Promise<{ recursoId: string; cuerpo: unknown }[]>): Promise<void> {
+    const conexiones = await q<{ sistema: Sistema }>(`SELECT sistema FROM conexiones_integracion WHERE activa`);
+    if (!conexiones.length) return;
+    const filas = (await cuerpos()).flatMap((c) => conexiones.map(({ sistema }) => ({ id: randomUUID(), sistema, recurso: c.recursoId, cuerpo: c.cuerpo })));
+    if (!filas.length) return;
+    await q(
+      `INSERT INTO outbox_eventos (id, tenant_id, sistema_destino, evento, recurso_id, cuerpo, idempotencia)
+       SELECT x.id, $1::uuid, x.sistema, $2, x.recurso, x.cuerpo, 'erpia:' || $1::uuid || ':' || x.id
+         FROM jsonb_to_recordset($3::jsonb) AS x(id uuid, sistema text, recurso text, cuerpo jsonb)`,
+      [tenantId, evento, JSON.stringify(filas)],
+    );
+    await this.programarEntrega(q, tenantId);
+  }
+
   /** Deja en la cola el trabajo que entrega los eventos de la empresa (uno solo a la vez). */
   programarEntrega(q: Q, tenantId: string) {
     return this.trabajos.encolar(q, tenantId, { tipo: 'integraciones.entregar', claveUnica: 'integraciones-entregar', maxIntentos: 20 });

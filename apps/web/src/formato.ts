@@ -61,7 +61,7 @@ export function cantidad(n: number, unidad: string): string {
 }
 
 export const NOMBRES_DTE: Record<number, string> = {
-  33: 'Factura', 34: 'Factura exenta', 39: 'Boleta', 41: 'Boleta exenta', 56: 'Nota de débito', 61: 'Nota de crédito', 110: 'Factura de exportación',
+  33: 'Factura', 34: 'Factura exenta', 39: 'Boleta', 41: 'Boleta exenta', 52: 'Guía de despacho', 56: 'Nota de débito', 61: 'Nota de crédito', 110: 'Factura de exportación',
 };
 
 /** "Boleta N° 123" o "Boleta (sin folio)". */

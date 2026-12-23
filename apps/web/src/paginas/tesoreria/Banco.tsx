@@ -5,6 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
+import { useConfirmar } from '../../componentes/Confirmar';
 import { aPesos, esPesos, fechaDia, formatearMoneda, leerDecimalMoneda, plural, siglaMoneda, textoTipoCambio } from '../../formato';
 import { CampoTipoCambio } from '../monedas/comun';
 import { SelectorCuenta } from '../contabilidad/comun';
@@ -23,6 +24,7 @@ export default function Banco() {
   const { puede } = useAuth();
   const conciliar = puede('tesoreria.conciliar');
   const qc = useQueryClient();
+  const { confirmar: confirmarAccion, preguntar } = useConfirmar();
   const cuentas = useCuentasTesoreria();
   const cuenta = cuentas.data?.find((c) => c.id === id);
   const [estado, setEstado] = useState('');
@@ -76,19 +78,25 @@ export default function Banco() {
         cursor = data.siguiente || undefined;
       } while (cursor);
       if (!ids.length) return 'No hay propuestas con confianza de 90 % o más.';
-      if (!window.confirm(`Se confirmarán ${plural(ids.length, 'propuesta', 'propuestas')} con confianza de 90 % o más. ¿Seguir?`)) return;
+      if (!(await confirmarAccion({ titulo: `¿Confirmar ${plural(ids.length, 'propuesta', 'propuestas')}?`, detalle: 'Son las que tienen una confianza de 90 % o más.', accion: 'Confirmar' }))) return;
       await api.post('/tesoreria/conciliaciones/confirmar', { ids });
       return `${plural(ids.length, 'movimiento conciliado', 'movimientos conciliados')}.`;
     });
 
   const confirmar = (m: Movimiento) => ejecutar(async () => void (await api.post('/tesoreria/conciliaciones/confirmar', { ids: [m.conciliacion!.id] })));
   const descartar = (m: Movimiento) => ejecutar(async () => void (await api.post(`/tesoreria/conciliaciones/${m.conciliacion!.id}/descartar`)));
-  const deshacer = (m: Movimiento) => {
-    if (!window.confirm('Se deshace la conciliación: si generó un asiento, se reversa, y el movimiento vuelve a quedar pendiente. ¿Seguir?')) return;
+  const deshacer = async (m: Movimiento) => {
+    const seguir = await confirmarAccion({
+      titulo: '¿Deshacer la conciliación?',
+      detalle: 'Si generó un asiento, se reversa, y el movimiento vuelve a quedar pendiente.',
+      accion: 'Deshacer conciliación',
+      peligro: true,
+    });
+    if (!seguir) return;
     ejecutar(async () => void (await api.post(`/tesoreria/conciliaciones/${m.conciliacion!.id}/deshacer`)));
   };
-  const ignorar = (m: Movimiento) => {
-    const motivo = window.prompt('¿Por qué se ignora este movimiento? (por ejemplo, "traspaso entre cuentas propias")');
+  const ignorar = async (m: Movimiento) => {
+    const motivo = await preguntar({ titulo: '¿Ignorar este movimiento?', etiqueta: 'Motivo', ejemplo: 'Traspaso entre cuentas propias', accion: 'Ignorar movimiento' });
     if (!motivo) return;
     ejecutar(async () => void (await api.post(`/tesoreria/movimientos/${m.id}/ignorar`, { motivo })));
   };

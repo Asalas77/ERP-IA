@@ -44,6 +44,7 @@ export const CLAVES_DETERMINACION = [
     grupo: 'Inventario',
     descripcion: 'Importaciones abiertas: factura del proveedor extranjero, gastos de internación y derechos, hasta costearlas',
   },
+  { clave: 'despachos_por_facturar', grupo: 'Inventario', descripcion: 'Mercadería entregada con guía de despacho y aún sin factura, al costo' },
   { clave: 'merma', grupo: 'Inventario', descripcion: 'Mermas de stock' },
   { clave: 'ajuste_inventario', grupo: 'Inventario', descripcion: 'Ajustes y conteos de stock' },
   {
@@ -182,6 +183,8 @@ const PLAN: CuentaPlan[] = [
   { codigo: '1.1.04.003', nombre: 'Estimación de valor neto realizable', claves: ['estimacion_vnr'] },
   // Hito C7.2: importaciones en curso (se saldan al costearlas).
   { codigo: '1.1.04.004', nombre: 'Mercaderías en tránsito', claves: ['mercaderias_transito'] },
+  // Hito M3: pasa a costo de ventas al facturar la guía.
+  { codigo: '1.1.04.005', nombre: 'Mercaderías despachadas por facturar', claves: ['despachos_por_facturar'] },
   // Hito C9.3 (parte B, grupo propio: va a sf_otros_activos_corrientes). Solo libro IFRS.
   { codigo: '1.1.05', nombre: 'Otros activos corrientes' },
   { codigo: '1.1.05.001', nombre: 'Ajuste a valor razonable de inversiones', claves: ['ajuste_valor_razonable_inversiones'] },

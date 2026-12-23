@@ -1,0 +1,348 @@
+/* Reportes a medida, alertas propias y notificaciones (M4). */
+
+/* Listas de la portada. */
+.medida-plantillas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.medida-plantillas a,
+.medida-plantillas button {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  padding: 12px 14px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-chico);
+  background: var(--superficie);
+  color: var(--texto);
+  font: inherit;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.medida-plantillas a:hover,
+.medida-plantillas button:hover {
+  border-color: var(--acento);
+  background: var(--acento-suave);
+}
+
+.medida-lista {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.medida-lista li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--borde);
+}
+
+.medida-lista li:first-child {
+  border-top: 0;
+}
+
+/* El diseño y, al lado, el resultado. */
+.medida-armador {
+  display: grid;
+  grid-template-columns: 320px minmax(0, 1fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.medida-diseno fieldset {
+  gap: 8px;
+}
+
+.medida-diseno legend {
+  margin-bottom: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.medida-casillas {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 290px;
+  padding: 2px;
+  overflow-y: auto;
+}
+
+.medida-casillas small,
+.medida-compartir small {
+  display: block;
+  font-size: 12px;
+}
+
+.medida-filtro {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-chico);
+}
+
+.medida-filtro-campo,
+.medida-entre {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.medida-filtro-campo select,
+.medida-entre > input,
+.medida-entre > select {
+  flex: 1;
+  min-width: 0;
+}
+
+.medida-filtros > .boton {
+  align-self: flex-start;
+}
+
+.medida-filtro .etiquetas {
+  margin-bottom: 6px;
+}
+
+.medida-quitar {
+  min-width: 24px;
+  min-height: 24px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.selector-producto .medida-opciones {
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.medida-barra .medida-dias {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.medida-barra .medida-dias input {
+  width: 90px;
+}
+
+.medida-barra input[type='date'] {
+  width: auto;
+}
+
+.medida-foto {
+  margin: 0;
+}
+
+.medida-resultado {
+  min-width: 0;
+}
+
+.medida-resultado > .aviso {
+  margin: 14px;
+}
+
+/* Mientras llega el resultado nuevo, el anterior queda a la vista, apagado. */
+.medida-anterior {
+  opacity: 0.55;
+}
+
+.medida-periodo {
+  margin: 0;
+  padding: 12px 14px;
+}
+
+.medida-tabla tbody tr:last-child td {
+  border-bottom: 1px solid var(--borde-fuerte);
+}
+
+.medida-tabla tfoot td,
+.medida-tabla tfoot th {
+  background: var(--gris-suave);
+  font-weight: 600;
+}
+
+.medida-tabla th button {
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-transform: inherit;
+  letter-spacing: inherit;
+  cursor: pointer;
+}
+
+.medida-tabla th button:hover {
+  color: var(--texto);
+  text-decoration: underline;
+}
+
+.medida-grafico {
+  padding: 0 14px 14px;
+}
+
+.medida-grafico h2 {
+  margin: 0 0 4px;
+  font-size: 15px;
+}
+
+.medida-lienzo {
+  height: 180px;
+}
+
+.medida-lectura {
+  min-height: 20px;
+  margin: 0 0 8px;
+}
+
+.medida-serie {
+  display: inline-block;
+  width: 18px;
+  margin: 0 4px 0 0;
+  border-top: 2px solid var(--acento);
+  vertical-align: middle;
+}
+
+.medida-serie.antes {
+  margin-left: 12px;
+  border-top: 2px dashed var(--tenue);
+}
+
+.medida-trazo-antes {
+  fill: none;
+  stroke: var(--tenue);
+  stroke-dasharray: 4 4;
+  stroke-width: 2;
+}
+
+.medida-sobre {
+  fill: var(--acento-hover);
+}
+
+/* Campana. */
+.notificaciones {
+  position: relative;
+}
+
+.notificaciones-campana {
+  position: relative;
+  padding: 0 10px;
+}
+
+.notificaciones-cuenta {
+  position: absolute;
+  top: 0;
+  right: 0;
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--peligro);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+
+.notificaciones-panel {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 360px;
+  max-height: min(560px, 80vh);
+  padding: 12px;
+  overflow-y: auto;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--superficie);
+  box-shadow: var(--sombra-alta);
+}
+
+.notificaciones-panel header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.notificaciones-panel h2,
+.notificaciones-panel p {
+  margin: 0;
+}
+
+.notificaciones-panel h2 {
+  font-size: 16px;
+}
+
+.notificaciones-panel ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notificaciones-panel li button {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 10px;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-radius: var(--radio-chico);
+  background: none;
+  color: var(--texto);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.notificaciones-panel li button.sin-leer {
+  border-left-color: var(--acento);
+  background: var(--acento-suave);
+}
+
+.notificaciones-panel li button:hover {
+  background: var(--gris-suave);
+}
+
+@media (max-width: 900px) {
+  .medida-armador {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 600px) {
+  /* En un teléfono el panel ocupa el ancho de la barra, no el de la campana. */
+  .notificaciones {
+    position: static;
+  }
+
+  .notificaciones-panel {
+    right: 8px;
+    left: 8px;
+    width: auto;
+  }
+}

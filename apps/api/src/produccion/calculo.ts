@@ -185,9 +185,9 @@ export interface DatosMrp {
   stockMinimo: number;
   /** Salidas netas del período histórico (ventas − devoluciones + consumos de producción + mermas), en positivo. */
   salidas: number;
-  /** Consumos teóricos de las órdenes de producción planificadas o en proceso. */
+  /** Consumos teóricos de las órdenes de producción planificadas o en proceso, más lo que falta entregar de pedidos confirmados. */
   comprometido: number;
-  /** Pedido y no recibido en órdenes de compra aprobadas. */
+  /** Pedido y no recibido en órdenes de compra aprobadas, más lo que viene de otra sucursal. */
   enCamino: number;
   costoUnitario: number;
 }
@@ -208,7 +208,7 @@ export function redondearCompra(cantidad: number, unidad: string): number {
 }
 
 /**
- * Necesidad = consumo diario × días + comprometido en producción + stock mínimo − stock − en camino; se sugiere comprarla
+ * Necesidad = consumo diario × días + comprometido + stock mínimo − stock − en camino; se sugiere comprarla
  * redondeada hacia arriba. El consumo diario es el promedio de las salidas de los días del histórico.
  */
 export function sugerirCompra(d: DatosMrp, dias: number, historico: number): SugerenciaMrp {

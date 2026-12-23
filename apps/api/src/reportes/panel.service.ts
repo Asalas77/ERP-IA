@@ -12,6 +12,8 @@ import { asegurarPlan } from '../contabilidad/plan';
 import { FacturacionService } from '../facturacion/facturacion.service';
 import { entradaF29 } from '../impuestos/datos';
 import { calcularF29, LineaF29, montoDe, periodoAnterior } from '../impuestos/f29';
+import { alertasInventario } from '../inventario/alertas';
+import { alertasPedidos } from '../pedidos/alertas';
 import { StockService } from '../stock/stock.service';
 import { asegurarCuentasTesoreria } from '../tesoreria/cuentas';
 import { flujoDiario, TesoreriaService } from '../tesoreria/tesoreria.service';
@@ -278,6 +280,8 @@ export class PanelService {
     if (previos.ventas) alertas.push(...alertaCaidaVentas(previos.ventas.mes, previos.ventas.mesAnterior));
     await revisar('gastos', () => this.db.tx(s.tenantId, async (q) => alertasGastoInusual(await gastosPorProveedor(q, hoy))));
     await revisar('presupuesto', () => this.db.tx(s.tenantId, async (q) => alertaPresupuesto(await cuentasSobrePresupuesto(q, hoy))));
+    await revisar('inventario', () => this.db.tx(s.tenantId, (q) => alertasInventario(q, hoy)));
+    await revisar('pedidos', () => this.db.tx(s.tenantId, (q) => alertasPedidos(q, hoy)));
     return ordenarAlertas(alertas);
   }
 }

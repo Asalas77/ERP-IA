@@ -10,6 +10,7 @@ import type { CotizacionResumen } from '../../tipos';
 export const ESTADOS_COTIZACION: Record<string, { texto: string; tono: 'exito' | 'neutra' | 'practica' | 'peligro' }> = {
   vigente: { texto: 'Vigente', tono: 'practica' },
   vendida: { texto: 'Vendida', tono: 'exito' },
+  pedida: { texto: 'En un pedido', tono: 'exito' },
   anulada: { texto: 'Anulada', tono: 'neutra' },
 };
 
@@ -27,7 +28,7 @@ export default function Cotizaciones() {
     <div className="pagina">
       <header className="pagina-encabezado">
         <h1>Cotizaciones</h1>
-        <p className="tenue">Se hacen y se venden desde el punto de venta en modo mesón, con los precios del día en que se cotizó.</p>
+        <p className="tenue">Se hacen en el punto de venta y se venden ahí mismo o en un pedido, con los precios del día en que se cotizó.</p>
       </header>
       <section className="tarjeta filtros">
         <select aria-label="Estado" value={estado} onChange={(e) => setEstado(e.target.value)}>

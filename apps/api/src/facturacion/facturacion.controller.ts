@@ -66,11 +66,13 @@ export class FacturacionController {
     return this.facturacion.alertas(s);
   }
 
-  /** El cajero imprime la boleta que acaba de emitir; quien lee documentos, cualquiera. */
+  /** El cajero imprime la boleta que acaba de emitir; quien ve pedidos o despacha, sus guías y facturas; quien lee documentos, cualquiera. */
   @SoloSesion()
   @Get('documentos/:id/pdf')
   async pdf(@SesionActual() s: Sesion, @Param('id') id: string, @Query('formato') formato?: string) {
-    if (!tienePermiso(s, 'ventas.crear') && !tienePermiso(s, 'documentos.leer')) throw new ForbiddenException('No tienes permiso para ver documentos');
+    if (!(['ventas.crear', 'pedidos.ver', 'despachos.emitir', 'documentos.leer'] as const).some((p) => tienePermiso(s, p))) {
+      throw new ForbiddenException('No tienes permiso para ver documentos');
+    }
     const { pdf, nombre } = await this.facturacion.pdf(s, parsearId(id), formato === 'carta' || formato === 'termica80' ? formato : undefined);
     return new StreamableFile(pdf, { type: 'application/pdf', disposition: `inline; filename="${nombre}"` });
   }

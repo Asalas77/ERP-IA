@@ -6,6 +6,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
+import { type Confirmacion, useConfirmar } from '../../componentes/Confirmar';
 import { fechaDia, fechaHora, rutVisible } from '../../formato';
 import { hoy } from '../contabilidad/tipos';
 import Modal from '../pos/Modal';
@@ -54,6 +55,7 @@ export default function F29() {
   const { periodo = '' } = useParams();
   const { yo, puede } = useAuth();
   const qc = useQueryClient();
+  const { confirmar } = useConfirmar();
   const gestionar = puede('impuestos.gestionar');
   const [dialogo, setDialogo] = useState<'presentar' | 'pagar' | 'remanente' | null>(null);
   const [error, setError] = useState('');
@@ -70,8 +72,8 @@ export default function F29() {
   const refrescar = async () => {
     await qc.invalidateQueries({ queryKey: ['impuestos'] });
   };
-  const accion = async (ruta: string, confirmar?: string) => {
-    if (confirmar && !window.confirm(confirmar)) return;
+  const accion = async (ruta: string, aviso?: Confirmacion) => {
+    if (aviso && !(await confirmar(aviso))) return;
     setError('');
     setOcupado(true);
     try {
@@ -112,7 +114,11 @@ export default function F29() {
             )}
             {gestionar && d.estado === 'presentada' && <button className="boton primario" onClick={() => setDialogo('pagar')}>Registrar pago</button>}
             {gestionar && (d.estado === 'presentada' || d.estado === 'pagada') && (
-              <button className="boton secundario" onClick={() => accion('rectificar', `¿Rectificar el F29 de ${nombreMes(periodo)}? Se crea una propuesta nueva para corregirla; la declaración actual queda como rectificada cuando presentes la nueva.`)} disabled={ocupado}>
+              <button className="boton secundario" onClick={() => accion('rectificar', {
+                titulo: `¿Rectificar el F29 de ${nombreMes(periodo)}?`,
+                detalle: 'Se crea una propuesta nueva para corregirla; la declaración actual queda como rectificada cuando presentes la nueva.',
+                accion: 'Rectificar',
+              })} disabled={ocupado}>
                 Rectificar
               </button>
             )}

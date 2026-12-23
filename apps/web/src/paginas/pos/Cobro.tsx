@@ -45,8 +45,10 @@ export default function Cobro({
   const [aCredito, setACredito] = useState(false);
   const [medioAbono, setMedioAbono] = useState<MedioPago>('efectivo');
   const [abonoTexto, setAbonoTexto] = useState('');
-  const [propina, setPropina] = useState(propinaSugerida ?? 0);
-  const [propinaTexto, setPropinaTexto] = useState<string | null>(null);
+  // Si el total cambia, la propina del 10 % lo sigue y «Sin propina» se mantiene.
+  const [modoPropina, setModoPropina] = useState<'sugerida' | 'sin' | 'otra'>('sugerida');
+  const [propinaTexto, setPropinaTexto] = useState('');
+  const propina = modoPropina === 'sugerida' ? (propinaSugerida ?? 0) : modoPropina === 'sin' ? 0 : Math.min(Math.max(parsearMonto(propinaTexto) ?? 0, 0), totalVenta);
   const total = totalVenta + propina;
   const [otros, setOtros] = useState<PagoCarrito[]>([]);
   const [medio, setMedio] = useState<MedioPago>('efectivo');
@@ -54,13 +56,18 @@ export default function Cobro({
   const [recibidoTexto, setRecibidoTexto] = useState('');
 
   const sinEfectivo = otros.reduce((t, p) => t + p.monto, 0);
-  const cobro = calcularCobro(total, sinEfectivo);
+  // Puede pasar si el total bajó después de ingresar los pagos.
+  const pagosDeMas = sinEfectivo > total;
+  const cobro = calcularCobro(total, Math.min(sinEfectivo, total));
   const recibido = recibidoTexto ? parsearMonto(recibidoTexto) : cobro.efectivoACobrar;
   const vuelto = recibido !== null ? recibido - cobro.efectivoACobrar : null;
   const falta = cobro.efectivoACobrar > 0 && (recibido === null || recibido < cobro.efectivoACobrar);
 
+  const montoOtro = montoTexto ? parsearMonto(montoTexto) : cobro.efectivoExacto;
+  const montoDeMas = !aCredito && medio !== 'efectivo' && montoOtro !== null && montoOtro > cobro.efectivoExacto;
+
   const agregarOtro = () => {
-    const monto = montoTexto ? parsearMonto(montoTexto) : cobro.efectivoExacto;
+    const monto = montoOtro;
     if (!monto || monto <= 0 || monto > cobro.efectivoExacto) return;
     setOtros([...otros, { medio, monto }]);
     setMontoTexto('');
@@ -77,9 +84,10 @@ export default function Cobro({
       alConfirmar(abono > 0 ? [{ medio: medioAbono, monto: abono, ...(medioAbono === 'efectivo' ? { recibido: abono } : {}) }] : [], propina, true);
       return;
     }
+    if (pagosDeMas) return;
     if (medio !== 'efectivo' && cobro.efectivoExacto > 0) {
       // Con una tarjeta elegida y sin monto, se cobra todo lo que falta con ella.
-      const monto = montoTexto ? parsearMonto(montoTexto) : cobro.efectivoExacto;
+      const monto = montoOtro;
       if (!monto || monto > cobro.efectivoExacto) return;
       const nuevos = [...otros, { medio, monto }];
       const resto = calcularCobro(total, nuevos.reduce((t, p) => t + p.monto, 0));
@@ -103,22 +111,22 @@ export default function Cobro({
           <div className="cobro-propina">
             <div className="cobro-linea"><span>Consumo</span><strong>{formatearPesos(totalVenta)}</strong></div>
             <div className="segmentos" role="radiogroup" aria-label="Propina">
-              <button type="button" role="radio" aria-checked={propinaTexto === null && propina === propinaSugerida} className={propinaTexto === null && propina === propinaSugerida ? 'activo' : ''}
-                onClick={() => { setPropinaTexto(null); setPropina(propinaSugerida); setOtros([]); }}>
+              <button type="button" role="radio" aria-checked={modoPropina === 'sugerida'} className={modoPropina === 'sugerida' ? 'activo' : ''}
+                onClick={() => { setModoPropina('sugerida'); setOtros([]); }}>
                 Propina 10 % ({formatearPesos(propinaSugerida)})
               </button>
-              <button type="button" role="radio" aria-checked={propinaTexto === null && propina === 0} className={propinaTexto === null && propina === 0 ? 'activo' : ''}
-                onClick={() => { setPropinaTexto(null); setPropina(0); setOtros([]); }}>
+              <button type="button" role="radio" aria-checked={modoPropina === 'sin'} className={modoPropina === 'sin' ? 'activo' : ''}
+                onClick={() => { setModoPropina('sin'); setOtros([]); }}>
                 Sin propina
               </button>
-              <button type="button" role="radio" aria-checked={propinaTexto !== null} className={propinaTexto !== null ? 'activo' : ''}
-                onClick={() => { setPropinaTexto(String(propina || '')); setOtros([]); }}>
+              <button type="button" role="radio" aria-checked={modoPropina === 'otra'} className={modoPropina === 'otra' ? 'activo' : ''}
+                onClick={() => { setPropinaTexto(String(propina || '')); setModoPropina('otra'); setOtros([]); }}>
                 Otra
               </button>
             </div>
-            {propinaTexto !== null && (
+            {modoPropina === 'otra' && (
               <input aria-label="Monto de la propina" inputMode="numeric" value={propinaTexto} autoFocus
-                onChange={(e) => { setPropinaTexto(e.target.value); setPropina(Math.min(parsearMonto(e.target.value) ?? 0, totalVenta)); }} />
+                onChange={(e) => setPropinaTexto(e.target.value)} />
             )}
           </div>
         )}
@@ -185,7 +193,9 @@ export default function Cobro({
           </ul>
         )}
 
-        {medio === 'efectivo' ? (
+        {pagosDeMas ? (
+          <p className="texto-peligro" role="alert">Los pagos ingresados suman {formatearPesos(sinEfectivo)}, más que el total: quita alguno.</p>
+        ) : medio === 'efectivo' ? (
           cobro.efectivoACobrar > 0 ? (
             <>
               <div className="cobro-linea">
@@ -219,6 +229,7 @@ export default function Cobro({
             <button type="button" className="boton secundario" onClick={agregarOtro}>Pago parcial</button>
           </div>
         )}
+        {montoDeMas && !pagosDeMas && <p className="texto-peligro" role="alert">Con {nombreMedio(medio).toLowerCase()} se cobra a lo más lo que falta: {formatearPesos(cobro.efectivoExacto)}.</p>}
         </>
         )}
 
@@ -234,7 +245,7 @@ export default function Cobro({
         )}
         <div className="acciones">
           <button type="button" className="boton secundario" onClick={alCerrar}>Volver (Esc)</button>
-          <button className="boton primario grande" disabled={enviando || (!aCredito && medio === 'efectivo' && falta)}>
+          <button className="boton primario grande" disabled={enviando || (!aCredito && (pagosDeMas || montoDeMas || (medio === 'efectivo' && falta)))}>
             {enviando ? 'Registrando…' : aCredito ? 'Confirmar venta a crédito (Enter)' : 'Confirmar venta (Enter)'}
           </button>
         </div>

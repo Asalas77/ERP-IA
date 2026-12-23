@@ -4,6 +4,8 @@ import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { contabilizar } from '../contabilidad/automaticos';
+import { EN_TRANSITO } from '../inventario/en-transito';
+import { LotesMovimientoSchema } from './lotes';
 import { redondear3, registrarMovimiento } from './movimientos';
 
 export const MovimientoSchema = z
@@ -15,6 +17,8 @@ export const MovimientoSchema = z
     cantidad: z.number().finite().gt(-1e9).lt(1e9),
     costoUnitario: z.number().min(0).max(1e9).optional(),
     motivo: z.string().trim().max(200).optional(),
+    /** Lotes que entran o salen, en unidades del producto (hito M2). Lo que no se indique entra sin lote o sale en el orden de siempre. */
+    lotes: LotesMovimientoSchema.optional(),
   })
   .superRefine((d, ctx) => {
     const error = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
@@ -23,6 +27,7 @@ export const MovimientoSchema = z
     if (d.tipo === 'conteo' && d.cantidad < 0) error('cantidad', 'Lo contado no puede ser negativo');
     if ((d.tipo === 'ajuste' || d.tipo === 'merma') && !d.motivo) error('motivo', 'Indica el motivo');
     if (d.costoUnitario !== undefined && d.tipo !== 'ingreso') error('costoUnitario', 'El costo solo se indica en un ingreso');
+    if (d.lotes?.length && d.tipo === 'conteo') error('lotes', 'El conteo no lleva lotes: se cuenta el total del producto');
   });
 
 export const KardexSchema = z.object({
@@ -54,13 +59,15 @@ export class StockService {
       }
       const { id: movimientoId, costoUnitario: _costo, ...r } = await registrarMovimiento(q, {
         tenantId: s.tenantId, productoId: d.productoId, sucursalId: d.sucursalId, tipo, cantidad,
-        costoUnitario: d.costoUnitario, motivo, usuarioId: s.usuarioId,
+        costoUnitario: d.costoUnitario, motivo, usuarioId: s.usuarioId, lotes: d.lotes,
+        // Una receta puede dejar media unidad en un lote: al dar de baja ese lote se acepta la fracción.
+        fraccionable: d.tipo === 'merma' && !!d.lotes?.length,
       });
       // Merma, ajuste, conteo o ingreso sin compra: su asiento contra mermas o ajustes de inventario.
       await contabilizar(q, s.tenantId, { tipo: 'movimiento_stock', id: movimientoId }, s.usuarioId);
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'stock', entidadId: r.productoId, accion: d.tipo,
-        cambios: { sucursalId: d.sucursalId, cantidad: r.cantidad, saldo: r.saldo, motivo }, ip: s.ip,
+        cambios: { sucursalId: d.sucursalId, cantidad: r.cantidad, saldo: r.saldo, motivo, ...(r.lotes.length ? { lotes: r.lotes } : {}) }, ip: s.ip,
       });
       return { sinCambios: false, ...r };
     });
@@ -71,9 +78,12 @@ export class StockService {
       q<{
         id: string; tipo: string; cantidad: string; saldo: string; costo_unitario: string; motivo: string | null;
         creado_en: Date; sucursal_id: string; sucursal: string; usuario: string | null; producto_venta_id: string | null; producto_venta: string | null;
+        lotes: { id: string; codigo: string; vencimiento: string | null; cantidad: number }[] | null;
       }>(
         `SELECT m.id, m.tipo, m.cantidad, m.saldo, m.costo_unitario, m.motivo, m.creado_en, m.sucursal_id,
-                su.nombre AS sucursal, u.nombre AS usuario, m.producto_venta_id, pv.nombre AS producto_venta
+                su.nombre AS sucursal, u.nombre AS usuario, m.producto_venta_id, pv.nombre AS producto_venta,
+                (SELECT jsonb_agg(jsonb_build_object('id', l.id, 'codigo', l.codigo, 'vencimiento', l.vencimiento, 'cantidad', ml.cantidad) ORDER BY ml.id)
+                   FROM movimientos_lote ml JOIN lotes l ON l.id = ml.lote_id WHERE ml.tenant_id = m.tenant_id AND ml.movimiento_id = m.id) AS lotes
            FROM movimientos_stock m
            JOIN sucursales su ON su.id = m.sucursal_id
            LEFT JOIN usuarios u ON u.id = m.usuario_id
@@ -89,26 +99,29 @@ export class StockService {
     const datos = filas.slice(0, filtro.limite).map((f) => ({
       id: String(f.id), tipo: f.tipo, cantidad: Number(f.cantidad), saldo: Number(f.saldo), costoUnitario: Number(f.costo_unitario),
       motivo: f.motivo, creadoEn: f.creado_en, sucursal: { id: f.sucursal_id, nombre: f.sucursal }, usuario: f.usuario,
-      productoVenta: f.producto_venta_id ? { id: f.producto_venta_id, nombre: f.producto_venta! } : null,
+      productoVenta: f.producto_venta_id ? { id: f.producto_venta_id, nombre: f.producto_venta! } : null, lotes: f.lotes ?? [],
     }));
     return { datos, siguiente: filas.length > filtro.limite ? datos[datos.length - 1].id : null };
   }
 
-  /** Productos con stock total bajo su mínimo, los más críticos primero. */
+  /** Productos con stock total bajo su mínimo, contando lo que va en camino entre sucursales, los más críticos primero. */
   async alertas(s: Sesion) {
     const filas = await this.db.tx(s.tenantId, (q) =>
-      q<{ id: string; sku: string; nombre: string; unidad: string; stock_minimo: string; stock: string }>(
-        `SELECT p.id, p.sku, p.nombre, p.unidad, p.stock_minimo, COALESCE(sum(s.cantidad), 0) AS stock
-           FROM productos p LEFT JOIN stock s ON s.producto_id = p.id
+      q<{ id: string; sku: string; nombre: string; unidad: string; stock_minimo: string; stock: string; en_camino: string }>(
+        `SELECT p.id, p.sku, p.nombre, p.unidad, p.stock_minimo, COALESCE(s.cantidad, 0) AS stock, COALESCE(t.cantidad, 0) AS en_camino
+           FROM productos p
+           LEFT JOIN (SELECT producto_id, sum(cantidad) AS cantidad FROM stock GROUP BY producto_id) s ON s.producto_id = p.id
+           LEFT JOIN (SELECT producto_id, sum(cantidad) AS cantidad FROM ${EN_TRANSITO} x GROUP BY producto_id) t ON t.producto_id = p.id
           WHERE p.activo AND p.tipo IN ('simple', 'pesable') AND p.stock_minimo > 0
+            AND COALESCE(s.cantidad, 0) + COALESCE(t.cantidad, 0) < p.stock_minimo
             -- Hito C8.2: un plato con receta de venta no lleva stock propio.
             AND NOT EXISTS (SELECT 1 FROM recetas r WHERE r.producto_id = p.id AND r.vigente AND r.modo = 'venta')
-          GROUP BY p.id
-         HAVING COALESCE(sum(s.cantidad), 0) < p.stock_minimo
-          ORDER BY COALESCE(sum(s.cantidad), 0) / p.stock_minimo, p.nombre
+          ORDER BY (COALESCE(s.cantidad, 0) + COALESCE(t.cantidad, 0)) / p.stock_minimo, p.nombre
           LIMIT 50`,
       ),
     );
-    return filas.map((f) => ({ id: f.id, sku: f.sku, nombre: f.nombre, unidad: f.unidad, stockMinimo: Number(f.stock_minimo), stock: Number(f.stock) }));
+    return filas.map((f) => ({
+      id: f.id, sku: f.sku, nombre: f.nombre, unidad: f.unidad, stockMinimo: Number(f.stock_minimo), stock: Number(f.stock), enCamino: Number(f.en_camino),
+    }));
   }
 }

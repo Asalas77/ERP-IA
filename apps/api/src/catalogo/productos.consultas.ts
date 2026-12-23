@@ -20,6 +20,9 @@ export interface FilaProducto {
   stock_minimo: string;
   ubicacion: string | null;
   activo: boolean;
+  control_lotes: boolean;
+  dias_aviso_vencimiento: number;
+  vida_util_dias: number | null;
 }
 
 export const CODIGO_BARRA = /^[0-9A-Za-z.-]{1,40}$/;

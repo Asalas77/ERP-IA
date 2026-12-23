@@ -9,6 +9,7 @@ import { siguiente } from '../caja/lineas';
 import { contabilizar } from '../contabilidad/automaticos';
 import { tienePermiso } from '../permisos/catalogo';
 import { evaluarOrden, MOTIVO_EXCESO, PresupuestoOrden, textoExceso } from '../presupuestos/control-ordenes';
+import { LotesEntradaSchema } from '../stock/lotes';
 import { bloquearProductos, registrarMovimiento } from '../stock/movimientos';
 import { actualizarEstadoOrden } from './compras.service';
 
@@ -30,7 +31,13 @@ export const RecepcionSchema = z.object({
   documento: z.string().trim().max(60).optional(),
   nota: z.string().trim().max(500).optional(),
   lineas: z
-    .array(z.object({ productoId: z.string().uuid(), cantidad: z.number().positive().max(1e9), costoUnitario: z.number().min(0).max(1e10).optional() }))
+    .array(
+      z.object({
+        productoId: z.string().uuid(), cantidad: z.number().positive().max(1e9), costoUnitario: z.number().min(0).max(1e10).optional(),
+        /** Lotes que llegaron (hito M2), en unidades del producto. Lo que no se indique entra sin lote. */
+        lotes: LotesEntradaSchema.optional(),
+      }),
+    )
     .min(1)
     .max(300),
 });
@@ -217,7 +224,7 @@ export class OrdenesService {
         const costo = l.costoUnitario ?? Number(oc.costo_unitario);
         await registrarMovimiento(q, {
           tenantId: s.tenantId, productoId: l.productoId, sucursalId: o.sucursal_id, tipo: 'ingreso', cantidad: l.cantidad, costoUnitario: costo,
-          motivo: `Recepción N° ${numero} (OC N° ${o.numero})`, usuarioId: s.usuarioId, origen: { tipo: 'recepcion', id: r.id },
+          motivo: `Recepción N° ${numero} (OC N° ${o.numero})`, usuarioId: s.usuarioId, origen: { tipo: 'recepcion', id: r.id }, lotes: l.lotes,
         });
         await q(`INSERT INTO recepcion_lineas (tenant_id, recepcion_id, linea, producto_id, cantidad, costo_unitario) VALUES ($1,$2,$3,$4,$5,$6)`, [
           s.tenantId, r.id, ++i, l.productoId, l.cantidad, costo,
@@ -264,7 +271,8 @@ export class OrdenesService {
     );
     if (!o) throw new NotFoundException('La orden de compra no existe');
     const lineas = await q(
-      `SELECT l.*, pr.sku, pr.unidad FROM orden_compra_lineas l JOIN productos pr ON pr.id = l.producto_id WHERE l.orden_compra_id = $1 ORDER BY l.linea`,
+      `SELECT l.*, pr.sku, pr.unidad, pr.pack_cantidad, COALESCE(pb.control_lotes, pr.control_lotes) AS control_lotes
+         FROM orden_compra_lineas l JOIN productos pr ON pr.id = l.producto_id LEFT JOIN productos pb ON pb.id = pr.pack_de WHERE l.orden_compra_id = $1 ORDER BY l.linea`,
       [id],
     );
     const recepciones = await q(
@@ -284,6 +292,7 @@ export class OrdenesService {
       lineas: lineas.map((l) => ({
         linea: Number(l.linea), productoId: l.producto_id as string, descripcion: l.descripcion as string, sku: l.sku as string, unidad: l.unidad as string,
         cantidad: Number(l.cantidad), costoUnitario: Number(l.costo_unitario), recibida: Number(l.recibida),
+        controlLotes: l.control_lotes as boolean, packCantidad: l.pack_cantidad === null ? null : Number(l.pack_cantidad),
       })),
       recepciones: recepciones.map((r) => ({ id: r.id as string, numero: Number(r.numero), recibidaEn: r.recibida_en as Date, documento: r.documento as string | null, recibidaPor: r.recibida_por as string })),
       documentos: documentos.map((c) => ({ id: c.id as string, tipo: c.tipo as string, folio: c.folio === null ? null : Number(c.folio), total: Number(c.total), estado: c.estado as string })),

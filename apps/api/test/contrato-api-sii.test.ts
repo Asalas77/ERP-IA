@@ -4,9 +4,11 @@ import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { calcularCobro, calcularTotales } from '@erpia/dominio';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { cuerpoExportacion } from '../src/facturacion/mapeo';
+import { cuerpoExportacion, cuerpoGuia, cuerpoVenta, Transporte } from '../src/facturacion/mapeo';
+import { TransporteSchema } from '../src/pedidos/transporte';
 import { crearApiSiiFalsa } from './api-sii-falsa';
 import { Contexto, crearContexto, registrarEmpresa } from './harness';
+import { hoyEnChile } from '../src/comun/fechas';
 
 /**
  * Prueba de contrato con el código real de API_SII (su build en ../API_SII/apps/api/dist): cada documento que arma
@@ -113,6 +115,71 @@ describe.skipIf(!disponible)('contrato con el código real de API_SII', () => {
     expect(dev.estado, JSON.stringify(dev.cuerpo)).toBe(201);
     expect(dev.cuerpo).toMatchObject({ codigoReferencia: 1, documento: { tipoDte: 61, estado: 'emitido' } });
     comprobar(dev.cuerpo.total);
+  });
+});
+
+describe.skipIf(!disponible)('contrato de la venta a empresas con el código real de API_SII (hito M3)', () => {
+  let revisar: (cuerpo: any) => { mntTotal: number };
+  const receptor = { rut: 76086428, dv: '5', razonSocial: 'Restaurante Cliente SpA', giro: 'Restaurante', direccion: 'Av. Siempre 742', comuna: 'Providencia', ciudad: 'Santiago', email: null };
+  const lineas = [
+    { descripcion: 'Queso mantecoso', sku: 'Q-1', unidad: 'KG', cantidad: 1.237, precioUnitario: 12990, descuentoPorcentaje: 0, exento: false },
+    { descripcion: 'Bebida cola 1,5 L', sku: 'B-1', unidad: 'UN', cantidad: 24, precioUnitario: 1990, descuentoPorcentaje: 7.5, exento: false },
+    { descripcion: 'Libro de cuentos', sku: 'L-1', unidad: 'UN', cantidad: 2, precioUnitario: 7990, descuentoPorcentaje: 0, exento: true },
+  ];
+  const totalDe = (modo: 'boleta' | 'factura', ls: { cantidad: number; precioUnitario: number; descuentoPorcentaje: number; descuentoMonto?: number; exento: boolean }[]) => calcularTotales(ls, modo).total;
+  const destino = { direccion: 'Bodega 12', comuna: 'Maipú', ciudad: null };
+  const origen = { direccion: 'Calle 1', comuna: 'Ñuñoa' };
+  const guia = (tipo: 'venta' | 'traslado', transporte: unknown) =>
+    cuerpoGuia({
+      id: randomUUID(), numero: 1, tipo, fecha: hoyEnChile(), lineas, receptor, origen, destino, transporte: TransporteSchema.parse(transporte) as Transporte,
+      ...(tipo === 'venta' ? { referencias: [{ tipo: 801 as const, folio: 'OC-55', fecha: hoyEnChile() }] } : {}),
+    });
+  const propio = { categoria: 'autogestionado', transportista: { rut: '76.086.428-5' }, chofer: { rut: '12.345.678-5', nombre: 'Juan Pérez' }, patente: 'BCDF12', fechaSalida: hoyEnChile(), horaSalida: '09:30' };
+
+  beforeAll(async () => {
+    const { emitirDocumentoSchema } = await importar(pathToFileURL(path.join(DIST, 'documentos', 'documentos.dto.js')).href);
+    const nucleo = await importar(pathToFileURL(path.join(DIST, 'dte-core', 'index.js')).href);
+    revisar = (cuerpo) => {
+      const { error, value } = emitirDocumentoSchema.validate(cuerpo, { abortEarly: false });
+      expect(error?.message).toBeUndefined();
+      // Las reglas de la guía que no están en el esquema: datos obligatorios del transporte y precio mayor que cero.
+      // Como la API real, un precio omitido cuenta como cero.
+      const doc = { ...value, emisor: origen, idDoc: { fechaEmision: hoyEnChile(), ...value.idDoc }, detalle: value.detalle.map((d: any) => ({ ...d, precioUnitario: d.precioUnitario ?? 0 })) };
+      nucleo.normalizarTraslado(doc, { exigirTrasladoGuias: true });
+      return nucleo.calcularTotales(doc);
+    };
+  });
+
+  it('guía de venta con vehículo propio, al peso', () => {
+    expect(revisar(guia('venta', propio)).mntTotal).toBe(totalDe('factura', lineas));
+  });
+
+  it('guía con un transportista externo y datos que se declaran desconocidos', () => {
+    const externo = { categoria: 'tercerizado', transportista: { rut: '96.509.660-4' }, sinDato: ['choferRut', 'choferNombre', 'patente', 'fechaSalida'] };
+    expect(revisar(guia('venta', externo)).mntTotal).toBe(totalDe('factura', lineas));
+  });
+
+  it('guía de un traslado interno, sin precios', () => {
+    expect(revisar(guia('traslado', propio)).mntTotal).toBe(0);
+  });
+
+  it('la revisión detecta una guía incompleta', () => {
+    const { traslado: _, ...sinTraslado } = guia('venta', propio);
+    expect(() => revisar(sinTraslado)).toThrow();
+  });
+
+  it('factura a crédito de varias guías, fechada el mes anterior', () => {
+    const cuerpo = cuerpoVenta({
+      id: randomUUID(), numero: 9, tipo: 33, lineas, receptor, fechaEmision: '2026-11-30', vencimiento: '2026-12-30',
+      referencias: [{ tipo: 52, folio: 11, fecha: '2026-11-03' }, { tipo: 52, folio: 12, fecha: '2026-11-18' }, { tipo: 801, folio: 'OC-55', fecha: '2026-11-02' }],
+    });
+    expect(cuerpo.idDoc).toEqual({ tipoDte: 33, fechaEmision: '2026-11-30', formaPago: 2, fechaVencimiento: '2026-12-30' });
+    expect(revisar(cuerpo).mntTotal).toBe(totalDe('factura', lineas));
+  });
+
+  it('boleta con descuento en pesos', () => {
+    const conDescuento = [{ ...lineas[1], descuentoPorcentaje: 0, descuentoMonto: 1990 }, lineas[2]];
+    expect(revisar(cuerpoVenta({ id: randomUUID(), numero: 10, tipo: 39, lineas: conDescuento, receptor: null })).mntTotal).toBe(totalDe('boleta', conDescuento));
   });
 });
 

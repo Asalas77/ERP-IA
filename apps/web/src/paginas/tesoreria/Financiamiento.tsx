@@ -5,6 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
+import { useConfirmar } from '../../componentes/Confirmar';
 import { IconoMas } from '../../componentes/Iconos';
 import { aPesos, esPesos, fechaDia, formatearMoneda, leerDecimalMoneda, siglaMoneda, textoTipoCambio } from '../../formato';
 import { CampoTipoCambio } from '../monedas/comun';
@@ -133,6 +134,7 @@ export default function Financiamiento() {
 function TablaCuotas({ creditoId, moneda, gestionar, alPagar }: { creditoId: string; moneda: MonedaCredito; gestionar: boolean; alPagar(): Promise<void> }) {
   const enOrigen = !esPesos(moneda);
   const [pagandoOrigen, setPagandoOrigen] = useState<Cuota | null>(null);
+  const { confirmar } = useConfirmar();
   const detalle = useQuery({ queryKey: ['tesoreria', 'credito', creditoId], queryFn: async () => (await api.get<CreditoDetalle>(`/tesoreria/creditos/${creditoId}`)).data });
   const [fecha, setFecha] = useState(hoy());
   const [error, setError] = useState('');
@@ -144,7 +146,7 @@ function TablaCuotas({ creditoId, moneda, gestionar, alPagar }: { creditoId: str
 
   const pagar = async (n: number, monto: number) => {
     if (enOrigen) return setPagandoOrigen(cuotas.find((q) => q.numero === n) ?? null);
-    if (!window.confirm(`Se registrará el pago de la cuota ${n} por ${formatearPesos(monto)} con fecha ${fechaDia(fecha)}. ¿Seguir?`)) return;
+    if (!(await confirmar({ titulo: `¿Registrar el pago de la cuota ${n}?`, detalle: `Son ${formatearPesos(monto)}, con fecha ${fechaDia(fecha)}.`, accion: 'Registrar pago' }))) return;
     setError('');
     setPagando(n);
     try {

@@ -156,3 +156,53 @@ export const IconoCalendario = (p: Props) => (
     <path d="M3.5 10h17M8 3v4M16 3v4" />
   </Base>
 );
+
+export const IconoCamion = (p: Props) => (
+  <Base {...p}>
+    <path d="M2 6h12v10H2z" />
+    <path d="M14 10h4l4 3.5V16h-8" />
+    <circle cx="7" cy="18" r="2" />
+    <circle cx="17.5" cy="18" r="2" />
+  </Base>
+);
+
+export const IconoCampana = (p: Props) => (
+  <Base {...p}>
+    <path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z" />
+    <path d="M10 21.5h4" />
+  </Base>
+);
+
+export const IconoGrafico = (p: Props) => (
+  <Base {...p}>
+    <path d="M4 4v16h16" />
+    <path d="M8 16v-4M12 16V8M16 16v-6" />
+  </Base>
+);
+
+export const IconoAsistente = (p: Props) => (
+  <Base {...p}>
+    <path d="M4 5h16v11H11l-5 4v-4H4z" />
+    <path d="M8.5 9.5h7M8.5 12.5h4" />
+  </Base>
+);
+
+export const IconoEstrella = (p: Props) => (
+  <Base {...p}>
+    <path d="M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.7l5.9-.8z" />
+  </Base>
+);
+
+/** Apunta hacia abajo; en un grupo plegado se gira con CSS. */
+export const IconoFlecha = (p: Props) => (
+  <Base {...p}>
+    <path d="M6 9l6 6 6-6" />
+  </Base>
+);
+
+export const IconoLupa = (p: Props) => (
+  <Base {...p}>
+    <circle cx="11" cy="11" r="6.5" />
+    <path d="M16 16l5 5" />
+  </Base>
+);

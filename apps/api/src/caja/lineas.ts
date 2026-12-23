@@ -1,14 +1,16 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { calcularTotales, unidadAdmiteDecimales } from '@erpia/dominio';
+import { calcularTotales, ModoPrecio, preciar, unidadAdmiteDecimales } from '@erpia/dominio';
 import { z } from 'zod';
 import { Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { tienePermiso } from '../permisos/catalogo';
+import { cargarContextoPrecios } from '../precios/contexto';
 import { OpcionElegida, resolverModificadores } from '../restaurante/restaurante';
 
 export const LineaSchema = z.object({
   productoId: z.string().uuid(),
   cantidad: z.number().positive().max(1_000_000),
+  /** Descuento manual. No se suma a una promoción: en cada línea queda el que más rebaja. */
   descuentoPorcentaje: z.number().min(0).max(100).default(0),
   /** Opciones de los grupos de modificadores del producto (restaurante). */
   modificadores: z.array(z.string().uuid()).max(20).default([]),
@@ -22,6 +24,7 @@ interface FilaProductoLinea {
   nombre: string;
   tipo: string;
   unidad: string;
+  categoria_id: string | null;
   precio: string;
   exento: boolean;
   activo: boolean;
@@ -30,31 +33,47 @@ interface FilaProductoLinea {
 
 export interface LineaPreparada extends LineaEntrada {
   producto: FilaProductoLinea;
-  /** Precio unitario con IVA, con los extras de los modificadores (o el de la cotización). */
+  /** Precio unitario con IVA que se cobra: lista, tramo por cantidad y extras (o el de la cotización), antes del descuento. */
   precio: number;
+  /** Precio de góndola con los extras, para saber cuánto cambió la lista. */
+  precioBase: number;
+  listaId: string | null;
+  promocion: { id: string; nombre: string } | null;
+  /** Descuento de la promoción en pesos, para toda la línea. Si es mayor que cero, `descuentoPorcentaje` es cero. */
+  descuentoPromocion: number;
   descripcion: string;
   opciones: OpcionElegida[];
 }
 
-/** Precio y descuento ofrecidos en una cotización, por producto: se respetan al venderla. */
-export type PreciosCotizados = Map<string, { precio: number; descuentoPorcentaje: number }>;
+/** Lo ofrecido en una cotización, por producto: se respeta al venderla. */
+export type PreciosCotizados = Map<string, { precio: number; descuentoPorcentaje: number; listaId?: string | null; promocion?: { id: string; nombre: string } | null }>;
+
+export interface OpcionesLineas {
+  /** Sucursal donde se vende: decide la lista de precios y las promociones. */
+  sucursalId: string;
+  clienteId?: string | null;
+  cotizados?: PreciosCotizados;
+  /** 'unitario' en cotizaciones y pedidos: la promoción queda dentro del precio o del porcentaje de cada línea. */
+  modo?: ModoPrecio;
+}
 
 /**
- * Prepara las líneas de una venta o cotización con los precios de la base (nunca con los del POS), los
- * modificadores validados y la regla de unidades enteras, y revisa los permisos de descuento.
+ * Prepara las líneas de una venta, cotización o pedido con los precios de la base (nunca con los del POS): lista de
+ * precios, precio por cantidad y promociones. Valida los modificadores y la regla de unidades enteras, y revisa los
+ * permisos del descuento manual (el de una promoción no los necesita).
  */
-export async function prepararLineas(q: Q, s: Sesion, entrada: LineaEntrada[], cotizados?: PreciosCotizados): Promise<LineaPreparada[]> {
+export async function prepararLineas(q: Q, s: Sesion, entrada: LineaEntrada[], o: OpcionesLineas): Promise<LineaPreparada[]> {
   const ids = [...new Set(entrada.map((l) => l.productoId))];
   const productos = new Map(
     (
       await q<FilaProductoLinea>(
-        `SELECT p.id, p.nombre, p.tipo, p.unidad, p.precio, p.exento, p.activo, c.estacion
+        `SELECT p.id, p.nombre, p.tipo, p.unidad, p.categoria_id, p.precio, p.exento, p.activo, c.estacion
            FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id WHERE p.id = ANY($1::uuid[])`,
         [ids],
       )
     ).map((p) => [p.id, p]),
   );
-  const lineas: LineaPreparada[] = [];
+  const validadas: { entrada: LineaEntrada; producto: FilaProductoLinea; opciones: OpcionElegida[]; descripcion: string }[] = [];
   for (const l of entrada) {
     const p = productos.get(l.productoId);
     if (!p) throw new BadRequestException('Uno de los productos no existe');
@@ -63,16 +82,36 @@ export async function prepararLineas(q: Q, s: Sesion, entrada: LineaEntrada[], c
       throw new BadRequestException(`${p.nombre} se vende por unidades: la cantidad debe ser entera`);
     }
     const opciones = await resolverModificadores(q, p, l.modificadores);
-    const cotizado = cotizados?.get(p.id);
-    const precio = cotizado && !opciones.length ? cotizado.precio : Number(p.precio) + opciones.reduce((t, o) => t + o.precioExtra, 0);
-    const descripcion = opciones.length ? `${p.nombre} (${opciones.map((o) => o.nombre).join(', ')})` : p.nombre;
-    lineas.push({ ...l, producto: p, precio, descripcion: descripcion.slice(0, 200), opciones });
+    const descripcion = opciones.length ? `${p.nombre} (${opciones.map((x) => x.nombre).join(', ')})` : p.nombre;
+    validadas.push({ entrada: l, producto: p, opciones, descripcion: descripcion.slice(0, 200) });
   }
+
+  const cotizada = (v: (typeof validadas)[number]) => (v.opciones.length ? undefined : o.cotizados?.get(v.producto.id));
+  const precios = preciar(
+    validadas.map((v) => ({
+      productoId: v.producto.id, categoriaId: v.producto.categoria_id, precio: Number(v.producto.precio),
+      extras: v.opciones.reduce((t, x) => t + x.precioExtra, 0), cantidad: v.entrada.cantidad, porUnidad: !unidadAdmiteDecimales(v.producto.unidad),
+      descuentoPorcentaje: v.entrada.descuentoPorcentaje, precioOfrecido: cotizada(v)?.precio,
+    })),
+    await cargarContextoPrecios(q, { sucursalId: o.sucursalId, clienteId: o.clienteId, productoIds: ids }),
+    o.modo,
+  );
+  const lineas = validadas.map((v, i): LineaPreparada => {
+    const { precioUnitario, precioBase, listaId, promocion, descuentoPromocion, descuentoPorcentaje } = precios[i];
+    const ofrecida = cotizada(v);
+    return {
+      ...v.entrada, producto: v.producto, opciones: v.opciones, descripcion: v.descripcion, precio: precioUnitario, precioBase, descuentoPromocion, descuentoPorcentaje,
+      // Una venta de cotización conserva de qué lista y promoción salió el precio ofrecido.
+      listaId: ofrecida ? (ofrecida.listaId ?? null) : listaId,
+      promocion: ofrecida ? (ofrecida.promocion ?? null) : promocion,
+    };
+  });
 
   const [empresa] = await q<{ tope_descuento: string }>(`SELECT tope_descuento FROM tenants WHERE id = $1`, [s.tenantId]);
   const tope = Number(empresa.tope_descuento);
-  // El descuento ofrecido en una cotización vigente ya lo autorizó quien la hizo.
-  const propios = lineas.filter((l) => l.descuentoPorcentaje > (cotizados?.get(l.productoId)?.descuentoPorcentaje ?? 0));
+  // El descuento manual que se pidió, aunque una promoción mejor lo haya reemplazado. El ofrecido en una cotización vigente
+  // ya lo autorizó quien la hizo.
+  const propios = entrada.filter((l) => l.descuentoPorcentaje > (o.cotizados?.get(l.productoId)?.descuentoPorcentaje ?? 0));
   const maximo = Math.max(0, ...propios.map((l) => l.descuentoPorcentaje));
   if (maximo > 0 && !tienePermiso(s, 'descuentos.aplicar')) throw new ForbiddenException('No tienes permiso para aplicar descuentos');
   if (maximo > tope && !tienePermiso(s, 'descuentos.sobre_tope')) {
@@ -83,7 +122,9 @@ export async function prepararLineas(q: Q, s: Sesion, entrada: LineaEntrada[], c
 
 export const totalesDe = (lineas: LineaPreparada[], modo: 'boleta' | 'factura') =>
   calcularTotales(
-    lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: l.precio, descuentoPorcentaje: l.descuentoPorcentaje, exento: l.producto.exento })),
+    lineas.map((l) => ({
+      cantidad: l.cantidad, precioUnitario: l.precio, descuentoPorcentaje: l.descuentoPorcentaje, descuentoMonto: l.descuentoPromocion, exento: l.producto.exento,
+    })),
     modo,
   );
 

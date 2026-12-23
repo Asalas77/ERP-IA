@@ -1,4 +1,4 @@
-import { ReactNode, useEffect, useLayoutEffect, useRef } from 'react';
+import { ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 const ENFOCABLES = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
@@ -8,6 +8,9 @@ const ENFOCABLES = 'a[href], button:not([disabled]), input:not([disabled]):not([
  */
 export default function Modal({ titulo, alCerrar, children, ancho }: { titulo: string; alCerrar(): void; children: ReactNode; ancho?: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
+  // Se anota al crear el diálogo: después, un campo con autoFocus ya se quedó con el foco.
+  const [anterior] = useState(() => document.activeElement as HTMLElement | null);
+  const inicial = useRef<HTMLElement | null>(null);
   // Los padres suelen pasar una función nueva en cada render: se guarda en una ref para que el efecto de montaje
   // no se re-ejecute (re-enfocaría el primer campo y devolvería el foco afuera a cada tecla).
   const alCerrarRef = useRef(alCerrar);
@@ -15,10 +18,14 @@ export default function Modal({ titulo, alCerrar, children, ancho }: { titulo: s
     alCerrarRef.current = alCerrar;
   });
 
+  // Se respeta el campo con autoFocus: en el cobro, Enter debe confirmar la venta. Se anota antes de los demás efectos,
+  // porque un diálogo que se cierra en este mismo cambio devuelve el foco afuera.
+  useLayoutEffect(() => {
+    if (ref.current?.contains(document.activeElement)) inicial.current = document.activeElement as HTMLElement;
+  }, []);
+
   useEffect(() => {
-    const anterior = document.activeElement as HTMLElement | null;
-    const primero = ref.current?.querySelector<HTMLElement>('input, button.primario, button, select');
-    primero?.focus();
+    (inicial.current ?? ref.current?.querySelector<HTMLElement>('input, button.primario, button, select'))?.focus();
     /** Con varios diálogos abiertos, solo el de más arriba responde al teclado. */
     const esSuperior = () => {
       const abiertos = document.querySelectorAll('[role="dialog"][aria-modal="true"]');
@@ -61,7 +68,7 @@ export default function Modal({ titulo, alCerrar, children, ancho }: { titulo: s
       window.removeEventListener('keydown', tecla, true);
       anterior?.focus();
     };
-  }, []);
+  }, [anterior]);
 
   return (
     <div className="modal-fondo" onMouseDown={(e) => e.target === e.currentTarget && alCerrar()}>

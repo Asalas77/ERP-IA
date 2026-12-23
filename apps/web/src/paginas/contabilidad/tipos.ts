@@ -239,6 +239,8 @@ export const ORIGENES: Record<string, string> = {
   ingreso_diferido: 'Ingreso diferido',
   transicion_ifrs: 'Transición a IFRS',
   orden_produccion: 'Orden de producción',
+  traslado: 'Traslado entre sucursales',
+  despacho: 'Guía de despacho',
 };
 export const nombreOrigen = (o: string) => ORIGENES[o] ?? o;
 

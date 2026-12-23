@@ -5,6 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
+import { type Confirmacion, useConfirmar } from '../../componentes/Confirmar';
 import { fechaDia, fechaHora, plural, rutVisible } from '../../formato';
 import { nombreCompra } from '../compras/tipos';
 import { ESTADOS_NOMINA, type NominaDetalle } from './tipos';
@@ -14,6 +15,7 @@ export default function Nomina() {
   const { id } = useParams();
   const { puede } = useAuth();
   const qc = useQueryClient();
+  const { confirmar } = useConfirmar();
   const consulta = useQuery({ queryKey: ['tesoreria', 'nomina', id], queryFn: async () => (await api.get<NominaDetalle>(`/nominas/${id}`)).data });
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
@@ -25,8 +27,8 @@ export default function Nomina() {
   const sinDatos = n.lineas.filter((l) => l.sinDatosBancarios);
   const proveedores = new Set(n.lineas.map((l) => l.proveedor.id)).size;
 
-  const accion = async (ruta: 'aprobar' | 'anular', confirmar: string) => {
-    if (!window.confirm(confirmar)) return;
+  const accion = async (ruta: 'aprobar' | 'anular', aviso: Confirmacion) => {
+    if (!(await confirmar(aviso))) return;
     setError('');
     setOcupado(true);
     try {
@@ -72,10 +74,10 @@ export default function Nomina() {
         </div>
         <div className="acciones-linea">
           {n.estado === 'borrador' && puede('pagos.crear') && (
-            <button className="boton secundario" onClick={() => accion('anular', `¿Anular la nómina N° ${n.numero}? Las facturas siguen por pagar.`)} disabled={ocupado}>Anular</button>
+            <button className="boton secundario" onClick={() => accion('anular', { titulo: `¿Anular la nómina N° ${n.numero}?`, detalle: 'Las facturas siguen por pagar.', accion: 'Anular nómina', peligro: true })} disabled={ocupado}>Anular</button>
           )}
           {n.estado === 'borrador' && puede('nominas.aprobar') && (
-            <button className="boton primario" onClick={() => accion('aprobar', `Se registrará un pago por transferencia a cada proveedor, por ${formatearPesos(n.total)} en total. ¿Aprobar?`)} disabled={ocupado}>Aprobar</button>
+            <button className="boton primario" onClick={() => accion('aprobar', { titulo: `¿Aprobar la nómina N° ${n.numero}?`, detalle: `Se registrará un pago por transferencia a cada proveedor, por ${formatearPesos(n.total)} en total.`, accion: 'Aprobar nómina' })} disabled={ocupado}>Aprobar</button>
           )}
           {n.estado !== 'anulada' && <button className="boton secundario" onClick={descargar}>Descargar archivo</button>}
         </div>

@@ -10,12 +10,15 @@ import type { OpcionElegida } from './tipos';
  */
 export default function ElegirModificadores({
   producto,
+  precio: precioProducto,
   grupos,
   cantidad,
   alAceptar,
   alCerrar,
 }: {
   producto: Producto;
+  /** El de la lista de precios que corresponde, sin extras. */
+  precio: number;
   grupos: GrupoModificadores[];
   cantidad: number;
   alAceptar(r: { opciones: OpcionElegida[]; nota: string; cantidad: number }): void;
@@ -40,7 +43,7 @@ export default function ElegirModificadores({
   };
 
   const opciones = delProducto.flatMap((g) => g.opciones.filter((o) => elegidas.includes(o.id)));
-  const precio = producto.precio + opciones.reduce((t, o) => t + o.precioExtra, 0);
+  const precio = precioProducto + opciones.reduce((t, o) => t + o.precioExtra, 0);
 
   const aceptar = (e: FormEvent) => {
     e.preventDefault();

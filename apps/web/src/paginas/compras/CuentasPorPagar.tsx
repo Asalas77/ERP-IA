@@ -5,6 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
+import { useConfirmar } from '../../componentes/Confirmar';
 import { aPesos, esPesos, fechaDia, formatearMoneda, leerDecimalMoneda, siglaMoneda, textoTipoCambio } from '../../formato';
 import { CampoTipoCambio } from '../monedas/comun';
 import { SelectorCuentaTesoreria } from '../tesoreria/comun';
@@ -14,6 +15,7 @@ import { hoy, identificacionProveedor, MEDIOS_PAGO, nombreCompra, TRAMOS, type C
 /** Lo que se debe a proveedores, por antigüedad, y el registro de los pagos. */
 export default function CuentasPorPagar() {
   const { puede } = useAuth();
+  const { preguntar } = useConfirmar();
   const qc = useQueryClient();
   const [pagando, setPagando] = useState<ProveedorCorto | null>(null);
   const [error, setError] = useState('');
@@ -26,7 +28,9 @@ export default function CuentasPorPagar() {
     await qc.invalidateQueries({ queryKey: ['compras'] });
   };
   const anular = async (p: Pago) => {
-    const motivo = window.prompt(`¿Por qué se anula el pago N° ${p.numero} de ${formatearPesos(p.monto)}? La deuda vuelve a quedar pendiente.`);
+    const motivo = await preguntar({
+      titulo: `¿Anular el pago N° ${p.numero} de ${formatearPesos(p.monto)}?`, detalle: 'La deuda vuelve a quedar pendiente.', etiqueta: 'Motivo', accion: 'Anular pago', peligro: true,
+    });
     if (!motivo) return;
     setError('');
     try {

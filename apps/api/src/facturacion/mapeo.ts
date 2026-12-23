@@ -1,10 +1,11 @@
 import { calcularTotales, normalizarRut, precioUnitarioNeto } from '@erpia/dominio';
 
 /**
- * Arma los cuerpos de POST /v1/empresas/{rut}/documentos de API_SII a partir de ventas y devoluciones.
- * - Boleta (39/41): precios con IVA y el descuento como porcentaje; API_SII calcula lo mismo que el POS.
- * - Factura (33/34) y nota de crédito: cada línea va con su precio neto (6 decimales) ya descontado, para que el
- *   neto de la línea coincida al peso con el que calculó ERP-IA.
+ * Arma los cuerpos de POST /v1/empresas/{rut}/documentos de API_SII a partir de ventas, devoluciones y despachos.
+ * - Boleta (39/41): precios con IVA y el descuento como porcentaje, o en pesos si es de una promoción; API_SII calcula lo
+ *   mismo que el POS.
+ * - Factura (33/34), guía de despacho (52) y nota de crédito: cada línea va con su precio neto (6 decimales) ya
+ *   descontado, para que el neto de la línea coincida al peso con el que calculó ERP-IA.
  */
 
 export interface LineaDocumento {
@@ -14,6 +15,8 @@ export interface LineaDocumento {
   cantidad: number;
   precioUnitario: number;
   descuentoPorcentaje: number;
+  /** Descuento de una promoción, en pesos. Si es mayor que cero, reemplaza al porcentaje: API_SII admite uno de los dos. */
+  descuentoMonto?: number;
   exento: boolean;
 }
 
@@ -26,6 +29,14 @@ export interface Receptor {
   comuna: string | null;
   ciudad: string | null;
   email: string | null;
+}
+
+/** Documento al que se refiere otro: la guía que cobra una factura (52) o la orden de compra del cliente (801). */
+export interface ReferenciaDocumento {
+  tipo: 52 | 801;
+  folio: string | number;
+  /** AAAA-MM-DD. */
+  fecha: string;
 }
 
 export function tipoDte(documento: 'boleta' | 'factura', lineas: { exento: boolean }[]): 33 | 34 | 39 | 41 {
@@ -48,6 +59,9 @@ function receptorDte(r: Receptor) {
   };
 }
 
+const descuentoDe = (l: LineaDocumento) =>
+  l.descuentoMonto ? { descuentoMonto: l.descuentoMonto } : l.descuentoPorcentaje > 0 ? { descuentoPorcentaje: l.descuentoPorcentaje } : {};
+
 const item = (l: LineaDocumento) => ({
   nombre: l.descripcion.slice(0, 80),
   codigoItem: l.sku.slice(0, 35),
@@ -58,26 +72,90 @@ const item = (l: LineaDocumento) => ({
 
 /** Detalle con precios netos ya descontados (facturas y notas de crédito de facturas). */
 function detalleNeto(lineas: LineaDocumento[]) {
-  const t = calcularTotales(lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: l.precioUnitario, descuentoPorcentaje: l.descuentoPorcentaje, exento: l.exento })), 'factura');
+  const t = calcularTotales(lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: l.precioUnitario, ...descuentoDe(l), exento: l.exento })), 'factura');
   return lineas.map((l, i) => ({ ...item(l), precioUnitario: precioUnitarioNeto(t.lineas[i].neto, l.cantidad) }));
 }
 
-/** Detalle con precios con IVA y descuento en porcentaje (boletas). */
+/** Detalle con precios con IVA y el descuento aparte (boletas). */
 function detalleBruto(lineas: LineaDocumento[]) {
   return lineas.map((l) => ({
     ...item(l),
     precioUnitario: l.precioUnitario,
-    ...(l.descuentoPorcentaje > 0 ? { descuentoPorcentaje: l.descuentoPorcentaje } : {}),
+    ...descuentoDe(l),
   }));
 }
 
-export function cuerpoVenta(v: { id: string; numero: number; tipo: 33 | 34 | 39 | 41; lineas: LineaDocumento[]; receptor: Receptor | null }) {
+const referenciasDte = (referencias: ReferenciaDocumento[] = []) =>
+  referencias.length ? { referencias: referencias.map((r) => ({ tipoDocRef: String(r.tipo), folioRef: r.folio, fechaRef: r.fecha })) } : {};
+
+export function cuerpoVenta(v: {
+  id: string;
+  numero: number;
+  tipo: 33 | 34 | 39 | 41;
+  lineas: LineaDocumento[];
+  receptor: Receptor | null;
+  /** Vencimiento (AAAA-MM-DD) de una venta a crédito; nulo si es al contado. */
+  vencimiento?: string | null;
+  /** Sin indicar, API_SII usa la de hoy. En la venta a empresas puede ser del mes en que se entregó (hito M3). */
+  fechaEmision?: string;
+  referencias?: ReferenciaDocumento[];
+}) {
   const boleta = v.tipo === 39 || v.tipo === 41;
+  // Forma de pago del documento (FmaPago): 1 contado, 2 crédito.
+  const pago = v.vencimiento ? { formaPago: 2, fechaVencimiento: v.vencimiento } : { formaPago: 1 };
   return {
-    idDoc: boleta ? { tipoDte: v.tipo, indServicio: 3 } : { tipoDte: v.tipo, formaPago: 1 },
+    idDoc: boleta ? { tipoDte: v.tipo, indServicio: 3 } : { tipoDte: v.tipo, ...(v.fechaEmision ? { fechaEmision: v.fechaEmision } : {}), ...pago },
     ...(v.receptor ? { receptor: receptorDte(v.receptor) } : {}),
     detalle: boleta ? detalleBruto(v.lineas) : detalleNeto(v.lineas),
+    ...referenciasDte(v.referencias),
     origen: { sistema: 'erp-ia', ventaId: v.id, numero: v.numero },
+  };
+}
+
+/** Quién lleva la mercadería y cuándo sale, como lo guarda `despachos.transporte` y lo pide API_SII (ver pedidos/transporte.ts). */
+export interface Transporte {
+  categoria: 'autogestionado' | 'tercerizado';
+  transportista?: { rut: string };
+  chofer?: { rut?: string; nombre?: string };
+  patente?: string;
+  patenteCarro?: string;
+  fechaSalida?: string;
+  horaSalida?: string;
+  /** Solo si es tercerizado: datos obligatorios que se declaran desconocidos. */
+  sinDato?: string[];
+}
+
+/**
+ * Guía de despacho (52, hito M3). La de venta (indicador 1) lleva los precios netos del pedido, como la factura que la
+ * cobrará. La de traslado interno (indicador 5) va a nombre de la misma empresa y sin precios, con el motivo.
+ */
+export function cuerpoGuia(g: {
+  id: string;
+  numero: number;
+  tipo: 'venta' | 'traslado';
+  /** AAAA-MM-DD. */
+  fecha: string;
+  lineas: LineaDocumento[];
+  receptor: Receptor;
+  /** De dónde sale. Nulo: API_SII usa la dirección de la empresa. */
+  origen: { direccion: string; comuna: string } | null;
+  destino: { direccion: string; comuna: string; ciudad: string | null };
+  transporte: Transporte;
+  referencias?: ReferenciaDocumento[];
+}) {
+  const interna = g.tipo === 'traslado';
+  return {
+    idDoc: { tipoDte: 52, fechaEmision: g.fecha, indTraslado: interna ? 5 : 1 },
+    receptor: receptorDte(g.receptor),
+    detalle: interna ? g.lineas.map(item) : detalleNeto(g.lineas),
+    traslado: {
+      ...g.transporte,
+      ...(g.origen ? { origen: g.origen } : {}),
+      destino: { direccion: g.destino.direccion, comuna: g.destino.comuna, ...(g.destino.ciudad ? { ciudad: g.destino.ciudad } : {}) },
+      ...(interna ? { motivoSinPrecio: 'Traslado entre sucursales de la misma empresa' } : {}),
+    },
+    ...referenciasDte(g.referencias),
+    origen: { sistema: 'erp-ia', despachoId: g.id, numero: g.numero },
   };
 }
 

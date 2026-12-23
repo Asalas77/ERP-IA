@@ -21,13 +21,14 @@ export interface PresupuestoVigente {
  * Orígenes de asiento que no cuentan como real de una cuenta de activo (en esas cuentas el real son solo los cargos del
  * mes, para presupuestar compras de inventario o de activo fijo):
  * - venta, turno y devolucion: el costo de ventas (la salida del inventario y su reverso al devolver);
+ * - despacho y traslado: mercadería propia que cambia de cuenta (por facturar) o de lugar;
  * - movimiento_stock: mermas, ajustes y conteos, que no son compras;
  * - diferencia_cambio y ajuste_ifrs: ajustes de valorización, no compras;
  * - cierre_anual y apertura_anual: el cierre y la apertura del ejercicio.
  * Tampoco cuentan los asientos de tipo apertura (saldos iniciales), cierre ni reversa, ni los asientos reversados (una
  * compra anulada deja de ser real en su mes).
  */
-export const ORIGENES_EXCLUIDOS_ACTIVO = ['venta', 'turno', 'devolucion', 'movimiento_stock', 'diferencia_cambio', 'ajuste_ifrs', 'cierre_anual', 'apertura_anual'];
+export const ORIGENES_EXCLUIDOS_ACTIVO = ['venta', 'turno', 'devolucion', 'despacho', 'traslado', 'movimiento_stock', 'diferencia_cambio', 'ajuste_ifrs', 'cierre_anual', 'apertura_anual'];
 
 const aCelda = (f: { cuenta_id: string; centro_costo_id: string | null; mes: number | string; monto: number | string }): Celda => ({
   cuentaId: f.cuenta_id, centroCostoId: f.centro_costo_id, mes: Number(f.mes), monto: Number(f.monto),

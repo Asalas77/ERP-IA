@@ -9,6 +9,7 @@ import { SelectorProducto } from '../../componentes/SelectorProducto';
 import { aPesos, esPesos, formatearMoneda, leerDecimalMoneda, MONEDAS_RESPALDO, type CodigoMoneda } from '../../formato';
 import type { Sucursal } from '../../tipos';
 import type { ImportacionDetalle } from '../importaciones/tipos';
+import { aEntradas, errorLotes, LotesDeLinea, type LoteEscrito } from '../inventario/EditorLotes';
 import { CampoTipoCambio } from '../monedas/comun';
 import { SelectorClasificacion, useClasesActivo } from './SelectorClasificacion';
 import { SelectorProveedor } from './SelectorProveedor';
@@ -22,8 +23,9 @@ interface Linea {
   cantidad: string;
   costoUnitario: string;
   exento: boolean;
+  lotes: LoteEscrito[];
 }
-const lineaVacia = (): Linea => ({ descripcion: '', producto: null, categoriaGastoId: '', claseActivoId: '', cantidad: '1', costoUnitario: '', exento: false });
+const lineaVacia = (): Linea => ({ descripcion: '', producto: null, categoriaGastoId: '', claseActivoId: '', cantidad: '1', costoUnitario: '', exento: false, lotes: [] });
 
 /** Tasa de retención de honorarios por año (la API calcula la definitiva). */
 const RETENCION: Record<number, number> = { 2024: 13.75, 2025: 14.5, 2026: 15.25, 2027: 16, 2028: 17 };
@@ -88,8 +90,12 @@ export default function NuevaCompra() {
     if (p?.categoriaGastoId) setLineas(lineas.map((l) => (l.producto || l.categoriaGastoId || l.claseActivoId ? l : { ...l, categoriaGastoId: p.categoriaGastoId! })));
   };
 
+  // Lo de una importación entra al costearla: sus lotes se indican ahí. Una nota de crédito no trae mercadería.
+  const conLotes = !importacionId && tipo !== 'nota_credito';
+
   const enviar = async (e: FormEvent) => {
     e.preventDefault();
+    if (conLotes && lineas.some((l) => l.lotes.length > 0 && errorLotes(l.lotes, Number(l.cantidad)))) return setError('Corrige los lotes marcados');
     if (!proveedor) return setError('Elige el proveedor');
     if (enOrigen && !(tipoCambio > 0)) return setError('Indica el tipo de cambio');
     setError('');
@@ -104,6 +110,7 @@ export default function NuevaCompra() {
           descripcion: l.descripcion.trim() || l.producto?.nombre || 'Sin descripción', productoId: l.producto?.id ?? null,
           categoriaGastoId: l.producto ? null : l.categoriaGastoId || null, claseActivoId: l.producto ? null : l.claseActivoId || null, cantidad: Number(l.cantidad),
           costoUnitario: enOrigen ? leerDecimalMoneda(l.costoUnitario) : Number(l.costoUnitario), exento: enOrigen ? true : l.exento,
+          ...(conLotes && l.producto && l.lotes.length ? { lotes: aEntradas(l.lotes) } : {}),
         })),
       });
       await qc.invalidateQueries({ queryKey: ['compras'] });
@@ -177,7 +184,7 @@ export default function NuevaCompra() {
             <div key={i} className="linea-compra">
               <Campo etiqueta="Descripción" valor={l.descripcion} alCambiar={(descripcion) => cambiar(i, { descripcion })} maxLength={200} placeholder={l.producto?.nombre ?? ''} />
               <div>
-                <SelectorProducto etiqueta="Producto (si es mercadería)" valor={l.producto} alCambiar={(producto) => cambiar(i, { producto, categoriaGastoId: '', claseActivoId: '' })} tipos={['simple', 'pesable']} />
+                <SelectorProducto etiqueta="Producto (si es mercadería)" valor={l.producto} alCambiar={(producto) => cambiar(i, { producto, categoriaGastoId: '', claseActivoId: '', lotes: [] })} tipos={['simple', 'pesable']} />
                 {!l.producto && (
                   <SelectorClasificacion
                     valor={{ categoriaGastoId: l.categoriaGastoId, claseActivoId: l.claseActivoId }}
@@ -199,6 +206,9 @@ export default function NuevaCompra() {
               )}
               {conIva && (
                 <label className="casilla"><input type="checkbox" checked={l.exento} onChange={(e) => cambiar(i, { exento: e.target.checked })} /> <span>Exento</span></label>
+              )}
+              {conLotes && l.producto && (
+                <LotesDeLinea productoId={l.producto.id} lotes={l.lotes} alCambiar={(lotes) => cambiar(i, { lotes })} total={Number(l.cantidad) || 0} de={l.producto.nombre ?? 'la línea'} />
               )}
               {lineas.length > 1 && <button type="button" className="boton fantasma chico" onClick={() => setLineas(lineas.filter((_, j) => j !== i))}>Quitar</button>}
             </div>

@@ -1,0 +1,122 @@
+/* Listas de precios, precios por cantidad y promociones (M1). */
+
+.pos-tabla .pos-gondola {
+  display: block;
+}
+
+.pos-motivo,
+.pos-ahorro {
+  color: var(--exito);
+  font-weight: 600;
+}
+
+.pos-ahorro {
+  text-align: right;
+}
+
+.pos-precios-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+/* Promoción: el formulario y, al lado, lo que va a pasar. */
+.precios-promocion {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
+  align-items: start;
+  gap: 16px;
+}
+
+.precios-columna {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+}
+
+.precios-simulacion {
+  position: sticky;
+  top: 16px;
+  min-width: 0;
+}
+
+.precios-casillas {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+  max-height: 260px;
+  padding: 4px;
+  overflow-y: auto;
+}
+
+.precios-dias {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+
+.precios-elegidos,
+.precios-previa {
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+/* Lista de precios. */
+.precios-ajustes {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.precios-ajuste {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  max-width: 480px;
+}
+
+.precios-filtros {
+  display: flex;
+}
+
+.precios-filtros select {
+  width: auto;
+  max-width: 100%;
+}
+
+.precios-cambiada {
+  background: var(--aviso-suave);
+}
+
+.precios-pie {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+}
+
+.precios-tramo {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.5fr auto;
+  align-items: end;
+  gap: 10px;
+}
+
+@media (max-width: 900px) {
+  .precios-promocion {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .precios-simulacion {
+    position: static;
+  }
+
+  .precios-tramo {
+    grid-template-columns: 1fr 1fr;
+  }
+}

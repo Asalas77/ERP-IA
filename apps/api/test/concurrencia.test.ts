@@ -60,7 +60,7 @@ describe('bloqueo de productos en orden', () => {
     const [a, b, c] = ['00000000-0000-4000-8000-00000000000a', '00000000-0000-4000-8000-00000000000b', '00000000-0000-4000-8000-00000000000c'];
     await bloquearProductos(q, [c, a, b, a]);
     expect(llamadas).toHaveLength(1);
-    expect(llamadas[0].sql).toMatch(/ORDER BY id FOR UPDATE/);
+    expect(llamadas[0].sql).toMatch(/ORDER BY id FOR NO KEY UPDATE/);
     expect(llamadas[0].sql).toMatch(/pack_de/);
     expect(llamadas[0].params).toEqual([[a, b, c]]);
     await bloquearProductos(q, []);
@@ -119,7 +119,7 @@ describe('bloqueos en ventas, devoluciones, turnos y períodos (con la API)', ()
 
     const turno = sentencias.findIndex((s) => /FROM turnos_caja t/.test(s));
     expect(sentencias[turno]).toMatch(/FOR SHARE OF t/);
-    const bloqueo = sentencias.findIndex((s) => /id = ANY\(\$1::uuid\[\]\).*ORDER BY id FOR UPDATE/s.test(s));
+    const bloqueo = sentencias.findIndex((s) => /id = ANY\(\$1::uuid\[\]\).*ORDER BY id FOR NO KEY UPDATE/s.test(s));
     const primerMovimiento = sentencias.findIndex((s) => /INSERT INTO movimientos_stock/.test(s));
     expect(bloqueo).toBeGreaterThan(turno);
     expect(bloqueo).toBeLessThan(primerMovimiento);
@@ -135,7 +135,7 @@ describe('bloqueos en ventas, devoluciones, turnos y períodos (con la API)', ()
     });
     expect(r.estado, JSON.stringify(r.cuerpo)).toBe(201);
     expect(sentencias.find((s) => /FROM turnos_caja/.test(s))).toMatch(/FOR SHARE/);
-    const bloqueo = sentencias.findIndex((s) => /id = ANY\(\$1::uuid\[\]\).*ORDER BY id FOR UPDATE/s.test(s));
+    const bloqueo = sentencias.findIndex((s) => /id = ANY\(\$1::uuid\[\]\).*ORDER BY id FOR NO KEY UPDATE/s.test(s));
     expect(bloqueo).toBeGreaterThanOrEqual(0);
     expect(bloqueo).toBeLessThan(sentencias.findIndex((s) => /INSERT INTO movimientos_stock/.test(s)));
   });

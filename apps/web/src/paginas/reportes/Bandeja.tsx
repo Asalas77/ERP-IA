@@ -2,13 +2,14 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { formatearPesos } from '@erpia/dominio';
-import { api, mensajeError } from '../../api';
+import { mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
 import { nombreRubro, plural, rutVisible } from '../../formato';
 import type { Rubro } from '../../tipos';
 import { nombrePeriodo } from '../contabilidad/tipos';
-import { ORDEN_GRAVEDAD, TEXTO_GRAVEDAD, type EmpresaBandeja, type Gravedad, type PendienteBandeja, type BandejaContador } from './tipos';
+import { consultaBandeja } from './consultas';
+import { ORDEN_GRAVEDAD, TEXTO_GRAVEDAD, type EmpresaBandeja, type Gravedad, type PendienteBandeja } from './tipos';
 
 /** 'AAAA-MM' -> 'Noviembre 2026'. */
 const periodoVisible = (p: string | null | undefined) => {
@@ -18,13 +19,6 @@ const periodoVisible = (p: string | null | undefined) => {
 };
 
 const ESTADOS_F29: Record<string, string> = { borrador: 'En borrador', presentada: 'Presentada, sin pagar', pagada: 'Pagada' };
-
-/** Opciones de la bandeja: compartida con el menú para decidir si se muestra el ítem. */
-export const consultaBandeja = {
-  queryKey: ['reportes', 'bandeja-contador'],
-  queryFn: async () => (await api.get<BandejaContador>('/reportes/bandeja-contador')).data,
-  staleTime: 5 * 60_000,
-};
 
 /**
  * Bandeja del contador: los pendientes de todas las empresas donde el usuario ve la contabilidad, ordenadas por la

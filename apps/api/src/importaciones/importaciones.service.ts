@@ -11,6 +11,7 @@ import { rutProveedor } from '../compras/proveedores';
 import { contabilizar } from '../contabilidad/automaticos';
 import { Determinacion, exigirPeriodoAbierto, prorratear } from '../contabilidad/motor';
 import { asegurarPlan } from '../contabilidad/plan';
+import { LotesEntradaSchema, validarLotesDeLineas } from '../stock/lotes';
 import { bloquearProductos, registrarMovimiento } from '../stock/movimientos';
 import { cuentaOBanco } from '../tesoreria/cuentas';
 import { calcularDin, CriterioProrrateo, CRITERIOS, LineaAProrratear, prorratearImportacion } from './prorrateo';
@@ -57,6 +58,8 @@ export const CambiosImportacionSchema = z.object({
     .array(z.object({ compraId: z.string().uuid(), linea: z.number().int().positive(), peso: z.number().min(0).max(1e9).nullable() }))
     .max(1000)
     .optional(),
+  /** Lotes que llegaron en esas líneas (hito M2), en unidades del producto: entran al stock al costear. */
+  lotes: z.array(z.object({ compraId: z.string().uuid(), linea: z.number().int().positive(), lotes: LotesEntradaSchema })).max(1000).optional(),
 });
 
 export const ListarImportacionesSchema = z.object({
@@ -189,6 +192,17 @@ export class ImportacionesService {
         );
         if (!l) throw new BadRequestException(`La línea ${p.linea} no es de un documento de esta importación`);
       }
+      const conLotes = [];
+      for (const x of d.lotes ?? []) {
+        const [l] = await q<{ producto_id: string | null; cantidad: string; factor: string }>(
+          `UPDATE compra_lineas l SET lotes = $3::jsonb FROM compras c
+            WHERE l.compra_id = $1 AND l.linea = $2 AND c.id = l.compra_id AND c.importacion_id = $4 RETURNING l.producto_id, l.cantidad, l.factor`,
+          [x.compraId, x.linea, JSON.stringify(x.lotes), id],
+        );
+        if (!l) throw new BadRequestException(`La línea ${x.linea} no es de un documento de esta importación`);
+        conLotes.push({ productoId: l.producto_id, unidades: Number(l.cantidad) * Number(l.factor), lotes: x.lotes });
+      }
+      await validarLotesDeLineas(q, conLotes);
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'importacion', entidadId: id, accion: 'editar', cambios: d, ip: s.ip });
       return this.detalleEn(q, s.tenantId, id);
     });
@@ -263,6 +277,7 @@ export class ImportacionesService {
         await registrarMovimiento(q, {
           tenantId: s.tenantId, productoId: l.productoId, sucursalId: im.sucursal_id, tipo: 'ingreso', cantidad: l.cantidad,
           costoUnitario: l.costoTotal / l.cantidad, motivo: `Importación N° ${im.numero}`, usuarioId: s.usuarioId, origen: { tipo: 'importacion', id },
+          lotes: l.lotes,
         });
       }
       await q(`UPDATE importaciones SET estado = 'costeada', costeada_en = $2, costo_total = $3 WHERE id = $1`, [id, fecha, d.resumen.total]);
@@ -352,7 +367,8 @@ export class ImportacionesService {
     );
     const lineas = filas.length
       ? await q<Record<string, any>>(
-          `SELECT l.*, pr.nombre AS producto, pr.sku, pr.unidad, pr.costo_promedio FROM compra_lineas l LEFT JOIN productos pr ON pr.id = l.producto_id
+          `SELECT l.*, pr.nombre AS producto, pr.sku, pr.unidad, pr.costo_promedio, pr.pack_cantidad, COALESCE(pb.control_lotes, pr.control_lotes) AS control_lotes
+             FROM compra_lineas l LEFT JOIN productos pr ON pr.id = l.producto_id LEFT JOIN productos pb ON pb.id = pr.pack_de
             WHERE l.compra_id = ANY($1::uuid[]) ORDER BY l.compra_id, l.linea`,
           [filas.map((f) => f.id)],
         )
@@ -428,7 +444,9 @@ export class ImportacionesService {
         compraId: l.compra_id as string,
         linea: Number(l.linea),
         productoId: l.producto_id as string,
-        producto: { nombre: l.producto as string, sku: l.sku as string, unidad: l.unidad as string },
+        producto: { nombre: l.producto as string, sku: l.sku as string, unidad: l.unidad as string, controlLotes: l.control_lotes as boolean, packCantidad: num(l.pack_cantidad) },
+        // Si al producto se le quitó el control de lotes, los que se habían anotado no cuentan.
+        lotes: (l.control_lotes ? l.lotes : []) as { codigo: string; vencimiento: string | null; cantidad: number }[],
         cantidad: aProrratear[i].cantidad,
         peso: aProrratear[i].peso,
         valorOrigen: aProrratear[i].valorOrigen,

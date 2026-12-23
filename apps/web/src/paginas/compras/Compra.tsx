@@ -6,7 +6,9 @@ import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { SelectorProducto } from '../../componentes/SelectorProducto';
+import { useConfirmar } from '../../componentes/Confirmar';
 import { esPesos, fechaDia, formatearMoneda, textoTipoCambio } from '../../formato';
+import { aEntradas, aEscritos, errorLotes, LotesDeLinea, type LoteEscrito } from '../inventario/EditorLotes';
 import Modal from '../pos/Modal';
 import { SelectorClasificacion, useClasesActivo } from './SelectorClasificacion';
 import { ESTADOS_COMPRA, identificacionProveedor, MEDIOS_PAGO, nombreCompra, type CategoriaGasto, type CompraDetalle, type LineaCompra, type Orden } from './tipos';
@@ -22,6 +24,9 @@ interface Borrador {
   costoUnitario: number;
   exento: boolean;
   total: number;
+  /** Unidades de cada pack, si el producto es un pack: sus lotes van en unidades del producto base. */
+  porPack: number;
+  lotes: LoteEscrito[];
 }
 
 const aBorrador = (l: LineaCompra): Borrador => ({
@@ -35,6 +40,8 @@ const aBorrador = (l: LineaCompra): Borrador => ({
   costoUnitario: l.costoUnitario,
   exento: l.exento,
   total: l.total,
+  porPack: l.producto?.packCantidad ?? 1,
+  lotes: l.producto?.controlLotes ? aEscritos(l.lotes) : [],
 });
 
 /** Un documento de proveedor: clasificar sus líneas, cruzarlo con la orden de compra y aceptarlo o reclamarlo. */
@@ -42,6 +49,7 @@ export default function Compra() {
   const { id } = useParams();
   const { puede } = useAuth();
   const qc = useQueryClient();
+  const { confirmar } = useConfirmar();
   const consulta = useQuery({ queryKey: ['compra', id], queryFn: async () => (await api.get<CompraDetalle>(`/compras/${id}`)).data });
   const c = consulta.data;
   const categorias = useQuery({ queryKey: ['categorias-gasto'], queryFn: async () => (await api.get<CategoriaGasto[]>('/categorias-gasto')).data });
@@ -77,6 +85,11 @@ export default function Compra() {
   const enOrigen = !esPesos(c.moneda);
   const sinClasificar = lineas.filter((l) => !l.producto && !l.categoriaGastoId && !l.claseActivoId).length;
 
+  // Lo de una importación entra al costearla: sus lotes se indican ahí. Una nota de crédito no trae mercadería.
+  const conLotes = ingresaStock && !c.importacion && c.tipo !== 'nota_credito';
+  const unidadesDe = (l: Borrador) => Math.round(l.cantidad * l.factor * l.porPack * 1000) / 1000;
+  const lotesMalos = conLotes && lineas.some((l) => l.producto && l.lotes.length > 0 && errorLotes(l.lotes, unidadesDe(l)));
+
   const cambiarLinea = (i: number, p: Partial<Borrador>) => {
     setLineas(lineas.map((l, j) => (j === i ? { ...l, ...p } : l)));
     setCambiado(true);
@@ -107,7 +120,7 @@ export default function Compra() {
       lineas: lineas.map((l) => ({
         descripcion: l.descripcion, productoId: l.producto?.id ?? null, categoriaGastoId: l.producto ? null : l.categoriaGastoId || null,
         claseActivoId: l.producto ? null : l.claseActivoId || null,
-        cantidad: l.cantidad, factor: l.factor, costoUnitario: l.costoUnitario, exento: l.exento,
+        cantidad: l.cantidad, factor: l.factor, costoUnitario: l.costoUnitario, exento: l.exento, ...(l.producto ? { lotes: aEntradas(l.lotes) } : {}),
       })),
       ordenCompraId: ordenId || null,
       ingresaStock,
@@ -117,8 +130,9 @@ export default function Compra() {
       if (cambiado) await guardar();
       await api.post(`/compras/${c.id}/aceptar`, {});
     });
-  const anular = () => {
-    if (!window.confirm(`¿Anular ${nombreCompra(c.tipo, c.folio)}? Si ingresó mercadería, se descuenta del stock.`)) return;
+  const anular = async () => {
+    const seguir = await confirmar({ titulo: `¿Anular ${nombreCompra(c.tipo, c.folio)}?`, detalle: 'Si ingresó mercadería, se descuenta del stock.', accion: 'Anular documento', peligro: true });
+    if (!seguir) return;
     void ejecutar(() => api.post(`/compras/${c.id}/anular`));
   };
 
@@ -144,10 +158,10 @@ export default function Compra() {
             <button className="boton peligro" onClick={() => setDialogo('reclamar')} disabled={ocupado}>Reclamar</button>
           )}
           {editable && cambiado && (
-            <button className="boton secundario" onClick={() => ejecutar(guardar)} disabled={ocupado}>Guardar</button>
+            <button className="boton secundario" onClick={() => ejecutar(guardar)} disabled={ocupado || lotesMalos}>Guardar</button>
           )}
           {editable && (
-            <button className="boton primario" onClick={aceptar} disabled={ocupado || sinClasificar > 0} title={sinClasificar ? 'Clasifica todas las líneas primero' : undefined}>
+            <button className="boton primario" onClick={aceptar} disabled={ocupado || sinClasificar > 0 || lotesMalos} title={sinClasificar ? 'Clasifica todas las líneas primero' : lotesMalos ? 'Corrige los lotes primero' : undefined}>
               Aceptar documento
             </button>
           )}
@@ -204,7 +218,7 @@ export default function Compra() {
                 <td className="celda-clasificar">
                   {editable ? (
                     <>
-                      <SelectorProducto etiqueta="Producto" valor={l.producto} alCambiar={(p) => cambiarLinea(i, { producto: p, categoriaGastoId: '', claseActivoId: '' })} tipos={['simple', 'pesable']} />
+                      <SelectorProducto etiqueta="Producto" valor={l.producto} alCambiar={(p) => cambiarLinea(i, { producto: p, categoriaGastoId: '', claseActivoId: '', porPack: 1, lotes: [] })} tipos={['simple', 'pesable']} />
                       {!l.producto && (
                         <SelectorClasificacion
                           valor={{ categoriaGastoId: l.categoriaGastoId, claseActivoId: l.claseActivoId }}
@@ -220,9 +234,15 @@ export default function Compra() {
                           <input type="number" min={0.001} step="any" className="corto" value={l.factor} onChange={(e) => cambiarLinea(i, { factor: Number(e.target.value) || 1 })} />
                         </label>
                       )}
+                      {l.producto && conLotes && (
+                        <LotesDeLinea productoId={l.producto.id} lotes={l.lotes} alCambiar={(lotes) => cambiarLinea(i, { lotes })} total={unidadesDe(l)} de={l.producto.nombre ?? l.descripcion} />
+                      )}
                     </>
                   ) : c.lineas[i]?.producto ? (
-                    <span>{c.lineas[i].producto!.nombre}{l.factor !== 1 ? <span className="tenue chico"> · ×{l.factor}</span> : null}</span>
+                    <span>
+                      {c.lineas[i].producto!.nombre}{l.factor !== 1 ? <span className="tenue chico"> · ×{l.factor}</span> : null}
+                      {c.lineas[i].lotes?.map((x) => <span key={x.codigo} className="tenue chico linea-dialogo">Lote {x.codigo}{x.vencimiento ? `, vence ${fechaDia(x.vencimiento)}` : ''}: {x.cantidad.toLocaleString('es-CL')}</span>)}
+                    </span>
                   ) : c.lineas[i]?.claseActivoId ? (
                     <span className="tenue">
                       Activo fijo: {c.lineas[i].claseActivo ?? clases.data?.find((x) => x.id === c.lineas[i].claseActivoId)?.nombre ?? 'clase sin nombre'}

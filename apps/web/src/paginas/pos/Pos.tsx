@@ -2,23 +2,24 @@ import { FormEvent, type KeyboardEvent as EventoTeclado, useCallback, useEffect,
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AxiosError } from 'axios';
 import { Link } from 'react-router-dom';
-import { calcularTotales, formatearPesos, leerEtiquetaBalanza, parsearCantidad, unidadAdmiteDecimales } from '@erpia/dominio';
+import { formatearPesos, leerEtiquetaBalanza, parsearCantidad, unidadAdmiteDecimales } from '@erpia/dominio';
 import { abrirPdf, api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
-import { fechaDia, nombreDocumento, cantidad as textoCantidad } from '../../formato';
+import { fechaDia, nombreDocumento, plural, cantidad as textoCantidad } from '../../formato';
 import type { Categoria, Cliente, Cotizacion, GrupoModificadores, Producto, Sucursal } from '../../tipos';
 import { AbrirTurno, CerrarTurno, MovimientoCaja } from './Caja';
-import { useCatalogoPos } from './catalogo';
+import { useCatalogoPos, usePreciosPos } from './catalogo';
 import Cobro, { type CreditoCliente } from './Cobro';
 import Comprobante from './Comprobante';
 import { abrirCotizacion, BuscarCotizacion, GuardarCotizacion } from './Cotizaciones';
 import Devolucion from './Devolucion';
 import ElegirModificadores from './ElegirModificadores';
+import { leerBorrador, leerEspera } from './espera';
 import ImpresionComandas from './ImpresionComandas';
 import Modal from './Modal';
+import { cotizacionEnVenta, precioEnLista, preciarCarrito } from './precios';
 import SelectorCliente from './SelectorCliente';
-import { precioLinea } from './tipos';
-import type { EstadoCaja, LineaCarrito, OpcionElegida, PagoCarrito, VentaEnEspera, VentaRegistrada } from './tipos';
+import type { ClienteVenta, CotizacionEnVenta, EstadoCaja, LineaCarrito, OpcionElegida, PagoCarrito, VentaEnEspera, VentaRegistrada } from './tipos';
 
 const CLAVE_CAJA = 'erpia.caja';
 const redondear3 = (n: number) => Math.round(n * 1000) / 1000;
@@ -128,6 +129,7 @@ type Dialogo = null | 'cobro' | 'cantidad' | 'descuento' | 'espera' | 'movimient
 
 function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alCambiarCaja(): void; alRefrescar(): void }) {
   const { yo, puede } = useAuth();
+  const qc = useQueryClient();
   const modo = estado.caja.modoPos;
   const esMeson = modo === 'meson';
   const esRestaurante = modo === 'restaurante';
@@ -141,24 +143,30 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
   const claveEspera = `erpia.espera.${estado.caja.id}`;
   const buscador = useRef<HTMLInputElement>(null);
 
-  const [lineas, setLineas] = useState<LineaCarrito[]>([]);
-  const [seleccion, setSeleccion] = useState(-1);
+  // La venta en curso sobrevive a una recarga del navegador o a un corte de luz, por caja y persona.
+  const claveBorrador = `erpia.carrito.${estado.caja.id}.${yo?.usuario.id}`;
+  const [borrador] = useState(() => leerBorrador(claveBorrador));
+
+  const [lineas, setLineas] = useState<LineaCarrito[]>(borrador?.lineas ?? []);
+  const [seleccion, setSeleccion] = useState((borrador?.lineas.length ?? 0) - 1);
   const [texto, setTexto] = useState('');
   const [aviso, setAviso] = useState('');
   const [dialogo, setDialogo] = useState<Dialogo>(null);
   const [pendiente, setPendiente] = useState<Pendiente | null>(null);
   const [edadVerificada, setEdadVerificada] = useState(false);
   const [categoria, setCategoria] = useState('');
-  const [tipoDocumento, setTipoDocumento] = useState<'boleta' | 'factura'>('boleta');
-  const [cliente, setCliente] = useState<Cliente | null>(null);
+  const [tipoDocumento, setTipoDocumento] = useState<'boleta' | 'factura'>(borrador?.tipoDocumento ?? 'boleta');
+  const [cliente, setCliente] = useState<ClienteVenta | null>(borrador?.cliente ?? null);
   // El id de la venta se genera una vez: si el envío falla y se reintenta, la API no la duplica.
-  const [ventaId, setVentaId] = useState(() => crypto.randomUUID());
+  const [ventaId, setVentaId] = useState(() => borrador?.id ?? crypto.randomUUID());
   const [enviando, setEnviando] = useState(false);
   const [errorCobro, setErrorCobro] = useState('');
+  // El total que se ve en el cobro. No cambia solo con el diálogo abierto: si los precios cambiaron, lo avisa la API.
+  const [totalACobrar, setTotalACobrar] = useState(0);
   const [ultima, setUltima] = useState<VentaRegistrada | null>(null);
-  const [enEspera, setEnEspera] = useState<VentaEnEspera[]>(() => JSON.parse(localStorage.getItem(claveEspera) ?? '[]'));
+  const [enEspera, setEnEspera] = useState<VentaEnEspera[]>(() => leerEspera(localStorage.getItem(claveEspera)));
   // Mesón: cotización que se está vendiendo (sus precios se respetan) y la recién guardada.
-  const [cotizacion, setCotizacion] = useState<{ id: string; numero: number } | null>(null);
+  const [cotizacion, setCotizacion] = useState<CotizacionEnVenta | null>(borrador?.cotizacion ?? null);
   const [cotizada, setCotizada] = useState<Cotizacion | null>(null);
   const [imprimirComandas, setImprimirComandas] = useState(false);
   // Venta a crédito rechazada por límite o bloqueo: se guarda el intento para reenviarlo autorizado.
@@ -172,14 +180,17 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
   });
 
   const turno = estado.turno!;
-  const totales = useMemo(
-    () =>
-      calcularTotales(
-        lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: precioLinea(l), descuentoPorcentaje: l.descuentoPorcentaje, exento: l.producto.exento })),
-        tipoDocumento,
-      ),
-    [lineas, tipoDocumento],
+  const precios = usePreciosPos(estado.caja.sucursal.id, cliente?.id ?? null);
+  const datosPrecios = useMemo(
+    () => ({
+      contexto: precios.contexto, productos: catalogo.porId, cotizacion, documento: tipoDocumento,
+      extras: new Map((grupos.data ?? []).flatMap((g) => g.opciones.map((o) => [o.id, o.precioExtra] as const))),
+    }),
+    [precios.contexto, catalogo.porId, cotizacion, tipoDocumento, grupos.data],
   );
+  const carrito = useMemo(() => preciarCarrito(lineas, datosPrecios), [lineas, datosPrecios]);
+  const { totales } = carrito;
+  const puedeCobrar = lineas.length > 0 && precios.listos;
   // Resultados del buscador: se busca el término sin el prefijo de cantidad ("3*leche" busca "leche").
   const busqueda = separarCantidad(texto);
   const resultados = busqueda.termino.length >= 2 ? catalogo.buscar(busqueda.termino) : [];
@@ -215,7 +226,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     setLineas((actuales) => {
       // Las líneas con modificadores o nota no se juntan: cada una va así a la cocina.
       const juntable = !extra.modificadores?.length && !extra.nota && !unidadAdmiteDecimales(producto.unidad);
-      const i = !juntable ? -1 : actuales.findIndex((l) => l.producto.id === producto.id && l.descuentoPorcentaje === 0 && !l.modificadores?.length && !l.nota && l.precioCotizado === undefined);
+      const i = !juntable ? -1 : actuales.findIndex((l) => l.producto.id === producto.id && l.descuentoPorcentaje === 0 && !l.modificadores?.length && !l.nota);
       if (i >= 0) {
         const copia = [...actuales];
         copia[i] = { ...copia[i], cantidad: copia[i].cantidad + cantidad };
@@ -321,24 +332,33 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     setSeleccion((s) => Math.min(s, lineas.length - 2));
   };
 
+  /** La venta del carrito tal como se guarda en espera: con su cliente, documento y cotización. */
+  const ventaActual = (): VentaEnEspera => ({
+    id: ventaId, creada: new Date().toISOString(), lineas, total: totales.total, tipoDocumento, cotizacion,
+    cliente: cliente && { id: cliente.id, razonSocial: cliente.razonSocial },
+  });
+
   const dejarEnEspera = () => {
     if (!lineas.length) return;
-    const nuevas = [...enEspera, { id: crypto.randomUUID(), creada: new Date().toISOString(), lineas }];
+    const nuevas = [...enEspera, ventaActual()];
     setEnEspera(nuevas);
     localStorage.setItem(claveEspera, JSON.stringify(nuevas));
-    setLineas([]);
-    setSeleccion(-1);
-    setEdadVerificada(false);
+    limpiarCarrito();
+    setVentaId(crypto.randomUUID());
     avisar('Venta dejada en espera (F9 para recuperarla)');
   };
 
   const recuperar = (v: VentaEnEspera) => {
     let nuevas = enEspera.filter((x) => x.id !== v.id);
-    if (lineas.length) nuevas = [...nuevas, { id: crypto.randomUUID(), creada: new Date().toISOString(), lineas }];
+    if (lineas.length) nuevas = [...nuevas, ventaActual()];
     setEnEspera(nuevas);
     localStorage.setItem(claveEspera, JSON.stringify(nuevas));
+    setVentaId(v.id);
     setLineas(v.lineas);
     setSeleccion(v.lineas.length - 1);
+    setCliente(v.cliente);
+    setTipoDocumento(v.tipoDocumento);
+    setCotizacion(v.cotizacion);
     setDialogo(null);
     enfocar();
   };
@@ -350,13 +370,13 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     for (const l of c.lineas) {
       const producto = catalogo.porId.get(l.productoId);
       if (!producto) faltan.push(l.descripcion);
-      else nuevas.push({ uid: crypto.randomUUID(), producto, cantidad: l.cantidad, descuentoPorcentaje: l.descuentoPorcentaje, precioCotizado: l.precioUnitario });
+      else nuevas.push({ uid: crypto.randomUUID(), producto, cantidad: l.cantidad, descuentoPorcentaje: l.descuentoPorcentaje });
     }
     setLineas(nuevas);
     setSeleccion(nuevas.length - 1);
-    setCotizacion({ id: c.id, numero: c.numero });
+    setCotizacion(cotizacionEnVenta(c));
     setTipoDocumento(c.tipoDocumento);
-    setCliente(c.cliente ? { ...c.cliente, facturable: !!(c.cliente.giro && c.cliente.direccion && c.cliente.comuna) } : null);
+    setCliente(c.cliente);
     setDialogo(null);
     avisar(faltan.length ? `Cotización N° ${c.numero} cargada sin: ${faltan.join(', ')} (inactivos)` : `Cotización N° ${c.numero} cargada con sus precios`);
     enfocar();
@@ -378,6 +398,13 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     setCotizacion(null);
   };
 
+  const abrirCobro = () => {
+    if (!puedeCobrar) return;
+    setErrorCobro('');
+    setTotalACobrar(totales.total);
+    setDialogo('cobro');
+  };
+
   const confirmarVenta = async (pagos: PagoCarrito[], propina: number, aCredito = false, autorizar = false) => {
     setEnviando(true);
     setErrorCobro('');
@@ -389,6 +416,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         lineas: cuerpoLineas(),
         pagos,
         tipoDocumento,
+        totalMostrado: totalACobrar,
         ...(propina ? { propina } : {}),
         ...(cliente ? { clienteId: cliente.id } : {}),
         ...(cotizacion ? { cotizacionId: cotizacion.id } : {}),
@@ -400,12 +428,45 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
       setDialogo('exito');
       alRefrescar();
     } catch (err) {
-      if (aCredito && (err as AxiosError).response?.status === 409) setRechazoCredito({ pagos, propina });
+      const respuesta = (err as AxiosError<{ codigo?: string; total: number }>).response;
+      if (respuesta?.data?.codigo === 'total_cambio') {
+        // No se registró: se muestra el total nuevo y quien vende decide si cobra de nuevo.
+        const { total } = respuesta.data;
+        setTotalACobrar(total);
+        setErrorCobro(`Los precios cambiaron: el total ahora es ${formatearPesos(total)} (antes ${formatearPesos(totalACobrar)}). Todavía no se registra la venta: avísale al cliente y confirma de nuevo.`);
+        for (const clave of [['precios', 'vigentes'], ['pos-catalogo'], ['modificadores']]) qc.invalidateQueries({ queryKey: clave });
+        return;
+      }
+      if (aCredito && respuesta?.status === 409) setRechazoCredito({ pagos, propina });
       setErrorCobro(mensajeError(err, 'No pudimos registrar la venta. Revisa la conexión e inténtalo de nuevo: no se cobrará dos veces.'));
     } finally {
       setEnviando(false);
     }
   };
+
+  useEffect(() => {
+    if (lineas.length) localStorage.setItem(claveBorrador, JSON.stringify(ventaActual()));
+    else localStorage.removeItem(claveBorrador);
+  }, [claveBorrador, lineas, cliente, tipoDocumento, cotizacion, ventaId]);
+
+  // Al volver: si el cobro alcanzó a registrarse y solo se perdió la respuesta, no se ofrece cobrarla otra vez.
+  useEffect(() => {
+    if (!borrador) return;
+    let vigente = true;
+    avisar('Recuperamos la venta que estaba en curso');
+    api.get(`/ventas/${borrador.id}`).then(
+      () => {
+        if (!vigente) return;
+        limpiarCarrito();
+        setVentaId(crypto.randomUUID());
+        avisar('La venta que estaba en curso ya quedó registrada');
+      },
+      () => undefined,
+    );
+    return () => {
+      vigente = false;
+    };
+  }, [borrador]);
 
   // Atajos de teclado del POS (solo con el carrito en pantalla, sin diálogos abiertos).
   useEffect(() => {
@@ -417,9 +478,9 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         F6: () => seleccion >= 0 && puede('descuentos.aplicar') && setDialogo('descuento'),
         F8: dejarEnEspera,
         F9: () => enEspera.length && setDialogo('espera'),
-        F7: () => esMeson && lineas.length > 0 && !cotizacion && setDialogo('cotizar'),
+        F7: () => esMeson && puedeCobrar && !cotizacion && setDialogo('cotizar'),
         F10: () => (tipoDocumento === 'factura' ? (setTipoDocumento('boleta'), !esMeson && setCliente(null)) : setDialogo('cliente')),
-        F12: () => lineas.length && (setErrorCobro(''), setDialogo('cobro')),
+        F12: abrirCobro,
         Delete: () => seleccion >= 0 && quitar(seleccion),
         ArrowUp: () => setSeleccion((s) => Math.max(s - 1, 0)),
         ArrowDown: () => setSeleccion((s) => Math.min(s + 1, lineas.length - 1)),
@@ -492,7 +553,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
                         {p.nombre} <span className="tenue chico">{p.sku}</span>
                         {esMeson && <span className="chico tenue"> · {p.stock === null ? 'servicio' : `stock ${textoCantidad(p.stock, p.unidad)}`}{p.ubicacion ? ` · ${p.ubicacion}` : ''}</span>}
                       </span>
-                      <strong>{formatearPesos(p.precio)}</strong>
+                      <strong>{formatearPesos(precioEnLista(p, precios.contexto))}</strong>
                     </button>
                   </li>
                 ))}
@@ -501,6 +562,12 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
           </form>
           {aviso && <div className="aviso aviso-info pos-aviso" role="status">{aviso}</div>}
           {catalogo.error && <div className="aviso aviso-error">No pudimos cargar el catálogo: {mensajeError(catalogo.error)}</div>}
+          {precios.error && (
+            <div className="aviso aviso-error pos-precios-error" role="alert">
+              <span>No pudimos cargar los precios{cliente ? ` de ${cliente.razonSocial}` : ''}: {mensajeError(precios.error)}. Sin ellos no se puede cobrar.</span>
+              <button className="boton secundario chico" onClick={() => precios.reintentar()}>Reintentar</button>
+            </div>
+          )}
 
           <div className="pos-carrito">
             {lineas.length === 0 ? (
@@ -515,23 +582,33 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
                   <tr><th>Producto</th><th className="numero">Cantidad</th><th className="numero">Precio</th><th className="numero">Total</th><th /></tr>
                 </thead>
                 <tbody>
-                  {lineas.map((l, i) => (
-                    <tr key={l.uid} className={i === seleccion ? 'seleccionada' : ''} onClick={() => setSeleccion(i)}>
-                      <td>
-                        {l.producto.nombre}
-                        {l.descuentoPorcentaje > 0 && <span className="insignia exito">-{l.descuentoPorcentaje} %</span>}
-                        {l.modificadores?.length ? <div className="chico tenue">{l.modificadores.map((o) => o.nombre).join(' · ')}</div> : null}
-                        {l.nota && <div className="chico tenue">» {l.nota}</div>}
-                        {esMeson && l.producto.ubicacion && <div className="chico tenue">{l.producto.ubicacion}</div>}
-                      </td>
-                      <td className="numero">{textoCantidad(l.cantidad, l.producto.unidad)}</td>
-                      <td className="numero">{formatearPesos(precioLinea(l))}</td>
-                      <td className="numero"><strong>{formatearPesos(totales.lineas[i]?.total ?? 0)}</strong></td>
-                      <td className="numero">
-                        <button className="boton fantasma chico" aria-label={`Quitar ${l.producto.nombre}`} onClick={(e) => { e.stopPropagation(); quitar(i); }}>×</button>
-                      </td>
-                    </tr>
-                  ))}
+                  {lineas.map((l, i) => {
+                    const p = carrito.lineas[i];
+                    return (
+                      <tr key={l.uid} className={i === seleccion ? 'seleccionada' : ''} onClick={() => setSeleccion(i)}>
+                        <td>
+                          {l.producto.nombre}
+                          {p.descuentoPorcentaje > 0 && <span className="insignia exito">-{p.descuentoPorcentaje} %</span>}
+                          {(p.motivo || p.ahorro > 0) && (
+                            <div className="chico pos-motivo">{[p.motivo, p.ahorro > 0 && `ahorra ${formatearPesos(p.ahorro)}`].filter(Boolean).join(' · ')}</div>
+                          )}
+                          {l.descuentoPorcentaje > 0 && p.promocion && p.descuentoPorcentaje === 0 && <div className="chico tenue">Rebaja más que el {l.descuentoPorcentaje} % manual</div>}
+                          {l.modificadores?.length ? <div className="chico tenue">{l.modificadores.map((o) => o.nombre).join(' · ')}</div> : null}
+                          {l.nota && <div className="chico tenue">» {l.nota}</div>}
+                          {esMeson && l.producto.ubicacion && <div className="chico tenue">{l.producto.ubicacion}</div>}
+                        </td>
+                        <td className="numero">{textoCantidad(l.cantidad, l.producto.unidad)}</td>
+                        <td className="numero">{formatearPesos(p.precioUnitario)}</td>
+                        <td className="numero">
+                          {p.ahorro > 0 && <s className="chico tenue pos-gondola" title="Precio de góndola">{formatearPesos(p.gondola)}</s>}
+                          <strong>{formatearPesos(p.total)}</strong>
+                        </td>
+                        <td className="numero">
+                          <button className="boton fantasma chico" aria-label={`Quitar ${l.producto.nombre}`} onClick={(e) => { e.stopPropagation(); quitar(i); }}>×</button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             )}
@@ -569,15 +646,16 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
                 <button className="boton fantasma chico" onClick={limpiarCarrito}>Descartar</button>
               </div>
             )}
-            {totales.descuento > 0 && <div className="fila"><span>Descuentos</span><span>-{formatearPesos(totales.descuento)}</span></div>}
             <div className="fila tenue"><span>Neto</span><span>{formatearPesos(totales.neto)}</span></div>
             <div className="fila tenue"><span>IVA</span><span>{formatearPesos(totales.iva)}</span></div>
             <div className="pos-total"><span>Total</span><strong>{formatearPesos(totales.total)}</strong></div>
-            <button className="boton primario pos-cobrar" disabled={!lineas.length} onClick={() => { setErrorCobro(''); setDialogo('cobro'); }}>
+            {carrito.ahorro > 0 && <div className="pos-ahorro">Ahorras {formatearPesos(carrito.ahorro)}</div>}
+            {!precios.listos && !precios.error && <div className="chico tenue" role="status">{cliente ? `Cargando los precios de ${cliente.razonSocial}…` : 'Cargando precios…'}</div>}
+            <button className="boton primario pos-cobrar" disabled={!puedeCobrar} onClick={abrirCobro}>
               Cobrar <span className="tecla">F12</span>
             </button>
             {esMeson && (
-              <button className="boton secundario" disabled={!lineas.length || !!cotizacion} onClick={() => setDialogo('cotizar')}>
+              <button className="boton secundario" disabled={!puedeCobrar || !!cotizacion} onClick={() => setDialogo('cotizar')}>
                 Guardar como cotización <span className="tenue">F7</span>
               </button>
             )}
@@ -593,7 +671,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
               <button key={p.id} className="pos-producto" onClick={() => agregar(p)}>
                 <span>{p.nombre}</span>
                 {esMeson && p.stock !== null && <span className={`chico ${p.stock <= 0 ? 'texto-peligro' : 'tenue'}`}>Stock {textoCantidad(p.stock, p.unidad)}</span>}
-                <strong>{formatearPesos(p.precio)}{p.tipo === 'pesable' ? `/${p.unidad.toLowerCase()}` : ''}</strong>
+                <strong>{formatearPesos(precioEnLista(p, precios.contexto))}{p.tipo === 'pesable' ? `/${p.unidad.toLowerCase()}` : ''}</strong>
               </button>
             ))}
             {!catalogo.cargando && catalogo.productos.length === 0 && <p className="tenue chico">No hay productos activos. Cárgalos en Inventario.</p>}
@@ -629,6 +707,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
       {pendiente?.paso === 'modificadores' && (
         <ElegirModificadores
           producto={pendiente.producto}
+          precio={precioEnLista(pendiente.producto, precios.contexto)}
           grupos={grupos.data ?? []}
           cantidad={pendiente.cantidad}
           alAceptar={(r) => { const p = pendiente; setPendiente(null); meter(p.producto, r.cantidad, { modificadores: r.opciones, nota: r.nota }); enfocar(); }}
@@ -647,7 +726,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
                 meter(catalogo.porId.get(p.producto.envaseId!)!, Math.ceil(p.cantidad));
                 enfocar();
               }}>
-                No, cobrar envase ({formatearPesos(catalogo.porId.get(pendiente.producto.envaseId!)!.precio)})
+                No, cobrar envase ({formatearPesos(precioEnLista(catalogo.porId.get(pendiente.producto.envaseId!)!, precios.contexto))})
               </button>
               <button className="boton primario" onClick={() => { const p = pendiente; setPendiente(null); meter(p.producto, p.cantidad); enfocar(); }}>Sí, trae envase</button>
             </div>
@@ -668,7 +747,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         <DialogoNumero
           titulo={`Descuento en ${lineaSeleccionada.producto.nombre} (%)`}
           inicial={String(lineaSeleccionada.descuentoPorcentaje)}
-          ayuda={`Tu tope es ${estado.configuracion.topeDescuento} %${puede('descuentos.sobre_tope') ? ', pero puedes superarlo' : ''}.`}
+          ayuda={`Tu tope es ${estado.configuracion.topeDescuento} %${puede('descuentos.sobre_tope') ? ', pero puedes superarlo' : ''}. No se suma a una promoción: queda lo que más rebaje.`}
           validar={(n) =>
             n < 0 || n > 100 ? 'Entre 0 y 100' : n > estado.configuracion.topeDescuento && !puede('descuentos.sobre_tope') ? `Supera el tope de ${estado.configuracion.topeDescuento} %: pídelo a un encargado` : ''
           }
@@ -682,8 +761,8 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
             {enEspera.map((v) => (
               <li key={v.id}>
                 <span>
-                  {new Date(v.creada).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })} · {v.lineas.length} productos ·{' '}
-                  {formatearPesos(calcularTotales(v.lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: precioLinea(l), descuentoPorcentaje: l.descuentoPorcentaje }))).total)}
+                  {new Date(v.creada).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })} · {v.cliente ? `${v.cliente.razonSocial} · ` : ''}{plural(v.lineas.length, 'producto')} ·{' '}
+                  {formatearPesos(v.total)}
                 </span>
                 <button className="boton primario chico" onClick={() => recuperar(v)}>Recuperar</button>
               </li>
@@ -693,8 +772,8 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
       )}
       {dialogo === 'cobro' && (
         <Cobro
-          total={totales.total}
-          propinaSugerida={esRestaurante ? Math.round(totales.total / 10) : undefined}
+          total={totalACobrar}
+          propinaSugerida={esRestaurante ? Math.round(totalACobrar / 10) : undefined}
           enviando={enviando}
           error={errorCobro}
           credito={ofertaCredito}
@@ -742,7 +821,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
                   Imprimir comandas
                 </button>
               )}
-              <button className="boton primario" onClick={() => { setDialogo(null); enfocar(); }}>Nueva venta</button>
+              <button className="boton primario" autoFocus onClick={() => { setDialogo(null); enfocar(); }}>Nueva venta</button>
             </div>
           </div>
           {imprimirComandas ? (
@@ -770,6 +849,8 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
       )}
       {dialogo === 'cotizar' && (
         <GuardarCotizacion
+          total={preciarCarrito(lineas, datosPrecios, 'unitario').totales.total}
+          totalVenta={totales.total}
           cuerpo={{ cajaId: estado.caja.id, tipoDocumento, lineas: cuerpoLineas().map(({ productoId, cantidad, descuentoPorcentaje }) => ({ productoId, cantidad, descuentoPorcentaje })), ...(cliente ? { clienteId: cliente.id } : {}) }}
           alCerrar={() => { setDialogo(null); enfocar(); }}
           alGuardar={(c) => { setCotizada(c); limpiarCarrito(); setDialogo('cotizada'); }}

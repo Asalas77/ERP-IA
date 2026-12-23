@@ -1,13 +1,14 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { calcularTotales, redondearEfectivo, unidadAdmiteDecimales } from '@erpia/dominio';
+import { calcularTotales, descuentoDevuelto, redondearEfectivo, unidadAdmiteDecimales } from '@erpia/dominio';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { contabilizar } from '../contabilidad/automaticos';
 import { FacturacionService } from '../facturacion/facturacion.service';
-import { devolverInsumos, productosDeDevolucion } from '../produccion/consumo-venta';
+import { devolverInsumos, productosDeDevolucion, salidaDeLinea } from '../produccion/consumo-venta';
 import { bloquearProductos, registrarMovimiento } from '../stock/movimientos';
+import { lineaGuardada } from './lineas-guardadas';
 import { VentasService } from './ventas.service';
 
 export const DevolucionSchema = z.object({
@@ -63,7 +64,8 @@ export class DevolucionesService {
         const disponible = Number(v.cantidad) - yaDevuelto(l.linea);
         if (l.cantidad > disponible + 1e-9) throw new BadRequestException(`De ${v.descripcion} se pueden devolver como máximo ${disponible}`);
         if (!unidadAdmiteDecimales(v.unidad) && !Number.isInteger(l.cantidad)) throw new BadRequestException(`${v.descripcion} se devuelve por unidades`);
-        return { ...l, venta: v };
+        // De una promoción se devuelve lo que de verdad se pagó: la parte del descuento que toca a estas unidades.
+        return { ...l, venta: v, salida: salidaDeLinea(v as Parameters<typeof salidaDeLinea>[0]), descuentoPromocion: descuentoDevuelto(Number(v.descuento_promocion), Number(v.cantidad), yaDevuelto(l.linea), l.cantidad) };
       });
       if (new Set(lineas.map((l) => l.linea)).size !== lineas.length) throw new BadRequestException('Hay líneas repetidas');
 
@@ -78,7 +80,9 @@ export class DevolucionesService {
 
       const modo = original ? 'factura' : venta.tipo_documento;
       const totales = calcularTotales(
-        lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: Number(l.venta.precio_unitario), descuentoPorcentaje: Number(l.venta.descuento_porcentaje), exento: l.venta.exento })),
+        lineas.map((l) => lineaGuardada({
+          cantidad: l.cantidad, precio_unitario: l.venta.precio_unitario, descuento_porcentaje: l.venta.descuento_porcentaje, descuento_promocion: l.descuentoPromocion, exento: l.venta.exento,
+        })),
         modo,
       );
       const todoDeUnaVez = !previas.length && vendidas.every((v) => lineas.some((l) => l.linea === Number(v.linea) && Math.abs(l.cantidad - Number(v.cantidad)) < 1e-9));
@@ -110,24 +114,24 @@ export class DevolucionesService {
       );
       if (d.reingresaStock) {
         // Todos los productos que reingresan (y los insumos de sus recetas), bloqueados juntos en orden de id.
-        const conStock = lineas.filter((l) => l.venta.tipo !== 'servicio').map((l) => ({ linea: l.linea, productoId: l.venta.producto_id as string }));
-        await bloquearProductos(q, await productosDeDevolucion(q, ventaId, conStock));
+        const conStock = lineas.filter((l) => l.venta.tipo !== 'servicio').map((l) => ({ salida: l.salida, productoId: l.venta.producto_id as string }));
+        await bloquearProductos(q, await productosDeDevolucion(q, conStock));
       }
       for (const [i, l] of lineas.entries()) {
-        await q(`INSERT INTO devolucion_lineas (tenant_id, devolucion_id, linea, cantidad, total) VALUES ($1,$2,$3,$4,$5)`, [
-          s.tenantId, d.id, l.linea, l.cantidad, modo === 'factura' ? totales.lineas[i].neto : totales.lineas[i].total,
+        await q(`INSERT INTO devolucion_lineas (tenant_id, devolucion_id, linea, cantidad, total, descuento_promocion) VALUES ($1,$2,$3,$4,$5,$6)`, [
+          s.tenantId, d.id, l.linea, l.cantidad, modo === 'factura' ? totales.lineas[i].neto : totales.lineas[i].total, l.descuentoPromocion,
         ]);
         if (d.reingresaStock && l.venta.tipo !== 'servicio') {
           // Hito C8.2: un plato con receta reingresa los insumos que descontó, con el costo de la venta.
           const conReceta = await devolverInsumos(
             q,
-            { tenantId: s.tenantId, sucursalId: venta.sucursal_id, ventaId, devolucionId: d.id, motivo: `Devolución venta ${venta.numero}`, usuarioId: s.usuarioId },
-            { linea: l.linea, cantidadVendida: Number(l.venta.cantidad), cantidadDevuelta: l.cantidad },
+            { tenantId: s.tenantId, sucursalId: venta.sucursal_id, devolucionId: d.id, motivo: `Devolución venta ${venta.numero}`, usuarioId: s.usuarioId },
+            { linea: l.linea, salida: l.salida, cantidadVendida: Number(l.venta.cantidad), cantidadDevuelta: l.cantidad },
           );
           if (!conReceta) {
             await registrarMovimiento(q, {
               tenantId: s.tenantId, productoId: l.venta.producto_id, sucursalId: venta.sucursal_id, tipo: 'devolucion', cantidad: l.cantidad,
-              motivo: `Devolución venta ${venta.numero}`, usuarioId: s.usuarioId, origen: { tipo: 'devolucion', id: d.id },
+              motivo: `Devolución venta ${venta.numero}`, usuarioId: s.usuarioId, origen: { tipo: 'devolucion', id: d.id }, devuelveDe: l.salida.origen,
             });
           }
         }

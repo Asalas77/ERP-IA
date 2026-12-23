@@ -13,7 +13,8 @@ import { diasEntre, fechaIso, hoyEnChile, sumarDias } from '../comun/fechas';
 import { ApiSiiCliente, ErrorApiSii } from '../facturacion/api-sii.cliente';
 import { FacturacionService } from '../facturacion/facturacion.service';
 import { tienePermiso } from '../permisos/catalogo';
-import { bloquearProductos, registrarMovimiento } from '../stock/movimientos';
+import { LotesEntradaSchema, lotesPorRevertir, validarLotesDeLineas } from '../stock/lotes';
+import { bloquearProductos, LoteMovimiento, registrarMovimiento } from '../stock/movimientos';
 import { TrabajosService } from '../trabajos/trabajos.service';
 import { TrabajosWorker } from '../trabajos/trabajos.worker';
 import { leerDetalleDte, LineaDte } from './dte-xml';
@@ -60,6 +61,8 @@ const LineaCompraSchema = z
     /** Neto en facturas y notas; con IVA incluido en boletas; bruto en honorarios. En la moneda del documento. */
     costoUnitario: z.number().min(0).max(1e10),
     exento: z.boolean().default(false),
+    /** Lotes de la mercadería (hito M2), en unidades del producto. Lo que no se indique entra sin lote. */
+    lotes: LotesEntradaSchema.optional(),
   })
   .refine((l) => [l.productoId, l.categoriaGastoId, l.claseActivoId].filter(Boolean).length <= 1, { message: 'Una línea es mercadería, gasto o activo fijo: solo una' });
 
@@ -309,10 +312,11 @@ export class ComprasService {
     );
     if (!c) throw new NotFoundException('El documento no existe');
     const lineas = await q(
-      `SELECT l.*, pr.nombre AS producto, pr.sku, pr.unidad, cg.nombre AS categoria, ca.nombre AS clase_activo,
+      `SELECT l.*, pr.nombre AS producto, pr.sku, pr.unidad, pr.pack_cantidad, COALESCE(pb.control_lotes, pr.control_lotes) AS control_lotes,
+              cg.nombre AS categoria, ca.nombre AS clase_activo,
               (SELECT a.id FROM activos a WHERE a.compra_id = l.compra_id AND a.linea = l.linea) AS activo_id
-         FROM compra_lineas l LEFT JOIN productos pr ON pr.id = l.producto_id LEFT JOIN categorias_gasto cg ON cg.id = l.categoria_gasto_id
-              LEFT JOIN clases_activo ca ON ca.id = l.clase_activo_id
+         FROM compra_lineas l LEFT JOIN productos pr ON pr.id = l.producto_id LEFT JOIN productos pb ON pb.id = pr.pack_de
+              LEFT JOIN categorias_gasto cg ON cg.id = l.categoria_gasto_id LEFT JOIN clases_activo ca ON ca.id = l.clase_activo_id
         WHERE l.compra_id = $1 ORDER BY l.linea`,
       [id],
     );
@@ -329,7 +333,11 @@ export class ComprasService {
       proveedor: aProveedor(proveedor),
       lineas: lineas.map((l) => ({
         linea: Number(l.linea), descripcion: l.descripcion as string, codigo: l.codigo as string | null,
-        productoId: l.producto_id as string | null, producto: l.producto ? { nombre: l.producto as string, sku: l.sku as string, unidad: l.unidad as string } : null,
+        productoId: l.producto_id as string | null,
+        producto: l.producto
+          ? { nombre: l.producto as string, sku: l.sku as string, unidad: l.unidad as string, controlLotes: l.control_lotes as boolean, packCantidad: l.pack_cantidad === null ? null : Number(l.pack_cantidad) }
+          : null,
+        lotes: l.lotes as { codigo: string; vencimiento: string | null; cantidad: number }[],
         categoriaGastoId: l.categoria_gasto_id as string | null, categoria: l.categoria as string | null,
         claseActivoId: l.clase_activo_id as string | null, claseActivo: l.clase_activo_id ? { id: l.clase_activo_id as string, nombre: l.clase_activo as string } : null,
         activoId: (l.activo_id ?? null) as string | null,
@@ -434,7 +442,8 @@ export class ComprasService {
     });
   }
 
-  private async validarLineas(q: Q, lineas: { productoId?: string | null; categoriaGastoId?: string | null; claseActivoId?: string | null }[]) {
+  private async validarLineas(q: Q, lineas: z.infer<typeof LineaCompraSchema>[]) {
+    await validarLotesDeLineas(q, lineas.map((l) => ({ ...l, unidades: l.cantidad * l.factor })));
     const productos = [...new Set(lineas.map((l) => l.productoId).filter((v): v is string => !!v))];
     if (productos.length) {
       const filas = await q<{ id: string; tipo: string; nombre: string }>(`SELECT id, tipo, nombre FROM productos WHERE id = ANY($1::uuid[])`, [productos]);
@@ -460,19 +469,22 @@ export class ComprasService {
     q: Q,
     tenantId: string,
     compraId: string,
-    lineas: { descripcion: string; productoId?: string | null; categoriaGastoId?: string | null; claseActivoId?: string | null; cantidad: number; factor: number; costoUnitario: number; exento: boolean; codigo?: string | null }[],
+    lineas: {
+      descripcion: string; productoId?: string | null; categoriaGastoId?: string | null; claseActivoId?: string | null; cantidad: number; factor: number; costoUnitario: number;
+      exento: boolean; codigo?: string | null; lotes?: LoteMovimiento[];
+    }[],
     totales: number[],
     origen: { costos: number[]; lineas: number[] } | null = null,
   ) {
     await q(`DELETE FROM compra_lineas WHERE compra_id = $1`, [compraId]);
     await q(
       `INSERT INTO compra_lineas (tenant_id, compra_id, linea, descripcion, codigo, producto_id, categoria_gasto_id, clase_activo_id, cantidad, factor, costo_unitario, total, exento,
-                                  costo_unitario_origen, total_origen)
+                                  costo_unitario_origen, total_origen, lotes)
        SELECT $1, $2, x.linea, x.descripcion, x.codigo, x.producto_id, x.categoria_gasto_id, x.clase_activo_id, x.cantidad, x.factor, x.costo, x.total, x.exento,
-              x.costo_origen, x.total_origen
+              x.costo_origen, x.total_origen, x.lotes
          FROM jsonb_to_recordset($3::jsonb)
            AS x(linea int, descripcion text, codigo text, producto_id uuid, categoria_gasto_id uuid, clase_activo_id uuid, cantidad numeric, factor numeric, costo numeric, total bigint, exento boolean,
-                costo_origen numeric, total_origen numeric)`,
+                costo_origen numeric, total_origen numeric, lotes jsonb)`,
       [
         tenantId,
         compraId,
@@ -480,7 +492,7 @@ export class ComprasService {
           lineas.map((l, i) => ({
             linea: i + 1, descripcion: l.descripcion, codigo: l.codigo ?? null, producto_id: l.productoId ?? null, categoria_gasto_id: l.categoriaGastoId ?? null,
             clase_activo_id: l.claseActivoId ?? null, cantidad: l.cantidad, factor: l.factor, costo: l.costoUnitario, total: totales[i], exento: l.exento,
-            costo_origen: origen ? origen.costos[i] : null, total_origen: origen ? origen.lineas[i] : null,
+            costo_origen: origen ? origen.costos[i] : null, total_origen: origen ? origen.lineas[i] : null, lotes: l.lotes ?? [],
           })),
         ),
       ],
@@ -614,6 +626,8 @@ export class ComprasService {
     if (lineas.some((l) => !l.producto_id && !l.categoria_gasto_id && !l.clase_activo_id)) {
       throw new BadRequestException('Clasifica todas las líneas como producto, gasto o activo fijo antes de aceptar');
     }
+    // Antes de avisar al SII: entre que se guardó y ahora, otro ingreso pudo crear uno de estos lotes con otra fecha.
+    await validarLotesDeLineas(q, (await lineasDeMercaderia(q, id)).map((l) => ({ productoId: l.producto_id, unidades: Number(l.cantidad) * Number(l.factor), lotes: l.lotes })));
     if (c.tipo === 'nota_credito' && !c.referencia_id) {
       // Una nota de crédito sin factura asociada queda como saldo a favor con el proveedor; se permite.
     }
@@ -676,8 +690,8 @@ export class ComprasService {
       // Sus activos fijos se borran si aún no tienen depreciación ni baja.
       if (c.estado === 'aceptada') await quitarActivosDeCompra(q, id);
       if (c.estado === 'aceptada') {
-        const movimientos = await q<{ producto_id: string; sucursal_id: string; cantidad: string }>(
-          `SELECT producto_id, sucursal_id, cantidad FROM movimientos_stock WHERE origen_tipo = 'compra' AND origen_id = $1`,
+        const movimientos = await q<{ id: string; producto_id: string; sucursal_id: string; cantidad: string }>(
+          `SELECT id, producto_id, sucursal_id, cantidad FROM movimientos_stock WHERE origen_tipo = 'compra' AND origen_id = $1`,
           [id],
         );
         // Productos bloqueados en orden de id antes de mover el stock: evita deadlocks con otras operaciones simultáneas.
@@ -686,6 +700,8 @@ export class ComprasService {
           await registrarMovimiento(q, {
             tenantId: s.tenantId, productoId: m.producto_id, sucursalId: m.sucursal_id, tipo: 'ajuste', cantidad: -Number(m.cantidad),
             motivo: `Anulación de ${etiquetaTipo(c.tipo).toLowerCase()}${c.folio ? ` N° ${c.folio}` : ''}`, usuarioId: s.usuarioId, origen: { tipo: 'compra', id },
+            // La cantidad ya se validó al entrar; de un lote puede quedar una fracción si lo consumió una receta.
+            lotes: await lotesPorRevertir(q, m.id), fraccionable: true,
           });
         }
       }
@@ -835,6 +851,15 @@ export class ComprasService {
   }
 }
 
+/** Líneas de mercadería de un documento. Si al producto se le quitó el control de lotes, los que se habían anotado no cuentan. */
+const lineasDeMercaderia = (q: Q, compraId: string) =>
+  q<{ producto_id: string; cantidad: string; factor: string; total: string; lotes: LoteMovimiento[] }>(
+    `SELECT l.producto_id, l.cantidad, l.factor, l.total, CASE WHEN COALESCE(b.control_lotes, p.control_lotes) THEN l.lotes ELSE '[]'::jsonb END AS lotes
+       FROM compra_lineas l JOIN productos p ON p.id = l.producto_id LEFT JOIN productos b ON b.id = p.pack_de
+      WHERE l.compra_id = $1 ORDER BY l.linea`,
+    [compraId],
+  );
+
 /**
  * Ingresa al stock la mercadería de un documento aceptado. Una compra vinculada a una importación (hito C7.2) no mueve
  * stock: su mercadería entra al costear la importación.
@@ -849,10 +874,7 @@ export async function ingresarStockCompra(q: Q, s: Sesion, c: Record<string, any
       return 0;
     }
   }
-  const lineas = await q<{ producto_id: string; cantidad: string; factor: string; total: string }>(
-    `SELECT producto_id, cantidad, factor, total FROM compra_lineas WHERE compra_id = $1 AND producto_id IS NOT NULL ORDER BY linea`,
-    [c.id],
-  );
+  const lineas = await lineasDeMercaderia(q, c.id);
   // Productos bloqueados en orden de id antes de mover el stock: evita deadlocks con otras operaciones simultáneas.
   await bloquearProductos(q, lineas.map((l) => l.producto_id));
   for (const l of lineas) {
@@ -860,7 +882,7 @@ export async function ingresarStockCompra(q: Q, s: Sesion, c: Record<string, any
     await registrarMovimiento(q, {
       tenantId: s.tenantId, productoId: l.producto_id, sucursalId: c.sucursal_id, tipo: 'ingreso', cantidad: Math.round(cantidad * 1000) / 1000,
       costoUnitario: Number(l.total) / cantidad, motivo: `${etiquetaTipo(c.tipo)}${c.folio ? ` N° ${c.folio}` : ''}`, usuarioId: s.usuarioId,
-      origen: { tipo: 'compra', id: c.id },
+      origen: { tipo: 'compra', id: c.id }, lotes: l.lotes,
     });
     if (c.orden_compra_id) {
       await q(`UPDATE orden_compra_lineas SET recibida = recibida + $3 WHERE orden_compra_id = $1 AND producto_id = $2`, [c.orden_compra_id, l.producto_id, cantidad]);

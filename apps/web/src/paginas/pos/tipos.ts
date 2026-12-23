@@ -1,5 +1,5 @@
 import type { MedioPago } from '@erpia/dominio';
-import type { Producto } from '../../tipos';
+import type { Cliente, Producto } from '../../tipos';
 
 export interface OpcionElegida {
   id: string;
@@ -15,12 +15,17 @@ export interface LineaCarrito {
   /** Restaurante: opciones elegidas y nota para la cocina. */
   modificadores?: OpcionElegida[];
   nota?: string;
-  /** Mesón: precio ofrecido en la cotización que se está vendiendo. */
-  precioCotizado?: number;
 }
 
-/** Precio unitario de una línea: el cotizado, o el del producto más sus extras. */
-export const precioLinea = (l: LineaCarrito) => l.precioCotizado ?? l.producto.precio + (l.modificadores ?? []).reduce((t, o) => t + o.precioExtra, 0);
+/** Lo que el POS usa del cliente de la venta. El crédito se vuelve a pedir al cobrar. */
+export type ClienteVenta = Pick<Cliente, 'id' | 'razonSocial' | 'limiteCredito' | 'diasCredito' | 'bloqueado' | 'deuda'>;
+
+/** Mesón: la cotización que se está vendiendo y lo que ofreció por cada producto, que se respeta. */
+export interface CotizacionEnVenta {
+  id: string;
+  numero: number;
+  precios: Record<string, { precio: number; promocion: string | null }>;
+}
 
 export interface PagoCarrito {
   medio: MedioPago;
@@ -29,9 +34,15 @@ export interface PagoCarrito {
 }
 
 export interface VentaEnEspera {
+  /** El id con que se registrará: si un envío sin respuesta sí llegó, la API no la duplica. */
   id: string;
   creada: string;
   lineas: LineaCarrito[];
+  /** Solo para reconocerla en la lista: al recuperarla se calcula con los precios del momento. */
+  total: number;
+  cliente: Pick<ClienteVenta, 'id' | 'razonSocial'> | null;
+  tipoDocumento: 'boleta' | 'factura';
+  cotizacion: CotizacionEnVenta | null;
 }
 
 export interface EstadoCaja {
@@ -57,7 +68,10 @@ export interface VentaRegistrada {
   caja: string;
   sucursal: string;
   vendedor: string;
-  lineas: { descripcion: string; cantidad: number; precioUnitario: number; descuento: number; total: number; nota: string | null }[];
+  lineas: {
+    descripcion: string; cantidad: number; precioUnitario: number; descuento: number; total: number; nota: string | null;
+    promocion: { id: string; nombre: string } | null;
+  }[];
   totales: { descuento: number; neto: number; exento: number; iva: number; total: number };
   redondeo: number;
   propina: number;

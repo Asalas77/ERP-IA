@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { api, erroresDeCampos, mensajeError } from '../../api';
 import { Aviso, Campo } from '../../componentes/Campos';
+import { useConfirmar } from '../../componentes/Confirmar';
 import { IconoMas } from '../../componentes/Iconos';
 import type { Sucursal } from '../../tipos';
 import { useCentrosCosto } from './comun';
@@ -131,6 +132,7 @@ function FormCentro({ centro, sucursales, alCancelar, alGuardar }: { centro?: Ce
 
 function Dimensiones() {
   const qc = useQueryClient();
+  const { preguntar } = useConfirmar();
   const dimensiones = useQuery({ queryKey: ['contabilidad', 'dimensiones'], queryFn: async () => (await api.get<Dimension[]>('/contabilidad/dimensiones')).data });
   const [nombre, setNombre] = useState('');
   const [error, setError] = useState('');
@@ -167,8 +169,8 @@ function Dimensiones() {
             <div className="acciones-fila">
               <button
                 className="boton fantasma chico"
-                onClick={() => {
-                  const nuevo = window.prompt('Nuevo nombre de la dimensión', d.nombre)?.trim();
+                onClick={async () => {
+                  const nuevo = await preguntar({ titulo: 'Cambiar el nombre de la dimensión', etiqueta: 'Nombre', valor: d.nombre, accion: 'Guardar' });
                   if (nuevo && nuevo !== d.nombre) void ejecutar(() => api.patch(`/contabilidad/dimensiones/${d.id}`, { nombre: nuevo }));
                 }}
                 aria-label={`Renombrar ${d.nombre}`}

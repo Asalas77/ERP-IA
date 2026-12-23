@@ -1,7 +1,11 @@
-import { useMemo } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useEffect, useMemo, useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import type { ContextoPrecios } from '@erpia/dominio';
 import { api } from '../../api';
 import type { Producto } from '../../tipos';
+import { desfaseReloj, momentoCorregido } from './precios';
+
+const CINCO_MINUTOS = 5 * 60_000;
 
 const quitarTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -21,7 +25,8 @@ export function useCatalogoPos(sucursalId: string) {
       }
       return todos;
     },
-    staleTime: 5 * 60_000,
+    staleTime: CINCO_MINUTOS,
+    refetchInterval: CINCO_MINUTOS,
   });
 
   const indice = useMemo(() => {
@@ -51,5 +56,40 @@ export function useCatalogoPos(sucursalId: string) {
     return resultado;
   };
 
-  return { productos: consulta.data ?? [], cargando: consulta.isLoading, error: consulta.error, ...indice, buscar };
+  // Si falla una recarga se sigue vendiendo con lo que ya estaba en memoria: el servidor revisa el total al cobrar.
+  return { productos: consulta.data ?? [], cargando: consulta.isLoading, error: consulta.data ? null : consulta.error, ...indice, buscar };
+}
+
+/**
+ * Lista de precios, precios por cantidad y promociones que corren en la sucursal para el cliente elegido, con la hora del
+ * servidor. La hora se revisa cada 30 segundos: una promoción puede empezar o terminar con la venta a medio armar.
+ */
+export function usePreciosPos(sucursalId: string, clienteId: string | null) {
+  const consulta = useQuery({
+    queryKey: ['precios', 'vigentes', sucursalId, clienteId],
+    queryFn: async () => {
+      const { data } = await api.get<{ contexto: ContextoPrecios; ahora: string }>('/precios/vigentes', { params: { sucursalId, ...(clienteId ? { clienteId } : {}) } });
+      return { contexto: data.contexto, desfase: desfaseReloj(data.ahora, Date.now()) };
+    },
+    staleTime: CINCO_MINUTOS,
+    refetchInterval: CINCO_MINUTOS,
+    placeholderData: keepPreviousData,
+  });
+  const [reloj, setReloj] = useState(Date.now);
+  useEffect(() => {
+    const cada = setInterval(() => setReloj(Date.now()), 30_000);
+    return () => clearInterval(cada);
+  }, []);
+
+  const { data, dataUpdatedAt } = consulta;
+  // Al llegar precios nuevos se usa la hora en que llegaron, sin esperar los 30 segundos.
+  const { fecha, hora } = momentoCorregido(data?.desfase ?? 0, Math.max(reloj, dataUpdatedAt));
+  const contexto = useMemo(() => data && { ...data.contexto, momento: { fecha, hora } }, [data, fecha, hora]);
+  return {
+    contexto,
+    /** Los precios son los de este cliente. Mientras cargan se ven los del anterior, y con esos no se cobra. */
+    listos: !!data && !consulta.isPlaceholderData,
+    error: data ? null : consulta.error,
+    reintentar: consulta.refetch,
+  };
 }

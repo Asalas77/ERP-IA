@@ -139,7 +139,9 @@ export interface LineaCompra {
   descripcion: string;
   codigo: string | null;
   productoId: string | null;
-  producto: { nombre: string; sku: string; unidad: string } | null;
+  producto: { nombre: string; sku: string; unidad: string; controlLotes?: boolean; packCantidad?: number | null } | null;
+  /** Con qué lotes entra, en unidades del producto (M2). */
+  lotes?: { codigo: string; vencimiento: string | null; cantidad: number }[];
   categoriaGastoId: string | null;
   categoria: string | null;
   /** Línea de activo fijo: la clase (hito C5.1). Producto, gasto o activo: una de las tres. */
@@ -207,7 +209,7 @@ export interface OrdenDetalle extends Orden {
   presupuesto?: PresupuestoOrden | null;
   /** Quién aprobó el exceso, cuándo y por qué. */
   excesoAprobado?: { por: string; en: string; motivo: string } | null;
-  lineas: { linea: number; productoId: string; descripcion: string; sku: string; unidad: string; cantidad: number; costoUnitario: number; recibida: number }[];
+  lineas: { linea: number; productoId: string; descripcion: string; sku: string; unidad: string; cantidad: number; costoUnitario: number; recibida: number; controlLotes?: boolean; packCantidad?: number | null }[];
   recepciones: { id: string; numero: number; recibidaEn: string; documento: string | null; recibidaPor: string }[];
   documentos: DocumentoCorto[];
 }

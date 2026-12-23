@@ -265,4 +265,107 @@ describe.skipIf(!conPostgres)('concurrencia real en PostgreSQL', () => {
     const sigue = await ctx.http('POST', '/auth/refrescar', { cuerpo: { refreshToken: s1.cuerpo.refreshToken } });
     expect(sigue.estado).toBe(401);
   });
+
+  describe('bodega y venta a empresas', () => {
+    let otraId: string;
+    let clienteId: string;
+    const estados = (rs: { estado: number }[]) => rs.map((r) => r.estado).sort();
+    const post = (ruta: string, cuerpo: unknown = {}) => ctx.http('POST', ruta, { token: t, cuerpo });
+    const bien = <R extends { estado: number; cuerpo: any }>(r: R) => {
+      expect(r.estado, JSON.stringify(r.cuerpo)).toBeLessThan(300);
+      return r.cuerpo;
+    };
+
+    beforeAll(async () => {
+      // La sesión original se revocó en (d), pero su token de acceso sigue vigente.
+      otraId = bien(await post('/sucursales', { nombre: 'Sucursal Dos', direccion: 'Calle Dos 2', comuna: 'Maipú' })).id;
+      clienteId = bien(await post('/clientes', { rut: '77.777.777-7', razonSocial: 'Constructora', giro: 'Obras', direccion: 'Calle 1', comuna: 'Maipú', limiteCredito: 10_000_000, diasCredito: 30 })).id;
+      for (const productoId of productos) bien(await post('/stock/movimientos', { productoId, sucursalId: otraId, tipo: 'ingreso', cantidad: 500, costoUnitario: 500 }));
+    });
+
+    const trasladar = (origenId: string, destinoId: string, ids: string[]) =>
+      post('/inventario/traslados', { origenId, destinoId, enviar: true, lineas: ids.map((productoId) => ({ productoId, cantidad: 2 })) });
+    const pedido = async (cantidad: number) => {
+      const p = bien(await post('/pedidos', { id: randomUUID(), sucursalId, clienteId, condicion: 'credito', lineas: productos.slice(0, 2).map((productoId) => ({ productoId, cantidad })) }));
+      return bien(await post(`/pedidos/${p.id}/confirmar`));
+    };
+    const despachar = (pedidoId: string, cantidad: number) =>
+      post(`/pedidos/${pedidoId}/despachar`, { id: randomUUID(), lineas: [1, 2].map((linea) => ({ linea, cantidad })), destino: { direccion: 'Calle 1', comuna: 'Maipú' } });
+    const guiaDe = async (pedidoId: string) => bien(await despachar(pedidoId, 3)).id as string;
+    /** El kardex cuadra con el stock, y lo de cada guía sin facturar está en su cuenta. */
+    const cuadra = async () => {
+      const malos = await sql(
+        `SELECT s.producto_id FROM stock s WHERE s.tenant_id = $1 AND s.cantidad <> (SELECT sum(m.cantidad) FROM movimientos_stock m WHERE m.producto_id = s.producto_id AND m.sucursal_id = s.sucursal_id)`,
+        [tenantId],
+      );
+      expect(malos).toEqual([]);
+      const [{ saldo, esperado }] = await sql<{ saldo: string; esperado: string }>(
+        `SELECT (SELECT COALESCE(sum(l.debe - l.haber), 0) FROM asiento_lineas l JOIN cuentas c ON c.id = l.cuenta_id WHERE l.tenant_id = $1 AND c.codigo = '1.1.04.005') AS saldo,
+                (SELECT COALESCE(sum(-m.cantidad * m.costo_unitario), 0) FROM movimientos_stock m JOIN despachos d ON d.id = m.origen_id
+                  WHERE m.tenant_id = $1 AND m.origen_tipo = 'despacho' AND d.estado = 'emitido') AS esperado`,
+        [tenantId],
+      );
+      expect(Number(saldo)).toBeCloseTo(Number(esperado), 0);
+    };
+
+    it('(e) traslados cruzados entre dos sucursales, con ventas en orden inverso, no se traban', async () => {
+      await abrirTurno();
+      abortadas.length = 0;
+      const [a, b, c] = productos;
+      for (let i = 0; i < 8; i++) {
+        const [t1, t2, v] = await Promise.all([trasladar(sucursalId, otraId, [a, b, c]), trasladar(otraId, sucursalId, [c, b, a]), vender([b, c, a])]);
+        bien(v);
+        const recibir = (x: any) => post(`/inventario/traslados/${x.id}/recibir`, { lineas: [1, 2, 3].map((linea) => ({ linea, recibida: 2 })) });
+        (await Promise.all([recibir(bien(t1)), recibir(bien(t2))])).forEach(bien);
+      }
+      expect(abortadas).toEqual([]);
+      await cuadra();
+    });
+
+    it('(f) recibir y anular un mismo traslado a la vez: gana uno solo', async () => {
+      for (let i = 0; i < 5; i++) {
+        const x = bien(await trasladar(sucursalId, otraId, [productos[0]]));
+        const r = await Promise.all([
+          post(`/inventario/traslados/${x.id}/recibir`, { lineas: [{ linea: 1, recibida: 2 }] }), post(`/inventario/traslados/${x.id}/recibir`, { lineas: [{ linea: 1, recibida: 2 }] }),
+          post(`/inventario/traslados/${x.id}/anular`, { motivo: 'Se cruzó' }),
+        ]);
+        expect(estados(r), JSON.stringify(r.map((y) => y.cuerpo?.mensaje))).toEqual([200, 409, 409]);
+      }
+      await cuadra();
+    });
+
+    it('(g) la guía de un traslado y su anulación a la vez: nunca queda una guía vigente de un traslado anulado', async () => {
+      for (let i = 0; i < 5; i++) {
+        const x = bien(await trasladar(sucursalId, otraId, [productos[0]]));
+        await Promise.all([post('/despachos/traslado', { id: randomUUID(), trasladoId: x.id }), post(`/inventario/traslados/${x.id}/anular`, { motivo: 'Se cruzó' })]);
+      }
+      expect(await sql(`SELECT 1 FROM despachos d JOIN traslados t ON t.id = d.traslado_id WHERE d.estado <> 'anulado' AND t.estado = 'anulado'`)).toEqual([]);
+    });
+
+    it('(h) dos despachos del mismo pedido a la vez no entregan más de lo pedido', async () => {
+      for (let i = 0; i < 5; i++) {
+        const p = await pedido(5);
+        const r = await Promise.all([despachar(p.id, 3), despachar(p.id, 3)]);
+        expect(estados(r), JSON.stringify(r.map((y) => y.cuerpo?.mensaje))).toEqual([201, 409]);
+      }
+      expect(await sql(`SELECT 1 FROM pedido_lineas WHERE despachada > cantidad`)).toEqual([]);
+      await cuadra();
+    });
+
+    it('(i) facturar dos veces una guía, y anularla, a la vez: gana uno solo y la contabilidad cuadra', async () => {
+      abortadas.length = 0;
+      for (let i = 0; i < 6; i++) {
+        const g1 = await guiaDe((await pedido(3)).id);
+        const g2 = await guiaDe((await pedido(3)).id);
+        const r = await Promise.all([
+          post('/despachos/facturar', { id: randomUUID(), despachoIds: [g1, g2] }), post('/despachos/facturar', { id: randomUUID(), despachoIds: [g2, g1] }),
+          post(`/despachos/${g1}/anular`, { motivo: 'Se cruzó' }),
+        ]);
+        const facturas = r.slice(0, 2).filter((x) => x.estado === 201).length;
+        expect(facturas + (r[2].estado === 200 ? 1 : 0), JSON.stringify(r.map((y) => y.cuerpo?.mensaje))).toBe(1);
+      }
+      expect(abortadas).toEqual([]);
+      await cuadra();
+    });
+  });
 });

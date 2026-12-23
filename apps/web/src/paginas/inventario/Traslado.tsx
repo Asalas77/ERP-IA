@@ -1,0 +1,173 @@
+import { useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link, useParams } from 'react-router-dom';
+import { formatearPesos } from '@erpia/dominio';
+import { api, mensajeError } from '../../api';
+import { useAuth } from '../../auth';
+import { Aviso } from '../../componentes/Campos';
+import { useConfirmar } from '../../componentes/Confirmar';
+import { cantidad, fechaDia, fechaHora } from '../../formato';
+import GuiaTraslado from '../pedidos/GuiaTraslado';
+import EditorTraslado from './EditorTraslado';
+import RecepcionTraslado from './RecepcionTraslado';
+import { ESTADOS_TRASLADO, type LoteCantidad, type TrasladoDetalle } from './tipos';
+
+/** Un traslado: armarlo, enviarlo, recibirlo contando lo que llegó, anularlo e imprimirlo. */
+export default function Traslado() {
+  const { id } = useParams();
+  if (id === 'nuevo') {
+    return (
+      <div className="pagina">
+        <header className="pagina-encabezado">
+          <p className="miga"><Link to="/inventario/traslados">Traslados</Link></p>
+          <h1>Nuevo traslado</h1>
+        </header>
+        <EditorTraslado key="nuevo" />
+      </div>
+    );
+  }
+  return <Existente key={id} id={id!} />;
+}
+
+function Existente({ id }: { id: string }) {
+  const qc = useQueryClient();
+  const { confirmar, preguntar } = useConfirmar();
+  const consulta = useQuery({ queryKey: ['traslado', id], queryFn: async () => (await api.get<TrasladoDetalle>(`/inventario/traslados/${id}`)).data });
+  const [error, setError] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const t = consulta.data;
+  if (consulta.error && !t) {
+    return (
+      <div className="pagina">
+        <p className="miga"><Link to="/inventario/traslados">Traslados</Link></p>
+        <Aviso tipo="error">{mensajeError(consulta.error, 'No encontramos el traslado')}</Aviso>
+      </div>
+    );
+  }
+  if (!t) return <div className="pagina tenue">Cargando…</div>;
+  const estado = ESTADOS_TRASLADO[t.estado];
+
+  const mostrar = async (nuevo: TrasladoDetalle) => {
+    qc.setQueryData(['traslado', id], nuevo);
+    for (const clave of [['traslados'], ['producto'], ['productos'], ['alertas-stock'], ['lotes']]) await qc.invalidateQueries({ queryKey: clave });
+  };
+  const anular = async () => {
+    const titulo = `¿Anular el traslado N° ${t.numero}?`;
+    let motivo: string | undefined;
+    if (t.estado === 'borrador') {
+      if (!(await confirmar({ titulo, detalle: 'Todavía no sale nada del origen: el stock no cambia.', accion: 'Anular traslado', peligro: true }))) return;
+    } else {
+      const texto = await preguntar({ titulo, detalle: `La mercadería vuelve al stock de ${t.origen.nombre}.`, etiqueta: 'Motivo', accion: 'Anular traslado', peligro: true });
+      if (!texto) return;
+      motivo = texto;
+    }
+    setError('');
+    setOcupado(true);
+    try {
+      await mostrar((await api.post<TrasladoDetalle>(`/inventario/traslados/${id}/anular`, { motivo })).data);
+    } catch (e) {
+      setError(mensajeError(e));
+    } finally {
+      setOcupado(false);
+    }
+  };
+
+  return (
+    <div className="pagina">
+      <header className="pagina-encabezado con-accion">
+        <div>
+          <p className="miga"><Link to="/inventario/traslados">Traslados</Link></p>
+          <h1>Traslado N° {t.numero} <span className={`insignia ${estado.tono}`}>{estado.texto}</span></h1>
+          <p className="tenue">De {t.origen.nombre} a {t.destino.nombre}{t.valor !== null ? ` · ${formatearPesos(t.valor)} al costo` : ''}</p>
+          <p className="tenue chico">
+            Creado por {t.creadoPor} el {fechaHora(t.creadoEn)}
+            {t.enviadoEn ? ` · Enviado por ${t.enviadoPor} el ${fechaHora(t.enviadoEn)}` : ''}
+            {t.recibidoEn ? ` · Recibido por ${t.recibidoPor} el ${fechaHora(t.recibidoEn)}` : ''}
+            {t.anuladoEn ? ` · Anulado por ${t.anuladoPor} el ${fechaHora(t.anuladoEn)}` : ''}
+          </p>
+        </div>
+        <div className="acciones-linea">
+          {(t.estado === 'borrador' || t.estado === 'en_transito') && <button type="button" className="boton secundario" onClick={anular} disabled={ocupado}>Anular</button>}
+          <button type="button" className="boton secundario" onClick={() => window.print()}>Imprimir</button>
+        </div>
+      </header>
+      {error && <Aviso tipo="error">{error}</Aviso>}
+      {t.motivoAnulacion && <Aviso tipo="info">Motivo de la anulación: {t.motivoAnulacion}</Aviso>}
+      {t.estado !== 'borrador' && t.nota && <p className="tenue">Nota: {t.nota}</p>}
+
+      {t.estado === 'borrador' && <EditorTraslado traslado={t} />}
+      {t.estado === 'en_transito' && <RecepcionTraslado traslado={t} alRecibir={mostrar} />}
+      {t.estado !== 'borrador' && <Detalle traslado={t} />}
+      <GuiaTraslado trasladoId={t.id} estado={t.estado} />
+      <Hoja traslado={t} />
+    </div>
+  );
+}
+
+const textoLotes = (lotes: LoteCantidad[]) => lotes.map((l) => `${l.codigo}${l.vencimiento ? ` (vence ${fechaDia(l.vencimiento)})` : ''}: ${l.cantidad.toLocaleString('es-CL')}`);
+
+function Detalle({ traslado: t }: { traslado: TrasladoDetalle }) {
+  const { puede } = useAuth();
+  const recibido = t.estado === 'recibido';
+  const conCostos = t.valor !== null;
+  return (
+    <section className="tarjeta sin-relleno">
+      <h2 className="encabezado-tabla">{recibido ? 'Lo enviado y lo recibido' : 'Lo que se envió'}</h2>
+      <div className="tabla-ancha">
+        <table className="tabla compacta">
+          <thead>
+            <tr><th>Producto</th><th className="numero">Enviado</th>{recibido && <th className="numero">Recibido</th>}{conCostos && <th className="numero">Costo unitario</th>}<th>Lotes</th></tr>
+          </thead>
+          <tbody>
+            {t.lineas.map((l) => (
+              <tr key={l.linea}>
+                <td><Link to={`/productos/${l.producto.id}`}>{l.producto.nombre}</Link><div className="tenue chico">{l.producto.sku}</div></td>
+                <td className="numero">{cantidad(l.cantidad, l.producto.unidad)}</td>
+                {recibido && (
+                  <td className="numero">
+                    {cantidad(l.recibida ?? 0, l.producto.unidad)}
+                    {l.motivoDiferencia && <div className="chico texto-peligro">Faltan {cantidad(Math.round((l.cantidad - (l.recibida ?? 0)) * 1000) / 1000, l.producto.unidad)}: {l.motivoDiferencia}</div>}
+                  </td>
+                )}
+                {conCostos && <td className="numero">{l.costoUnitario === null ? '—' : formatearPesos(Math.round(l.costoUnitario))}</td>}
+                <td className="chico">
+                  {l.lotes.length ? textoLotes(l.lotes).map((x, i) => <div key={l.lotes[i].id}>{puede('stock.ajustar') ? <Link to={`/inventario/lotes/${l.lotes[i].id}`}>{x}</Link> : x}</div>) : <span className="tenue">—</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+/** Lo que sale por la impresora: para preparar el envío, viajar con la mercadería y contarla al llegar. */
+function Hoja({ traslado: t }: { traslado: TrasladoDetalle }) {
+  const { yo } = useAuth();
+  const lugar = (s: TrasladoDetalle['origen']) => [s.nombre, s.direccion, s.comuna].filter(Boolean).join(', ');
+  return (
+    <section className="hoja-traslado imprimible" aria-hidden="true">
+      <h1>Traslado N° {t.numero}{t.estado === 'borrador' || t.estado === 'anulado' ? ` (${ESTADOS_TRASLADO[t.estado].texto.toLowerCase()})` : ''}</h1>
+      <p>{yo?.empresa.razonSocial}</p>
+      <p>Sale de: {lugar(t.origen)}<br />Va a: {lugar(t.destino)}</p>
+      <p>{t.enviadoEn ? `Enviado el ${fechaHora(t.enviadoEn)} por ${t.enviadoPor}` : `Creado el ${fechaHora(t.creadoEn)} por ${t.creadoPor}`}{t.nota ? ` · ${t.nota}` : ''}</p>
+      <table className="tabla">
+        <thead><tr><th>Código</th><th>Producto</th><th>Lotes</th><th className="numero">Cantidad</th><th className="numero">Llegó</th></tr></thead>
+        <tbody>
+          {t.lineas.map((l) => (
+            <tr key={l.linea}>
+              <td>{l.producto.sku}</td>
+              <td>{l.producto.nombre}</td>
+              <td>{textoLotes(l.lotes).map((x) => <div key={x}>{x}</div>)}</td>
+              <td className="numero">{cantidad(l.cantidad, l.producto.unidad)}</td>
+              <td className="numero">{l.recibida === null ? '' : cantidad(l.recibida, l.producto.unidad)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <div className="firmas-traslado"><span>Entregó</span><span>Recibió</span></div>
+      <p className="chico">Documento interno.</p>
+    </section>
+  );
+}

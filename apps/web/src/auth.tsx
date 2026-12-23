@@ -1,6 +1,7 @@
 import { createContext, ReactNode, useContext, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, revocarSesion, Tokens, tokens } from './api';
+import { olvidarRecientes } from './componentes/persistente';
 import type { Rubro, Yo } from './tipos';
 
 export interface DatosEmpresa {
@@ -75,12 +76,14 @@ export function ProveedorAuth({ children }: { children: ReactNode }) {
       // Primero se revoca el token de refresco en el servidor (sin esperar: si falla la red, se cierra igual).
       revocarSesion();
       tokens.borrar();
+      olvidarRecientes();
       qc.clear();
       window.location.assign('/login');
     },
     async cerrarTodasLasSesiones() {
       await api.post('/auth/cerrar-sesiones');
       tokens.borrar();
+      olvidarRecientes();
       qc.clear();
       window.location.assign('/login');
     },

@@ -5,7 +5,9 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
+import { useConfirmar, type Confirmacion } from '../../componentes/Confirmar';
 import { cantidad as textoCantidad, fechaDia, fechaHora } from '../../formato';
+import { aEntradas, EditorLotes, errorLotes, type LoteEscrito } from '../inventario/EditorLotes';
 import Modal from '../pos/Modal';
 import { DetallePresupuestoOrden, textoControlOrden } from '../presupuestos/ControlOrden';
 import { ESTADOS_COMPRA, ESTADOS_ORDEN, identificacionProveedor, nombreCompra, type OrdenDetalle } from './tipos';
@@ -18,6 +20,7 @@ export default function Orden() {
   const { id } = useParams();
   const { puede } = useAuth();
   const qc = useQueryClient();
+  const { confirmar } = useConfirmar();
   const consulta = useQuery({ queryKey: ['orden-compra', id], queryFn: async () => (await api.get<OrdenDetalle>(`/ordenes-compra/${id}`)).data });
   const [error, setError] = useState('');
   const [recibiendo, setRecibiendo] = useState(false);
@@ -35,8 +38,8 @@ export default function Orden() {
     await qc.invalidateQueries({ queryKey: ['orden-compra', id] });
     await qc.invalidateQueries({ queryKey: ['ordenes-compra'] });
   };
-  const accion = async (ruta: string, confirmar?: string) => {
-    if (confirmar && !window.confirm(confirmar)) return;
+  const accion = async (ruta: string, pregunta?: Confirmacion) => {
+    if (pregunta && !(await confirmar(pregunta))) return;
     setError('');
     try {
       await api.post(`/ordenes-compra/${o.id}/${ruta}`);
@@ -67,10 +70,10 @@ export default function Orden() {
             <button className="boton primario" onClick={() => (bloqueadaPorPresupuesto ? setAprobandoExceso(true) : accion('aprobar'))}>Aprobar</button>
           )}
           {['por_aprobar', 'aprobada'].includes(o.estado) && !o.recepciones.length && puede('compras.editar') && (
-            <button className="boton secundario" onClick={() => accion('anular', `¿Anular la orden N° ${o.numero}?`)}>Anular</button>
+            <button className="boton secundario" onClick={() => accion('anular', { titulo: `¿Anular la orden N° ${o.numero}?`, accion: 'Anular orden', peligro: true })}>Anular</button>
           )}
           {o.estado === 'recibida_parcial' && puede('compras.editar') && (
-            <button className="boton secundario" onClick={() => accion('cerrar', 'Lo que falta por recibir ya no llegará. ¿Cerrar la orden?')}>Cerrar con lo recibido</button>
+            <button className="boton secundario" onClick={() => accion('cerrar', { titulo: `¿Cerrar la orden N° ${o.numero}?`, detalle: 'Lo que falta por recibir ya no llegará.', accion: 'Cerrar orden' })}>Cerrar con lo recibido</button>
           )}
           {abierta && puede('stock.ajustar') && !recibiendo && <button className="boton primario" onClick={() => setRecibiendo(true)}>Recibir mercadería</button>}
           <button className="boton fantasma" onClick={() => window.print()}>Imprimir</button>
@@ -143,14 +146,23 @@ export default function Orden() {
 function FormRecepcion({ orden, alCancelar, alListo }: { orden: OrdenDetalle; alCancelar(): void; alListo(): Promise<void> }) {
   const pendientes = orden.lineas.filter((l) => l.recibida < l.cantidad);
   const [cantidades, setCantidades] = useState<Record<string, string>>(Object.fromEntries(pendientes.map((l) => [l.productoId, String(l.cantidad - l.recibida)])));
+  const [lotes, setLotes] = useState<Record<string, LoteEscrito[]>>({});
   const [documento, setDocumento] = useState('');
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
 
+  const llego = (l: (typeof pendientes)[number]) => Number(cantidades[l.productoId]) || 0;
+  /** Lo que llegó en unidades del producto que lleva el stock: así van los lotes. */
+  const enUnidades = (l: (typeof pendientes)[number]) => Math.round(llego(l) * (l.packCantidad ?? 1) * 1000) / 1000;
+
   const enviar = async (e: FormEvent) => {
     e.preventDefault();
-    const lineas = pendientes.map((l) => ({ productoId: l.productoId, cantidad: Number(cantidades[l.productoId]) || 0 })).filter((l) => l.cantidad > 0);
+    const lineas = pendientes
+      .map((l) => ({ productoId: l.productoId, cantidad: llego(l), ...(lotes[l.productoId]?.length ? { lotes: aEntradas(lotes[l.productoId]) } : {}) }))
+      .filter((l) => l.cantidad > 0);
     if (!lineas.length) return setError('Indica al menos una cantidad recibida');
+    const mala = pendientes.find((l) => llego(l) > 0 && lotes[l.productoId]?.length && errorLotes(lotes[l.productoId], enUnidades(l)));
+    if (mala) return setError(`Corrige los lotes de ${mala.descripcion}`);
     setError('');
     setEnviando(true);
     try {
@@ -172,7 +184,12 @@ function FormRecepcion({ orden, alCancelar, alListo }: { orden: OrdenDetalle; al
           <tbody>
             {pendientes.map((l) => (
               <tr key={l.productoId}>
-                <td>{l.descripcion}</td>
+                <td>
+                  {l.descripcion}
+                  {l.controlLotes && llego(l) > 0 && (
+                    <EditorLotes lotes={lotes[l.productoId] ?? []} alCambiar={(x) => setLotes({ ...lotes, [l.productoId]: x })} total={enUnidades(l)} unidad={l.packCantidad ? 'UN' : l.unidad} de={l.descripcion} />
+                  )}
+                </td>
                 <td className="numero">{l.cantidad - l.recibida}</td>
                 <td className="numero">
                   <input type="number" min={0} step="any" className="corto" aria-label={`Cantidad recibida de ${l.descripcion}`} value={cantidades[l.productoId] ?? ''} onChange={(e) => setCantidades({ ...cantidades, [l.productoId]: e.target.value })} />

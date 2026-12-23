@@ -12,10 +12,15 @@ export const abrirCotizacion = (id: string) => window.open(`/cotizaciones/${id}?
 /** Guarda el carrito del mesón como cotización, con su vigencia y una nota para el cliente. */
 export function GuardarCotizacion({
   cuerpo,
+  total,
+  totalVenta,
   alCerrar,
   alGuardar,
 }: {
   cuerpo: Record<string, unknown>;
+  total: number;
+  /** El total del carrito: difiere si hay una promoción «lleva 3, paga 2», que no se cotiza. */
+  totalVenta: number;
   alCerrar(): void;
   alGuardar(c: Cotizacion): void;
 }) {
@@ -42,6 +47,10 @@ export function GuardarCotizacion({
     <Modal titulo="Guardar como cotización" alCerrar={alCerrar}>
       <form className="formulario" onSubmit={guardar}>
         <p className="tenue">Los precios de hoy se respetan al venderla mientras esté vigente.</p>
+        <div className="cobro-total"><span>Total de la cotización</span><strong>{formatearPesos(total)}</strong></div>
+        {total !== totalVenta && (
+          <p className="chico">El carrito suma {formatearPesos(totalVenta)}. Las promociones de llevar más y pagar menos («3x2») solo valen al vender: no se cotizan.</p>
+        )}
         <div className="campo">
           <label htmlFor="vigencia">Vigencia</label>
           <select id="vigencia" value={dias} onChange={(e) => setDias(e.target.value)}>

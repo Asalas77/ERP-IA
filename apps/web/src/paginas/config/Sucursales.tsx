@@ -6,6 +6,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';
 import { MODOS_POS, plural } from '../../formato';
 import type { Caja, ModoPos, Sucursal } from '../../tipos';
+import { SelectorLista, useListasPrecios } from '../precios/SelectorLista';
 
 export default function ConfigSucursales() {
   const { puede } = useAuth();
@@ -46,16 +47,18 @@ function FormSucursal({ sucursal, alTerminar }: { sucursal?: Sucursal; alTermina
     comuna: sucursal?.comuna ?? '',
     codigoSii: sucursal?.codigoSii ? String(sucursal.codigoSii) : '',
   });
+  const [listaPrecioId, setListaPrecioId] = useState(sucursal?.listaPrecioId ?? null);
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
 
   const guardar = async (e: FormEvent) => {
     e.preventDefault();
-    const cuerpo = { nombre: f.nombre, direccion: f.direccion, comuna: f.comuna, codigoSii: f.codigoSii ? Number(f.codigoSii) : null };
+    const cuerpo = { nombre: f.nombre, direccion: f.direccion, comuna: f.comuna, codigoSii: f.codigoSii ? Number(f.codigoSii) : null, ...(listaPrecioId !== (sucursal?.listaPrecioId ?? null) ? { listaPrecioId } : {}) };
     try {
       if (sucursal) await api.patch(`/sucursales/${sucursal.id}`, cuerpo);
       else await api.post('/sucursales', cuerpo);
       await qc.invalidateQueries({ queryKey: ['sucursales'] });
+      qc.invalidateQueries({ queryKey: ['precios'] });
       alTerminar();
     } catch (err) {
       setErrores(erroresDeCampos(err));
@@ -78,6 +81,7 @@ function FormSucursal({ sucursal, alTerminar }: { sucursal?: Sucursal; alTermina
           error={errores.codigoSii}
           ayuda="Opcional: el que asigna el SII a cada local"
         />
+        <SelectorLista valor={listaPrecioId} alCambiar={setListaPrecioId} sinLista="Precio de góndola" ayuda="Vale para todo lo que se vende aquí, salvo que el cliente tenga la suya." error={errores.listaPrecioId} />
       </div>
       {error && <Aviso tipo="error">{error}</Aviso>}
       <div className="acciones">
@@ -92,6 +96,7 @@ function TarjetaSucursal({ sucursal, editable }: { sucursal: Sucursal; editable:
   const qc = useQueryClient();
   const [editando, setEditando] = useState(false);
   const [agregandoCaja, setAgregandoCaja] = useState(false);
+  const listas = useListasPrecios();
   const [error, setError] = useState('');
 
   const cambiarEstado = async () => {
@@ -104,6 +109,7 @@ function TarjetaSucursal({ sucursal, editable }: { sucursal: Sucursal; editable:
   };
 
   if (editando) return <FormSucursal sucursal={sucursal} alTerminar={() => setEditando(false)} />;
+  const lista = listas.data?.find((l) => l.id === sucursal.listaPrecioId);
   const ubicacion = [sucursal.direccion, sucursal.comuna].filter(Boolean).join(', ');
 
   return (
@@ -115,7 +121,7 @@ function TarjetaSucursal({ sucursal, editable }: { sucursal: Sucursal; editable:
           </h2>
           <p className="tenue chico">
             {ubicacion || 'Sin dirección'}
-            {sucursal.codigoSii ? ` · Código SII ${sucursal.codigoSii}` : ''} · {plural(sucursal.cajas.length, 'caja')}
+            {sucursal.codigoSii ? ` · Código SII ${sucursal.codigoSii}` : ''} · {plural(sucursal.cajas.length, 'caja')}{lista ? ` · Precios: ${lista.nombre}` : ''}
           </p>
         </div>
         {editable && (

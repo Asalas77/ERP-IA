@@ -179,7 +179,7 @@ async function verificarRcv(q: Q, periodo: string): Promise<Verificacion> {
                      AND (periodo_tributario = $1
                           OR (periodo_tributario IS NULL AND fecha_emision >= ($1::text || '-01')::date
                               AND fecha_emision < (($1::text || '-01')::date + interval '1 month')))) AS compras,
-            EXISTS (SELECT 1 FROM documentos WHERE estado <> 'por_emitir'
+            EXISTS (SELECT 1 FROM documentos WHERE estado <> 'por_emitir' AND tipo_dte <> 52
                      AND fecha_emision >= ($1::text || '-01')::date AND fecha_emision < (($1::text || '-01')::date + interval '1 month')) AS ventas`,
     [periodo],
   );

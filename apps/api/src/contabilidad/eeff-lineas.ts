@@ -136,7 +136,8 @@ export function mapeoPorDefecto(c: CuentaMapeable): Mapeo {
       if (bajo(k, '1.1.01')) situacion = 'sf_efectivo';
       else if (bajo(k, '1.1.02')) situacion = 'sf_deudores';
       else if (bajo(k, '1.1.03')) situacion = 'sf_impuestos_corrientes_activo';
-      // Incluye las mercaderías en tránsito de las importaciones abiertas (1.1.04.004, hito C7.2).
+      // Incluye las mercaderías en tránsito de las importaciones abiertas (1.1.04.004, hito C7.2) y las despachadas con
+      // guía por facturar (1.1.04.005, hito M3).
       else if (bajo(k, '1.1.04')) situacion = 'sf_inventarios';
       else if (bajo(k, '1.2.01')) situacion = 'sf_ppe';
       // Hito C9.3: el derecho de uso de los arrendamientos se presenta con las propiedades, planta y equipo.

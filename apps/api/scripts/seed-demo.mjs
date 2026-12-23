@@ -9,6 +9,8 @@
 // Para probar el registro desde la web: RUT 33.333.333-3, correo registro@demo.erpia.test y la misma CLAVE.
 // Los RUT son de prueba (11.111.111-1, 22.222.222-2, 33.333.333-3, 44.444.444-4): válidos en formato, no de empresas reales.
 
+import { randomUUID } from 'node:crypto';
+
 const API = process.env.API_URL ?? 'http://localhost:3110/api';
 const CLAVE = 'demo-erpia-2026';
 
@@ -261,6 +263,77 @@ async function cargarRecetas(token) {
   return `${recetas} recetas nuevas, ${orden}`;
 }
 
+/** Fecha de Chile de hoy más n días, AAAA-MM-DD. */
+const enDias = (n) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' });
+const productosPorNombre = async (token) =>
+  new Map(exigir(await llamar('GET', '/productos?limite=200', { token }), 200, 'Productos').datos.map((p) => [p.nombre, p]));
+
+/** Minimarket: promociones, lotes por vencer y un traslado en camino. Solo si todavía no tiene listas de precios. */
+async function cargarPreciosYBodega(token) {
+  if (exigir(await llamar('GET', '/precios/listas', { token }), 200, 'Listas de precios').length) return 'ya tenía precios y bodega';
+  const productos = await productosPorNombre(token);
+  const id = (nombre) => productos.get(nombre).id;
+  const categorias = exigir(await llamar('GET', '/categorias', { token }), 200, 'Categorías');
+  const [matriz, plaza] = exigir(await llamar('GET', '/sucursales', { token }), 200, 'Sucursales');
+
+  exigir(await llamar('POST', '/precios/listas', { token, cuerpo: { nombre: 'Convenio vecinos', ajustePorcentaje: -5, redondeo: 10 } }), 201, 'Lista de precios');
+  exigir(await llamar('PUT', `/precios/productos/${id('Papas fritas 180 g')}/tramos`, { token, cuerpo: { tramos: [{ desde: 6, precio: 1690 }] } }), 200, 'Precio por cantidad');
+  const promociones = [
+    { nombre: 'Yogur 3x2', tipo: 'lleva_paga', lleva: 3, paga: 2, alcance: 'productos', productoIds: [id('Yogur frutilla 125 g')], desde: enDias(0) },
+    { nombre: 'Viernes de bebidas', tipo: 'porcentaje', porcentaje: 15, alcance: 'categorias', categoriaIds: [categorias.find((c) => c.nombre === 'Bebidas').id], desde: enDias(0), dias: [5] },
+    { nombre: 'Aceite en oferta', tipo: 'precio_fijo', precio: 2590, alcance: 'productos', productoIds: [id('Aceite maravilla 1 L')], desde: enDias(3), hasta: enDias(10) },
+  ];
+  for (const cuerpo of promociones) exigir(await llamar('POST', '/precios/promociones', { token, cuerpo }), 201, `Promoción ${cuerpo.nombre}`);
+
+  // Lotes: uno que vence en días y otro con holgura, para que se vean la alerta y el orden de salida.
+  const lotes = [
+    ['Leche entera 1 L', 690, [['L-1187', 4, 18], ['L-1203', 45, 30]]],
+    ['Yogur frutilla 125 g', 270, [['Y-0412', 2, 12], ['Y-0420', 20, 24]]],
+  ];
+  for (const [nombre, costoUnitario, partes] of lotes) {
+    exigir(await llamar('PATCH', `/productos/${id(nombre)}`, { token, cuerpo: { controlLotes: true } }), 200, `Control de lotes de ${nombre}`);
+    const cuerpo = {
+      productoId: id(nombre), sucursalId: matriz.id, tipo: 'ingreso', costoUnitario, cantidad: partes.reduce((t, [, , n]) => t + n, 0),
+      lotes: partes.map(([codigo, dias, cantidad]) => ({ codigo, vencimiento: enDias(dias), cantidad })),
+    };
+    exigir(await llamar('POST', '/stock/movimientos', { token, cuerpo }), 201, `Lotes de ${nombre}`);
+  }
+  if (!plaza) return '3 promociones y lotes';
+  const traslado = { origenId: matriz.id, destinoId: plaza.id, enviar: true, permitirNegativo: true, nota: 'Reposición de la semana', lineas: [{ productoId: id('Fideos spaghetti 400 g'), cantidad: 12 }, { productoId: id('Azúcar granulada 1 kg'), cantidad: 10 }] };
+  exigir(await llamar('POST', '/inventario/traslados', { token, cuerpo: traslado }), 201, 'Traslado');
+  return '3 promociones, lotes y un traslado en camino';
+}
+
+/** Ferretería: lista mayorista y pedidos de una constructora, uno entregado en parte con guía. Solo si no tiene pedidos. */
+async function cargarVentaEmpresas(token) {
+  if (exigir(await llamar('GET', '/pedidos?limite=1', { token }), 200, 'Pedidos').total) return 'ya tenía pedidos';
+  const clientes = exigir(await llamar('GET', '/clientes', { token }), 200, 'Clientes');
+  const cliente = (clientes.datos ?? clientes).find((c) => c.razonSocial === 'Constructora Demo Ltda');
+  if (!cliente) return 'sin pedidos (falta el cliente de la demo)';
+  const productos = await productosPorNombre(token);
+  const id = (nombre) => productos.get(nombre).id;
+  const [sucursal] = exigir(await llamar('GET', '/sucursales', { token }), 200, 'Sucursales');
+  let mayorista = exigir(await llamar('GET', '/precios/listas', { token }), 200, 'Listas de precios').find((l) => l.nombre === 'Mayorista');
+  mayorista ??= exigir(await llamar('POST', '/precios/listas', { token, cuerpo: { nombre: 'Mayorista', ajustePorcentaje: -10, redondeo: 10 } }), 201, 'Lista mayorista');
+  exigir(await llamar('PATCH', `/clientes/${cliente.id}`, { token, cuerpo: { listaPrecioId: mayorista.id, limiteCredito: 1_000_000, diasCredito: 30 } }), 200, 'Crédito de la constructora');
+
+  const pedir = async (cuerpo) => {
+    const p = exigir(await llamar('POST', '/pedidos', { token, cuerpo: { id: randomUUID(), sucursalId: sucursal.id, clienteId: cliente.id, condicion: 'credito', ...cuerpo } }), 201, 'Pedido');
+    return exigir(await llamar('POST', `/pedidos/${p.id}/confirmar`, { token, cuerpo: {} }), 200, 'Confirmar pedido');
+  };
+  const obra = await pedir({
+    ordenCliente: 'OC-4512', fechaEntrega: enDias(2), lineas: [{ productoId: id('Cemento 25 kg'), cantidad: 30 }, { productoId: id('Látex blanco 1 galón'), cantidad: 6 }],
+  });
+  await pedir({ ordenCliente: 'OC-4530', fechaEntrega: enDias(6), lineas: [{ productoId: id('Llave de paso 1/2"'), cantidad: 8 }] });
+  const guia = {
+    id: randomUUID(), lineas: [{ linea: 1, cantidad: 20 }], destino: { direccion: 'Calle Obra 45', comuna: 'Maipú', ciudad: 'Santiago' },
+    // Con vehículo propio, la empresa que transporta es la misma ferretería.
+    transporte: { categoria: 'autogestionado', transportista: { rut: FERRETERIA.rut }, chofer: { rut: '12.345.678-5', nombre: 'Pedro Demo' }, patente: 'BCDF12', fechaSalida: enDias(0) },
+  };
+  exigir(await llamar('POST', `/pedidos/${obra.id}/despachar`, { token, cuerpo: guia }), 201, 'Guía de despacho');
+  return 'lista mayorista, 2 pedidos y una guía por facturar';
+}
+
 async function main() {
   const salud = await llamar('GET', '/salud').catch(() => null);
   if (salud?.estado !== 200) throw new Error(`La API no responde en ${API}. Iníciala con: npm run dev:api`);
@@ -295,6 +368,8 @@ async function main() {
     resumen.push(`Minimarket Demo SpA (${PRODUCTOS.length} productos, ${await conectarFacturacion(token)})`);
   }
 
+  resumen.push(`minimarket: ${await cargarPreciosYBodega(token)}`);
+
   // Ferretería (POS en modo mesón, con cotizaciones).
   const ferreteria = await empresaDe(token, FERRETERIA);
   if (await sinProductos(ferreteria.token)) {
@@ -311,6 +386,8 @@ async function main() {
   } else {
     resumen.push('Ferretería Demo Ltda (ya tenía productos)');
   }
+
+  resumen.push(`ferretería: ${await cargarVentaEmpresas(ferreteria.token)}`);
 
   // Restaurante (POS en modo restaurante, con modificadores, comandas y propina).
   const restaurante = await empresaDe(token, RESTAURANTE);

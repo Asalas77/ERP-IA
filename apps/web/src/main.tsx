@@ -13,6 +13,12 @@ import './estilos-impuestos.css';
 import './estilos-reportes.css';
 import './estilos-presupuestos.css';
 import './estilos-produccion.css';
+import './estilos-precios.css';
+import './estilos-bodega.css';
+import './estilos-pedidos.css';
+import './estilos-medida.css';
+import './estilos-asistente.css';
+import './estilos-navegacion.css';
 import { ProveedorAuth } from './auth';
 import App from './App';
 
