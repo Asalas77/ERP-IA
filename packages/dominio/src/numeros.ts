@@ -25,9 +25,12 @@ export function parsearNumero(valor: unknown): number | null {
 
 /** Monto en pesos (entero). "$1.990" -> 1990; "1.990,6" -> 1991. */
 export function parsearMonto(valor: unknown): number | null {
-  const n = parsearNumero(valor);
+  const n = parsearNumero(sinComasDeMiles(valor));
   return n === null ? null : Math.round(n);
 }
+
+/** En pesos, «1,990» son mil novecientos noventa: nadie escribe milésimas de peso. */
+export const sinComasDeMiles = (valor: unknown) => (typeof valor === 'string' && /^\s*\$?\s*\d{1,3}(,\d{3})+\s*$/.test(valor) ? valor.replace(/,/g, '') : valor);
 
 /** Cantidad con hasta 3 decimales (kilos, metros, litros). "2,5" -> 2.5. */
 export function parsearCantidad(valor: unknown): number | null {

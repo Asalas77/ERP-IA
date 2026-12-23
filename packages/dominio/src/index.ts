@@ -4,6 +4,7 @@ export * from './dinero';
 export * from './numeros';
 export * from './catalogo';
 export * from './importacion';
+export * from './planilla';
 export * from './ventas';
 export * from './balanza';
 export * from './monedas';

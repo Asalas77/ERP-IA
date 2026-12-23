@@ -8,11 +8,11 @@ import { Sesion } from '../comun/decoradores';
 import { cargarSesion } from '../comun/sesion';
 import { tienePermiso } from '../permisos/catalogo';
 import { PanelService } from '../reportes/panel.service';
-import { mesActual, situacion } from './asistente.service';
+import { registrarGasto, situacion } from './asistente.service';
 import { ClienteIA, traducirError } from './cliente-ia';
 import { herramientasDe, paraLaApi, Parte, usarHerramienta } from './herramientas';
 import { contexto, instrucciones } from './instrucciones';
-import { Gasto, medirGasto } from './modelos';
+import { medirGasto } from './modelos';
 
 const MAX_RONDAS = 8;
 /** Incluye el razonamiento, que se cobra como salida. */
@@ -209,22 +209,8 @@ export class RespuestasService {
       return await stream.finalMessage();
     } finally {
       // También si se cortó: lo recibido hasta ahí se cobra.
-      if (recibido) await this.registrarGasto(s, medirGasto(recibido.model, recibido.usage, completa ? 0 : letras / LETRAS_POR_TOKEN), primera);
+      if (recibido) await registrarGasto(this.db, s.tenantId, medirGasto(recibido.model, recibido.usage, completa ? 0 : letras / LETRAS_POR_TOKEN), primera ? 1 : 0);
     }
-  }
-
-  /** Suma en una sola sentencia: dos respuestas simultáneas no se pisan. `primera`: cuenta una pregunta más. */
-  private registrarGasto(s: Sesion, g: Gasto, primera: boolean) {
-    return this.db.tx(s.tenantId, (q) =>
-      q(
-        `INSERT INTO asistente_uso AS u (tenant_id, mes, consultas, tokens_entrada, tokens_salida, tokens_cache_lectura, tokens_cache_escritura, usd)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-         ON CONFLICT (tenant_id, mes) DO UPDATE SET consultas = u.consultas + EXCLUDED.consultas, tokens_entrada = u.tokens_entrada + EXCLUDED.tokens_entrada,
-           tokens_salida = u.tokens_salida + EXCLUDED.tokens_salida, tokens_cache_lectura = u.tokens_cache_lectura + EXCLUDED.tokens_cache_lectura,
-           tokens_cache_escritura = u.tokens_cache_escritura + EXCLUDED.tokens_cache_escritura, usd = u.usd + EXCLUDED.usd`,
-        [s.tenantId, mesActual(), primera ? 1 : 0, g.entrada, g.salida, g.cacheLectura, g.cacheEscritura, g.usd.toFixed(6)],
-      ),
-    );
   }
 
   private async historial(s: Sesion, id: string): Promise<BetaMessageParam[]> {

@@ -1,8 +1,8 @@
 /**
  * Lee un CSV (separado por coma, punto y coma o tabulación, detectado solo) con comillas al estilo RFC 4180.
- * Devuelve filas de texto sin las líneas vacías.
+ * Devuelve filas de texto sin las líneas vacías, salvo que se pidan para conservar el número de cada fila.
  */
-export function parsearCsv(texto: string): string[][] {
+export function parsearCsv(texto: string, conVacias = false): string[][] {
   const limpio = texto.charCodeAt(0) === 0xfeff ? texto.slice(1) : texto;
   const separador = detectarSeparador(limpio);
   const filas: string[][] = [];
@@ -40,13 +40,14 @@ export function parsearCsv(texto: string): string[][] {
     fila.push(campo);
     filas.push(fila);
   }
-  return filas.filter((f) => f.some((v) => v.trim() !== ''));
+  return conVacias ? filas : filas.filter((f) => f.some((v) => v.trim() !== ''));
 }
 
 function detectarSeparador(texto: string): string {
-  const primera = texto.split(/\r?\n/, 1)[0] ?? '';
-  const contar = (s: string) => primera.split(s).length - 1;
-  return [';', ',', '\t'].reduce((mejor, s) => (contar(s) > contar(mejor) ? s : mejor), ';');
+  // En cuántas de las primeras líneas aparece: la primera puede ser un título. En un empate, la coma suele ser un decimal.
+  const lineas = texto.split(/\r?\n/, 30);
+  const contar = (s: string) => lineas.filter((l) => l.includes(s)).length;
+  return [';', '\t', ','].reduce((mejor, s) => (contar(s) > contar(mejor) ? s : mejor), ';');
 }
 
 export const CAMPOS_IMPORTACION = [
@@ -68,7 +69,7 @@ const SINONIMOS: [CampoImportacion, string[]][] = [
   ['codigoBarras', ['codigo de barras', 'codigo de barra', 'codigo barras', 'codigo barra', 'cod barra', 'cod barras', 'ean', 'ean13', 'barcode', 'upc']],
   ['stockMinimo', ['stock minimo', 'minimo', 'stock min']],
   ['costo', ['costo', 'costo unitario', 'precio costo', 'precio compra', 'compra', 'precio neto compra']],
-  ['precio', ['precio', 'precio venta', 'precio de venta', 'pvp', 'precio con iva', 'valor', 'venta', 'precio publico']],
+  ['precio', ['precio', 'precio venta', 'precio de venta', 'pvp', 'precio con iva', 'valor', 'venta', 'precio publico', 'precio final', 'precio bruto', 'precio lista', 'precio unitario']],
   ['sku', ['sku', 'codigo interno', 'codigo', 'cod', 'referencia', 'ref', 'id']],
   ['nombre', ['nombre', 'producto', 'descripcion', 'detalle', 'articulo', 'item', 'glosa']],
   ['categoria', ['categoria', 'familia', 'seccion', 'linea', 'grupo', 'rubro']],
@@ -77,7 +78,7 @@ const SINONIMOS: [CampoImportacion, string[]][] = [
   ['ubicacion', ['ubicacion', 'pasillo', 'estante', 'bodega']],
 ];
 
-const normalizar = (s: string) =>
+export const normalizar = (s: string) =>
   s
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')

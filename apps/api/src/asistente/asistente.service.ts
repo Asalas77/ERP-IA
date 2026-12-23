@@ -6,6 +6,7 @@ import { Sesion } from '../comun/decoradores';
 import { hoyEnChile } from '../comun/fechas';
 import { tienePermiso } from '../permisos/catalogo';
 import { ClienteIA } from './cliente-ia';
+import type { Gasto } from './modelos';
 import type { Parte } from './herramientas';
 
 export const ConfigSchema = z.object({
@@ -24,6 +25,20 @@ export async function situacion(q: Q): Promise<{ activo: boolean; agotado: boole
     [mesActual()],
   );
   return c ?? { activo: false, agotado: false };
+}
+
+/** Suma en una sola sentencia: dos respuestas simultáneas no se pisan. */
+export function registrarGasto(db: DbService, tenantId: string, g: Gasto, consultas: number) {
+  return db.tx(tenantId, (q) =>
+    q(
+      `INSERT INTO asistente_uso AS u (tenant_id, mes, consultas, tokens_entrada, tokens_salida, tokens_cache_lectura, tokens_cache_escritura, usd)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+       ON CONFLICT (tenant_id, mes) DO UPDATE SET consultas = u.consultas + EXCLUDED.consultas, tokens_entrada = u.tokens_entrada + EXCLUDED.tokens_entrada,
+         tokens_salida = u.tokens_salida + EXCLUDED.tokens_salida, tokens_cache_lectura = u.tokens_cache_lectura + EXCLUDED.tokens_cache_lectura,
+         tokens_cache_escritura = u.tokens_cache_escritura + EXCLUDED.tokens_cache_escritura, usd = u.usd + EXCLUDED.usd`,
+      [tenantId, mesActual(), consultas, g.entrada, g.salida, g.cacheLectura, g.cacheEscritura, g.usd.toFixed(6)],
+    ),
+  );
 }
 
 /** Configuración, gasto y conversaciones del asistente (hito M5). Las respuestas están en RespuestasService. */

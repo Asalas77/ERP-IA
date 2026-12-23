@@ -441,3 +441,16 @@ details summary {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
+/* Importar una planilla */
+.planilla-ia {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 12px;
+}
+
+.planilla-unidades {
+  margin-top: 12px;
+}

@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { parsearCantidad, parsearMonto, parsearNumero, unidadAdmiteDecimales } from '@erpia/dominio';
+import { claveUnidad, parsearCantidad, parsearMonto, parsearNumero, unidadAdmiteDecimales, UNIDADES_CONOCIDAS } from '@erpia/dominio';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
@@ -26,13 +26,6 @@ export interface ResultadoImportacion {
   errores: { indice: number; mensaje: string }[];
   avisos: { indice: number; mensaje: string }[];
 }
-
-const UNIDADES: Record<string, 'UN' | 'KG' | 'MT' | 'LT'> = {
-  UN: 'UN', U: 'UN', UND: 'UN', UNID: 'UN', UNIDAD: 'UN', UNIDADES: 'UN', 'C/U': 'UN', CU: 'UN',
-  KG: 'KG', KGS: 'KG', KILO: 'KG', KILOS: 'KG', K: 'KG',
-  MT: 'MT', MTS: 'MT', M: 'MT', METRO: 'MT', METROS: 'MT',
-  LT: 'LT', LTS: 'LT', L: 'LT', LITRO: 'LT', LITROS: 'LT',
-};
 
 class SoloValidacion extends Error {
   constructor(readonly resultado: ResultadoImportacion) {
@@ -86,8 +79,8 @@ function limpiar(f: Record<string, unknown>): FilaLimpia {
     if (n === null || n < 0 || n > 1e9) throw new ErrorFila(`${etiqueta} inválido: "${texto(f[campo])}"`);
     return n;
   };
-  const unidadTexto = texto(f.unidad).toUpperCase().replace(/\.$/, '');
-  const unidad = unidadTexto ? (UNIDADES[unidadTexto] ?? null) : null;
+  const unidadTexto = claveUnidad(f.unidad);
+  const unidad = unidadTexto ? (UNIDADES_CONOCIDAS[unidadTexto] ?? null) : null;
   if (unidadTexto && !unidad) throw new ErrorFila(`Unidad desconocida: "${texto(f.unidad)}" (usa UN, KG, MT o LT)`);
   const sku = texto(f.sku).replace(/\s+/g, '') || null;
   if (sku && sku.length > 40) throw new ErrorFila('El SKU tiene más de 40 caracteres');

@@ -5,6 +5,7 @@ import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores
 import { Consulta, Cuerpo } from '../comun/documentacion';
 import { parsearId } from '../comun/id';
 import { AsistenteService, ConfigSchema, ListarSchema, RenombrarSchema } from './asistente.service';
+import { PlanillaSchema, PlanillasService } from './planillas.service';
 import { type Emitir, PreguntaSchema, RespuestasService } from './respuestas.service';
 
 /** Menos que el tiempo que un proxy espera sin recibir nada. */
@@ -17,6 +18,7 @@ export class AsistenteController {
   constructor(
     private readonly asistente: AsistenteService,
     private readonly respuestas: RespuestasService,
+    private readonly planillas: PlanillasService,
   ) {}
 
   @SoloSesion()
@@ -36,6 +38,15 @@ export class AsistenteController {
   @Cuerpo(ConfigSchema)
   configurar(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.asistente.configurar(s, ConfigSchema.parse(cuerpo));
+  }
+
+  /** Sugiere cómo leer una planilla de productos: encabezados, columnas, IVA y unidades. No guarda nada. */
+  @Requiere('asistente.usar', 'productos.editar')
+  @HttpCode(200)
+  @Post('planilla')
+  @Cuerpo(PlanillaSchema)
+  planilla(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.planillas.interpretar(s, PlanillaSchema.parse(cuerpo));
   }
 
   @Requiere('asistente.usar')

@@ -7,6 +7,8 @@ describe('parsearMonto y parsearCantidad', () => {
     expect(parsearMonto('1990')).toBe(1990);
     expect(parsearMonto(' $ 12.345.678 ')).toBe(12345678);
     expect(parsearMonto('1.990,6')).toBe(1991);
+    expect(parsearMonto('$1,990')).toBe(1990);
+    expect(parsearMonto('0,5')).toBe(1);
     expect(parsearMonto(2490)).toBe(2490);
     expect(parsearMonto('')).toBeNull();
     expect(parsearMonto('gratis')).toBeNull();
