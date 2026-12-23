@@ -5,6 +5,7 @@ import { api, erroresDeCampos, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import Adjuntos from '../../componentes/Adjuntos';
 import { Aviso, Campo, CampoRut } from '../../componentes/Campos';
+import CamposPropios, { useCierreConCampos } from '../../componentes/CamposPropios';
 import { IconoMas } from '../../componentes/Iconos';
 import { MONEDAS_RESPALDO, rutVisible } from '../../formato';
 import { identificacionProveedor, PAISES, type CategoriaGasto, type Proveedor } from './tipos';
@@ -36,8 +37,9 @@ export default function Proveedores() {
     setParametros({}, { replace: true });
   }, [ver, setParametros]);
 
+  const { campos, alGuardarFicha } = useCierreConCampos(() => setEditando(null));
   const listo = async () => {
-    setEditando(null);
+    alGuardarFicha();
     await qc.invalidateQueries({ queryKey: ['proveedores'] });
   };
   const nombreCategoria = (id: string | null) => categorias.data?.find((c) => c.id === id)?.nombre;
@@ -57,6 +59,7 @@ export default function Proveedores() {
           <FormProveedor proveedor={editando === 'nuevo' ? undefined : editando} categorias={categorias.data ?? []} soloLectura={!editable} alGuardar={listo} alCancelar={() => setEditando(null)} />
         </section>
       )}
+      {editando && editando !== 'nuevo' && <CamposPropios key={editando.id} entidad="proveedor" id={editando.id} {...campos} />}
       {editando && editando !== 'nuevo' && <Adjuntos entidad="proveedor" id={editando.id} />}
       <section className="tarjeta filtros">
         <input type="search" placeholder="Buscar por nombre o RUT…" aria-label="Buscar proveedores" value={texto} onChange={(e) => setTexto(e.target.value)} />

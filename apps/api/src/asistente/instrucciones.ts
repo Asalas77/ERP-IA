@@ -1,3 +1,4 @@
+import type { CampoPropio } from '../campos-propios/en-reportes';
 import type { Sesion } from '../comun/decoradores';
 import { describirCatalogo } from '../reportes-medida/motor';
 
@@ -29,8 +30,8 @@ const REGLAS = `Eres el asistente de ERP-IA, el sistema con que una pyme chilena
 Cada pregunta trae antes un bloque <contexto> con la fecha y hora de Chile, la empresa y sus sucursales. Lo agrega el sistema. Vale el más reciente.`;
 
 /** El catálogo en texto: una línea por campo ocupa mucho menos que su JSON. */
-function textoCatalogo(s: Sesion): string {
-  const catalogo = describirCatalogo(s);
+function textoCatalogo(s: Sesion, propios: CampoPropio[]): string {
+  const catalogo = describirCatalogo(s, propios.filter((x) => x.activo));
   if (!catalogo.length) return '# Datos que puedes consultar\nEsta persona no tiene permiso para ver ningún conjunto de datos.';
   const conjuntos = catalogo.map((c) => {
     const campos = (xs: typeof c.filtros) =>
@@ -49,9 +50,9 @@ function textoCatalogo(s: Sesion): string {
 }
 
 /** Lo que no cambia entre preguntas: va al principio y queda en caché junto con las herramientas. */
-export const instrucciones = (s: Sesion) => [
+export const instrucciones = (s: Sesion, propios: CampoPropio[]) => [
   { type: 'text' as const, text: REGLAS },
-  { type: 'text' as const, text: textoCatalogo(s), cache_control: { type: 'ephemeral' as const } },
+  { type: 'text' as const, text: textoCatalogo(s, propios), cache_control: { type: 'ephemeral' as const } },
 ];
 
 const AHORA = new Intl.DateTimeFormat('es-CL', { timeZone: 'America/Santiago', dateStyle: 'full', timeStyle: 'short', hourCycle: 'h23' });

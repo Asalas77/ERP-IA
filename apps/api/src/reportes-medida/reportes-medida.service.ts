@@ -1,6 +1,7 @@
 import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
+import { cargarCampos } from '../campos-propios/en-reportes';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { CONJUNTOS, Definicion, DefinicionSchema, OrdenSchema, PeriodoSchema } from './definicion';
@@ -64,8 +65,8 @@ export class ReportesMedidaService {
     private readonly auditoria: AuditoriaService,
   ) {}
 
-  catalogo(s: Sesion) {
-    return describirCatalogo(s);
+  async catalogo(s: Sesion) {
+    return describirCatalogo(s, await this.db.tx(s.tenantId, (q) => cargarCampos(q)));
   }
 
   opciones(s: Sesion, f: z.infer<typeof OpcionesSchema>) {

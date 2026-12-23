@@ -5,6 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import Adjuntos from '../../componentes/Adjuntos';
+import CamposPropios from '../../componentes/CamposPropios';
 import { Aviso, Campo } from '../../componentes/Campos';
 import Relacionados from '../../componentes/Relacionados';
 import { useConfirmar, type Confirmacion } from '../../componentes/Confirmar';
@@ -127,6 +128,7 @@ export default function Orden() {
         <dl className="totales"><dt><strong>Neto</strong></dt><dd><strong>{formatearPesos(o.neto)}</strong></dd><dt>IVA</dt><dd>{formatearPesos(Math.round(o.neto * 0.19))}</dd></dl>
       </section>
       {o.nota && <p className="tenue">Nota: {o.nota}</p>}
+      <CamposPropios entidad="orden_compra" id={o.id} />
       <Relacionados tipo="orden_compra" documento={o} />
       <Adjuntos entidad="orden_compra" id={o.id} />
 

@@ -1,4 +1,5 @@
 import { BadRequestException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
+import { CampoPropio, conCamposPropios, conCamposUsados, visibles as camposVisibles } from '../campos-propios/en-reportes';
 import { veCostos } from '../catalogo/productos.service';
 import { Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
@@ -73,9 +74,9 @@ export function operadoresDe(c: Pick<Campo, 'tipo' | 'entidad' | 'valores' | 'or
 }
 
 /** Lo que esta persona puede medir, agrupar y filtrar. Lo leen el armador de reportes y el asistente. */
-export function describirCatalogo(s: SesionReporte) {
+export function describirCatalogo(s: SesionReporte, propios: CampoPropio[]) {
   return CONJUNTOS.filter((clave) => puedeVerConjunto(s, clave)).map((clave) => {
-    const c = CATALOGO[clave];
+    const c = conCamposPropios(clave, CATALOGO[clave], camposVisibles(s, propios));
     const campos = (xs: Record<string, Campo> = {}) =>
       Object.entries(xs).map(([k, x]) => ({
         clave: k, nombre: x.nombre, descripcion: x.descripcion, tipo: x.tipo, operadores: operadoresDe(x), esTiempo: Boolean(x.tiempo), esEntidad: Boolean(x.entidad),
@@ -236,7 +237,7 @@ async function condicionDe(q: Q, par: Parametro, x: Campo, f: Filtro): Promise<s
  * sirve para corregirla: la usan también el guardado y el asistente.
  */
 export async function prepararReporte(q: Q, s: SesionReporte, d: Definicion, opciones: { limite?: number } = {}) {
-  const c = conjuntoDe(s, d.conjunto);
+  const c = await conCamposUsados(q, s, d.conjunto, conjuntoDe(s, d.conjunto), [...d.dimensiones, ...d.filtros.map((f) => f.campo)]);
   const hoy = hoyEnChile();
   const limite = opciones.limite ?? d.limite;
   if (c.foto && d.comparar) throw new BadRequestException(`«${c.nombre}» muestra cómo está hoy: no se puede comparar con otro período`);

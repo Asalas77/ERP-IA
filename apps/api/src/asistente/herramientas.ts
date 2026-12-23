@@ -60,9 +60,10 @@ function enPalabras(p: Definicion['periodo']): string {
 }
 
 /** «ventas de noviembre por producto». */
-function describir(d: Definicion): string {
+function describir(d: Definicion, r?: ResultadoReporte): string {
   const c = CATALOGO[d.conjunto];
-  const dims = d.dimensiones.flatMap((k) => c.dimensiones[k]?.nombre?.toLowerCase() ?? []);
+  // Los campos propios no están en el catálogo fijo: su nombre viene con el resultado.
+  const dims = d.dimensiones.flatMap((k) => (r?.columnas.find((x) => x.clave === k)?.nombre ?? c.dimensiones[k]?.nombre)?.toLowerCase() ?? []);
   return [c.nombre.toLowerCase(), ...(c.foto ? [] : [enPalabras(d.periodo)]), ...(dims.length ? [`por ${dims.join(' y ')}`] : [])].join(' ');
 }
 const mayuscula = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
@@ -87,7 +88,7 @@ const CONSULTAR: Herramienta<Definicion> = {
   anuncio: (d) => `Consultando ${describir(d)}`,
   async ejecutar({ db }, s, d) {
     const resultado = await db.tx(s.tenantId, (q) => ejecutarReporte(q, s, d, { limite: Math.min(d.limite, MAX_FILAS) }));
-    return { datos: paraElModelo(d, resultado), parte: { tipo: 'reporte', titulo: mayuscula(describir(d)), definicion: d, resultado } };
+    return { datos: paraElModelo(d, resultado), parte: { tipo: 'reporte', titulo: mayuscula(describir(d, resultado)), definicion: d, resultado } };
   },
 };
 

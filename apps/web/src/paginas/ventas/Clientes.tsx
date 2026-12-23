@@ -5,6 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api } from '../../api';
 import { useAuth } from '../../auth';
 import Adjuntos from '../../componentes/Adjuntos';
+import CamposPropios, { useCierreConCampos } from '../../componentes/CamposPropios';
 import FormCliente from '../../componentes/FormCliente';
 import { IconoMas } from '../../componentes/Iconos';
 import { rutVisible } from '../../formato';
@@ -26,8 +27,9 @@ export default function Clientes() {
     return () => clearTimeout(espera);
   }, [texto]);
   const { data } = useQuery({ queryKey: ['clientes', buscar], queryFn: async () => (await api.get<Cliente[]>('/clientes', { params: { buscar } })).data });
+  const { campos, alGuardarFicha } = useCierreConCampos(() => setEditando(null));
   const listo = async () => {
-    setEditando(null);
+    alGuardarFicha();
     await qc.invalidateQueries({ queryKey: ['clientes'] });
   };
 
@@ -46,6 +48,7 @@ export default function Clientes() {
           <FormCliente cliente={editando === 'nuevo' ? undefined : editando} alGuardar={listo} alCancelar={() => setEditando(null)} />
         </section>
       )}
+      {editando && editando !== 'nuevo' && <CamposPropios key={editando.id} entidad="cliente" id={editando.id} {...campos} />}
       {editando && editando !== 'nuevo' && <Adjuntos entidad="cliente" id={editando.id} />}
       <section className="tarjeta filtros">
         <input type="search" placeholder="Buscar por nombre o RUT…" aria-label="Buscar clientes" value={texto} onChange={(e) => setTexto(e.target.value)} />

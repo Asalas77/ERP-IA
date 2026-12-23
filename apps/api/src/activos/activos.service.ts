@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { pasarAdjuntosDeActivosACompra } from '../adjuntos/adjuntos.service';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { siguiente } from '../caja/lineas';
+import { borrarCamposDe } from '../campos-propios/campos-propios.service';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { fechaIso, hoyEnChile } from '../comun/fechas';
@@ -235,6 +236,7 @@ export async function quitarActivosDeCompra(q: Q, compraId: string): Promise<num
   if (usado) throw new ConflictException(`El activo ${usado.codigo} de este documento ya tiene depreciación o baja: no se puede anular el documento`);
   if (activos.length) {
     await pasarAdjuntosDeActivosACompra(q, activos.map((a) => a.id), compraId);
+    await borrarCamposDe(q, activos.map((a) => a.id));
     await q(`DELETE FROM activos WHERE compra_id = $1`, [compraId]);
   }
   return activos.length;

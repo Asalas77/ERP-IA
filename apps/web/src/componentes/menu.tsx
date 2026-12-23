@@ -204,6 +204,7 @@ export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
       { a: '/configuracion/usuarios', texto: 'Usuarios', icono: <IconoUsuarios />, permiso: 'usuarios.gestionar', palabras: 'cajeros invitar equipo clave' },
       { a: '/autorizaciones', texto: 'Autorizaciones', icono: <IconoEscudo />, permiso: PERMISOS_AUTORIZABLES, palabras: 'pin encargado aprobar solicitud descuento retiro' },
       { a: '/configuracion/roles', texto: 'Roles y permisos', icono: <IconoEscudo />, permiso: 'usuarios.gestionar' },
+      { a: '/configuracion/campos', texto: 'Campos propios', icono: <IconoEtiqueta />, permiso: 'configuracion.editar', palabras: 'personalizar datos adicionales fichas cliente producto pedido' },
       { a: '/configuracion/integraciones', texto: 'Integraciones', icono: <IconoTuerca />, permiso: 'integraciones.gestionar', palabras: 'api webhook llave conexion crmv' },
       { a: '/configuracion/auditoria', texto: 'Auditoría', icono: <IconoHistorial />, permiso: 'auditoria.ver', palabras: 'historial quien cambio' },
     ],

@@ -5,6 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import Adjuntos from '../../componentes/Adjuntos';
+import CamposPropios from '../../componentes/CamposPropios';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { fechaDia } from '../../formato';
 import { useCentrosCosto } from '../contabilidad/comun';
@@ -174,6 +175,7 @@ export default function Activo() {
         )}
       </section>
 
+      <CamposPropios entidad="activo" id={a.id} />
       <Adjuntos entidad="activo" id={a.id} />
 
       {dialogo === 'editar' && <DialogoEditar activo={a} completo={!conDepreciaciones} alCerrar={() => setDialogo(null)} alListo={refrescar} />}

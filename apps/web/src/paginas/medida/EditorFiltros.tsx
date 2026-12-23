@@ -24,11 +24,11 @@ export default function EditorFiltros({ conjunto, definicion, alCambiar }: { con
           <div key={`${filtros.length}-${i}-${f.campo}-${f.operador}`} className="medida-filtro">
             <div className="medida-filtro-campo">
               <select aria-label={`Filtro ${i + 1}: qué se filtra`} value={f.campo} onChange={(e) => reemplazar(i, nuevo(buscar(e.target.value)!))}>
-                {!campo && <option value={f.campo}>{f.campo}</option>}
+                {!campo && <option value={f.campo}>Un dato que no puedes ver</option>}
                 {campos.map((c) => <option key={c.clave} value={c.clave}>{c.nombre}</option>)}
                 {medidas.length > 0 && <optgroup label="Mostrar solo filas con…">{medidas.map((c) => <option key={c.clave} value={c.clave}>{c.nombre}</option>)}</optgroup>}
               </select>
-              <button type="button" className="boton fantasma chico" aria-label={`Quitar el filtro ${campo?.nombre ?? f.campo}`} onClick={() => alCambiar(filtros.filter((_, j) => j !== i))}>Quitar</button>
+              <button type="button" className="boton fantasma chico" aria-label={`Quitar el filtro ${campo?.nombre ?? i + 1}`} onClick={() => alCambiar(filtros.filter((_, j) => j !== i))}>Quitar</button>
             </div>
             {campo && (
               <>

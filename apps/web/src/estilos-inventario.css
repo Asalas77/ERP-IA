@@ -395,3 +395,49 @@ details summary {
     flex: 1 1 100%;
   }
 }
+
+/* Campos propios */
+.lista-campos li {
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.lista-campos .acciones-linea {
+  flex-wrap: nowrap;
+  margin-left: auto;
+}
+
+.campo-en-linea textarea {
+  margin-top: 4px;
+}
+
+
+.campo-en-linea .acciones {
+  margin-top: 12px;
+}
+
+.campo-en-linea {
+  flex: 1;
+  min-width: 0;
+}
+
+.acciones > [role='status'] {
+  align-self: center;
+}
+
+.campos-propios {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.campos-propios dt {
+  color: var(--tenue);
+  font-size: 0.85rem;
+}
+
+.campos-propios dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}

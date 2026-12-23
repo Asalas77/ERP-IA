@@ -107,6 +107,7 @@ const Bandeja = lazy(() => import('./paginas/reportes/Bandeja'));
 const Indicadores = lazy(() => import('./paginas/reportes/Indicadores'));
 const Margen = lazy(() => import('./paginas/reportes/Margen'));
 const ConfigRoles = lazy(() => import('./paginas/config/Roles'));
+const ConfigCampos = lazy(() => import('./paginas/config/CamposPropios'));
 const ConfigSucursales = lazy(() => import('./paginas/config/Sucursales'));
 const ConfigUsuarios = lazy(() => import('./paginas/config/Usuarios'));
 const CambioObligatorio = lazy(() => import('./paginas/cuenta/CambioObligatorio'));
@@ -270,6 +271,7 @@ const PAGINAS: Pagina[] = [
   ['configuracion/monedas', ConfigMonedas],
   ['configuracion/usuarios', ConfigUsuarios, 'usuarios.gestionar'],
   ['configuracion/roles', ConfigRoles, 'usuarios.gestionar'],
+  ['configuracion/campos', ConfigCampos, 'configuracion.editar'],
   ['configuracion/auditoria', ConfigAuditoria, 'auditoria.ver'],
   ['configuracion/integraciones', ConfigIntegraciones, 'integraciones.gestionar'],
 ];

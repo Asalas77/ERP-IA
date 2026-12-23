@@ -262,6 +262,7 @@ function Armador({ catalogo, conjunto, definicion: d, alCambiar, alEmpezar }: {
         <legend>Agrupado por</legend>
         {Array.from({ length: Math.min(d.dimensiones.length + 1, MAX_DIMENSIONES) }, (_, i) => (
           <select key={i} aria-label={i ? `Y también por (${i + 1})` : 'Agrupado por'} value={d.dimensiones[i] ?? ''} onChange={(e) => agrupar(e.target.value ? Object.assign([...d.dimensiones], { [i]: e.target.value }) : d.dimensiones.filter((_x, j) => j !== i))}>
+            {d.dimensiones[i] && !conjunto.dimensiones.some((x) => x.clave === d.dimensiones[i]) && <option value={d.dimensiones[i]}>Un dato que no puedes ver</option>}
             <option value="">{i ? 'Nada más' : 'Sin agrupar: solo el total'}</option>
             {conjunto.dimensiones.filter((x) => x.clave === d.dimensiones[i] || !d.dimensiones.includes(x.clave)).map((x) => <option key={x.clave} value={x.clave}>{x.nombre}</option>)}
           </select>

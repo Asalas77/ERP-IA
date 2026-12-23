@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import type { BetaContentBlock, BetaContentBlockParam, BetaMessage, BetaMessageParam, BetaTool, BetaTextBlockParam } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
+import { cargarCampos } from '../campos-propios/en-reportes';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { cargarSesion } from '../comun/sesion';
@@ -108,7 +109,7 @@ export class RespuestasService {
   }
 
   private async conversar(inicial: Sesion, id: string, emitir: Emitir, cancelar: AbortSignal, enCurso: { texto: string }): Promise<void> {
-    const system = instrucciones(inicial);
+    const system = instrucciones(inicial, await this.db.tx(inicial.tenantId, (q) => cargarCampos(q)));
     const tools = herramientasDe(inicial).map(paraLaApi);
     const mensajes = await this.historial(inicial, id);
     for (let ronda = 1; ronda <= MAX_RONDAS; ronda++) {

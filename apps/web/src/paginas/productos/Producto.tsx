@@ -5,6 +5,7 @@ import { formatearPesos, IMPUESTOS_ADICIONALES, parsearMonto, TIPOS_PRODUCTO, UN
 import { api, erroresDeCampos, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
+import CamposPropios from '../../componentes/CamposPropios';
 import { SelectorProducto } from '../../componentes/SelectorProducto';
 import type { Categoria, GrupoModificadores, ProductoDetalle, TipoProducto, Unidad } from '../../tipos';
 import PanelStock from './PanelStock';
@@ -35,6 +36,7 @@ export default function Producto() {
         <Formulario key={detalle.data?.id ?? 'nuevo'} producto={detalle.data} />
         {!nuevo && detalle.data!.tipo !== 'servicio' && <PanelStock producto={detalle.data!} />}
       </div>
+      {!nuevo && <CamposPropios key={detalle.data!.id} entidad="producto" id={detalle.data!.id} />}
       {!nuevo && <SeccionPrecios producto={detalle.data!} />}
       {!nuevo && <SeccionLotes producto={detalle.data!} />}
     </div>
