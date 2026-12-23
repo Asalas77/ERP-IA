@@ -6,6 +6,7 @@ import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import Adjuntos from '../../componentes/Adjuntos';
 import { Aviso, Campo } from '../../componentes/Campos';
+import Relacionados from '../../componentes/Relacionados';
 import { useConfirmar, type Confirmacion } from '../../componentes/Confirmar';
 import { cantidad as textoCantidad, fechaDia, fechaHora } from '../../formato';
 import { aEntradas, EditorLotes, errorLotes, type LoteEscrito } from '../inventario/EditorLotes';
@@ -126,6 +127,7 @@ export default function Orden() {
         <dl className="totales"><dt><strong>Neto</strong></dt><dd><strong>{formatearPesos(o.neto)}</strong></dd><dt>IVA</dt><dd>{formatearPesos(Math.round(o.neto * 0.19))}</dd></dl>
       </section>
       {o.nota && <p className="tenue">Nota: {o.nota}</p>}
+      <Relacionados tipo="orden_compra" documento={o} />
       <Adjuntos entidad="orden_compra" id={o.id} />
 
       {(o.recepciones.length > 0 || o.documentos.length > 0) && (

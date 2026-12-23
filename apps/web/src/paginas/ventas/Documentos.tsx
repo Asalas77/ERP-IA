@@ -5,6 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { abrirPdf, api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
+import { BotonRelacionados } from '../../componentes/Relacionados';
 import { ESTADOS_DOCUMENTO, fechaHora, NOMBRES_DTE, nombreDocumento } from '../../formato';
 import type { Documento } from '../../tipos';
 
@@ -81,6 +82,7 @@ export default function Documentos() {
                       {(d.ultimoError && d.estado === 'por_emitir') || d.glosaSii ? <div className="tenue chico">{d.estado === 'por_emitir' ? d.ultimoError : d.glosaSii}</div> : null}
                     </td>
                     <td className="numero">
+                      <BotonRelacionados tipo="documento" id={d.id} />
                       {d.folio ? (
                         <button className="boton fantasma chico" onClick={() => accion(() => abrirPdf(d.id))}>PDF</button>
                       ) : d.estado !== 'anulado' && (

@@ -5,6 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
+import Relacionados from '../../componentes/Relacionados';
 import { useConfirmar } from '../../componentes/Confirmar';
 import { cantidad, fechaDia, fechaHora, rutVisible } from '../../formato';
 import { preguntaAnular } from './anularGuia';
@@ -110,6 +111,7 @@ export default function Despacho() {
         </div>
         {venta && <Totales totales={d.totales} />}
       </section>
+      <Relacionados tipo="despacho" documento={d} />
     </div>
   );
 }

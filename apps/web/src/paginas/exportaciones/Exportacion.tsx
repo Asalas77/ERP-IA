@@ -5,6 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { abrirPdf, api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
+import Relacionados from '../../componentes/Relacionados';
 import { ESTADOS_DOCUMENTO, fechaDia, formatearMoneda, textoTipoCambio } from '../../formato';
 import { ESTADOS_COBRO } from '../cobranza/tipos';
 import Modal from '../pos/Modal';
@@ -161,6 +162,7 @@ export default function Exportacion() {
         )}
       </section>
       {x.nota && <p className="tenue">Nota: {x.nota}</p>}
+      <Relacionados tipo="venta" documento={x} />
 
       {anulando && (
         <DialogoAnular

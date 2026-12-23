@@ -6,6 +6,7 @@ import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import Adjuntos from '../../componentes/Adjuntos';
 import { Aviso, Campo } from '../../componentes/Campos';
+import Relacionados from '../../componentes/Relacionados';
 import { SelectorProducto } from '../../componentes/SelectorProducto';
 import { useConfirmar } from '../../componentes/Confirmar';
 import { esPesos, fechaDia, formatearMoneda, textoTipoCambio } from '../../formato';
@@ -341,6 +342,7 @@ export default function Compra() {
         </section>
       )}
       {c.nota && <p className="tenue">Nota: {c.nota}</p>}
+      <Relacionados tipo="compra" documento={c} />
       <Adjuntos entidad="compra" id={c.id} />
 
       {dialogo === 'reclamar' && <DialogoReclamar id={c.id} alCerrar={() => setDialogo(null)} alListo={refrescar} />}

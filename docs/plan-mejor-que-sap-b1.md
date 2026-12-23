@@ -66,7 +66,8 @@ Tres criterios:
 - **Reglas por monto: hecho el 2026-12-23** (migración 029), en Configuración, Empresa: descuento máximo, retiros sin autorización por persona y turno, y devoluciones sin autorización por persona y día. Cuenta la suma, para que no se esquive partiendo la operación. En cero, siempre se pide.
 - **Aprobación de compras por monto: hecho el 2026-12-23** (migración 030): lo que cada persona sin `compras.aprobar` puede pedir por día, en neto, sin que alguien apruebe la orden. El bloqueo por presupuesto manda sobre esta regla.
 - **Archivos adjuntos: hecho el 2026-12-23** (migración 031), en compras, órdenes de compra, proveedores, clientes, pedidos, asientos y activos fijos. PDF, imágenes, Excel, Word, XML, CSV y TXT de hasta 10 MB; se ven y se cambian con los mismos permisos del registro. Van en la base de datos, así que entran en el respaldo.
-- Campos propios, mapa de documentos relacionados.
+- **Mapa de documentos relacionados: hecho el 2026-12-23** (migración 032, solo índices). `GET /relacionados/:id?tipo=` devuelve la cadena completa desde cualquier documento: cotización → pedido → guía → factura → notas → cobro, y orden de compra o importación → recepción → factura → notas → pago. Se ve en las páginas de detalle y, con el botón «Relacionados», en documentos tributarios, cobros y pagos. Cada persona ve solo los tipos que su rol permite. Un cobro o un pago no arrastra las otras facturas que cubrió, salvo que se parta de él. Máximo 100 documentos.
+- Campos propios.
 - Caja que sigue vendiendo sin conexión.
 - Carga del catálogo asistida con IA desde cualquier planilla.
 - Números de serie y servicio técnico.

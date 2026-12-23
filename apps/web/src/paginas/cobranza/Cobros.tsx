@@ -5,6 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
+import { BotonRelacionados } from '../../componentes/Relacionados';
 import { useConfirmar } from '../../componentes/Confirmar';
 import { esPesos, fechaDia, formatearMoneda, rutVisible, textoTipoCambio } from '../../formato';
 import { MEDIOS_COBRO, type Cobro } from './tipos';
@@ -66,6 +67,7 @@ export default function Cobros() {
                   </td>
                   <td className="numero">
                     <div className="acciones-fila">
+                      <BotonRelacionados tipo="cobro" id={c.id} />
                       {c.asientoId && <Link to={`/contabilidad/asientos/${c.asientoId}`} className="boton fantasma chico">Asiento</Link>}
                       {c.estado === 'vigente' && puede('cobros.crear') && <button className="boton fantasma chico" onClick={() => anular(c)}>Anular</button>}
                     </div>

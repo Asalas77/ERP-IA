@@ -5,6 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
+import Relacionados from '../../componentes/Relacionados';
 import { useConfirmar } from '../../componentes/Confirmar';
 import { fechaDia, fechaHora, rutVisible } from '../../formato';
 import type { Cotizacion as TCotizacion } from '../../tipos';
@@ -158,6 +159,7 @@ export default function Cotizacion() {
           Precios en pesos chilenos, IVA incluido en el total. Sujeto a stock disponible al momento de la compra. Atendió: {c.vendedor}.
         </p>
       </article>
+      <Relacionados tipo="cotizacion" documento={c} />
     </div>
   );
 }

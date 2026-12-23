@@ -5,6 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
+import Relacionados from '../../componentes/Relacionados';
 import { IconoMas } from '../../componentes/Iconos';
 import { aPesos, esPesos, fechaDia, formatearMoneda, leerDecimalMoneda, siglaMoneda, textoTipoCambio } from '../../formato';
 import { ESTADOS_COMPRA, hoy, nombreCompra, nombrePais, type Compra } from '../compras/tipos';
@@ -235,6 +236,7 @@ export default function Importacion() {
         />
       )}
 
+      <Relacionados tipo="importacion" documento={d} />
       <p className="tenue chico">Creada por {d.creadaPor} el {fechaDia(d.creadaEn.slice(0, 10))}.</p>
 
       {dialogo === 'vincular' && (

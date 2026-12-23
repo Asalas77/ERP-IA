@@ -99,3 +99,74 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Mapa de documentos relacionados: una columna por etapa; en el teléfono, una debajo de otra. */
+.mapa-documentos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mapa-documentos > li {
+  position: relative;
+  flex: 1 1 150px;
+  max-width: 240px;
+  min-width: 0;
+}
+
+.mapa-documentos > li + li::before {
+  position: absolute;
+  top: 0;
+  left: -18px;
+  color: var(--tenue);
+  content: '→' / '';
+}
+
+.mapa-documentos h3 {
+  margin: 0 0 8px;
+  color: var(--tenue);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.mapa-documentos ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mapa-documentos ul > li {
+  padding: 10px 12px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-chico);
+  overflow-wrap: anywhere;
+}
+
+.mapa-documentos ul > li.actual {
+  border-color: var(--acento);
+  background: var(--acento-suave);
+}
+
+.mapa-documentos .insignia {
+  margin: 6px 0 0;
+}
+
+@media (max-width: 640px) {
+  .mapa-documentos {
+    flex-direction: column;
+  }
+
+  .mapa-documentos > li {
+    max-width: none;
+  }
+
+  .mapa-documentos > li + li::before {
+    content: none;
+  }
+}

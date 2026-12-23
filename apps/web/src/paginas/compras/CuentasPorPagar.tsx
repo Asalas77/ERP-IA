@@ -5,6 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
+import { BotonRelacionados } from '../../componentes/Relacionados';
 import { useConfirmar } from '../../componentes/Confirmar';
 import { aPesos, esPesos, fechaDia, formatearMoneda, leerDecimalMoneda, siglaMoneda, textoTipoCambio } from '../../formato';
 import { CampoTipoCambio } from '../monedas/comun';
@@ -131,7 +132,12 @@ export default function CuentasPorPagar() {
                       </div>
                     )}
                   </td>
-                  <td className="numero">{p.estado === 'vigente' && puede('pagos.crear') && <button className="boton fantasma chico" onClick={() => anular(p)}>Anular</button>}</td>
+                  <td className="numero">
+                    <div className="acciones-fila">
+                      <BotonRelacionados tipo="pago" id={p.id} />
+                      {p.estado === 'vigente' && puede('pagos.crear') && <button className="boton fantasma chico" onClick={() => anular(p)}>Anular</button>}
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>
