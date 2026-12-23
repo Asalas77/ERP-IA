@@ -28,6 +28,7 @@ export default function Cobro({
   error,
   credito,
   alAutorizar,
+  textoAutorizar,
   alConfirmar,
   alCerrar,
 }: {
@@ -37,8 +38,9 @@ export default function Cobro({
   error: string;
   /** Si viene, se ofrece vender a crédito (factura a un cliente con límite de crédito). */
   credito?: CreditoCliente;
-  /** Si viene, la API rechazó el crédito por límite o bloqueo y quien vende puede autorizarlo igual. */
+  /** Si viene, la API rechazó el crédito por límite o bloqueo y se puede autorizar igual, o pedírselo a un encargado. */
   alAutorizar?(): void;
+  textoAutorizar: string;
   alConfirmar(pagos: PagoCarrito[], propina: number, aCredito?: boolean): void;
   alCerrar(): void;
 }) {
@@ -238,7 +240,7 @@ export default function Cobro({
             {error}
             {alAutorizar && aCredito && (
               <div className="acciones">
-                <button type="button" className="boton secundario chico" onClick={alAutorizar} disabled={enviando}>Autorizar igual</button>
+                <button type="button" className="boton secundario chico" onClick={alAutorizar} disabled={enviando}>{textoAutorizar}</button>
               </div>
             )}
           </div>

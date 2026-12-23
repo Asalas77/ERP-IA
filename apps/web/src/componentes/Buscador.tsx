@@ -1,7 +1,7 @@
 import { type KeyboardEvent as TeclaReact, useEffect, useId, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { formatearPesos } from '@erpia/dominio';
 import { abrirPdf, api, mensajeError } from '../api';
 import { useAuth } from '../auth';

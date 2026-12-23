@@ -13,6 +13,7 @@ import { politicaVigente } from '../contabilidad/estados.service';
 import { periodoCerrado } from '../contabilidad/motor';
 import { asegurarPlan } from '../contabilidad/plan';
 import { contratoDe, FilaArrendamiento, leerArrendamientos, tablaCon, ValoresMoneda, valoresMoneda } from './datos';
+import { parcial } from '../comun/parcial';
 
 const Fecha = z
   .string()
@@ -47,7 +48,7 @@ export const ArrendamientoSchema = z.object({
   cuentaGastoId: IdOpcional,
   opciones: z.string().trim().max(500).nullable().optional(),
 });
-export const EditarArrendamientoSchema = ArrendamientoSchema.partial();
+export const EditarArrendamientoSchema = parcial(ArrendamientoSchema);
 export const TerminarArrendamientoSchema = z.object({ fecha: Fecha, motivo: z.string().trim().min(3).max(300) });
 
 type Datos = z.infer<typeof ArrendamientoSchema>;

@@ -2,11 +2,11 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { fechaIso, hoyEnChile, sumarDias } from '../comun/fechas';
 import { calcularCobro } from '@erpia/dominio';
 import { z } from 'zod';
+import { exigirPermiso } from '../autorizaciones/exigir';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { exposicionCliente, problemaDeCredito } from '../cobranza/credito';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
-import { tienePermiso } from '../permisos/catalogo';
 import { contabilizar } from '../contabilidad/automaticos';
 import { FacturacionService } from '../facturacion/facturacion.service';
 import { tipoDte } from '../facturacion/mapeo';
@@ -80,7 +80,7 @@ export class VentasService {
 
       if (d.cotizacionId) await bloquearCotizacion(q, d.cotizacionId);
       const cotizados = d.cotizacionId ? await preciosCotizados(q, d.cotizacionId) : undefined;
-      const lineas = await prepararLineas(q, s, d.lineas, { sucursalId: turno.sucursal_id, clienteId: d.clienteId, cotizados });
+      const lineas = await prepararLineas(q, s, d.lineas, { sucursalId: turno.sucursal_id, clienteId: d.clienteId, cotizados, referencia: d.id });
       await validarCliente(q, d.tipoDocumento, d.clienteId);
       const totales = totalesDe(lineas, d.tipoDocumento);
       if (d.totalMostrado !== undefined && d.totalMostrado !== totales.total) {
@@ -201,10 +201,11 @@ export class VentasService {
     const { deuda, guiasPorFacturar } = await exposicionCliente(q, d.clienteId);
     const problema = problemaDeCredito(c, { deuda, guiasPorFacturar, pedidosPorEntregar: 0 }, saldo, 'venta');
     if (problema) {
-      if (!d.autorizarSobreLimite || !tienePermiso(s, 'credito.autorizar')) throw new ConflictException(problema);
+      if (!d.autorizarSobreLimite) throw new ConflictException(problema);
+      const autorizadoPor = await exigirPermiso(q, s, 'credito.autorizar', { valor: saldo, referencia: d.id, mensaje: problema, estado: 409 });
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'venta', entidadId: d.id, accion: 'autorizar_credito',
-        cambios: { clienteId: d.clienteId, deuda, guiasPorFacturar, limite: Number(c.limite_credito), saldo, bloqueado: c.bloqueado, motivo: problema }, ip: s.ip,
+        cambios: { clienteId: d.clienteId, deuda, guiasPorFacturar, limite: Number(c.limite_credito), saldo, bloqueado: c.bloqueado, motivo: problema, ...(autorizadoPor ? { autorizadoPor } : {}) }, ip: s.ip,
       });
     }
     return { saldo, vencimiento, estadoCobro: 'pendiente' as const };

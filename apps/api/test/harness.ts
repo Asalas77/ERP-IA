@@ -27,7 +27,7 @@ export interface Respuesta<T = any> {
   estado: number;
   cuerpo: T;
 }
-export type Http = <T = any>(metodo: string, ruta: string, opciones?: { cuerpo?: unknown; token?: string }) => Promise<Respuesta<T>>;
+export type Http = <T = any>(metodo: string, ruta: string, opciones?: { cuerpo?: unknown; token?: string; cabeceras?: Record<string, string> }) => Promise<Respuesta<T>>;
 
 /**
  * URL de superusuario de un PostgreSQL real (vacío o de pruebas). Si está definida, cada contexto crea su propia base,
@@ -176,7 +176,7 @@ export async function crearContexto(opciones: { controladores?: Type[] } = {}): 
   const http: Http = async (metodo, ruta, o = {}) => {
     const res = await fetch(`${base}${ruta}`, {
       method: metodo,
-      headers: { 'content-type': 'application/json', ...(o.token ? { authorization: `Bearer ${o.token}` } : {}) },
+      headers: { 'content-type': 'application/json', ...(o.token ? { authorization: `Bearer ${o.token}` } : {}), ...o.cabeceras },
       body: o.cuerpo === undefined ? undefined : JSON.stringify(o.cuerpo),
     });
     const texto = await res.text();

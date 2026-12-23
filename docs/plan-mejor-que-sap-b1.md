@@ -62,7 +62,8 @@ Tres criterios:
 
 ## 5. Después de estos hitos
 
-- PIN del encargado y reglas de aprobación configurables, archivos adjuntos, campos propios, mapa de documentos relacionados.
+- **PIN del encargado: hecho el 2026-12-22** (migración 028). Quien no tiene un permiso puede hacer una operación si alguien que sí lo tiene la autoriza, con su PIN en la misma caja o desde su sesión, en «Autorizaciones». Vale para descuentos sobre el tope, devoluciones, retiros de caja y crédito sobre el límite. Cada autorización sirve una sola vez, solo para esa operación y hasta ese monto, y dura 5 minutos. La auditoría guarda quién pidió y quién autorizó. Qué necesita autorización se decide con los permisos de cada rol y el tope de descuento.
+- Reglas de aprobación por monto (por ejemplo, retiros solo sobre cierto valor), archivos adjuntos, campos propios, mapa de documentos relacionados.
 - Caja que sigue vendiendo sin conexión.
 - Carga del catálogo asistida con IA desde cualquier planilla.
 - Números de serie y servicio técnico.

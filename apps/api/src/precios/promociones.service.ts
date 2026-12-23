@@ -51,7 +51,7 @@ const campos = {
 type DatosPromocion = z.infer<z.ZodObject<typeof campos>>;
 
 function reglas(d: DatosPromocion, ctx: z.RefinementCtx) {
-  const falta = (campo: keyof DatosPromocion, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [campo], message });
+  const falta = (campo: keyof DatosPromocion, message: string) => ctx.addIssue({ code: 'custom', path: [campo], message });
   if (d.tipo === 'porcentaje' && d.porcentaje === null) falta('porcentaje', 'Indica el porcentaje de descuento');
   if (d.tipo === 'precio_fijo' && d.precio === null) falta('precio', 'Indica el precio de la promoción');
   if (d.tipo === 'lleva_paga') {

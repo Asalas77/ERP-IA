@@ -41,7 +41,7 @@ export const ConexionSchema = z.object({
     .transform((v, ctx) => {
       const url = urlBaseValida(v);
       if (!url) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Usa una dirección https:// pública, sin usuario, clave ni parámetros' });
+        ctx.addIssue({ code: 'custom', message: 'Usa una dirección https:// pública, sin usuario, clave ni parámetros' });
         return z.NEVER;
       }
       return url;

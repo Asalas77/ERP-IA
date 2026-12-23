@@ -14,6 +14,7 @@ import { clienteIntegracion } from '../integracion/formas';
 import { OutboxService } from '../integracion/outbox.service';
 import { tienePermiso } from '../permisos/catalogo';
 import { cambioDeLista } from '../precios/comun';
+import { parcial } from '../comun/parcial';
 
 const textoOpcional = (max: number) => z.string().trim().max(max).nullish().transform((v) => (v ? v : null));
 
@@ -49,13 +50,13 @@ const CamposCliente = z.object({
 });
 export const ClienteSchema = CamposCliente.superRefine((d, ctx) => {
   if (d.extranjero) {
-    if (d.rut) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['rut'], message: 'Un cliente extranjero no lleva RUT: indica su país y su identificador fiscal' });
-    if (!d.pais) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['pais'], message: 'Indica el país del cliente extranjero' });
+    if (d.rut) ctx.addIssue({ code: 'custom', path: ['rut'], message: 'Un cliente extranjero no lleva RUT: indica su país y su identificador fiscal' });
+    if (!d.pais) ctx.addIssue({ code: 'custom', path: ['pais'], message: 'Indica el país del cliente extranjero' });
   } else if (!d.rut) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['rut'], message: 'Indica el RUT del cliente' });
+    ctx.addIssue({ code: 'custom', path: ['rut'], message: 'Indica el RUT del cliente' });
   }
 });
-export const ActualizarClienteSchema = CamposCliente.omit({ rut: true, extranjero: true }).partial();
+export const ActualizarClienteSchema = parcial(CamposCliente.omit({ rut: true, extranjero: true }));
 
 /** RUT de un cliente para mostrar ("76086428-5"), o null si es extranjero (hito C7.2). */
 export const rutCliente = (rut: number | string | null | undefined, dv: string | null | undefined): string | null =>

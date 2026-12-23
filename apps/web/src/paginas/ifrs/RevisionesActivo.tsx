@@ -1,6 +1,6 @@
 import { FormEvent, Fragment, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { api, mensajeError } from '../../api';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { fechaDia, fechaHora } from '../../formato';

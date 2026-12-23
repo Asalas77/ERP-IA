@@ -12,6 +12,7 @@ import { delMoneda, MonedaExtranjera, nombreCorto, tipoCambioDe, vigenteEn } fro
 import { parsearCartola, huellas } from './cartola';
 import { ConciliacionService, movimientosCompletos, SELECT_MOVIMIENTO } from './conciliacion.service';
 import { asegurarCuentasTesoreria, BANCOS, bancoPorDefecto, cuentaContablePara, cuentaTesoreria, TIPOS_CUENTA_TESORERIA } from './cuentas';
+import { parcial } from '../comun/parcial';
 
 const Fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
@@ -29,7 +30,7 @@ export const CuentaTesoreriaSchema = z.object({
   /** Hito C7.1: moneda de la cuenta (solo un banco puede ser en dólares o euros). No se cambia después. */
   moneda: z.enum(['CLP', 'USD', 'EUR']).default('CLP'),
 });
-export const ActualizarCuentaSchema = CuentaTesoreriaSchema.omit({ tipo: true, moneda: true }).partial().extend({ montoFondo: z.number().int().min(0).max(1e12).optional() });
+export const ActualizarCuentaSchema = parcial(CuentaTesoreriaSchema.omit({ tipo: true, moneda: true })).extend({ montoFondo: z.number().int().min(0).max(1e12).optional() });
 
 export const ListarMovimientosSchema = z.object({
   estado: z.enum(['pendiente', 'propuesto', 'conciliado', 'ignorado']).optional(),

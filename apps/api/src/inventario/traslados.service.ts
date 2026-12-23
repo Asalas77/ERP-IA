@@ -14,6 +14,7 @@ import { bloquearProductos, LoteMovimiento, redondear3, registrarMovimiento } fr
 import { DIAS_HISTORIA, ExistenciaSucursal, sugerirTraslado } from './calculo';
 import { EN_TRANSITO } from './en-transito';
 import { salidasRecientes } from './vencimientos';
+import { parcial } from '../comun/parcial';
 
 const LineasSchema = z
   .array(z.object({ productoId: z.string().uuid(), cantidad: z.number().min(0.001, 'Debe ser mayor que cero').max(1e9).transform(redondear3) }))
@@ -33,7 +34,7 @@ export const TrasladoSchema = BorradorSchema.extend({
   enviar: z.boolean().default(false),
   permitirNegativo,
 });
-export const EditarTrasladoSchema = BorradorSchema.partial();
+export const EditarTrasladoSchema = parcial(BorradorSchema);
 export const EnviarTrasladoSchema = z.object({ permitirNegativo });
 export const RecibirTrasladoSchema = z.object({
   lineas: z

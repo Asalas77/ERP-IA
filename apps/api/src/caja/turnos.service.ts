@@ -1,6 +1,7 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { MEDIOS_PAGO, MedioPago } from '@erpia/dominio';
 import { z } from 'zod';
+import { exigirPermiso } from '../autorizaciones/exigir';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
@@ -132,10 +133,11 @@ export class TurnosService {
   }
 
   movimiento(s: Sesion, turnoId: string, d: z.infer<typeof MovimientoCajaSchema>) {
-    if (d.tipo === 'retiro' && !tienePermiso(s, 'caja.retirar')) throw new ForbiddenException('No tienes permiso para hacer retiros de caja');
     return this.db.tx(s.tenantId, async (q) => {
       const turno = await this.turnoAbierto(q, turnoId);
+      let autorizadoPor: string | null = null;
       if (d.tipo === 'retiro') {
+        autorizadoPor = await exigirPermiso(q, s, 'caja.retirar', { valor: d.monto, referencia: turnoId, mensaje: 'Un retiro de caja debe autorizarlo un encargado' });
         const { esperado } = await calcularEsperado(q, turno);
         if (d.monto > esperado.efectivo) throw new BadRequestException('No hay tanto efectivo en la caja');
       }
@@ -144,7 +146,7 @@ export class TurnosService {
         [s.tenantId, turnoId, d.tipo, d.monto, d.motivo, s.usuarioId],
       );
       await contabilizar(q, s.tenantId, { tipo: 'movimiento_caja', id: String(movimiento.id) }, s.usuarioId);
-      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'turno', entidadId: turnoId, accion: d.tipo, cambios: d, ip: s.ip });
+      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'turno', entidadId: turnoId, accion: d.tipo, cambios: { ...d, ...(autorizadoPor ? { autorizadoPor } : {}) }, ip: s.ip });
       return { ok: true };
     });
   }

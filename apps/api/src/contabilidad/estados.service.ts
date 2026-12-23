@@ -1,7 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
-import { DbService, Q } from '../comun/db.service';
+import { DbService, enOrden, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { fechaIso, hoyEnChile } from '../comun/fechas';
 import {
@@ -339,7 +339,7 @@ export class EstadosService {
     const finAnterior = `${anio - 1}-12-31`;
     const hastaAnterior = haceUnAnio(hasta);
     const finAnterior2 = `${anio - 2}-12-31`;
-    const [B, B0, Ba, Ba0] = await Promise.all([hasta, finAnterior, hastaAnterior, finAnterior2].map((d) => this.saldosAl(q, f.libro, d)));
+    const [B, B0, Ba, Ba0] = await enOrden([hasta, finAnterior, hastaAnterior, finAnterior2], (d) => this.saldosAl(q, f.libro, d));
 
     const cuentas = await this.cuentasPlan(q);
     const propios = await this.mapeos(q);

@@ -1,5 +1,5 @@
 import { ChangeEvent, useState, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router';
 import { abrirPdf, api, mensajeError } from '../../api';
 import { Aviso } from '../../componentes/Campos';
 import { nombreDocumento, plural } from '../../formato';

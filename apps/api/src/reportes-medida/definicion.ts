@@ -28,27 +28,28 @@ const Clave = z.string().regex(/^[a-z][a-z0-9_]{0,49}$/, 'Usa una clave del cat�
 const Fecha = z.string().refine(esFecha, 'La fecha no es válida: usa AAAA-MM-DD');
 const sinRepetir = (xs: string[]) => new Set(xs).size === xs.length;
 
+/** Un campo que no existe se explica; lo demás usa el mensaje general. */
+const claveAjena = (mensaje: string) => (e: { code?: string }) => (e.code === 'unrecognized_keys' ? mensaje : undefined);
+
 const Valor = z.union([z.string().max(200), z.number().finite(), z.boolean(), z.array(z.union([z.string().max(200), z.number().finite()])).min(1).max(50)], {
-  errorMap: () => ({ message: 'El valor debe ser un texto, un número, sí o no, o una lista de hasta 50 textos o números' }),
+  error: () => 'El valor debe ser un texto, un número, sí o no, o una lista de hasta 50 textos o números',
 });
 
 export const FiltroSchema = z
-  .object({
+  .strictObject({
     campo: Clave.describe('Una dimensión, un campo de filtro o una medida del conjunto'),
-    operador: z.enum(OPERADORES, { errorMap: () => ({ message: `El operador debe ser uno de: ${OPERADORES.join(', ')}` }) }),
+    operador: z.enum(OPERADORES, { error: () => `El operador debe ser uno de: ${OPERADORES.join(', ')}` }),
     valor: Valor.optional().describe('Una lista en "en" y en "entre" (los dos extremos); sin valor en "vacio" y "no_vacio"'),
-  })
-  .strict('El filtro solo lleva campo, operador y valor');
+  }, { error: claveAjena('El filtro solo lleva campo, operador y valor') });
 export type Filtro = z.infer<typeof FiltroSchema>;
 
 export const PeriodoSchema = z
-  .object({
-    tipo: z.enum(PERIODOS, { errorMap: () => ({ message: `El período debe ser uno de: ${PERIODOS.join(', ')}` }) }),
+  .strictObject({
+    tipo: z.enum(PERIODOS, { error: () => `El período debe ser uno de: ${PERIODOS.join(', ')}` }),
     dias: z.number().int().min(1).max(MAX_DIAS, 'El período puede tener hasta 5 años').optional().describe('Solo en ultimos_dias: cuántos, contando hoy'),
     desde: Fecha.optional().describe('Solo en rango'),
     hasta: Fecha.optional().describe('Solo en rango'),
-  })
-  .strict('El período solo lleva tipo, dias, desde y hasta')
+  }, { error: claveAjena('El período solo lleva tipo, dias, desde y hasta') })
   .superRefine((p, ctx) => {
     if (p.tipo === 'ultimos_dias' && !p.dias) ctx.addIssue({ code: 'custom', path: ['dias'], message: 'Indica cuántos días' });
     if (p.tipo !== 'rango') return;
@@ -59,12 +60,11 @@ export const PeriodoSchema = z
 export type Periodo = z.infer<typeof PeriodoSchema>;
 
 export const OrdenSchema = z
-  .object({ campo: Clave.describe('Una dimensión elegida o cualquier medida del conjunto'), direccion: z.enum(['asc', 'desc']).default('desc') })
-  .strict('El orden solo lleva campo y direccion');
+  .strictObject({ campo: Clave.describe('Una dimensión elegida o cualquier medida del conjunto'), direccion: z.enum(['asc', 'desc']).default('desc') }, { error: claveAjena('El orden solo lleva campo y direccion') });
 
 export const DefinicionSchema = z
-  .object({
-    conjunto: z.enum(CONJUNTOS, { errorMap: () => ({ message: `El conjunto debe ser uno de: ${CONJUNTOS.join(', ')}` }) }),
+  .strictObject({
+    conjunto: z.enum(CONJUNTOS, { error: () => `El conjunto debe ser uno de: ${CONJUNTOS.join(', ')}` }),
     medidas: z.array(Clave).min(1, 'Elige al menos una cosa que medir').max(6, 'Elige hasta 6 medidas').refine(sinRepetir, 'Hay una medida repetida'),
     dimensiones: z.array(Clave).max(3, 'Agrupa por hasta 3 cosas').refine(sinRepetir, 'Hay una agrupación repetida').default([]),
     filtros: z.array(FiltroSchema).max(12, 'Usa hasta 12 filtros').default([]),
@@ -73,6 +73,5 @@ export const DefinicionSchema = z
     orden: OrdenSchema.optional(),
     limite: z.number().int().min(1).max(500, 'Muestra hasta 500 filas').default(50),
     grafico: z.enum(['barras', 'lineas', 'ninguno']).optional(),
-  })
-  .strict('La definición tiene un campo que no existe');
+  }, { error: claveAjena('La definición tiene un campo que no existe') });
 export type Definicion = z.infer<typeof DefinicionSchema>;

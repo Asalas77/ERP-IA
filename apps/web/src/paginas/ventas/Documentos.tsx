@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { formatearPesos } from '@erpia/dominio';
 import { abrirPdf, api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';

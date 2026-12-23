@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router';
 import { parsearCantidad } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { Aviso, Campo } from '../../componentes/Campos';

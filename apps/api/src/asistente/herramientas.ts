@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { BadRequestException, HttpException, Logger } from '@nestjs/common';
 import type { BetaTool } from '@anthropic-ai/sdk/resources/beta/messages/messages';
 import { z, ZodError, type ZodTypeAny } from 'zod';
-import { zodToJsonSchema } from 'zod-to-json-schema';
 import type { DbService } from '../comun/db.service';
 import type { Sesion } from '../comun/decoradores';
 import { hoyEnChile } from '../comun/fechas';
@@ -12,6 +11,7 @@ import { CATALOGO, type TipoDato } from '../reportes-medida/catalogo';
 import { CONJUNTOS, type Definicion, DefinicionSchema } from '../reportes-medida/definicion';
 import { buscarOpciones, ejecutarReporte, prepararReporte, puedeVerConjunto, rangoDe, type ResultadoReporte } from '../reportes-medida/motor';
 import type { PanelService } from '../reportes/panel.service';
+import { esquemaJson } from '../comun/documentacion';
 
 /** Filas que recibe el modelo y que se guardan con la respuesta. */
 const MAX_FILAS = 200;
@@ -187,12 +187,8 @@ export function herramientasDe(s: Sesion): Herramienta[] {
   ];
 }
 
-// Sin tipos genéricos: con esquemas grandes la inferencia de TypeScript no termina.
-const aJsonSchema = zodToJsonSchema as unknown as (esquema: unknown, opciones: Record<string, unknown>) => Record<string, unknown>;
-
 export function paraLaApi(h: Herramienta): BetaTool {
-  const { $schema: _, ...esquema } = aJsonSchema(h.esquema, { $refStrategy: 'none', effectStrategy: 'input' });
-  return { name: h.nombre, description: h.descripcion, input_schema: esquema as BetaTool['input_schema'] };
+  return { name: h.nombre, description: h.descripcion, input_schema: esquemaJson(h.esquema, 'draft-2020-12') as BetaTool['input_schema'] };
 }
 
 const log = new Logger('Asistente');

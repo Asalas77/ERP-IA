@@ -13,7 +13,7 @@ const PermisosSchema = z
   .transform((lista, ctx) => {
     const desconocidos = lista.filter((p) => !esPermiso(p));
     if (desconocidos.length) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: `Permisos desconocidos: ${desconocidos.join(', ')}` });
+      ctx.addIssue({ code: 'custom', message: `Permisos desconocidos: ${desconocidos.join(', ')}` });
       return z.NEVER;
     }
     return [...new Set(lista)] as Permiso[];

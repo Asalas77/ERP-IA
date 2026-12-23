@@ -8,6 +8,7 @@ import { DbService, Q } from '../comun/db.service';
 import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
 import { RutSchema } from '../empresas/empresas.esquemas';
+import { parcial } from '../comun/parcial';
 
 const CategoriaGastoSchema = z.object({ nombre: z.string().trim().min(2).max(60) });
 
@@ -44,15 +45,13 @@ const CamposProveedor = z.object({
 });
 export const ProveedorSchema = CamposProveedor.superRefine((d, ctx) => {
   if (d.extranjero) {
-    if (d.rut) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['rut'], message: 'Un proveedor extranjero no lleva RUT: indica su país y su identificador fiscal' });
-    if (!d.pais) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['pais'], message: 'Indica el país del proveedor extranjero' });
+    if (d.rut) ctx.addIssue({ code: 'custom', path: ['rut'], message: 'Un proveedor extranjero no lleva RUT: indica su país y su identificador fiscal' });
+    if (!d.pais) ctx.addIssue({ code: 'custom', path: ['pais'], message: 'Indica el país del proveedor extranjero' });
   } else if (!d.rut) {
-    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['rut'], message: 'Indica el RUT del proveedor' });
+    ctx.addIssue({ code: 'custom', path: ['rut'], message: 'Indica el RUT del proveedor' });
   }
 });
-export const ActualizarProveedorSchema = CamposProveedor.omit({ rut: true, extranjero: true })
-  .partial()
-  .extend({ activo: z.boolean().optional(), moneda: z.enum(CODIGOS_MONEDA).optional() });
+export const ActualizarProveedorSchema = parcial(CamposProveedor.omit({ rut: true, extranjero: true })).extend({ activo: z.boolean().optional(), moneda: z.enum(CODIGOS_MONEDA).optional() });
 
 /** RUT de un proveedor para mostrar ("76086428-5"), o null si es extranjero. */
 export const rutProveedor = (rut: number | string | null | undefined, dv: string | null | undefined): string | null =>

@@ -7,6 +7,7 @@ import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { AjusteSchema, aProductoPrecio, CON_SUBCATEGORIAS, costosDeHoy, costoYMargen, patronesDe, PrecioSchema, RedondeoSchema, SIN_TILDES } from './comun';
 import { completarListas, FilaLista } from './contexto';
+import { parcial } from '../comun/parcial';
 
 const campos = {
   nombre: z.string().trim().min(2).max(60),
@@ -26,7 +27,7 @@ export const ListaSchema = z.object({
   activa: campos.activa.default(true),
   categorias: campos.categorias.default([]),
 });
-export const ActualizarListaSchema = z.object(campos).partial();
+export const ActualizarListaSchema = parcial(z.object(campos));
 
 export const ProductosListaSchema = z.object({
   buscar: z.string().trim().max(80).optional(),

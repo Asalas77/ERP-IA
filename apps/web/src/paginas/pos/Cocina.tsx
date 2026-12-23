@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { api, mensajeError } from '../../api';
 import type { Comanda, Sucursal } from '../../tipos';
 import ImpresionComandas from './ImpresionComandas';

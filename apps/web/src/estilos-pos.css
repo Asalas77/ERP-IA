@@ -409,6 +409,16 @@ input.grande {
     min-height: 100vh;
   }
 
+  .pos-barra {
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+
+  .pos-caja {
+    flex: 1;
+    min-width: 140px;
+  }
+
   .pos-cuerpo {
     grid-template-columns: minmax(0, 1fr);
   }

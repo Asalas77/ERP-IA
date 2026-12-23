@@ -21,7 +21,7 @@ export const MovimientoSchema = z
     lotes: LotesMovimientoSchema.optional(),
   })
   .superRefine((d, ctx) => {
-    const error = (path: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+    const error = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
     if ((d.tipo === 'ingreso' || d.tipo === 'merma') && d.cantidad <= 0) error('cantidad', 'Debe ser mayor que cero');
     if (d.tipo === 'ajuste' && d.cantidad === 0) error('cantidad', 'No puede ser cero');
     if (d.tipo === 'conteo' && d.cantidad < 0) error('cantidad', 'Lo contado no puede ser negativo');

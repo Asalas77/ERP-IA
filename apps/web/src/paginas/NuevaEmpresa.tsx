@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import { esRutValido } from '@erpia/dominio';
 import { erroresDeCampos, mensajeError } from '../api';
 import { useAuth } from '../auth';

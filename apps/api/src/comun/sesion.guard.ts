@@ -12,6 +12,9 @@ export interface PayloadToken {
   tv: number;
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+const leerAutorizaciones = (v: unknown) => (typeof v === 'string' ? v.split(',').map((x) => x.trim()).filter((x) => UUID.test(x)).slice(0, 5) : []);
+
 /**
  * Guard global. Cerrado por defecto: toda ruta debe declarar @Publico, @SoloSesion o @Requiere(...); si no declara
  * nada, se rechaza siempre. La membresía y el rol se leen en cada petición, así un cambio de permisos aplica de inmediato.
@@ -48,7 +51,7 @@ export class SesionGuard implements CanActivate {
     const sesion = await cargarSesion(this.db, payload.sub, payload.tid);
     if (!sesion || sesion.versionToken !== payload.tv) throw new UnauthorizedException('La sesión ya no es válida');
     const { versionToken: _version, debeCambiarClave, ...datos } = sesion;
-    const actual: Sesion = { ...datos, ip: req.ip };
+    const actual: Sesion = { ...datos, ip: req.ip, autorizaciones: leerAutorizaciones(req.headers['x-autorizacion']) };
     req.sesion = actual;
 
     // Con una contraseña temporal pendiente de cambio solo se atienden las rutas que lo permiten (yo, cambiar-clave y

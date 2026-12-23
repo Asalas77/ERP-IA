@@ -1,3 +1,4 @@
+import { exigirPermiso } from '../autorizaciones/exigir';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { calcularTotales, ModoPrecio, preciar, unidadAdmiteDecimales } from '@erpia/dominio';
 import { z } from 'zod';
@@ -55,6 +56,8 @@ export interface OpcionesLineas {
   cotizados?: PreciosCotizados;
   /** 'unitario' en cotizaciones y pedidos: la promoción queda dentro del precio o del porcentaje de cada línea. */
   modo?: ModoPrecio;
+  /** La operación, si ya tiene identificador: una autorización de descuento vale solo para ella. */
+  referencia?: string;
 }
 
 /**
@@ -114,8 +117,10 @@ export async function prepararLineas(q: Q, s: Sesion, entrada: LineaEntrada[], o
   const propios = entrada.filter((l) => l.descuentoPorcentaje > (o.cotizados?.get(l.productoId)?.descuentoPorcentaje ?? 0));
   const maximo = Math.max(0, ...propios.map((l) => l.descuentoPorcentaje));
   if (maximo > 0 && !tienePermiso(s, 'descuentos.aplicar')) throw new ForbiddenException('No tienes permiso para aplicar descuentos');
-  if (maximo > tope && !tienePermiso(s, 'descuentos.sobre_tope')) {
-    throw new ForbiddenException(`El descuento supera el tope de ${tope} %: debe aplicarlo un encargado`);
+  if (maximo > tope) {
+    await exigirPermiso(q, s, 'descuentos.sobre_tope', {
+      valor: maximo, referencia: o.referencia ?? null, mensaje: `El descuento supera el tope de ${tope} %: debe autorizarlo un encargado`,
+    });
   }
   return lineas;
 }

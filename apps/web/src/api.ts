@@ -94,6 +94,40 @@ export function revocarSesion(): void {
   }
 }
 
+/** Lo que la API pide autorizar: otra persona, con el permiso, presta su autorización para esta operación. */
+export interface PedidoAutorizacion {
+  permiso: string;
+  valor: number;
+  referencia: string | null;
+  detalle: string;
+  mensaje: string;
+}
+
+/** Autorizaciones ya dadas (duran 5 minutos y sirven una vez): se envían en cada cambio, y el servidor usa la que calce. */
+let autorizadas: { id: string; hasta: number }[] = [];
+let pedirAutorizacion: ((p: PedidoAutorizacion) => Promise<string | null>) | null = null;
+
+/** El diálogo que pide la autorización. Entrega el id, o null si la persona desiste. */
+export function alPedirAutorizacion(f: typeof pedirAutorizacion) {
+  pedirAutorizacion = f;
+}
+
+api.interceptors.request.use((cfg) => {
+  autorizadas = autorizadas.filter((a) => a.hasta > Date.now()).slice(-5);
+  if (autorizadas.length && cfg.method !== 'get') cfg.headers['X-Autorizacion'] = autorizadas.map((a) => a.id).join(',');
+  return cfg;
+});
+
+// Si a la operación le falta un permiso que otra persona puede prestar, se pide ahí mismo y la petición se repite.
+api.interceptors.response.use(undefined, async (err: AxiosError<PedidoAutorizacion & { codigo?: string }>) => {
+  const d = err.response?.data;
+  if (!err.config || d?.codigo !== 'requiere_autorizacion' || !pedirAutorizacion) throw err;
+  const id = await pedirAutorizacion(d);
+  if (!id) throw err;
+  autorizadas.push({ id, hasta: Date.now() + 5 * 60_000 });
+  return api(err.config);
+});
+
 interface CuerpoError {
   mensaje?: string;
   errores?: Record<string, string[]>;

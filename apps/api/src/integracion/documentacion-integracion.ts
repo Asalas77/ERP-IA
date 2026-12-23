@@ -19,7 +19,7 @@ export const ErrorSchema = z
   .object({
     estado: z.number().int().describe('Código HTTP'),
     mensaje: z.string().describe('Explicación en español, apta para mostrar'),
-    errores: z.record(z.array(z.string())).optional().describe('Solo en 400: por cada campo, sus errores. Por ejemplo { "razonSocial": ["Requerido"] }'),
+    errores: z.record(z.string(), z.array(z.string())).optional().describe('Solo en 400: por cada campo, sus errores. Por ejemplo { "razonSocial": ["Requerido"] }'),
   })
   .describe('Error');
 

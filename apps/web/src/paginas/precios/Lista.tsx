@@ -1,6 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router';
 import { formatearPesos, netoDesdeBruto, parsearMonto } from '@erpia/dominio';
 import { api, erroresDeCampos, mensajeError } from '../../api';
 import { Aviso, Campo } from '../../componentes/Campos';

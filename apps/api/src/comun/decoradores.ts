@@ -33,6 +33,8 @@ export interface Sesion {
   rolNombre: string;
   esDueno: boolean;
   permisos: Permiso[];
+  /** Autorizaciones de otras personas que trae la petición (cabecera X-Autorizacion). */
+  autorizaciones?: string[];
   ip?: string;
 }
 

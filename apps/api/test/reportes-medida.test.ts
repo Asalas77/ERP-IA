@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { calcularCobro } from '@erpia/dominio';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { zodToJsonSchema } from 'zod-to-json-schema';
+import { esquemaJson } from '../src/comun/documentacion';
 import { hoyEnChile, sumarDias } from '../src/comun/fechas';
 import { CATALOGO } from '../src/reportes-medida/catalogo';
 import { CONJUNTOS, DefinicionSchema } from '../src/reportes-medida/definicion';
@@ -41,7 +41,7 @@ describe('períodos y piezas (funciones puras)', () => {
       { ...base, filtros: [{ campo: 'producto', operador: 'like', valor: 'x' }] }, { ...base, periodo: { tipo: 'rango', desde: '2026-02-30', hasta: '2026-03-01' } },
       { ...base, periodo: { tipo: 'rango', desde: '2026-03-02', hasta: '2026-03-01' } }, { ...base, periodo: { tipo: 'ultimos_dias' } },
     ]) expect(DefinicionSchema.safeParse(mala).success, JSON.stringify(mala)).toBe(false);
-    const esquema = JSON.stringify(zodToJsonSchema(DefinicionSchema as any));
+    const esquema = JSON.stringify(esquemaJson(DefinicionSchema));
     expect(esquema).toContain('por_cobrar');
     expect(esquema).toContain('periodo_anterior');
   });

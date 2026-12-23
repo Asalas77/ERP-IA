@@ -38,8 +38,7 @@
                       "required": [
                         "rut",
                         "razonSocial"
-                      ],
-                      "additionalProperties": false
+                      ]
                     },
                     "llave": {
                       "type": "object",
@@ -57,8 +56,7 @@
                       "required": [
                         "nombre",
                         "permisos"
-                      ],
-                      "additionalProperties": false
+                      ]
                     }
                   },
                   "required": [
@@ -66,8 +64,7 @@
                     "sistema",
                     "empresa",
                     "llave"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -88,21 +85,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -124,21 +120,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -160,21 +155,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -196,21 +190,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -252,20 +245,20 @@
                       "type": "string"
                     },
                     "giro": {
-                      "type": "string",
-                      "nullable": true
+                      "nullable": true,
+                      "type": "string"
                     },
                     "direccion": {
-                      "type": "string",
-                      "nullable": true
+                      "nullable": true,
+                      "type": "string"
                     },
                     "comuna": {
-                      "type": "string",
-                      "nullable": true
+                      "nullable": true,
+                      "type": "string"
                     },
                     "ciudad": {
-                      "type": "string",
-                      "nullable": true
+                      "nullable": true,
+                      "type": "string"
                     },
                     "rubro": {
                       "type": "string",
@@ -280,8 +273,7 @@
                     "comuna",
                     "ciudad",
                     "rubro"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -302,21 +294,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -338,21 +329,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -374,21 +364,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -410,21 +399,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -468,14 +456,15 @@
                         "properties": {
                           "id": {
                             "type": "string",
-                            "format": "uuid"
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                           },
                           "nombre": {
                             "type": "string"
                           },
                           "direccion": {
-                            "type": "string",
-                            "nullable": true
+                            "nullable": true,
+                            "type": "string"
                           },
                           "activa": {
                             "type": "boolean"
@@ -486,15 +475,13 @@
                           "nombre",
                           "direccion",
                           "activa"
-                        ],
-                        "additionalProperties": false
+                        ]
                       }
                     }
                   },
                   "required": [
                     "datos"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -515,21 +502,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -551,21 +537,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -587,21 +572,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -623,21 +607,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -672,7 +655,8 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
             }
           },
           {
@@ -689,10 +673,10 @@
             "required": false,
             "in": "query",
             "schema": {
+              "default": 100,
               "type": "integer",
               "minimum": 1,
-              "maximum": 500,
-              "default": 100
+              "maximum": 500
             }
           }
         ],
@@ -712,43 +696,45 @@
                           "id": {
                             "type": "string",
                             "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                             "description": "Id del cliente en ERP-IA"
                           },
                           "rut": {
-                            "type": "string",
                             "nullable": true,
-                            "description": "RUT con puntos y guion (12.345.678-5); null en clientes extranjeros"
+                            "description": "RUT con puntos y guion (12.345.678-5); null en clientes extranjeros",
+                            "type": "string"
                           },
                           "razonSocial": {
                             "type": "string"
                           },
                           "giro": {
-                            "type": "string",
-                            "nullable": true
+                            "nullable": true,
+                            "type": "string"
                           },
                           "direccion": {
-                            "type": "string",
-                            "nullable": true
+                            "nullable": true,
+                            "type": "string"
                           },
                           "comuna": {
-                            "type": "string",
-                            "nullable": true
+                            "nullable": true,
+                            "type": "string"
                           },
                           "ciudad": {
-                            "type": "string",
-                            "nullable": true
+                            "nullable": true,
+                            "type": "string"
                           },
                           "email": {
-                            "type": "string",
-                            "nullable": true
+                            "nullable": true,
+                            "type": "string"
                           },
                           "telefono": {
-                            "type": "string",
-                            "nullable": true
+                            "nullable": true,
+                            "type": "string"
                           },
                           "actualizadoEn": {
                             "type": "string",
                             "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                             "description": "Fecha y hora ISO 8601 en UTC"
                           },
                           "externos": {
@@ -766,8 +752,7 @@
                               "required": [
                                 "sistema",
                                 "externoId"
-                              ],
-                              "additionalProperties": false
+                              ]
                             },
                             "description": "Ids del mismo cliente en otros sistemas"
                           }
@@ -784,21 +769,19 @@
                           "telefono",
                           "actualizadoEn",
                           "externos"
-                        ],
-                        "additionalProperties": false
+                        ]
                       }
                     },
                     "siguiente": {
-                      "type": "string",
                       "nullable": true,
-                      "description": "Cursor de la página siguiente; null en la última"
+                      "description": "Cursor de la página siguiente; null en la última",
+                      "type": "string"
                     }
                   },
                   "required": [
                     "datos",
                     "siguiente"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -819,21 +802,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -855,21 +837,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -891,21 +872,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -927,21 +907,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -990,43 +969,45 @@
                     "id": {
                       "type": "string",
                       "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                       "description": "Id del cliente en ERP-IA"
                     },
                     "rut": {
-                      "type": "string",
                       "nullable": true,
-                      "description": "RUT con puntos y guion (12.345.678-5); null en clientes extranjeros"
+                      "description": "RUT con puntos y guion (12.345.678-5); null en clientes extranjeros",
+                      "type": "string"
                     },
                     "razonSocial": {
                       "type": "string"
                     },
                     "giro": {
-                      "type": "string",
-                      "nullable": true
+                      "nullable": true,
+                      "type": "string"
                     },
                     "direccion": {
-                      "type": "string",
-                      "nullable": true
+                      "nullable": true,
+                      "type": "string"
                     },
                     "comuna": {
-                      "type": "string",
-                      "nullable": true
+                      "nullable": true,
+                      "type": "string"
                     },
                     "ciudad": {
-                      "type": "string",
-                      "nullable": true
+                      "nullable": true,
+                      "type": "string"
                     },
                     "email": {
-                      "type": "string",
-                      "nullable": true
+                      "nullable": true,
+                      "type": "string"
                     },
                     "telefono": {
-                      "type": "string",
-                      "nullable": true
+                      "nullable": true,
+                      "type": "string"
                     },
                     "actualizadoEn": {
                       "type": "string",
                       "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                       "description": "Fecha y hora ISO 8601 en UTC"
                     },
                     "externos": {
@@ -1044,8 +1025,7 @@
                         "required": [
                           "sistema",
                           "externoId"
-                        ],
-                        "additionalProperties": false
+                        ]
                       },
                       "description": "Ids del mismo cliente en otros sistemas"
                     }
@@ -1062,8 +1042,7 @@
                     "telefono",
                     "actualizadoEn",
                     "externos"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -1084,21 +1063,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -1120,21 +1098,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -1156,21 +1133,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -1192,21 +1168,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -1228,21 +1203,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -1300,31 +1274,33 @@
                     "maxLength": 100
                   },
                   "giro": {
+                    "nullable": true,
                     "type": "string",
-                    "maxLength": 40,
-                    "nullable": true
+                    "maxLength": 40
                   },
                   "direccion": {
+                    "nullable": true,
                     "type": "string",
-                    "maxLength": 70,
-                    "nullable": true
+                    "maxLength": 70
                   },
                   "comuna": {
+                    "nullable": true,
                     "type": "string",
-                    "maxLength": 20,
-                    "nullable": true
+                    "maxLength": 20
                   },
                   "ciudad": {
+                    "nullable": true,
                     "type": "string",
-                    "maxLength": 20,
-                    "nullable": true
+                    "maxLength": 20
                   },
                   "email": {
+                    "nullable": true,
                     "anyOf": [
                       {
                         "type": "string",
                         "maxLength": 80,
-                        "format": "email"
+                        "format": "email",
+                        "pattern": "^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$"
                       },
                       {
                         "type": "string",
@@ -1332,13 +1308,12 @@
                           ""
                         ]
                       }
-                    ],
-                    "nullable": true
+                    ]
                   },
                   "telefono": {
+                    "nullable": true,
                     "type": "string",
-                    "maxLength": 20,
-                    "nullable": true
+                    "maxLength": 20
                   },
                   "externoId": {
                     "type": "string",
@@ -1349,8 +1324,7 @@
                 "required": [
                   "razonSocial",
                   "externoId"
-                ],
-                "additionalProperties": false
+                ]
               }
             }
           }
@@ -1366,43 +1340,45 @@
                     "id": {
                       "type": "string",
                       "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                       "description": "Id del cliente en ERP-IA"
                     },
                     "rut": {
-                      "type": "string",
                       "nullable": true,
-                      "description": "RUT con puntos y guion (12.345.678-5); null en clientes extranjeros"
+                      "description": "RUT con puntos y guion (12.345.678-5); null en clientes extranjeros",
+                      "type": "string"
                     },
                     "razonSocial": {
                       "type": "string"
                     },
                     "giro": {
-                      "type": "string",
-                      "nullable": true
+                      "nullable": true,
+                      "type": "string"
                     },
                     "direccion": {
-                      "type": "string",
-                      "nullable": true
+                      "nullable": true,
+                      "type": "string"
                     },
                     "comuna": {
-                      "type": "string",
-                      "nullable": true
+                      "nullable": true,
+                      "type": "string"
                     },
                     "ciudad": {
-                      "type": "string",
-                      "nullable": true
+                      "nullable": true,
+                      "type": "string"
                     },
                     "email": {
-                      "type": "string",
-                      "nullable": true
+                      "nullable": true,
+                      "type": "string"
                     },
                     "telefono": {
-                      "type": "string",
-                      "nullable": true
+                      "nullable": true,
+                      "type": "string"
                     },
                     "actualizadoEn": {
                       "type": "string",
                       "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                       "description": "Fecha y hora ISO 8601 en UTC"
                     },
                     "externos": {
@@ -1420,8 +1396,7 @@
                         "required": [
                           "sistema",
                           "externoId"
-                        ],
-                        "additionalProperties": false
+                        ]
                       },
                       "description": "Ids del mismo cliente en otros sistemas"
                     }
@@ -1438,8 +1413,7 @@
                     "telefono",
                     "actualizadoEn",
                     "externos"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -1460,21 +1434,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -1496,21 +1469,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -1532,21 +1504,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -1568,21 +1539,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -1604,21 +1574,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -1653,7 +1622,8 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "format": "date-time"
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
             }
           },
           {
@@ -1670,10 +1640,10 @@
             "required": false,
             "in": "query",
             "schema": {
+              "default": 100,
               "type": "integer",
               "minimum": 1,
-              "maximum": 500,
-              "default": 100
+              "maximum": 500
             }
           }
         ],
@@ -1692,7 +1662,8 @@
                         "properties": {
                           "id": {
                             "type": "string",
-                            "format": "uuid"
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                           },
                           "sku": {
                             "type": "string"
@@ -1720,6 +1691,7 @@
                           "actualizadoEn": {
                             "type": "string",
                             "format": "date-time",
+                            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                             "description": "Fecha y hora ISO 8601 en UTC"
                           }
                         },
@@ -1732,21 +1704,19 @@
                           "exento",
                           "activo",
                           "actualizadoEn"
-                        ],
-                        "additionalProperties": false
+                        ]
                       }
                     },
                     "siguiente": {
-                      "type": "string",
                       "nullable": true,
-                      "description": "Cursor de la página siguiente; null en la última"
+                      "description": "Cursor de la página siguiente; null en la última",
+                      "type": "string"
                     }
                   },
                   "required": [
                     "datos",
                     "siguiente"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -1767,21 +1737,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -1803,21 +1772,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -1839,21 +1807,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -1875,21 +1842,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -1924,7 +1890,8 @@
             "in": "query",
             "schema": {
               "type": "string",
-              "format": "uuid"
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
             }
           },
           {
@@ -1932,33 +1899,7 @@
             "required": false,
             "in": "query",
             "schema": {
-              "allOf": [
-                {
-                  "anyOf": [
-                    {
-                      "not": {}
-                    },
-                    {
-                      "type": "string"
-                    }
-                  ]
-                },
-                {
-                  "anyOf": [
-                    {
-                      "not": {}
-                    },
-                    {
-                      "type": "array",
-                      "items": {
-                        "type": "string",
-                        "format": "uuid"
-                      },
-                      "maxItems": 500
-                    }
-                  ]
-                }
-              ]
+              "type": "string"
             }
           }
         ],
@@ -1977,11 +1918,13 @@
                         "properties": {
                           "productoId": {
                             "type": "string",
-                            "format": "uuid"
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                           },
                           "sucursalId": {
                             "type": "string",
-                            "format": "uuid"
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                           },
                           "cantidad": {
                             "type": "number",
@@ -1997,15 +1940,13 @@
                           "sucursalId",
                           "cantidad",
                           "costoPromedio"
-                        ],
-                        "additionalProperties": false
+                        ]
                       }
                     }
                   },
                   "required": [
                     "datos"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -2026,21 +1967,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -2062,21 +2002,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -2098,21 +2037,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -2134,21 +2072,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -2215,15 +2152,13 @@
                         "clientesActualizados",
                         "productosActualizados",
                         "eventosEmitidos"
-                      ],
-                      "additionalProperties": false
+                      ]
                     }
                   },
                   "required": [
                     "fecha",
                     "totales"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -2244,21 +2179,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -2280,21 +2214,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -2316,21 +2249,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -2352,21 +2284,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -2465,25 +2396,24 @@
                       ]
                     },
                     "resultado": {
+                      "description": "ignorado: evento desconocido o un cambio más antiguo que el de ERP-IA",
                       "type": "string",
                       "enum": [
                         "aplicado",
                         "ignorado"
-                      ],
-                      "description": "ignorado: evento desconocido o un cambio más antiguo que el de ERP-IA"
+                      ]
                     },
                     "repetido": {
+                      "description": "El id ya se había recibido: no se volvió a aplicar",
                       "type": "boolean",
                       "enum": [
                         true
-                      ],
-                      "description": "El id ya se había recibido: no se volvió a aplicar"
+                      ]
                     }
                   },
                   "required": [
                     "ok"
-                  ],
-                  "additionalProperties": false
+                  ]
                 }
               }
             }
@@ -2504,21 +2434,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -2540,21 +2469,20 @@
                       "description": "Explicación en español, apta para mostrar"
                     },
                     "errores": {
+                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
                       "type": "object",
                       "additionalProperties": {
                         "type": "array",
                         "items": {
                           "type": "string"
                         }
-                      },
-                      "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+                      }
                     }
                   },
                   "required": [
                     "estado",
                     "mensaje"
                   ],
-                  "additionalProperties": false,
                   "description": "Error"
                 }
               }
@@ -2612,21 +2540,20 @@
             "description": "Explicación en español, apta para mostrar"
           },
           "errores": {
+            "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }",
             "type": "object",
             "additionalProperties": {
               "type": "array",
               "items": {
                 "type": "string"
               }
-            },
-            "description": "Solo en 400: por cada campo, sus errores. Por ejemplo { \"razonSocial\": [\"Requerido\"] }"
+            }
           }
         },
         "required": [
           "estado",
           "mensaje"
         ],
-        "additionalProperties": false,
         "description": "Error"
       },
       "Cliente": {
@@ -2635,43 +2562,45 @@
           "id": {
             "type": "string",
             "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
             "description": "Id del cliente en ERP-IA"
           },
           "rut": {
-            "type": "string",
             "nullable": true,
-            "description": "RUT con puntos y guion (12.345.678-5); null en clientes extranjeros"
+            "description": "RUT con puntos y guion (12.345.678-5); null en clientes extranjeros",
+            "type": "string"
           },
           "razonSocial": {
             "type": "string"
           },
           "giro": {
-            "type": "string",
-            "nullable": true
+            "nullable": true,
+            "type": "string"
           },
           "direccion": {
-            "type": "string",
-            "nullable": true
+            "nullable": true,
+            "type": "string"
           },
           "comuna": {
-            "type": "string",
-            "nullable": true
+            "nullable": true,
+            "type": "string"
           },
           "ciudad": {
-            "type": "string",
-            "nullable": true
+            "nullable": true,
+            "type": "string"
           },
           "email": {
-            "type": "string",
-            "nullable": true
+            "nullable": true,
+            "type": "string"
           },
           "telefono": {
-            "type": "string",
-            "nullable": true
+            "nullable": true,
+            "type": "string"
           },
           "actualizadoEn": {
             "type": "string",
             "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "Fecha y hora ISO 8601 en UTC"
           },
           "externos": {
@@ -2689,8 +2618,7 @@
               "required": [
                 "sistema",
                 "externoId"
-              ],
-              "additionalProperties": false
+              ]
             },
             "description": "Ids del mismo cliente en otros sistemas"
           }
@@ -2707,15 +2635,15 @@
           "telefono",
           "actualizadoEn",
           "externos"
-        ],
-        "additionalProperties": false
+        ]
       },
       "Producto": {
         "type": "object",
         "properties": {
           "id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
           },
           "sku": {
             "type": "string"
@@ -2743,6 +2671,7 @@
           "actualizadoEn": {
             "type": "string",
             "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "Fecha y hora ISO 8601 en UTC"
           }
         },
@@ -2755,8 +2684,7 @@
           "exento",
           "activo",
           "actualizadoEn"
-        ],
-        "additionalProperties": false
+        ]
       },
       "SobreEvento": {
         "type": "object",
@@ -2779,12 +2707,12 @@
             },
             "required": [
               "rut"
-            ],
-            "additionalProperties": false
+            ]
           },
           "creadoEn": {
             "type": "string",
             "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
             "description": "Cuándo ocurrió el hecho"
           },
           "datos": {
@@ -2795,9 +2723,9 @@
           "id",
           "evento",
           "empresa",
-          "creadoEn"
-        ],
-        "additionalProperties": false
+          "creadoEn",
+          "datos"
+        ]
       }
     }
   },
@@ -2864,12 +2792,12 @@
               },
               "required": [
                 "rut"
-              ],
-              "additionalProperties": false
+              ]
             },
             "creadoEn": {
               "type": "string",
               "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
               "description": "Cuándo ocurrió el hecho"
             },
             "datos": {
@@ -2881,17 +2809,16 @@
               },
               "required": [
                 "mensaje"
-              ],
-              "additionalProperties": false
+              ]
             }
           },
           "required": [
             "id",
             "evento",
             "empresa",
-            "creadoEn"
-          ],
-          "additionalProperties": false
+            "creadoEn",
+            "datos"
+          ]
         }
       },
       "cliente.guardado": {
@@ -2917,12 +2844,12 @@
               },
               "required": [
                 "rut"
-              ],
-              "additionalProperties": false
+              ]
             },
             "creadoEn": {
               "type": "string",
               "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
               "description": "Cuándo ocurrió el hecho"
             },
             "datos": {
@@ -2931,43 +2858,45 @@
                 "id": {
                   "type": "string",
                   "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
                   "description": "Id del cliente en ERP-IA"
                 },
                 "rut": {
-                  "type": "string",
                   "nullable": true,
-                  "description": "RUT con puntos y guion (12.345.678-5); null en clientes extranjeros"
+                  "description": "RUT con puntos y guion (12.345.678-5); null en clientes extranjeros",
+                  "type": "string"
                 },
                 "razonSocial": {
                   "type": "string"
                 },
                 "giro": {
-                  "type": "string",
-                  "nullable": true
+                  "nullable": true,
+                  "type": "string"
                 },
                 "direccion": {
-                  "type": "string",
-                  "nullable": true
+                  "nullable": true,
+                  "type": "string"
                 },
                 "comuna": {
-                  "type": "string",
-                  "nullable": true
+                  "nullable": true,
+                  "type": "string"
                 },
                 "ciudad": {
-                  "type": "string",
-                  "nullable": true
+                  "nullable": true,
+                  "type": "string"
                 },
                 "email": {
-                  "type": "string",
-                  "nullable": true
+                  "nullable": true,
+                  "type": "string"
                 },
                 "telefono": {
-                  "type": "string",
-                  "nullable": true
+                  "nullable": true,
+                  "type": "string"
                 },
                 "actualizadoEn": {
                   "type": "string",
                   "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                   "description": "Fecha y hora ISO 8601 en UTC"
                 },
                 "externos": {
@@ -2985,8 +2914,7 @@
                     "required": [
                       "sistema",
                       "externoId"
-                    ],
-                    "additionalProperties": false
+                    ]
                   },
                   "description": "Ids del mismo cliente en otros sistemas"
                 }
@@ -3003,17 +2931,16 @@
                 "telefono",
                 "actualizadoEn",
                 "externos"
-              ],
-              "additionalProperties": false
+              ]
             }
           },
           "required": [
             "id",
             "evento",
             "empresa",
-            "creadoEn"
-          ],
-          "additionalProperties": false
+            "creadoEn",
+            "datos"
+          ]
         }
       },
       "producto.guardado": {
@@ -3039,12 +2966,12 @@
               },
               "required": [
                 "rut"
-              ],
-              "additionalProperties": false
+              ]
             },
             "creadoEn": {
               "type": "string",
               "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
               "description": "Cuándo ocurrió el hecho"
             },
             "datos": {
@@ -3052,7 +2979,8 @@
               "properties": {
                 "id": {
                   "type": "string",
-                  "format": "uuid"
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
                 },
                 "sku": {
                   "type": "string"
@@ -3080,6 +3008,7 @@
                 "actualizadoEn": {
                   "type": "string",
                   "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
                   "description": "Fecha y hora ISO 8601 en UTC"
                 }
               },
@@ -3092,17 +3021,16 @@
                 "exento",
                 "activo",
                 "actualizadoEn"
-              ],
-              "additionalProperties": false
+              ]
             }
           },
           "required": [
             "id",
             "evento",
             "empresa",
-            "creadoEn"
-          ],
-          "additionalProperties": false
+            "creadoEn",
+            "datos"
+          ]
         }
       }
     },
@@ -3135,27 +3063,27 @@
               },
               "required": [
                 "rut"
-              ],
-              "additionalProperties": false
+              ]
             },
             "creadoEn": {
               "type": "string",
               "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
               "description": "Cuándo ocurrió el hecho"
             },
             "datos": {
               "type": "object",
               "properties": {},
-              "additionalProperties": true
+              "additionalProperties": {}
             }
           },
           "required": [
             "id",
             "evento",
             "empresa",
-            "creadoEn"
-          ],
-          "additionalProperties": false
+            "creadoEn",
+            "datos"
+          ]
         }
       },
       "cliente.guardado": {
@@ -3184,12 +3112,12 @@
               },
               "required": [
                 "rut"
-              ],
-              "additionalProperties": false
+              ]
             },
             "creadoEn": {
               "type": "string",
               "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
               "description": "Cuándo ocurrió el hecho"
             },
             "datos": {
@@ -3216,38 +3144,39 @@
                   "maxLength": 100
                 },
                 "giro": {
+                  "nullable": true,
                   "type": "string",
-                  "maxLength": 40,
-                  "nullable": true
+                  "maxLength": 40
                 },
                 "direccion": {
+                  "nullable": true,
                   "type": "string",
-                  "maxLength": 70,
-                  "nullable": true
+                  "maxLength": 70
                 },
                 "comuna": {
+                  "nullable": true,
                   "type": "string",
-                  "maxLength": 20,
-                  "nullable": true
+                  "maxLength": 20
                 },
                 "ciudad": {
+                  "nullable": true,
                   "type": "string",
-                  "maxLength": 20,
-                  "nullable": true
+                  "maxLength": 20
                 },
                 "email": {
+                  "nullable": true,
                   "type": "string",
-                  "maxLength": 80,
-                  "nullable": true
+                  "maxLength": 80
                 },
                 "telefono": {
+                  "nullable": true,
                   "type": "string",
-                  "maxLength": 20,
-                  "nullable": true
+                  "maxLength": 20
                 },
                 "actualizadoEn": {
                   "type": "string",
                   "format": "date-time",
+                  "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$",
                   "description": "Hora del último cambio en CRMV"
                 }
               },
@@ -3256,17 +3185,16 @@
                 "rut",
                 "razonSocial",
                 "actualizadoEn"
-              ],
-              "additionalProperties": false
+              ]
             }
           },
           "required": [
             "id",
             "evento",
             "empresa",
-            "creadoEn"
-          ],
-          "additionalProperties": false
+            "creadoEn",
+            "datos"
+          ]
         }
       }
     }

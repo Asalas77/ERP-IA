@@ -1,7 +1,7 @@
 import { FormEvent, type KeyboardEvent as EventoTeclado, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AxiosError } from 'axios';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { formatearPesos, leerEtiquetaBalanza, parsearCantidad, unidadAdmiteDecimales } from '@erpia/dominio';
 import { abrirPdf, api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
@@ -512,7 +512,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         <div className="espaciador" />
         {esMeson && <button className="boton fantasma chico" onClick={() => setDialogo('cotizaciones')}>Vender cotización</button>}
         {esRestaurante && <Link to="/cocina" target="_blank" className="boton fantasma chico">Pantalla de cocina</Link>}
-        {puede('devoluciones.crear') && <button className="boton fantasma chico" onClick={() => setDialogo('devolucion')}>Devolución</button>}
+        <button className="boton fantasma chico" onClick={() => setDialogo('devolucion')}>Devolución</button>
         <button className="boton fantasma chico" onClick={() => setDialogo('movimiento')}>Ingreso / retiro</button>
         {puede('caja.cerrar') && <button className="boton fantasma chico" onClick={() => setDialogo('cerrar')}>Cerrar turno</button>}
         <button className="boton fantasma chico" onClick={alCambiarCaja}>Cambiar caja</button>
@@ -747,10 +747,8 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         <DialogoNumero
           titulo={`Descuento en ${lineaSeleccionada.producto.nombre} (%)`}
           inicial={String(lineaSeleccionada.descuentoPorcentaje)}
-          ayuda={`Tu tope es ${estado.configuracion.topeDescuento} %${puede('descuentos.sobre_tope') ? ', pero puedes superarlo' : ''}. No se suma a una promoción: queda lo que más rebaje.`}
-          validar={(n) =>
-            n < 0 || n > 100 ? 'Entre 0 y 100' : n > estado.configuracion.topeDescuento && !puede('descuentos.sobre_tope') ? `Supera el tope de ${estado.configuracion.topeDescuento} %: pídelo a un encargado` : ''
-          }
+          ayuda={`Tu tope es ${estado.configuracion.topeDescuento} %${puede('descuentos.sobre_tope') ? ', pero puedes superarlo' : ': si lo pasas, al cobrar un encargado debe autorizarlo'}. No se suma a una promoción: queda lo que más rebaje.`}
+          validar={(n) => (n < 0 || n > 100 ? 'Entre 0 y 100' : '')}
           alAceptar={(n) => setLineas((ls) => ls.map((l, i) => (i === seleccion ? { ...l, descuentoPorcentaje: n } : l)))}
           alCerrar={() => { setDialogo(null); enfocar(); }}
         />
@@ -777,7 +775,8 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
           enviando={enviando}
           error={errorCobro}
           credito={ofertaCredito}
-          alAutorizar={rechazoCredito && puede('credito.autorizar') ? () => confirmarVenta(rechazoCredito.pagos, rechazoCredito.propina, true, true) : undefined}
+          textoAutorizar={puede('credito.autorizar') ? 'Autorizar igual' : 'Pedir autorización'}
+          alAutorizar={rechazoCredito ? () => confirmarVenta(rechazoCredito.pagos, rechazoCredito.propina, true, true) : undefined}
           alConfirmar={confirmarVenta}
           alCerrar={() => { setDialogo(null); setRechazoCredito(null); enfocar(); }}
         />

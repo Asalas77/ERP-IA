@@ -6,6 +6,16 @@ import { Pool, type PoolConfig, types } from 'pg';
 
 export type Q = <T = any>(sql: string, params?: unknown[]) => Promise<T[]>;
 
+/**
+ * Ejecuta `fn` con cada elemento, uno después del otro. Dentro de una transacción hay una sola conexión: con Promise.all
+ * las consultas igual esperarían su turno, y `pg` dejará de aceptarlo en su versión 9.
+ */
+export async function enOrden<T, R>(elementos: readonly T[], fn: (elemento: T) => Promise<R>): Promise<R[]> {
+  const resultados: R[] = [];
+  for (const x of elementos) resultados.push(await fn(x));
+  return resultados;
+}
+
 export interface Transaccion {
   q: Q;
   /** Fija la empresa de la transacción: desde ese momento la RLS solo deja ver y escribir sus filas. */

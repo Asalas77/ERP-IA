@@ -11,7 +11,7 @@ import { Fecha, textoOpcional } from './comun';
 const Rut = z.string().trim().transform((v, ctx) => {
   const rut = parsearRut(v);
   if (rut && rut.cuerpo >= 100_000 && rut.cuerpo <= 99_999_999) return normalizarRut(rut);
-  ctx.addIssue({ code: z.ZodIssueCode.custom, message: rut ? 'El SII no acepta ese RUT para el transporte' : 'RUT inválido: revisa el dígito verificador' });
+  ctx.addIssue({ code: 'custom', message: rut ? 'El SII no acepta ese RUT para el transporte' : 'RUT inválido: revisa el dígito verificador' });
   return z.NEVER;
 });
 
@@ -43,7 +43,7 @@ export const TransporteSchema = z
   })
   .superRefine((t, ctx) => {
     const propio = t.categoria === 'autogestionado';
-    const error = (ruta: string, message: string) => ctx.addIssue({ code: z.ZodIssueCode.custom, path: ruta.split('.'), message });
+    const error = (ruta: string, message: string) => ctx.addIssue({ code: 'custom', path: ruta.split('.'), message });
     const datos = [
       ['transportista', 'transportista.rut', t.transportista?.rut, 'el RUT de la empresa que transporta'],
       ['choferRut', 'chofer.rut', t.chofer?.rut, 'el RUT del chofer'],

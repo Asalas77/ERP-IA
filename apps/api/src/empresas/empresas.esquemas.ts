@@ -12,7 +12,7 @@ export const RutSchema = z
   .transform((valor, ctx) => {
     const rut = parsearRut(valor);
     if (!rut) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'RUT inválido: revisa el dígito verificador' });
+      ctx.addIssue({ code: 'custom', message: 'RUT inválido: revisa el dígito verificador' });
       return z.NEVER;
     }
     return rut;

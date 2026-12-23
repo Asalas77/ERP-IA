@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router';
 import { mensajeError } from '../api';
 import { useAuth } from '../auth';
 import { Aviso, Campo } from '../componentes/Campos';

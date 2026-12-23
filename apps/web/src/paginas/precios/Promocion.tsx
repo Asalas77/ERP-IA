@@ -1,6 +1,6 @@
 import { FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { keepPreviousData, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { formatearPesos, momentoEnChile, parsearMonto, type TipoPromocion } from '@erpia/dominio';
 import { api, erroresDeCampos, mensajeError } from '../../api';
 import { Aviso, Campo } from '../../componentes/Campos';

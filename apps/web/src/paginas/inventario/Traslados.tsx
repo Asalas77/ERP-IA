@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { api, mensajeError } from '../../api';
 import { Aviso } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';

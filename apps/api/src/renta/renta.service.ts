@@ -3,7 +3,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { normalizarRut, parsearRut } from '@erpia/dominio';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
-import { DbService, Q } from '../comun/db.service';
+import { DbService, enOrden, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { hoyEnChile } from '../comun/fechas';
 import { TASA_POR_REGIMEN } from '../contabilidad/estados.service';
@@ -47,11 +47,11 @@ export const AjusteRentaSchema = z
   })
   .superRefine((d, ctx) => {
     if (d.tipo === 'linea') {
-      if (!d.seccion) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['seccion'], message: 'Indica si la línea es un agregado o una deducción' });
-      if (!d.glosa) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['glosa'], message: 'Indica la glosa de la línea' });
-      if (d.monto === 0) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['monto'], message: 'El monto de una línea manual no puede ser 0' });
+      if (!d.seccion) ctx.addIssue({ code: 'custom', path: ['seccion'], message: 'Indica si la línea es un agregado o una deducción' });
+      if (!d.glosa) ctx.addIssue({ code: 'custom', path: ['glosa'], message: 'Indica la glosa de la línea' });
+      if (d.monto === 0) ctx.addIssue({ code: 'custom', path: ['monto'], message: 'El monto de una línea manual no puede ser 0' });
     } else if (!d.clave) {
-      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['clave'], message: 'Indica la línea que reemplazas' });
+      ctx.addIssue({ code: 'custom', path: ['clave'], message: 'Indica la línea que reemplazas' });
     }
   });
 
@@ -354,7 +354,7 @@ export class RentaService {
           ORDER BY c.codigo`,
       );
       // El impuesto a la renta y la corrección monetaria no entran a la base de la RLI: su tratamiento no aplica.
-      const fuera = new Set((await Promise.all((['impuesto_renta', 'correccion_monetaria'] as const).map((c) => cuentaDeClave(q, c)))).filter(Boolean));
+      const fuera = new Set((await enOrden(['impuesto_renta', 'correccion_monetaria'] as const, (c) => cuentaDeClave(q, c))).filter(Boolean));
       return filas.filter((f) => !fuera.has(f.id)).map((f) => ({ cuentaId: f.id, codigo: f.codigo, nombre: f.nombre, tipo: f.tipo, tratamiento: f.tratamiento ?? 'normal' }));
     });
   }

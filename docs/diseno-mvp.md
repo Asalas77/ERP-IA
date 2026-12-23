@@ -330,7 +330,7 @@ Igual que en API_SII, el código revisa **permisos atómicos**, nunca nombres de
 
 Permisos iniciales: `ventas.crear`, `ventas.anular`, `descuentos.aplicar`, `descuentos.sobre_tope`, `devoluciones.crear`, `caja.abrir`, `caja.cerrar`, `caja.retirar`, `productos.editar`, `precios.editar`, `stock.ajustar`, `clientes.editar`, `documentos.leer`, `reportes.ver`, `configuracion.editar`, `usuarios.gestionar` y `auditoria.ver`.
 
-**PIN de autorización:** un encargado aprueba una acción en el POS del cajero con su PIN, sin cambiar de sesión. La auditoría guarda quién la pidió y quién la autorizó.
+**PIN de autorización:** un encargado aprueba una acción en el POS del cajero con su PIN, sin cambiar de sesión. La auditoría guarda quién la pidió y quién la autorizó. Hecho en la migración 028 (`autorizacion_pines` y `autorizaciones`); todavía no hay un monto configurable bajo el cual un retiro no pida PIN.
 
 ## 10. IA en el MVP
 

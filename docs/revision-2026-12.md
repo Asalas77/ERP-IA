@@ -76,11 +76,15 @@ La base está sana. No hay hallazgos críticos de aislamiento entre empresas.
 >   - Restablecimiento por el administrador, con clave temporal que se muestra una sola vez y solo para usuarios de una sola empresa.
 >   - Invitaciones que el invitado acepta o rechaza, con respuesta idéntica exista o no la cuenta (migración 022).
 >
+> **Hecho después (2026-12-22):**
+> - `react-router` 7 y `zod` 4: `npm audit --omit=dev` queda en 0. Quedan avisos solo en herramientas de desarrollo, que piden versiones mayores (vitest, vite, @nestjs/cli). Con zod 4, `.partial()` rellena los valores por defecto de los campos ausentes: en las ediciones se usa `parcial()` (`comun/parcial.ts`), y una prueba lo vigila.
+> - `dte.seguimiento` ya no se da por perdido: al décimo intento fallido sigue cada hora mientras la empresa facture.
+> - Las consultas simultáneas sobre una misma conexión pasaron a ir en orden (`enOrden`).
+> - La barra del punto de venta ya cabe en un teléfono.
+>
 > **Pendientes:**
-> - Migrar `react-router` 7 y `zod` 4, cuando termine C9.3: zod toca todos los esquemas.
 > - Verificación del RUT de la empresa.
 > - Recuperación de contraseña por correo (no hay servicio de correo).
-> - Si el trabajo `dte.seguimiento` de una empresa queda `fallido`, nada lo vuelve a programar.
 > - El registro sigue aceptando claves de 8 caracteres.
 > - Quien tiene invitaciones pero ninguna empresa activa no puede entrar a aceptarlas.
 

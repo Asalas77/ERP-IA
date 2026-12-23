@@ -43,6 +43,8 @@ const ESTADOS_EN_CURSO = ['emitido', 'encolado', 'enviado'];
 const CONSULTA_ESTADOS_LOTE = 200;
 /** Documentos por emitir que el seguimiento vuelve a encolar en cada vuelta. */
 const REENCOLAR_LOTE = 20;
+/** Desde este intento fallido el seguimiento deja de contar y se repite cada hora. */
+const INTENTOS_SEGUIMIENTO = 10;
 
 interface FilaTenant {
   id: string;
@@ -78,7 +80,16 @@ export class FacturacionService {
     worker.registrarExterno('dte.emitir', async ({ tenantId, payload }) => {
       await this.emitir(tenantId, payload.documentoId);
     });
-    worker.registrarExterno('dte.seguimiento', ({ tenantId }) => this.seguimiento(tenantId));
+    worker.registrarExterno('dte.seguimiento', async ({ tenantId, intento }) => {
+      try {
+        return await this.seguimiento(tenantId);
+      } catch (e) {
+        // Se vigila mientras la empresa facture: si se agotaran los intentos, sus documentos quedarían sin estado hasta la próxima venta.
+        if (intento < INTENTOS_SEGUIMIENTO || !(await this.db.tx(tenantId, (q) => this.activa(q, tenantId)))) throw e;
+        this.log.warn(`El seguimiento de documentos sigue fallando: ${e instanceof Error ? e.message : String(e)}. Se intentará cada hora`);
+        return { repetirEnSegundos: 3600 };
+      }
+    });
   }
 
   // ---------- Configuración de la empresa ----------

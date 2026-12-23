@@ -1,6 +1,6 @@
 import { Fragment, type RefObject, Suspense, useEffect, useRef, useState } from 'react';
 import { useIsFetching } from '@tanstack/react-query';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../auth';
 import { nombreRubro } from '../formato';
 import Buscador from './Buscador';

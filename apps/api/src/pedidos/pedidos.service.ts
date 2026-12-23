@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { calcularTotales, parsearRut, TotalesVenta } from '@erpia/dominio';
 import { z } from 'zod';
+import { exigirPermiso } from '../autorizaciones/exigir';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { bloquearCotizacion, preciosCotizados } from '../caja/cotizaciones.service';
 import { LineaSchema, prepararLineas, siguiente, totalesDe, validarCliente } from '../caja/lineas';
@@ -11,7 +12,6 @@ import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { hoyEnChile } from '../comun/fechas';
 import { FacturacionService } from '../facturacion/facturacion.service';
-import { tienePermiso } from '../permisos/catalogo';
 import { costosDeHoy } from '../precios/comun';
 import { redondear3 } from '../stock/movimientos';
 import { comprometidoDe } from './comprometido';
@@ -27,7 +27,7 @@ const DatosPedido = z.object({
   /** N° de la orden de compra del cliente: va como referencia en la guía y en la factura. */
   ordenCliente: textoOpcional(18),
   /** Dónde se entrega, si no es en la dirección del cliente. */
-  entrega: z.object({ direccion: textoOpcional(70), comuna: textoOpcional(20), ciudad: textoOpcional(20) }).default({}),
+  entrega: z.object({ direccion: textoOpcional(70), comuna: textoOpcional(20), ciudad: textoOpcional(20) }).prefault({}),
   nota: textoOpcional(500),
   lineas: z.array(LineaSchema.omit({ modificadores: true, nota: true }).extend({ cantidad: Cantidad })).min(1, 'Agrega al menos un producto').max(300),
 });
@@ -208,10 +208,11 @@ export class PedidosService {
         const e = await exposicionCliente(q, c.id);
         const problema = problemaDeCredito(c as never, e, total, 'pedido');
         if (problema) {
-          if (!d.autorizarSobreLimite || !tienePermiso(s, 'credito.autorizar')) {
+          if (!d.autorizarSobreLimite) {
             throw new ConflictException({ message: problema, codigo: 'sobre_limite', limite: Number(c.limite_credito), ...e, pedido: total });
           }
-          autorizacion = { creditoAutorizado: { ...e, limite: Number(c.limite_credito), bloqueado: c.bloqueado, motivo: problema } };
+          const autorizadoPor = await exigirPermiso(q, s, 'credito.autorizar', { valor: total, referencia: id, mensaje: problema, estado: 409 });
+          autorizacion = { creditoAutorizado: { ...e, ...(autorizadoPor ? { autorizadoPor } : {}), limite: Number(c.limite_credito), bloqueado: c.bloqueado, motivo: problema } };
         }
       }
       await q(`UPDATE pedidos SET estado = 'confirmado', confirmado_por = $2, confirmado_en = now() WHERE id = $1`, [id, s.usuarioId]);

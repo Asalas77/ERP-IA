@@ -2,7 +2,7 @@ import { Consulta, Cuerpo } from '../comun/documentacion';
 import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Get, HttpCode, Param, Post, Query } from '@nestjs/common';
 import { z } from 'zod';
-import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
+import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
 import { CotizacionesService, CotizacionSchema, ListarCotizacionesSchema } from './cotizaciones.service';
 import { DevolucionesService, DevolucionSchema } from './devoluciones.service';
@@ -46,13 +46,15 @@ export class CajaController {
     return this.cotizaciones.anular(s, parsearId(id));
   }
 
-  @Requiere('devoluciones.crear')
+  /** Con ventas.crear o devoluciones.crear (se revisa en el servicio). */
+  @SoloSesion()
   @Get('ventas')
   ventaPorNumero(@SesionActual() s: Sesion, @Query('numero') numero: unknown) {
     return this.devoluciones.ventaPorNumero(s, z.coerce.number().int().positive().parse(numero));
   }
 
-  @Requiere('devoluciones.crear')
+  /** Sin devoluciones.crear, necesita la autorización de alguien que lo tenga. */
+  @SoloSesion()
   @Post('ventas/:id/devoluciones')
   @Cuerpo(DevolucionSchema)
   devolver(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -72,7 +74,7 @@ export class CajaController {
     return this.turnos.abrir(s, parsearId(id), AbrirTurnoSchema.parse(cuerpo));
   }
 
-  /** Ingresos de efectivo con caja.abrir; los retiros exigen además caja.retirar (se revisa en el servicio). */
+  /** Ingresos de efectivo con caja.abrir; los retiros exigen además caja.retirar, propio o prestado con una autorización. */
   @Requiere('caja.abrir')
   @Post('turnos/:id/movimientos')
   @Cuerpo(MovimientoCajaSchema)

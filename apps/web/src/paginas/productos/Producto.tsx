@@ -1,6 +1,6 @@
 import { FormEvent, KeyboardEvent, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router';
 import { formatearPesos, IMPUESTOS_ADICIONALES, parsearMonto, TIPOS_PRODUCTO, UNIDADES } from '@erpia/dominio';
 import { api, erroresDeCampos, mensajeError } from '../../api';
 import { useAuth } from '../../auth';

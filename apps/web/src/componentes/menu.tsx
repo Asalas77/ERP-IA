@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../auth';
+import { PERMISOS_AUTORIZABLES } from './Autorizacion';
 import { consultaBandeja } from '../paginas/reportes/consultas';
 import {
   IconoAsistente,
@@ -201,6 +202,7 @@ export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
       { a: '/configuracion/facturacion', texto: 'Facturación electrónica', icono: <IconoEscudo />, permiso: 'configuracion.editar', palabras: 'certificado digital caf folios sii' },
       { a: '/configuracion/asistente', texto: 'Asistente con IA', icono: <IconoAsistente />, permiso: 'configuracion.editar' },
       { a: '/configuracion/usuarios', texto: 'Usuarios', icono: <IconoUsuarios />, permiso: 'usuarios.gestionar', palabras: 'cajeros invitar equipo clave' },
+      { a: '/autorizaciones', texto: 'Autorizaciones', icono: <IconoEscudo />, permiso: PERMISOS_AUTORIZABLES, palabras: 'pin encargado aprobar solicitud descuento retiro' },
       { a: '/configuracion/roles', texto: 'Roles y permisos', icono: <IconoEscudo />, permiso: 'usuarios.gestionar' },
       { a: '/configuracion/integraciones', texto: 'Integraciones', icono: <IconoTuerca />, permiso: 'integraciones.gestionar', palabras: 'api webhook llave conexion crmv' },
       { a: '/configuracion/auditoria', texto: 'Auditoría', icono: <IconoHistorial />, permiso: 'auditoria.ver', palabras: 'historial quien cambio' },

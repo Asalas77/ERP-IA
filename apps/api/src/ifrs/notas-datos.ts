@@ -1,4 +1,4 @@
-import { Q } from '../comun/db.service';
+import { enOrden, Q } from '../comun/db.service';
 import { SIN_CIERRES } from '../contabilidad/estados.service';
 import type { ArrendamientosNota, DatosNotas, InversionNota, RevisionNota } from '../contabilidad/notas';
 
@@ -37,10 +37,9 @@ async function arrendamientos(q: Q, desde: string, hasta: string): Promise<Arren
     [desde, hasta],
   );
   const mes = (f: string) => Number(f.slice(0, 4)) * 12 + Number(f.slice(5, 7)) - 1;
-  const [derecho, depAcumulada, corriente, noCorriente, depGasto] = await Promise.all(
-    ['activo_derecho_uso', 'depreciacion_acumulada_derecho_uso', 'pasivo_arrendamiento_corriente', 'pasivo_arrendamiento_no_corriente', 'depreciacion_derecho_uso'].map(async (c) =>
-      saldoIfrs(q, await cuentaDe(q, c), desde, hasta),
-    ),
+  const [derecho, depAcumulada, corriente, noCorriente, depGasto] = await enOrden(
+    ['activo_derecho_uso', 'depreciacion_acumulada_derecho_uso', 'pasivo_arrendamiento_corriente', 'pasivo_arrendamiento_no_corriente', 'depreciacion_derecho_uso'],
+    async (c) => saldoIfrs(q, await cuentaDe(q, c), desde, hasta),
   );
   let intereses = 0;
   if (await existe(q, 'arrendamiento_ajustes')) {

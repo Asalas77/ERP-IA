@@ -10,6 +10,7 @@ import { hoyEnChile } from '../comun/fechas';
 import { politicaVigente } from '../contabilidad/estados.service';
 import { asegurarPlan } from '../contabilidad/plan';
 import { AVISO_PYMES_ACTUARIAL, FilaTrabajador, historialSupuestos, leerTrabajadores, trabajadoresEnAjustes, ufParaTope } from './datos';
+import { parcial } from '../comun/parcial';
 
 const Fecha = z
   .string()
@@ -46,7 +47,7 @@ const CamposTrabajador = {
   fechaRetiro: Fecha.nullable().optional(),
 };
 export const TrabajadorSchema = z.object(CamposTrabajador);
-export const EditarTrabajadorSchema = z.object(CamposTrabajador).partial();
+export const EditarTrabajadorSchema = parcial(z.object(CamposTrabajador));
 
 const AVISO_VALIDAR = 'Indemnización por años de servicio: cálculo actuarial simplificado (unidad de crédito proyectada), por validar con el contador';
 

@@ -1,7 +1,6 @@
 import { applyDecorators, INestApplication } from '@nestjs/common';
 import { ApiBody, ApiExtension, ApiQuery, DocumentBuilder, OpenAPIObject, SwaggerModule } from '@nestjs/swagger';
-import type { ZodTypeAny } from 'zod';
-import { zodToJsonSchema } from 'zod-to-json-schema';
+import { z, type ZodTypeAny } from 'zod';
 
 /*
  * Documentación OpenAPI de la API, generada desde los mismos esquemas Zod que validan cada petición: no se desfasa del código.
@@ -10,12 +9,19 @@ import { zodToJsonSchema } from 'zod-to-json-schema';
 
 type EsquemaJson = Record<string, unknown>;
 
-// Sin tipos genéricos: la firma de zodToJsonSchema hace explotar la inferencia de TypeScript con esquemas grandes.
-const convertir = zodToJsonSchema as unknown as (esquema: unknown, opciones: Record<string, unknown>) => unknown;
-
 /** Esquema JSON de lo que la ruta recibe (la entrada, antes de transformaciones), en el dialecto de OpenAPI 3. */
-export function esquemaJson(esquema: ZodTypeAny): EsquemaJson {
-  const { $schema: _, ...resto } = convertir(esquema, { target: 'openApi3', $refStrategy: 'none', effectStrategy: 'input' }) as EsquemaJson;
+export function esquemaJson(esquema: ZodTypeAny, target: 'openapi-3.0' | 'draft-2020-12' = 'openapi-3.0'): EsquemaJson {
+  const { $schema: _, ...resto } = z.toJSONSchema(esquema, {
+    target,
+    io: 'input',
+    reused: 'inline',
+    unrepresentable: 'any',
+    // Los límites del entero seguro de JavaScript son ruido para quien lee.
+    override: ({ jsonSchema: j }) => {
+      if (j.minimum === Number.MIN_SAFE_INTEGER) delete j.minimum;
+      if (j.maximum === Number.MAX_SAFE_INTEGER) delete j.maximum;
+    },
+  }) as EsquemaJson;
   return resto;
 }
 

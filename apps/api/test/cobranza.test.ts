@@ -112,7 +112,16 @@ describe('cobranza (hito C3)', () => {
 
     const cajero = await invitar(ctx, t, { rol: 'Cajero' });
     const sinPermiso = await ventaCredito(1, { autorizarSobreLimite: true }, cajero.tokens.accessToken);
-    expect(sinPermiso.estado).toBe(409);
+    expect(sinPermiso).toMatchObject({ estado: 409, cuerpo: { codigo: 'requiere_autorizacion', permiso: 'credito.autorizar' } });
+    // Con la autorización de quien puede, el cajero registra esa misma venta.
+    const { valor, referencia } = sinPermiso.cuerpo;
+    const pedida = await post('/autorizaciones', { permiso: 'credito.autorizar', valor, referencia }, 201, cajero.tokens.accessToken);
+    await post(`/autorizaciones/${pedida.id}/responder`, { aprobar: true }, 200);
+    const prestada = await ctx.http('POST', '/ventas', {
+      token: cajero.tokens.accessToken, cabeceras: { 'x-autorizacion': pedida.id },
+      cuerpo: { id: referencia, cajaId, tipoDocumento: 'factura', clienteId, condicion: 'credito', lineas: [{ productoId: taladro, cantidad: 1 }], pagos: [], autorizarSobreLimite: true },
+    });
+    expect(prestada.estado).toBe(201);
     // El cajero tampoco cambia condiciones de crédito.
     expect((await ctx.http('PUT', `/cobranza/clientes/${clienteId}/credito`, { token: cajero.tokens.accessToken, cuerpo: { limiteCredito: 1, diasCredito: 1, bloqueado: false } })).estado).toBe(403);
 

@@ -1,6 +1,7 @@
 import { type ComponentType, lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router';
 import { useAuth } from './auth';
+import { DialogoAutorizacion, PERMISOS_AUTORIZABLES } from './componentes/Autorizacion';
 import { ProveedorConfirmar } from './componentes/Confirmar';
 import Layout from './componentes/Layout';
 import Login from './paginas/Login';
@@ -110,6 +111,7 @@ const ConfigSucursales = lazy(() => import('./paginas/config/Sucursales'));
 const ConfigUsuarios = lazy(() => import('./paginas/config/Usuarios'));
 const CambioObligatorio = lazy(() => import('./paginas/cuenta/CambioObligatorio'));
 const Invitaciones = lazy(() => import('./paginas/cuenta/Invitaciones'));
+const Autorizaciones = lazy(() => import('./paginas/cuenta/Autorizaciones'));
 const MiCuenta = lazy(() => import('./paginas/cuenta/MiCuenta'));
 const Listas = lazy(() => import('./paginas/precios/Listas'));
 const ListaPrecios = lazy(() => import('./paginas/precios/Lista'));
@@ -145,6 +147,7 @@ const PANTALLA_COMPLETA: Pagina[] = [
 const PAGINAS: Pagina[] = [
   ['nueva-empresa', NuevaEmpresa],
   ['mi-cuenta', MiCuenta],
+  ['autorizaciones', Autorizaciones, ...PERMISOS_AUTORIZABLES],
   ['invitaciones', Invitaciones],
   ['reportes/indicadores', Indicadores, 'reportes.ver'],
   ['reportes/margen', Margen, 'reportes.ver'],
@@ -284,6 +287,7 @@ export default function App() {
         <Suspense fallback={CARGANDO}>
           <Rutas />
         </Suspense>
+        <DialogoAutorizacion />
       </ProveedorConfirmar>
     </LimiteErrores>
   );

@@ -1,6 +1,6 @@
 import { FormEvent, useMemo, useState } from 'react';
 import { useQueryClient, useQuery } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router';
 import type { DatosMoneda } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';

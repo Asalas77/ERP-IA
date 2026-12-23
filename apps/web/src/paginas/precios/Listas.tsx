@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router';
 import { mensajeError } from '../../api';
 import { Aviso } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';

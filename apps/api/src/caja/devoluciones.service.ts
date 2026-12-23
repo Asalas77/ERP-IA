@@ -1,12 +1,14 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { calcularTotales, descuentoDevuelto, redondearEfectivo, unidadAdmiteDecimales } from '@erpia/dominio';
 import { z } from 'zod';
+import { exigirPermiso } from '../autorizaciones/exigir';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { contabilizar } from '../contabilidad/automaticos';
 import { FacturacionService } from '../facturacion/facturacion.service';
 import { devolverInsumos, productosDeDevolucion, salidaDeLinea } from '../produccion/consumo-venta';
+import { tienePermiso } from '../permisos/catalogo';
 import { bloquearProductos, registrarMovimiento } from '../stock/movimientos';
 import { lineaGuardada } from './lineas-guardadas';
 import { VentasService } from './ventas.service';
@@ -24,6 +26,11 @@ export const DevolucionSchema = z.object({
   clienteId: z.string().uuid().optional(),
 });
 
+/** Quien vende puede buscar la venta y armar la devolución; registrarla exige devoluciones.crear o la autorización de alguien que lo tenga. */
+function exigirAcceso(s: Sesion) {
+  if (!tienePermiso(s, 'devoluciones.crear') && !tienePermiso(s, 'ventas.crear')) throw new ForbiddenException('No tienes permiso para esto (devoluciones.crear)');
+}
+
 /**
  * Devolución de productos de una venta. Con facturación electrónica genera una nota de crédito (61) que referencia la
  * boleta o factura: anula el documento (código 1) si se devuelve todo de una vez, o corrige montos (código 3).
@@ -40,6 +47,7 @@ export class DevolucionesService {
   ) {}
 
   async registrar(s: Sesion, ventaId: string, d: z.infer<typeof DevolucionSchema>) {
+    exigirAcceso(s);
     const documentoId = await this.db.tx(s.tenantId, async (q): Promise<string | null> => {
       const [repetida] = await q(`SELECT 1 FROM devoluciones WHERE id = $1`, [d.id]);
       if (repetida) return null;
@@ -96,6 +104,7 @@ export class DevolucionesService {
         const saldo = Number(venta.saldo) - aplicadoSaldo;
         await q(`UPDATE ventas SET saldo = $2::bigint, estado_cobro = CASE WHEN $2::bigint = 0 THEN 'pagada' ELSE estado_cobro END WHERE id = $1`, [ventaId, saldo]);
       }
+      const autorizadoPor = await exigirPermiso(q, s, 'devoluciones.crear', { valor: totales.total, referencia: d.id, mensaje: 'Una devolución debe autorizarla un encargado' });
       const devuelto = totales.total - aplicadoSaldo;
 
       let turnoId: string | null = null;
@@ -146,7 +155,7 @@ export class DevolucionesService {
       await contabilizar(q, s.tenantId, { tipo: 'devolucion', id: d.id }, s.usuarioId);
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'venta', entidadId: ventaId, accion: 'devolver',
-        cambios: { devolucionId: d.id, total: totales.total, codigoReferencia, motivo: d.motivo }, ip: s.ip,
+        cambios: { devolucionId: d.id, total: totales.total, codigoReferencia, motivo: d.motivo, ...(autorizadoPor ? { autorizadoPor } : {}) }, ip: s.ip,
       });
       if (!original) return null;
       return this.facturacion.prepararDocumento(q, s.tenantId, { devolucionId: d.id, tipoDte: 61, total: totales.total, referenciaId: original.id });
@@ -175,6 +184,7 @@ export class DevolucionesService {
 
   /** Venta por número, con lo ya devuelto por línea, para armar la devolución. */
   async ventaPorNumero(s: Sesion, numero: number) {
+    exigirAcceso(s);
     const [v] = await this.db.tx(s.tenantId, (q) => q<{ id: string }>(`SELECT id FROM ventas WHERE numero = $1`, [numero]));
     if (!v) throw new NotFoundException(`No existe la venta N° ${numero}`);
     return this.ventas.obtener(s, v.id);

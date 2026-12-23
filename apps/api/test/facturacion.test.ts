@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { calcularCobro, calcularTotales } from '@erpia/dominio';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { FacturacionService } from '../src/facturacion/facturacion.service';
 import { crearApiSiiFalsa } from './api-sii-falsa';
 import { Contexto, crearContexto, invitar, registrarEmpresa } from './harness';
@@ -167,12 +167,14 @@ describe('facturación electrónica con API_SII', () => {
       ctx.http('POST', `/ventas/${venta.cuerpo.id}/devoluciones`, { token, cuerpo: { id: randomUUID(), cajaId, motivo: 'Producto fallado', ...cuerpo } });
 
     const cajero = await invitar(ctx, t, { rol: 'Cajero' });
-    expect((await devolver({ lineas: [{ linea: 1, cantidad: 1 }] }, cajero.tokens.accessToken)).estado).toBe(403);
     const sinCliente = await devolver({ lineas: [{ linea: 1, cantidad: 1 }] });
     expect(sinCliente.cuerpo.mensaje).toMatch(/RUT y el nombre del cliente/);
     expect((await devolver({ lineas: [{ linea: 1, cantidad: 3 }] })).cuerpo.mensaje).toMatch(/como máximo 2/);
 
     const cliente = await ctx.http('POST', '/clientes', { token: t, cuerpo: { rut: '12.345.678-5', razonSocial: 'Cliente de Mesón' } });
+    // Un cajero la arma, pero registrarla necesita la autorización de un encargado.
+    const deCajero = await devolver({ lineas: [{ linea: 1, cantidad: 1 }], clienteId: cliente.cuerpo.id }, cajero.tokens.accessToken);
+    expect(deCajero).toMatchObject({ estado: 403, cuerpo: { codigo: 'requiere_autorizacion', permiso: 'devoluciones.crear' } });
     const stockAntes = (await ctx.http('GET', `/productos/${productos['Martillo carpintero'].id}`, { token: t })).cuerpo.stock;
     const parcial = await devolver({ lineas: [{ linea: 1, cantidad: 1 }], clienteId: cliente.cuerpo.id });
     expect(parcial.estado).toBe(201);
@@ -222,6 +224,31 @@ describe('facturación electrónica con API_SII', () => {
     await ctx.worker.procesarPendientes(50);
     const venta = await ctx.http('GET', `/ventas/${r.cuerpo.id}`, { token: t });
     expect(venta.cuerpo.documento.estado).toBe('emitido');
+  });
+
+  it('el seguimiento no se da por perdido: al agotar los intentos sigue cada hora mientras la empresa facture', async () => {
+    const falla = vi.spyOn(ctx.app.get(FacturacionService), 'seguimiento').mockRejectedValue(new Error('API_SII no responde'));
+    // Los trabajos ya hechos quedan en la tabla: se usa el último.
+    const [{ id }] = (await ctx.db.pg.query<any>(`SELECT id FROM jobs WHERE tipo = 'dte.seguimiento' ORDER BY id DESC LIMIT 1`)).rows;
+    const correr = async (intentos: number) => {
+      await ctx.db.pg.query(`UPDATE jobs SET estado = 'pendiente', intentos = $1, ejecutar_en = now() WHERE id = $2`, [intentos, id]);
+      await ctx.worker.procesarPendientes(50);
+      const { rows } = await ctx.db.pg.query<any>(`SELECT estado, intentos, extract(epoch FROM ejecutar_en - now())::int AS espera FROM jobs WHERE id = $1`, [id]);
+      return rows[0];
+    };
+    try {
+      expect(await correr(3)).toMatchObject({ estado: 'pendiente', intentos: 4 });
+      const ultimo = await correr(9);
+      expect(ultimo).toMatchObject({ estado: 'pendiente', intentos: 0 });
+      expect(ultimo.espera).toBeGreaterThan(3000);
+      // Si la empresa dejó de facturar, sí termina en fallido.
+      await ctx.db.pg.query(`UPDATE tenants SET facturacion_activa = false WHERE id = $1`, [tenantId]);
+      const [{ max_intentos: maximo }] = (await ctx.db.pg.query<any>(`SELECT max_intentos FROM jobs WHERE id = $1`, [id])).rows;
+      expect((await correr(maximo - 1)).estado).toBe('fallido');
+    } finally {
+      falla.mockRestore();
+      await ctx.db.pg.query(`UPDATE tenants SET facturacion_activa = true WHERE id = $1`, [tenantId]);
+    }
   });
 
   it('el seguimiento rota: con más de 200 documentos en curso, todos se van consultando', async () => {

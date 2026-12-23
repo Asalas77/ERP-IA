@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
 import FormCambiarClave from './FormCambiarClave';
+import PinEncargado from './PinEncargado';
 
 /** Datos de la cuenta de la persona y cambio de contraseña. La contraseña es la misma para todas sus empresas. */
 export default function MiCuenta() {
@@ -32,6 +33,8 @@ export default function MiCuenta() {
         {listo && <Aviso tipo="exito">Listo: tu contraseña cambió. Si tenías la sesión abierta en otro equipo, tendrás que volver a entrar ahí.</Aviso>}
         <FormCambiarClave alListo={() => setListo(true)} />
       </section>
+
+      <PinEncargado />
 
       <section className="tarjeta">
         <h2>Sesiones</h2>
