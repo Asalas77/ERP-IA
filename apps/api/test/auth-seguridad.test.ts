@@ -213,6 +213,7 @@ describe('seguridad de la autenticación', () => {
       expect(esRutaImportacion('POST', '/api/impuestos/rcv/compras/cuadrar')).toBe(false);
       expect(esRutaImportacion('POST', '/api/tesoreria/cuentas/abc/cartolas?x=1')).toBe(true);
       expect(esRutaImportacion('PUT', '/api/presupuestos/abc/lineas')).toBe(true);
+      expect(esRutaImportacion('POST', '/api/adjuntos')).toBe(true);
       expect(esRutaImportacion('GET', '/api/productos/importar')).toBe(false);
       expect(esRutaImportacion('POST', '/api/auth/login')).toBe(false);
     });

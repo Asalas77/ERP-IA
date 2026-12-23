@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router';
 import { formatearPesos } from '@erpia/dominio';
 import { api } from '../../api';
 import { useAuth } from '../../auth';
+import Adjuntos from '../../componentes/Adjuntos';
 import FormCliente from '../../componentes/FormCliente';
 import { IconoMas } from '../../componentes/Iconos';
 import { rutVisible } from '../../formato';
@@ -45,6 +46,7 @@ export default function Clientes() {
           <FormCliente cliente={editando === 'nuevo' ? undefined : editando} alGuardar={listo} alCancelar={() => setEditando(null)} />
         </section>
       )}
+      {editando && editando !== 'nuevo' && <Adjuntos entidad="cliente" id={editando.id} />}
       <section className="tarjeta filtros">
         <input type="search" placeholder="Buscar por nombre o RUT…" aria-label="Buscar clientes" value={texto} onChange={(e) => setTexto(e.target.value)} />
       </section>

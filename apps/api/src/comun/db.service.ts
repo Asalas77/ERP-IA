@@ -88,7 +88,7 @@ export abstract class DbService implements OnModuleDestroy {
 }
 
 /** Entero positivo de una variable de entorno, o el valor por defecto si falta o no es válido. */
-function enteroEntorno(nombre: string, porDefecto: number, entorno: NodeJS.ProcessEnv = process.env): number {
+export function enteroEntorno(nombre: string, porDefecto: number, entorno: NodeJS.ProcessEnv = process.env): number {
   const n = Number(entorno[nombre]);
   return Number.isInteger(n) && n >= 0 && entorno[nombre]?.trim() ? n : porDefecto;
 }

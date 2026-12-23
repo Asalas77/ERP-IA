@@ -106,6 +106,7 @@ import { InversionesService } from './ifrs/inversiones.service';
 import { RevisionesService } from './ifrs/revisiones.service';
 import { XbrlService } from './ifrs/xbrl.service';
 // Cada área nueva publica sus controladores y servicios en su propio index.ts.
+import * as adjuntos from './adjuntos';
 import * as asistente from './asistente';
 import * as autorizaciones from './autorizaciones';
 import * as buscador from './buscador';
@@ -114,7 +115,7 @@ import * as pedidos from './pedidos';
 import * as precios from './precios';
 import * as reportesMedida from './reportes-medida';
 
-const areas = [precios, inventario, pedidos, reportesMedida, asistente, buscador, autorizaciones];
+const areas = [precios, inventario, pedidos, reportesMedida, asistente, buscador, autorizaciones, adjuntos];
 
 @Module({
   imports: [JwtModule.register({})],

@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router';
 import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
+import Adjuntos from '../../componentes/Adjuntos';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { useConfirmar, type Confirmacion } from '../../componentes/Confirmar';
 import { cantidad as textoCantidad, fechaDia, fechaHora } from '../../formato';
@@ -125,6 +126,7 @@ export default function Orden() {
         <dl className="totales"><dt><strong>Neto</strong></dt><dd><strong>{formatearPesos(o.neto)}</strong></dd><dt>IVA</dt><dd>{formatearPesos(Math.round(o.neto * 0.19))}</dd></dl>
       </section>
       {o.nota && <p className="tenue">Nota: {o.nota}</p>}
+      <Adjuntos entidad="orden_compra" id={o.id} />
 
       {(o.recepciones.length > 0 || o.documentos.length > 0) && (
         <section className="tarjeta">

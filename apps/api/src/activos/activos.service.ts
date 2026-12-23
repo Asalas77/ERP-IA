@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, OnApplicationBootstrap } from '@nestjs/common';
 import { z } from 'zod';
+import { pasarAdjuntosDeActivosACompra } from '../adjuntos/adjuntos.service';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { siguiente } from '../caja/lineas';
 import { DbService, Q } from '../comun/db.service';
@@ -232,7 +233,10 @@ export async function quitarActivosDeCompra(q: Q, compraId: string): Promise<num
   );
   const usado = activos.find((a) => a.depreciado || a.estado !== 'en_uso');
   if (usado) throw new ConflictException(`El activo ${usado.codigo} de este documento ya tiene depreciación o baja: no se puede anular el documento`);
-  if (activos.length) await q(`DELETE FROM activos WHERE compra_id = $1`, [compraId]);
+  if (activos.length) {
+    await pasarAdjuntosDeActivosACompra(q, activos.map((a) => a.id), compraId);
+    await q(`DELETE FROM activos WHERE compra_id = $1`, [compraId]);
+  }
   return activos.length;
 }
 

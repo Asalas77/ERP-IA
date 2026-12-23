@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
+import Adjuntos from '../../componentes/Adjuntos';
 import { Aviso } from '../../componentes/Campos';
 import { useConfirmar } from '../../componentes/Confirmar';
 import { fechaDia, fechaHora, rutVisible } from '../../formato';
@@ -106,6 +107,7 @@ function Existente({ id }: { id: string }) {
       {!editable && p.nota && <p className="tenue">Nota: {p.nota}</p>}
       {editable ? <EditorPedido pedido={p} /> : p.estado === 'borrador' ? <Aviso>Este pedido sigue en borrador: todavía no compromete mercadería.</Aviso> : null}
       {!editable && <DetallePedido pedido={p} />}
+      <Adjuntos entidad="pedido" id={p.id} />
     </div>
   );
 }

@@ -144,6 +144,26 @@
   border-top: 0;
 }
 
+.adjuntos-encabezado {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.adjuntos-encabezado h2 {
+  margin: 0;
+}
+
+.adjuntos .lista-simple li {
+  align-items: center;
+}
+
+.adjunto-datos {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .form-movimiento {
   display: flex;
   flex-direction: column;

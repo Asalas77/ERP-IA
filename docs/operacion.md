@@ -43,6 +43,7 @@ curl -fsS http://localhost:8080/api/salud/lista
 | `LIMITES_AUTH` | api | Límites de intentos de login, registro y refresco. Activos por defecto; no los apagues en producción. |
 | `WORKER_ENABLED` | api | `false` en réplicas que no deben procesar la cola. Varias réplicas con worker son seguras (SKIP LOCKED). |
 | `LOG_FORMATO` | api | `json` por defecto en producción. |
+| `ADJUNTOS_MAX_MB` | api | MB de archivos adjuntos por empresa (1024). Van en la base: cuentan en el disco de Postgres y en cada respaldo. |
 | `DB_POOL_MAX`, `DB_STATEMENT_TIMEOUT_MS`, `DB_IDLE_TX_TIMEOUT_MS`, `DB_CONNECT_TIMEOUT_MS` | api | Pool de Postgres. Réplicas x `DB_POOL_MAX` debe quedar bajo `max_connections`. |
 
 ### TRUST_PROXY

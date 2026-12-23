@@ -65,7 +65,8 @@ Tres criterios:
 - **PIN del encargado: hecho el 2026-12-22** (migración 028). Quien no tiene un permiso puede hacer una operación si alguien que sí lo tiene la autoriza, con su PIN en la misma caja o desde su sesión, en «Autorizaciones». Vale para descuentos sobre el tope, devoluciones, retiros de caja y crédito sobre el límite. Cada autorización sirve una sola vez, solo para esa operación y hasta ese monto, y dura 5 minutos. La auditoría guarda quién pidió y quién autorizó. Qué necesita autorización se decide con los permisos de cada rol y las reglas de abajo.
 - **Reglas por monto: hecho el 2026-12-23** (migración 029), en Configuración, Empresa: descuento máximo, retiros sin autorización por persona y turno, y devoluciones sin autorización por persona y día. Cuenta la suma, para que no se esquive partiendo la operación. En cero, siempre se pide.
 - **Aprobación de compras por monto: hecho el 2026-12-23** (migración 030): lo que cada persona sin `compras.aprobar` puede pedir por día, en neto, sin que alguien apruebe la orden. El bloqueo por presupuesto manda sobre esta regla.
-- Archivos adjuntos, campos propios, mapa de documentos relacionados.
+- **Archivos adjuntos: hecho el 2026-12-23** (migración 031), en compras, órdenes de compra, proveedores, clientes, pedidos, asientos y activos fijos. PDF, imágenes, Excel, Word, XML, CSV y TXT de hasta 10 MB; se ven y se cambian con los mismos permisos del registro. Van en la base de datos, así que entran en el respaldo.
+- Campos propios, mapa de documentos relacionados.
 - Caja que sigue vendiendo sin conexión.
 - Carga del catálogo asistida con IA desde cualquier planilla.
 - Números de serie y servicio técnico.

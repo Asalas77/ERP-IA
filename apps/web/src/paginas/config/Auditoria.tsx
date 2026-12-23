@@ -11,9 +11,14 @@ const ACCIONES: Record<string, string> = {
   invitar: 'Sumó a',
   editar_acceso: 'Cambió el acceso de',
   iniciar_sesion: 'Inició sesión',
+  adjuntar: 'Adjuntó un archivo a',
+  quitar_adjunto: 'Eliminó un archivo de',
   cerrar_sesiones: 'Cerró todas sus sesiones',
 };
-const ENTIDADES: Record<string, string> = { empresa: 'la empresa', usuario: 'un usuario', rol: 'un rol', sucursal: 'una sucursal', caja: 'una caja' };
+const ENTIDADES: Record<string, string> = {
+  empresa: 'la empresa', usuario: 'un usuario', rol: 'un rol', sucursal: 'una sucursal', caja: 'una caja',
+  compra: 'una compra', orden_compra: 'una orden de compra', proveedor: 'un proveedor', cliente: 'un cliente', pedido: 'un pedido', asiento: 'un asiento', activo: 'un activo fijo',
+};
 
 function descripcion(e: EntradaAuditoria): string {
   if (e.accion === 'iniciar_sesion' || e.accion === 'cerrar_sesiones') return ACCIONES[e.accion];

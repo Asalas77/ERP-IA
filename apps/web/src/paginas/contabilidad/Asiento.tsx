@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router';
 import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
+import Adjuntos from '../../componentes/Adjuntos';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { fechaDia, fechaHora, formatearMoneda, rutVisible, textoTipoCambio } from '../../formato';
 import Modal from '../pos/Modal';
@@ -112,6 +113,8 @@ export default function Asiento() {
           </table>
         </div>
       </section>
+
+      <Adjuntos entidad="asiento" id={a.id} />
 
       {reversando && <DialogoReversar asiento={a} alCerrar={() => setReversando(false)} />}
     </div>

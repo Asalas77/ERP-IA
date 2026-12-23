@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router';
 import { api, erroresDeCampos, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
+import Adjuntos from '../../componentes/Adjuntos';
 import { Aviso, Campo, CampoRut } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';
 import { MONEDAS_RESPALDO, rutVisible } from '../../formato';
@@ -56,6 +57,7 @@ export default function Proveedores() {
           <FormProveedor proveedor={editando === 'nuevo' ? undefined : editando} categorias={categorias.data ?? []} soloLectura={!editable} alGuardar={listo} alCancelar={() => setEditando(null)} />
         </section>
       )}
+      {editando && editando !== 'nuevo' && <Adjuntos entidad="proveedor" id={editando.id} />}
       <section className="tarjeta filtros">
         <input type="search" placeholder="Buscar por nombre o RUT…" aria-label="Buscar proveedores" value={texto} onChange={(e) => setTexto(e.target.value)} />
         <label className="casilla"><input type="checkbox" checked={todos} onChange={(e) => setTodos(e.target.checked)} /> <span>Incluir inactivos</span></label>

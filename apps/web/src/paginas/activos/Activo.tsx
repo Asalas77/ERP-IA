@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router';
 import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
+import Adjuntos from '../../componentes/Adjuntos';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { fechaDia } from '../../formato';
 import { useCentrosCosto } from '../contabilidad/comun';
@@ -172,6 +173,8 @@ export default function Activo() {
           </div>
         )}
       </section>
+
+      <Adjuntos entidad="activo" id={a.id} />
 
       {dialogo === 'editar' && <DialogoEditar activo={a} completo={!conDepreciaciones} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
       {dialogo === 'baja' && <DialogoBaja activo={a} alCerrar={() => setDialogo(null)} alListo={refrescar} />}

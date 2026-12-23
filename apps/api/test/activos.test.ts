@@ -219,6 +219,23 @@ describe('activo fijo (hito C5.1)', () => {
     expect((await ctx.http('POST', `/compras/${compraId}/anular`, { token: t })).estado).toBe(409);
   });
 
+  it('al anular una compra, lo adjunto a sus activos pasa a ella sin repetirse', async () => {
+    const c = await ok('POST', '/compras', {
+      proveedorId, tipo: 'factura', folio: 9002, fechaEmision: hoy, sucursalId,
+      lineas: [1, 2].map((n) => ({ descripcion: `Impresora ${n}`, claseActivoId: clases.COMP.id, cantidad: 1, costoUnitario: 100_000 })),
+    });
+    const [uno, dos] = (await ok('POST', `/compras/${c.id}/aceptar`, {})).lineas.map((l: any) => l.activoId);
+    const adjuntar = (entidad: string, entidadId: string, texto: string) =>
+      ok('POST', '/adjuntos', { entidad, entidadId, nombre: `${texto}.pdf`, archivoBase64: Buffer.from(`%PDF-1.4 ${texto}`).toString('base64') });
+    await adjuntar('compra', c.id, 'factura');
+    await adjuntar('activo', uno, 'factura');
+    for (const id of [uno, dos]) await adjuntar('activo', id, 'garantia');
+    await adjuntar('activo', dos, 'foto');
+    await ok('POST', `/compras/${c.id}/anular`);
+    expect((await get(`/adjuntos?entidad=compra&entidadId=${c.id}`)).map((x: any) => x.nombre).sort()).toEqual(['factura.pdf', 'foto.pdf', 'garantia.pdf']);
+    for (const id of [uno, dos]) expect(await get(`/adjuntos?entidad=activo&entidadId=${id}`)).toEqual([]);
+  });
+
   describe('estados financieros', () => {
     beforeAll(async () => {
       // Una venta con boleta en un turno cerrado y el pago parcial de la factura del computador.

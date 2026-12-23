@@ -7,7 +7,7 @@ import { middlewarePeticion } from './comun/peticion';
 import { cuerpoCrudoWebhooks } from './integracion/cuerpo-crudo';
 
 /**
- * Rutas que reciben archivos grandes convertidos a JSON (planillas, RCV, cartolas, presupuestos): aceptan hasta
+ * Rutas que reciben archivos grandes convertidos a JSON (planillas, RCV, cartolas, presupuestos) o en base64 (adjuntos): aceptan hasta
  * 15 MB. El resto, 1 MB.
  */
 const RUTAS_IMPORTACION: { metodo: string; ruta: RegExp }[] = [
@@ -16,6 +16,7 @@ const RUTAS_IMPORTACION: { metodo: string; ruta: RegExp }[] = [
   { metodo: 'POST', ruta: /^\/api\/impuestos\/honorarios$/ },
   { metodo: 'POST', ruta: /^\/api\/tesoreria\/cuentas\/[^/]+\/cartolas$/ }, // hasta 20.000 movimientos
   { metodo: 'POST', ruta: /^\/api\/presupuestos\/[^/]+\/importar$/ }, // texto de hasta 2 MB
+  { metodo: 'POST', ruta: /^\/api\/adjuntos$/ }, // un archivo de hasta 10 MB
   { metodo: 'PUT', ruta: /^\/api\/presupuestos\/[^/]+\/lineas$/ }, // hasta 5.000 líneas
 ];
 

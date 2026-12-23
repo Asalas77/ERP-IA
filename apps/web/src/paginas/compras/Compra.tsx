@@ -4,6 +4,7 @@ import { Link, useParams } from 'react-router';
 import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
+import Adjuntos from '../../componentes/Adjuntos';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { SelectorProducto } from '../../componentes/SelectorProducto';
 import { useConfirmar } from '../../componentes/Confirmar';
@@ -340,6 +341,7 @@ export default function Compra() {
         </section>
       )}
       {c.nota && <p className="tenue">Nota: {c.nota}</p>}
+      <Adjuntos entidad="compra" id={c.id} />
 
       {dialogo === 'reclamar' && <DialogoReclamar id={c.id} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
       {dialogo === 'acuse' && <DialogoAcuse id={c.id} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
