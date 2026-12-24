@@ -78,6 +78,8 @@ export interface EntradaF29 {
   compras: CompraF29[];
   /** Hito C7.2: importaciones con la DIN pagada en el período (IVA de importación). */
   importaciones?: ImportacionF29[];
+  /** Facturas de venta con bebidas afectas al impuesto adicional (ILA), y el neto de esas líneas. */
+  facturasConIla?: { cantidad: number; neto: number };
   remanente: {
     /** Declaración del mes anterior: su línea 77. */
     anterior: { periodo: string; monto77: number } | null;
@@ -231,7 +233,14 @@ export function calcularF29(e: EntradaF29): ResultadoF29 {
   if (suma(noNC, (v) => v.exento) > 0 && suma(noNC, (v) => v.neto) > 0) {
     advertencias.push('Hubo ventas exentas y afectas: el crédito de las compras de uso común debe ser proporcional; revísalo con tu contador');
   }
-  if (e.rubro === 'botilleria') advertencias.push('El ILA aún no se calcula: decláralo aparte');
+  // La venta al consumidor final no lleva ILA (el de las compras ya es costo); la venta a otro comerciante, sí.
+  const ila = e.facturasConIla;
+  if (ila?.cantidad) {
+    advertencias.push(
+      `Hay ${ila.cantidad === 1 ? '1 factura' : `${ila.cantidad} facturas`} con bebidas afectas al impuesto adicional (ILA) por ${pesos(ila.neto)} neto: ` +
+        'si el comprador es otro comerciante, ese impuesto y su crédito se declaran aparte; revísalo con tu contador',
+    );
+  }
 
   return {
     lineas: [l502, l111, l513, l509, ...(l20 ? [l20] : []), l538, l520, l525, l528, l532, ...(l535 ? [l535] : []), l504, l537, lNoRec, l89, l77, l563, l115, l62, l151, l39, l48, l91],

@@ -22,7 +22,10 @@ export interface RecibidoFalso {
   plazoReclamoHasta: string;
   acuseReciboMercaderias: boolean;
   glosa: string | null;
-  lineas: { nombre: string; codigo?: string; cantidad: number; precio: number; exento?: boolean }[];
+  /** Como en API_SII: una lista, o null si el documento no trae otros impuestos. */
+  otrosImpuestos?: { codigo: number; tasa: number; monto: number }[] | null;
+  /** `impuesto`: código del impuesto adicional de la línea (CodImpAdic). */
+  lineas: { nombre: string; codigo?: string; cantidad: number; precio: number; exento?: boolean; impuesto?: number }[];
   referencia?: { tipoDte: number; folio: number };
 }
 
@@ -34,6 +37,8 @@ export interface NuevoRecibido {
   razonSocialEmisor: string;
   fechaEmision?: string;
   lineas: RecibidoFalso['lineas'];
+  /** Impuestos adicionales del documento, además del IVA: se suman al total. */
+  otrosImpuestos?: { codigo: number; tasa: number; monto: number }[];
   referencia?: RecibidoFalso['referencia'];
   /** Días que faltan para el fin del plazo de reclamo (negativo: vencido). */
   diasPlazo?: number;
@@ -45,11 +50,11 @@ const escapar = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').re
 export function xmlRecibido(r: RecibidoFalso): string {
   const detalle = r.lineas
     .map(
-      (l, i) => `<Detalle><NroLinDet>${i + 1}</NroLinDet>${l.codigo ? `<CdgItem><TpoCodigo>INT1</TpoCodigo><VlrCodigo>${escapar(l.codigo)}</VlrCodigo></CdgItem>` : ''}${l.exento ? '<IndExe>1</IndExe>' : ''}<NmbItem>${escapar(l.nombre)}</NmbItem><QtyItem>${l.cantidad}</QtyItem><PrcItem>${l.precio}</PrcItem><MontoItem>${Math.round(l.cantidad * l.precio)}</MontoItem></Detalle>`,
+      (l, i) => `<Detalle><NroLinDet>${i + 1}</NroLinDet>${l.codigo ? `<CdgItem><TpoCodigo>INT1</TpoCodigo><VlrCodigo>${escapar(l.codigo)}</VlrCodigo></CdgItem>` : ''}${l.exento ? '<IndExe>1</IndExe>' : ''}<NmbItem>${escapar(l.nombre)}</NmbItem><QtyItem>${l.cantidad}</QtyItem><PrcItem>${l.precio}</PrcItem>${l.impuesto ? `<CodImpAdic>${l.impuesto}</CodImpAdic>` : ''}<MontoItem>${Math.round(l.cantidad * l.precio)}</MontoItem></Detalle>`,
     )
     .join('');
   const referencia = r.referencia ? `<Referencia><NroLinRef>1</NroLinRef><TpoDocRef>${r.referencia.tipoDte}</TpoDocRef><FolioRef>${r.referencia.folio}</FolioRef><CodRef>1</CodRef></Referencia>` : '';
-  return `<?xml version="1.0" encoding="ISO-8859-1"?><EnvioDTE><SetDTE><DTE version="1.0"><Documento ID="F${r.folio}T${r.tipoDte}"><Encabezado><IdDoc><TipoDTE>${r.tipoDte}</TipoDTE><Folio>${r.folio}</Folio><FchEmis>${r.fechaEmision}</FchEmis></IdDoc><Emisor><RUTEmisor>${r.rutEmisor}</RUTEmisor><RznSoc>${escapar(r.razonSocialEmisor)}</RznSoc></Emisor><Totales><MntNeto>${r.montoNeto}</MntNeto><MntExe>${r.montoExento}</MntExe><IVA>${r.iva}</IVA><MntTotal>${r.montoTotal}</MntTotal></Totales></Encabezado>${detalle}${referencia}</Documento></DTE></SetDTE></EnvioDTE>`;
+  return `<?xml version="1.0" encoding="ISO-8859-1"?><EnvioDTE><SetDTE><DTE version="1.0"><Documento ID="F${r.folio}T${r.tipoDte}"><Encabezado><IdDoc><TipoDTE>${r.tipoDte}</TipoDTE><Folio>${r.folio}</Folio><FchEmis>${r.fechaEmision}</FchEmis></IdDoc><Emisor><RUTEmisor>${r.rutEmisor}</RUTEmisor><RznSoc>${escapar(r.razonSocialEmisor)}</RznSoc></Emisor><Totales><MntNeto>${r.montoNeto}</MntNeto><MntExe>${r.montoExento}</MntExe><IVA>${r.iva}</IVA>${(r.otrosImpuestos ?? []).map((i) => `<ImptoReten><TipoImp>${i.codigo}</TipoImp><TasaImp>${i.tasa}</TasaImp><MontoImp>${i.monto}</MontoImp></ImptoReten>`).join('')}<MntTotal>${r.montoTotal}</MntTotal></Totales></Encabezado>${detalle}${referencia}</Documento></DTE></SetDTE></EnvioDTE>`;
 }
 
 /** Libro electrónico generado en API_SII (POST /empresas/{rut}/libros/compras o /ventas). */
@@ -105,7 +110,8 @@ export async function crearApiSiiFalsa(
     const fecha = n.fechaEmision ?? hoy();
     const r: RecibidoFalso = {
       id: randomUUID(), empresa: n.empresa, tipoDte, folio: n.folio, rutEmisor: n.rutEmisor, razonSocialEmisor: n.razonSocialEmisor, fechaEmision: fecha,
-      montoNeto: tipoDte === 34 ? 0 : neto, montoExento: tipoDte === 34 ? neto + exento : exento, iva, montoTotal: neto + exento + iva,
+      montoNeto: tipoDte === 34 ? 0 : neto, montoExento: tipoDte === 34 ? neto + exento : exento, iva, montoTotal: neto + exento + iva + (n.otrosImpuestos ?? []).reduce((a, i) => a + i.monto, 0),
+      otrosImpuestos: n.otrosImpuestos?.length ? n.otrosImpuestos : null,
       estadoComercial: 'pendiente', plazoReclamoHasta: masDias(hoy(), n.diasPlazo ?? 8), acuseReciboMercaderias: false, glosa: null, lineas: n.lineas, referencia: n.referencia,
     };
     recibidos.push(r);

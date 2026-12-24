@@ -85,6 +85,12 @@ Tres criterios:
   - Hoja para imprimir al recibir y al entregar, fotos adjuntas, responsable, fecha comprometida y aviso de atrasadas en la lista.
   - **Límites:** el costo de las garantías va a la cuenta de mermas, no a una propia. Un equipo con número de serie no se cambia por otro dentro de la orden: se hace con una devolución y una venta. No hay contratos de mantención.
   - **Aviso al cliente:** cuando la orden está lista y el teléfono es un celular, «Avisar por WhatsApp» abre WhatsApp con el mensaje escrito. Lo envía la persona; la app no manda nada sola.
+- **Impuesto a las bebidas (ILA) en las compras: hecho el 2026-12-23** (migración 038).
+  - **Error corregido:** una factura electrónica con ILA detenía la sincronización de compras. API_SII informa los otros impuestos como una lista, y se leían como un número.
+  - El impuesto se reparte entre las bebidas según su tasa y entra a su costo, igual en el kardex y en la contabilidad. En una factura a mano se propone y se puede ajustar.
+  - La recepción de una orden de compra lo incluye desde que llega la mercadería; la orden y las compras sugeridas siguen en valores netos.
+  - El F29 ya no advierte del ILA a toda botillería: solo si hubo facturas de venta con bebidas.
+  - **Límites:** no se calcula el ILA de las ventas a otros comerciantes ni su crédito proporcional. El IVA anticipado (harina, carne) se guarda como otro impuesto, pero todavía no se usa como crédito. Lo debe validar el contador.
 - **Sucursales:** no se puede desactivar una sucursal con mercadería en camino hacia ella; antes hay que recibir o anular el traslado (2026-12-23).
 - Con tu autorización: RRHH (remuneraciones), CRMV, INVENTARIO e Identidad.
 

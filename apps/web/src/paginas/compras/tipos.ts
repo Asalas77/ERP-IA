@@ -106,6 +106,8 @@ export interface Compra {
   iva: number;
   ivaNoRecuperable: number;
   otrosImpuestos: number;
+  /** Parte de los otros impuestos que es ILA: va al costo de las bebidas. */
+  impuestoBebidas: number;
   retencion: number;
   total: number;
   saldo?: number;
@@ -153,6 +155,8 @@ export interface LineaCompra {
   /** Precio unitario en la moneda del documento (C7.1). */
   costoUnitarioOrigen?: number | null;
   total: number;
+  /** Impuesto a las bebidas (ILA) que le toca a la línea: es parte de su costo. */
+  impuesto: number;
   exento: boolean;
 }
 
@@ -207,6 +211,8 @@ export interface OrdenDetalle extends Orden {
   aprobadaEn: string | null;
   /** La aprobó la regla por monto de la empresa, no una persona. */
   aprobadaPorRegla: boolean;
+  /** Impuesto a las bebidas (ILA) que traerá la factura; se suma al costo al recibir. */
+  impuestoBebidas: number;
   /** Control del presupuesto (C8.1); null sin presupuesto vigente o con control «ninguno». */
   presupuesto?: PresupuestoOrden | null;
   /** Quién aprobó el exceso, cuándo y por qué. */

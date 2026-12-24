@@ -125,7 +125,9 @@ export default function Orden() {
             ))}
           </tbody>
         </table>
-        <dl className="totales"><dt><strong>Neto</strong></dt><dd><strong>{formatearPesos(o.neto)}</strong></dd><dt>IVA</dt><dd>{formatearPesos(Math.round(o.neto * 0.19))}</dd></dl>
+        <dl className="totales"><dt><strong>Neto</strong></dt><dd><strong>{formatearPesos(o.neto)}</strong></dd><dt>IVA</dt><dd>{formatearPesos(Math.round(o.neto * 0.19))}</dd>
+          {o.impuestoBebidas > 0 && <><dt>Impuesto a las bebidas (ILA)</dt><dd>{formatearPesos(o.impuestoBebidas)}</dd></>}
+        </dl>
       </section>
       {o.nota && <p className="tenue">Nota: {o.nota}</p>}
       <CamposPropios entidad="orden_compra" id={o.id} />
@@ -183,7 +185,7 @@ function FormRecepcion({ orden, alCancelar, alListo }: { orden: OrdenDetalle; al
   return (
     <section className="tarjeta no-imprimir">
       <h2>Recibir mercadería</h2>
-      <p className="tenue">Cuenta lo que llegó. Entra al stock ahora, al costo de la orden; si después la factura trae otro costo, el cruce lo muestra.</p>
+      <p className="tenue">Cuenta lo que llegó. Entra al stock ahora, al costo de la orden{orden.impuestoBebidas > 0 ? ' más el impuesto a las bebidas' : ''}; si después la factura trae otro costo, el cruce lo muestra.</p>
       <form className="formulario" onSubmit={enviar}>
         <table className="tabla">
           <thead><tr><th>Producto</th><th className="numero">Falta</th><th className="numero">Llegó</th></tr></thead>

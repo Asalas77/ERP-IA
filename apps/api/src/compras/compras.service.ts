@@ -18,6 +18,7 @@ import { bloquearProductos, LoteMovimiento, registrarMovimiento } from '../stock
 import { TrabajosService } from '../trabajos/trabajos.service';
 import { TrabajosWorker } from '../trabajos/trabajos.worker';
 import { leerDetalleDte, LineaDte } from './dte-xml';
+import { ImpuestosDte, otrosImpuestosDe, repartirImpuestoDeCompra } from './impuesto-bebidas';
 import { aProveedor, proveedorPorRut, rutProveedor } from './proveedores';
 import { exigirImportacionAbierta, importacionResumida, vincularCompra } from '../importaciones/vinculos';
 
@@ -33,6 +34,8 @@ export type TipoCompra = (typeof TIPOS_COMPRA)[number];
 const TIPO_POR_DTE: Record<number, TipoCompra> = { 33: 'factura', 34: 'factura_exenta', 46: 'factura_compra', 56: 'nota_debito', 61: 'nota_credito' };
 const DTE_POR_TIPO: Partial<Record<TipoCompra, number>> = { factura: 33, factura_exenta: 34, factura_compra: 46, nota_debito: 56, nota_credito: 61 };
 const CON_IVA: TipoCompra[] = ['factura', 'factura_compra', 'nota_debito', 'nota_credito'];
+/** Documentos con el impuesto a las bebidas (ILA) aparte del precio. */
+const CON_IMPUESTO_BEBIDAS: TipoCompra[] = ['factura', 'nota_debito', 'nota_credito'];
 /** Documentos que traen mercadería al stock por defecto. */
 const INGRESAN_STOCK: TipoCompra[] = ['factura', 'factura_exenta', 'factura_compra', 'boleta', 'sin_documento', 'factura_extranjera'];
 
@@ -83,6 +86,8 @@ export const CompraManualSchema = z.object({
   tipoCambio: z.number().positive().max(1e11).optional(),
   /** Hito C7.2: importación a la que pertenece (la factura del proveedor extranjero o un gasto de internación). */
   importacionId: z.string().uuid().optional(),
+  /** Impuesto adicional a las bebidas (ILA) que trae la factura, además del IVA. Se suma al total y al costo. */
+  impuestoBebidas: z.number().int().min(0).max(1e12).default(0),
 });
 
 export const ClasificarSchema = z.object({
@@ -145,7 +150,7 @@ interface DteRecibido {
   montoExento: number | null;
   iva: number | null;
   montoTotal: number;
-  otrosImpuestos?: number | null;
+  otrosImpuestos?: ImpuestosDte;
   estadoComercial: string;
   plazoReclamoHasta: string;
   acuseReciboMercaderias?: boolean | null;
@@ -211,6 +216,8 @@ export function aCompra(c: Record<string, any>) {
     iva: Number(c.iva),
     ivaNoRecuperable: Number(c.iva_no_recuperable),
     otrosImpuestos: Number(c.otros_impuestos),
+    /** Parte de los otros impuestos que es ILA: va al costo de las bebidas. */
+    impuestoBebidas: Number(c.impuesto_bebidas),
     retencion: Number(c.retencion),
     total: Number(c.total),
     saldo: c.saldo === undefined ? undefined : Number(c.saldo),
@@ -342,6 +349,7 @@ export class ComprasService {
         claseActivoId: l.clase_activo_id as string | null, claseActivo: l.clase_activo_id ? { id: l.clase_activo_id as string, nombre: l.clase_activo as string } : null,
         activoId: (l.activo_id ?? null) as string | null,
         cantidad: Number(l.cantidad), factor: Number(l.factor), costoUnitario: Number(l.costo_unitario), total: Number(l.total), exento: l.exento as boolean,
+        impuesto: Number(l.impuesto),
         costoUnitarioOrigen: l.costo_unitario_origen === null ? null : Number(l.costo_unitario_origen),
         totalOrigen: l.total_origen === null ? null : Number(l.total_origen),
       })),
@@ -394,6 +402,9 @@ export class ComprasService {
       const [proveedor] = await q(`SELECT * FROM proveedores WHERE id = $1`, [d.proveedorId]);
       if (!proveedor) throw new NotFoundException('El proveedor no existe');
       if (DTE_POR_TIPO[d.tipo] && !d.folio) throw new BadRequestException('Indica el folio del documento');
+      if (d.impuestoBebidas && !CON_IMPUESTO_BEBIDAS.includes(d.tipo)) {
+        throw new BadRequestException('El impuesto a las bebidas va en facturas y notas de proveedores; en los demás documentos ya viene en el precio');
+      }
       if (d.tipo === 'nota_credito' && !d.referenciaId) throw new BadRequestException('Indica la factura que corrige la nota de crédito');
       // Hito C7.1: los proveedores extranjeros no emiten DTE chilenos; la factura extranjera es solo de ellos.
       if (proveedor.extranjero && !TIPOS_EN_MONEDA_EXTRANJERA.includes(d.tipo)) {
@@ -416,12 +427,12 @@ export class ComprasService {
       const [c] = await q(
         `INSERT INTO compras (tenant_id, proveedor_id, tipo, tipo_dte, folio, fecha_emision, fecha_vencimiento, neto, exento, iva, iva_no_recuperable,
                               retencion, total, origen, sucursal_id, orden_compra_id, referencia_id, ingresa_stock, nota, creada_por,
-                              moneda, tipo_cambio, neto_origen, exento_origen, total_origen)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'manual',$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24) RETURNING id`,
+                              moneda, tipo_cambio, neto_origen, exento_origen, total_origen, otros_impuestos, impuesto_bebidas)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'manual',$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$25) RETURNING id`,
         [
           s.tenantId, d.proveedorId, d.tipo, DTE_POR_TIPO[d.tipo] ?? null, d.folio ?? null, d.fechaEmision, vencimiento, t.neto, t.exento, t.iva,
-          t.ivaNoRecuperable, t.retencion, t.total, d.sucursalId, d.ordenCompraId ?? null, d.referenciaId ?? null, INGRESAN_STOCK.includes(d.tipo),
-          d.nota ?? null, s.usuarioId, d.moneda, tipoCambio, t.origen?.neto ?? null, t.origen?.exento ?? null, t.origen?.total ?? null,
+          t.ivaNoRecuperable, t.retencion, t.total + d.impuestoBebidas, d.sucursalId, d.ordenCompraId ?? null, d.referenciaId ?? null, INGRESAN_STOCK.includes(d.tipo),
+          d.nota ?? null, s.usuarioId, d.moneda, tipoCambio, t.origen?.neto ?? null, t.origen?.exento ?? null, t.origen?.total ?? null, d.impuestoBebidas,
         ],
       ).catch((e) => {
         if (/compras_documento_idx/.test(String(e?.message))) throw new ConflictException('Ese documento de ese proveedor ya está registrado');
@@ -433,7 +444,7 @@ export class ComprasService {
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'compra', entidadId: c.id, accion: 'registrar',
         cambios: {
-          tipo: d.tipo, folio: d.folio ?? null, total: t.total, ...(enMoneda ? { moneda: d.moneda, tipoCambio, totalOrigen: t.origen!.total } : {}),
+          tipo: d.tipo, folio: d.folio ?? null, total: t.total + d.impuestoBebidas, ...(enMoneda ? { moneda: d.moneda, tipoCambio, totalOrigen: t.origen!.total } : {}),
           ...(d.importacionId ? { importacionId: d.importacionId } : {}),
         },
         ip: s.ip,
@@ -471,7 +482,7 @@ export class ComprasService {
     compraId: string,
     lineas: {
       descripcion: string; productoId?: string | null; categoriaGastoId?: string | null; claseActivoId?: string | null; cantidad: number; factor: number; costoUnitario: number;
-      exento: boolean; codigo?: string | null; lotes?: LoteMovimiento[];
+      exento: boolean; codigo?: string | null; codigoImpuesto?: number | null; lotes?: LoteMovimiento[];
     }[],
     totales: number[],
     origen: { costos: number[]; lineas: number[] } | null = null,
@@ -479,12 +490,12 @@ export class ComprasService {
     await q(`DELETE FROM compra_lineas WHERE compra_id = $1`, [compraId]);
     await q(
       `INSERT INTO compra_lineas (tenant_id, compra_id, linea, descripcion, codigo, producto_id, categoria_gasto_id, clase_activo_id, cantidad, factor, costo_unitario, total, exento,
-                                  costo_unitario_origen, total_origen, lotes)
+                                  costo_unitario_origen, total_origen, lotes, codigo_impuesto)
        SELECT $1, $2, x.linea, x.descripcion, x.codigo, x.producto_id, x.categoria_gasto_id, x.clase_activo_id, x.cantidad, x.factor, x.costo, x.total, x.exento,
-              x.costo_origen, x.total_origen, x.lotes
+              x.costo_origen, x.total_origen, x.lotes, x.codigo_impuesto
          FROM jsonb_to_recordset($3::jsonb)
            AS x(linea int, descripcion text, codigo text, producto_id uuid, categoria_gasto_id uuid, clase_activo_id uuid, cantidad numeric, factor numeric, costo numeric, total bigint, exento boolean,
-                costo_origen numeric, total_origen numeric, lotes jsonb)`,
+                costo_origen numeric, total_origen numeric, lotes jsonb, codigo_impuesto int)`,
       [
         tenantId,
         compraId,
@@ -492,11 +503,12 @@ export class ComprasService {
           lineas.map((l, i) => ({
             linea: i + 1, descripcion: l.descripcion, codigo: l.codigo ?? null, producto_id: l.productoId ?? null, categoria_gasto_id: l.categoriaGastoId ?? null,
             clase_activo_id: l.claseActivoId ?? null, cantidad: l.cantidad, factor: l.factor, costo: l.costoUnitario, total: totales[i], exento: l.exento,
-            costo_origen: origen ? origen.costos[i] : null, total_origen: origen ? origen.lineas[i] : null, lotes: l.lotes ?? [],
+            costo_origen: origen ? origen.costos[i] : null, total_origen: origen ? origen.lineas[i] : null, lotes: l.lotes ?? [], codigo_impuesto: l.codigoImpuesto ?? null,
           })),
         ),
       ],
     );
+    await repartirImpuestoDeCompra(q, compraId);
   }
 
   /* ------------------------------------------------------------------ revisión */
@@ -511,7 +523,7 @@ export class ComprasService {
       if (!c) throw new NotFoundException('El documento no existe');
       if (c.estado !== 'por_revisar') throw new ConflictException('Solo se puede cambiar un documento por revisar');
       await this.validarLineas(q, d.lineas);
-      const anteriores = await q<{ linea: number; codigo: string | null; total: string }>(`SELECT linea, codigo, total FROM compra_lineas WHERE compra_id = $1 ORDER BY linea`, [id]);
+      const anteriores = await q<{ linea: number; codigo: string | null; codigo_impuesto: number | null; total: string }>(`SELECT linea, codigo, codigo_impuesto, total FROM compra_lineas WHERE compra_id = $1 ORDER BY linea`, [id]);
       let totales: number[];
       let origen: { costos: number[]; lineas: number[] } | null = null;
       if (c.origen === 'api_sii') {
@@ -531,10 +543,10 @@ export class ComprasService {
         const t = totalesCompra(c.tipo, fechaIso(c.fecha_emision)!, d.lineas);
         totales = t.lineas;
         await q(`UPDATE compras SET neto = $2, exento = $3, iva = $4, iva_no_recuperable = $5, retencion = $6, total = $7 WHERE id = $1`, [
-          id, t.neto, t.exento, t.iva, t.ivaNoRecuperable, t.retencion, t.total,
+          id, t.neto, t.exento, t.iva, t.ivaNoRecuperable, t.retencion, t.total + Number(c.otros_impuestos),
         ]);
       }
-      const conCodigo = d.lineas.map((l, i) => ({ ...l, codigo: anteriores[i]?.codigo ?? null }));
+      const conCodigo = d.lineas.map((l, i) => ({ ...l, codigo: anteriores[i]?.codigo ?? null, codigoImpuesto: anteriores[i]?.codigo_impuesto ?? null }));
       await this.guardarLineas(q, s.tenantId, id, origen ? conCostoEnPesos(conCodigo, totales) : conCodigo, totales, origen);
       for (const l of conCodigo) {
         if (l.codigo && l.productoId) {
@@ -595,6 +607,8 @@ export class ComprasService {
       if (d.categoriaGastoId && previa.sinLineas) {
         await this.guardarLineas(q, s.tenantId, id, [{ descripcion: `Documento ${c.folio ?? ''}`.trim(), categoriaGastoId: d.categoriaGastoId, cantidad: 1, factor: 1, costoUnitario: Number(c.neto) + Number(c.exento), exento: false }], [Number(c.neto) + Number(c.exento)]);
       }
+      // El código de impuesto de un producto pudo cambiar desde que se clasificó.
+      await repartirImpuestoDeCompra(q, id);
       const ingresos = await ingresarStockCompra(q, s, c);
       await q(
         `UPDATE compras SET estado = 'aceptada', revisada_por = $2, revisada_en = now(),
@@ -801,17 +815,18 @@ export class ComprasService {
     const fecha = String(dte.fechaEmision).slice(0, 10);
     const vencimiento = detalle.vencimiento ?? sumarDias(fecha, Number(proveedor.dias_credito));
     const iva = Number(dte.iva ?? 0);
+    const otros = otrosImpuestosDe(dte.otrosImpuestos);
     const estado = dte.estadoComercial === 'rechazado' ? 'reclamada' : 'por_revisar';
     const [c] = await q(
       `INSERT INTO compras (tenant_id, proveedor_id, tipo, tipo_dte, folio, fecha_emision, fecha_vencimiento, neto, exento, iva, otros_impuestos, retencion, total,
-                            origen, api_sii_id, estado, estado_sii, plazo_reclamo, acuse_recibo, referencia_id, sucursal_id, ingresa_stock, creada_por)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'api_sii',$14,$15,$16,$17,$18,$19,$20,$21,$22)
+                            origen, api_sii_id, estado, estado_sii, plazo_reclamo, acuse_recibo, referencia_id, sucursal_id, ingresa_stock, creada_por, impuesto_bebidas)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'api_sii',$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
        ON CONFLICT DO NOTHING RETURNING id`,
       [
         tenantId, proveedor.id, tipo, dte.tipoDte, dte.folio, fecha, vencimiento, Number(dte.montoNeto ?? 0), Number(dte.montoExento ?? 0), iva,
-        Number(dte.otrosImpuestos ?? 0), tipo === 'factura_compra' ? iva : 0, Number(dte.montoTotal), dte.id, estado, dte.estadoComercial,
+        otros.total, tipo === 'factura_compra' ? iva : 0, Number(dte.montoTotal), dte.id, estado, dte.estadoComercial,
         String(dte.plazoReclamoHasta).slice(0, 10), Boolean(dte.acuseReciboMercaderias), referenciaId, sucursal.id,
-        INGRESAN_STOCK.includes(tipo), usuarioId,
+        INGRESAN_STOCK.includes(tipo), usuarioId, otros.bebidas,
       ],
     );
     if (!c) return;
@@ -844,7 +859,7 @@ export class ComprasService {
       }
       salida.push({
         descripcion: l.descripcion, codigo: l.codigo, productoId, categoriaGastoId: productoId ? null : (proveedor.categoria_gasto_id as string | null),
-        cantidad: l.cantidad, factor, costoUnitario: l.precio, exento: l.exento,
+        cantidad: l.cantidad, factor, costoUnitario: l.precio, exento: l.exento, codigoImpuesto: l.codigoImpuesto,
       });
     }
     return salida;
@@ -853,8 +868,8 @@ export class ComprasService {
 
 /** Líneas de mercadería de un documento. Si al producto se le quitó el control de lotes, los que se habían anotado no cuentan. */
 const lineasDeMercaderia = (q: Q, compraId: string) =>
-  q<{ producto_id: string; cantidad: string; factor: string; total: string; lotes: LoteMovimiento[] }>(
-    `SELECT l.producto_id, l.cantidad, l.factor, l.total, CASE WHEN COALESCE(b.control_lotes, p.control_lotes) THEN l.lotes ELSE '[]'::jsonb END AS lotes
+  q<{ producto_id: string; cantidad: string; factor: string; total: string; impuesto: string; lotes: LoteMovimiento[] }>(
+    `SELECT l.producto_id, l.cantidad, l.factor, l.total, l.impuesto, CASE WHEN COALESCE(b.control_lotes, p.control_lotes) THEN l.lotes ELSE '[]'::jsonb END AS lotes
        FROM compra_lineas l JOIN productos p ON p.id = l.producto_id LEFT JOIN productos b ON b.id = p.pack_de
       WHERE l.compra_id = $1 ORDER BY l.linea`,
     [compraId],
@@ -881,7 +896,8 @@ export async function ingresarStockCompra(q: Q, s: Sesion, c: Record<string, any
     const cantidad = Number(l.cantidad) * Number(l.factor);
     await registrarMovimiento(q, {
       tenantId: s.tenantId, productoId: l.producto_id, sucursalId: c.sucursal_id, tipo: 'ingreso', cantidad: Math.round(cantidad * 1000) / 1000,
-      costoUnitario: Number(l.total) / cantidad, motivo: `${etiquetaTipo(c.tipo)}${c.folio ? ` N° ${c.folio}` : ''}`, usuarioId: s.usuarioId,
+      // El impuesto a las bebidas es parte del costo: no se recupera al vender al consumidor final.
+      costoUnitario: (Number(l.total) + Number(l.impuesto)) / cantidad, motivo: `${etiquetaTipo(c.tipo)}${c.folio ? ` N° ${c.folio}` : ''}`, usuarioId: s.usuarioId,
       origen: { tipo: 'compra', id: c.id }, lotes: l.lotes,
     });
     if (c.orden_compra_id) {

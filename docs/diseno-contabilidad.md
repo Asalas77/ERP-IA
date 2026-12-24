@@ -372,7 +372,8 @@ Las tres brechas se agregan a API_SII como parte de los hitos C3 y C4. Mientras 
 **Notas del hito C2, para revisar con el contador:**
 - El balance de 8 columnas es siempre acumulado del ejercicio (1 de enero a la fecha elegida). Los saldos de años anteriores entran con el asiento de apertura hasta que exista el cierre anual (C5).
 - Un ingreso manual de stock (stock inicial o mercadería sin su factura) no es ganancia: va a *Mercadería ingresada sin documento* (pasivo transitorio), que el contador regulariza contra el capital o contra la factura.
-- Las ventas aún no registran el ILA ni las garantías de envases por separado: el envase retornable se vende como un producto y entra a ventas. Las cuentas existen en botillería y se usarán cuando la venta los separe.
+- **ILA de las compras** (2026-12-23): el impuesto a las bebidas de una factura de proveedor es costo de la mercadería, en el kardex y en el asiento (*Inventario*), línea por línea. El SII indica que quien vende solo a consumidores finales no determina ese crédito ([001.130.1899](https://www.sii.cl/preguntas_frecuentes/impuestos_mensuales/001_130_1899.htm)). La recepción de una orden de compra ya entra con el impuesto estimado según el producto. Los impuestos que no son de bebidas (por ejemplo, el IVA anticipado de harina o carne) van a la cuenta de la primera línea, sin tocar el costo del kardex: **falta tratarlos como crédito**.
+- Las ventas no calculan el ILA. En la venta al consumidor final no corresponde; si se factura a otro comerciante, sí, y entonces parte del ILA de las compras es crédito en proporción a esas ventas. Tampoco se separan las garantías de envases: el envase retornable se vende como un producto y entra a ventas. Las cuentas existen en botillería.
 - Los asientos automáticos no exigen auxiliar ni centro de costo (usan el de la sucursal); los manuales sí.
 
 **Notas del hito C3:**
@@ -383,7 +384,7 @@ Las tres brechas se agregan a API_SII como parte de los hitos C3 y C4. Mientras 
 
 **Notas del hito C4, para revisar con el contador:**
 - Los códigos del F29 están en `apps/api/src/impuestos/f29-codigos.ts`. Deben validarse antes del piloto: el 519/520, porque incluye las facturas de compra (46), y el 39, la retención de IVA de esas facturas.
-- La proporcionalidad del IVA, el ILA y la separación de compras de activo fijo aún no se calculan: el F29 lo advierte.
+- La proporcionalidad del IVA y el ILA de las ventas a otros comerciantes aún no se calculan. El F29 lo advierte: el ILA, solo si en el período hay facturas de venta con bebidas afectas.
 - El impuesto único de los trabajadores (48) llega desde RRHH en C6; hoy es 0.
 - La UTM se ingresa por empresa en la configuración tributaria. Sin ella, el remanente pasa sin reajuste y con advertencia.
 - Las devoluciones de ventas sin documento electrónico no rebajan los libros ni el F29.

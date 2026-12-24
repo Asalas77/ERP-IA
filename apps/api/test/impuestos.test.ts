@@ -91,7 +91,7 @@ describe('impuestos: funciones puras', () => {
       retencion: extra.retencion ?? 0, total: neto + iva + (extra.exento ?? 0), activoFijo: false,
     });
     const e: EntradaF29 = {
-      periodo: '2026-11', tasaPpm: 0.25, rubro: 'botilleria',
+      periodo: '2026-11', tasaPpm: 0.25, rubro: 'botilleria', facturasConIla: { cantidad: 2, neto: 60000 },
       ventas: [v(33, 100000, 0, 19000), v(39, 10000, 0, 1900), v(39, 20000, 0, 3800, true), v(41, 0, 5000, 0), v(56, 1000, 0, 190), v(61, 10000, 0, 1900)],
       compras: [
         c('factura', 50000, 9500), c('factura_compra', 20000, 3800, { retencion: 3800 }), c('nota_credito', 5000, 950), c('nota_debito', 2000, 380),
@@ -117,9 +117,11 @@ describe('impuestos: funciones puras', () => {
       expect.arrayContaining([
         expect.stringMatching(/^Hay 1 venta sin documento electrónico por \$23\.800/),
         'Hubo ventas exentas y afectas: el crédito de las compras de uso común debe ser proporcional; revísalo con tu contador',
-        'El ILA aún no se calcula: decláralo aparte',
+        expect.stringMatching(/^Hay 2 facturas con bebidas afectas al impuesto adicional \(ILA\) por \$60\.000 neto/),
       ]),
     );
+    // Una botillería que solo vende a consumidores finales no declara ILA: sin facturas de bebidas no hay advertencia.
+    expect(calcularF29({ ...e, facturasConIla: { cantidad: 0, neto: 0 } }).advertencias.join()).not.toMatch(/ILA/);
     expect(CODIGOS_POR_VALIDAR).toEqual(expect.arrayContaining([39, 520]));
   });
 

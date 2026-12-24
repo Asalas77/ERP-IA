@@ -1,8 +1,9 @@
 import { FormEvent, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useSearchParams } from 'react-router';
-import { formatearPesos } from '@erpia/dominio';
+import { formatearPesos, impuestoBebidas } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
+import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';
 import { SelectorProducto } from '../../componentes/SelectorProducto';
@@ -17,7 +18,7 @@ import { hoy, TIPO_FACTURA_EXTRANJERA, TIPOS_COMPRA, type CategoriaGasto, type C
 
 interface Linea {
   descripcion: string;
-  producto: { id: string; nombre: string | null } | null;
+  producto: { id: string; nombre: string | null; codigoImpuestoAdicional?: number | null } | null;
   categoriaGastoId: string;
   claseActivoId: string;
   cantidad: string;
@@ -36,6 +37,7 @@ const RETENCION: Record<number, number> = { 2024: 13.75, 2025: 14.5, 2026: 15.25
  */
 export default function NuevaCompra() {
   const navegar = useNavigate();
+  const { yo } = useAuth();
   const qc = useQueryClient();
   const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
   const categorias = useQuery({ queryKey: ['categorias-gasto'], queryFn: async () => (await api.get<CategoriaGasto[]>('/categorias-gasto')).data });
@@ -59,6 +61,8 @@ export default function NuevaCompra() {
   // Moneda extranjera (C7.1): solo para proveedores extranjeros; con CLP el formulario es el de siempre.
   const [moneda, setMoneda] = useState<CodigoMoneda>('CLP');
   const [tipoCambio, setTipoCambio] = useState(NaN);
+  /** ILA escrito a mano; null: el calculado con el impuesto de cada producto. */
+  const [ilaEscrito, setIlaEscrito] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
   const sucursal = sucursalId || sucursales.data?.[0]?.id || '';
@@ -67,7 +71,16 @@ export default function NuevaCompra() {
   const subtotal = lineas.reduce((t, l) => t + Math.round((Number(l.cantidad) || 0) * (Number(l.costoUnitario) || 0)), 0);
   const afecto = lineas.filter((l) => !l.exento).reduce((t, l) => t + Math.round((Number(l.cantidad) || 0) * (Number(l.costoUnitario) || 0)), 0);
   const conIva = ['factura', 'factura_compra', 'nota_debito', 'nota_credito'].includes(tipo);
-  const total = conIva ? subtotal + Math.round(afecto * 0.19) : subtotal;
+  const iva = conIva ? Math.round(afecto * 0.19) : 0;
+  // El impuesto a las bebidas va aparte en facturas y notas: se propone según los productos y se ajusta al del papel.
+  const admiteIla = ['factura', 'nota_debito', 'nota_credito'].includes(tipo);
+  const ilaCalculado = admiteIla
+    ? impuestoBebidas(lineas.filter((l) => !l.exento).map((l) => ({ neto: Math.round((Number(l.cantidad) || 0) * (Number(l.costoUnitario) || 0)), codigo: l.producto?.codigoImpuestoAdicional })))
+    : 0;
+  // Un pack puede no tener su propio impuesto: fuera de la ferretería el campo está siempre que haya mercadería.
+  const pideIla = ilaCalculado > 0 || (admiteIla && yo?.empresa.rubro !== 'ferreteria' && lineas.some((l) => l.producto));
+  const ila = pideIla ? (ilaEscrito === null ? ilaCalculado : Math.round(Number(ilaEscrito)) || 0) : 0;
+  const total = subtotal + iva + ila;
   const retencion = tipo === 'boleta_honorarios' ? Math.round((subtotal * (RETENCION[Number(fechaEmision.slice(0, 4))] ?? 17)) / 100) : 0;
   const extranjero = !!proveedor?.extranjero;
   const tipos = extranjero ? [TIPO_FACTURA_EXTRANJERA, ...TIPOS_COMPRA.filter((t) => t.valor === 'sin_documento')] : TIPOS_COMPRA;
@@ -106,6 +119,7 @@ export default function NuevaCompra() {
         // En moneda extranjera el precio unitario va en la moneda del documento; la API calcula los pesos con el tipo de cambio.
         ...(enOrigen ? { moneda, tipoCambio } : {}),
         ...(importacionId ? { importacionId } : {}),
+        ...(ila > 0 ? { impuestoBebidas: ila } : {}),
         lineas: lineas.map((l) => ({
           descripcion: l.descripcion.trim() || l.producto?.nombre || 'Sin descripción', productoId: l.producto?.id ?? null,
           categoriaGastoId: l.producto ? null : l.categoriaGastoId || null, claseActivoId: l.producto ? null : l.claseActivoId || null, cantidad: Number(l.cantidad),
@@ -214,6 +228,10 @@ export default function NuevaCompra() {
             </div>
           ))}
           <button type="button" className="boton secundario chico" onClick={() => setLineas([...lineas, lineaVacia()])}><IconoMas tam={14} /> Agregar línea</button>
+          {pideIla && (
+            <Campo etiqueta="Impuesto a las bebidas (ILA)" type="number" min={0} step={1} valor={ilaEscrito ?? String(ilaCalculado)} alCambiar={setIlaEscrito} required
+              ayuda={`${ilaCalculado > 0 ? `Según los productos son ${formatearPesos(ilaCalculado)}. Ajústalo si` : 'Déjalo en 0 si no hay bebidas, o cámbialo si'} la factura dice otro monto. Se suma al costo de las bebidas.`} />
+          )}
           {enOrigen ? (
             <dl className="totales">
               <dt><strong>Total</strong></dt><dd><strong>{formatearMoneda(totalOrigen, moneda)}</strong></dd>
@@ -221,7 +239,8 @@ export default function NuevaCompra() {
             </dl>
           ) : (
           <dl className="totales">
-            {conIva && <><dt>Neto</dt><dd>{formatearPesos(subtotal)}</dd><dt>IVA</dt><dd>{formatearPesos(total - subtotal)}</dd></>}
+            {conIva && <><dt>Neto</dt><dd>{formatearPesos(subtotal)}</dd><dt>IVA</dt><dd>{formatearPesos(iva)}</dd></>}
+            {ila > 0 && <><dt>Impuesto a las bebidas (ILA)</dt><dd>{formatearPesos(ila)}</dd></>}
             <dt><strong>Total</strong></dt><dd><strong>{formatearPesos(total)}</strong></dd>
             {retencion > 0 && <><dt>Retención</dt><dd>−{formatearPesos(retencion)}</dd><dt>Líquido a pagar</dt><dd>{formatearPesos(total - retencion)}</dd></>}
           </dl>

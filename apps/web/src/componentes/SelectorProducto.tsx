@@ -14,7 +14,7 @@ export function SelectorProducto({
 }: {
   etiqueta: string;
   valor: { id: string; nombre: string | null } | null;
-  alCambiar(p: { id: string; nombre: string } | null): void;
+  alCambiar(p: { id: string; nombre: string; codigoImpuestoAdicional: number | null } | null): void;
   tipos: TipoProducto[];
   excluirId?: string;
   deshabilitado?: boolean;
@@ -53,7 +53,7 @@ export function SelectorProducto({
           {opciones.length ? (
             opciones.map((p) => (
               <li key={p.id}>
-                <button type="button" onClick={() => { alCambiar({ id: p.id, nombre: p.nombre }); setTexto(''); }}>
+                <button type="button" onClick={() => { alCambiar({ id: p.id, nombre: p.nombre, codigoImpuestoAdicional: p.codigoImpuestoAdicional }); setTexto(''); }}>
                   {p.nombre} <span className="tenue chico">{p.sku}</span>
                 </button>
               </li>

@@ -260,7 +260,10 @@ export default function Compra() {
                   {formatearPesos(l.costoUnitario)}
                   {enOrigen && c.lineas[i]?.costoUnitarioOrigen != null && <div className="tenue chico">{formatearMoneda(c.lineas[i].costoUnitarioOrigen!, c.moneda)}</div>}
                 </td>
-                <td className="numero">{formatearPesos(l.total)}</td>
+                <td className="numero">
+                  {formatearPesos(l.total)}
+                  {(c.lineas[i]?.impuesto ?? 0) > 0 && <div className="tenue chico">+ {formatearPesos(c.lineas[i].impuesto)} de ILA</div>}
+                </td>
               </tr>
             ))}
           </tbody>
@@ -269,7 +272,8 @@ export default function Compra() {
           {c.neto > 0 && <><dt>Neto</dt><dd>{formatearPesos(c.neto)}</dd></>}
           {c.exento > 0 && <><dt>Exento</dt><dd>{formatearPesos(c.exento)}</dd></>}
           {c.iva > 0 && <><dt>IVA{c.ivaNoRecuperable ? ' (no recuperable)' : ''}</dt><dd>{formatearPesos(c.iva)}</dd></>}
-          {c.otrosImpuestos > 0 && <><dt>Otros impuestos</dt><dd>{formatearPesos(c.otrosImpuestos)}</dd></>}
+          {c.impuestoBebidas > 0 && <><dt>Impuesto a las bebidas (ILA)</dt><dd>{formatearPesos(c.impuestoBebidas)}</dd></>}
+          {c.otrosImpuestos > c.impuestoBebidas && <><dt>Otros impuestos</dt><dd>{formatearPesos(c.otrosImpuestos - c.impuestoBebidas)}</dd></>}
           <dt><strong>Total</strong></dt><dd><strong>{formatearPesos(c.total)}</strong></dd>
           {enOrigen && c.totalOrigen != null && (
             <>

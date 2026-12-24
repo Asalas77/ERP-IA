@@ -65,11 +65,19 @@ export class ComprasSugeridasService {
       );
       const enPedidos = new Map<string, number>();
       for (const c of await comprometidoDe(q)) if (!sucursal || c.sucursalId === sucursal) enPedidos.set(c.productoId, (enPedidos.get(c.productoId) ?? 0) + c.cantidad);
-      // Proveedor y costo de la última recepción o compra de cada producto (el kardex ya está en la unidad base).
+      // Proveedor y costo de la última recepción o compra de cada producto (el kardex ya está en la unidad base). El kardex
+      // incluye el impuesto a las bebidas; la orden de compra lleva el costo neto, así que se descuenta aquí.
       const ultimas = new Map(
         (
           await q<{ producto_id: string; costo_unitario: string; proveedor_id: string; razon_social: string; rut: number | null; dv: string | null }>(
-            `SELECT DISTINCT ON (m.producto_id) m.producto_id, m.costo_unitario, pr.id AS proveedor_id, pr.razon_social, pr.rut, pr.dv
+            `SELECT DISTINCT ON (m.producto_id) m.producto_id, pr.id AS proveedor_id, pr.razon_social, pr.rut, pr.dv,
+                    m.costo_unitario * COALESCE(
+                      (SELECT sum(l.total)::numeric / NULLIF(sum(l.total + l.impuesto), 0) FROM compra_lineas l JOIN productos lp ON lp.id = l.producto_id
+                        WHERE l.compra_id = c.id AND (l.producto_id = m.producto_id OR lp.pack_de = m.producto_id)),
+                      (SELECT sum(l.cantidad * (l.costo_unitario - l.impuesto_unitario)) / NULLIF(sum(l.cantidad * l.costo_unitario), 0)
+                         FROM recepcion_lineas l JOIN productos lp ON lp.id = l.producto_id
+                        WHERE l.recepcion_id = r.id AND (l.producto_id = m.producto_id OR lp.pack_de = m.producto_id)),
+                      1) AS costo_unitario
                FROM movimientos_stock m
                LEFT JOIN recepciones r ON m.origen_tipo = 'recepcion' AND r.id = m.origen_id
                LEFT JOIN compras c ON m.origen_tipo = 'compra' AND c.id = m.origen_id

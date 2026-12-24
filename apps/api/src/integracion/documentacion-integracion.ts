@@ -81,7 +81,7 @@ export const StockRespuestaSchema = z.object({
       productoId: uuid,
       sucursalId: uuid,
       cantidad: z.number().describe('Existencia; puede ser negativa si se vendió sin stock ingresado'),
-      costoPromedio: z.number().describe('Costo promedio ponderado unitario, sin IVA'),
+      costoPromedio: z.number().describe('Costo promedio ponderado unitario, sin IVA; en las bebidas incluye el impuesto adicional (ILA) pagado al proveedor'),
     }),
   ),
 });

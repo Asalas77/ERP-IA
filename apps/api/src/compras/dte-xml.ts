@@ -16,6 +16,8 @@ export interface LineaDte {
   /** Monto de la línea, ya con sus descuentos y recargos. */
   monto: number;
   exento: boolean;
+  /** Código del impuesto adicional de la línea (CodImpAdic), por ejemplo el de los licores. */
+  codigoImpuesto: number | null;
   unidad: string | null;
 }
 
@@ -81,6 +83,7 @@ export function leerDetalleDte(xml: string): DetalleDte {
       monto,
       // IndExe 1: exento. Las líneas con IndExe 2 (no facturables) no suman al total y se descartan arriba.
       exento: campo(d, 'IndExe') === '1',
+      codigoImpuesto: numero(campo(d, 'CodImpAdic')) || null,
       unidad: campo(d, 'UnmdItem'),
     };
   });

@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { normalizarRut } from '@erpia/dominio';
+import { impuestoBebidas, normalizarRut, tasaImpuestoAdicional } from '@erpia/dominio';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
@@ -224,7 +224,10 @@ export class OrdenesService {
     });
   }
 
-  /** Recibe mercadería contra la orden: entra al stock con el costo de la orden (o el indicado) y avanza su estado. */
+  /**
+   * Recibe mercadería contra la orden: entra al stock con el costo de la orden (o el indicado) y avanza su estado. A las
+   * bebidas se les suma el impuesto adicional que traerá la factura, porque es parte de su costo.
+   */
   recibir(s: Sesion, id: string, d: z.infer<typeof RecepcionSchema>) {
     return this.db.tx(s.tenantId, async (q) => {
       const [o] = await q(`SELECT * FROM ordenes_compra WHERE id = $1 FOR UPDATE`, [id]);
@@ -232,7 +235,12 @@ export class OrdenesService {
       if (!['aprobada', 'recibida_parcial'].includes(o.estado)) {
         throw new ConflictException(o.estado === 'por_aprobar' ? 'La orden aún no está aprobada' : `La orden está ${o.estado.replace('_', ' ')}`);
       }
-      const lineas = await q<{ producto_id: string; cantidad: string; recibida: string; costo_unitario: string }>(`SELECT * FROM orden_compra_lineas WHERE orden_compra_id = $1`, [id]);
+      const lineas = await q<{ producto_id: string; costo_unitario: string; codigo_impuesto: number | null }>(
+        `SELECT l.producto_id, l.costo_unitario, COALESCE(p.codigo_impuesto_adicional, b.codigo_impuesto_adicional) AS codigo_impuesto
+           FROM orden_compra_lineas l JOIN productos p ON p.id = l.producto_id LEFT JOIN productos b ON b.id = p.pack_de WHERE l.orden_compra_id = $1`,
+        [id],
+      );
+      const [{ extranjero }] = await q<{ extranjero: boolean }>(`SELECT extranjero FROM proveedores WHERE id = $1`, [o.proveedor_id]);
       const porProducto = new Map(lineas.map((l) => [l.producto_id, l]));
       const numero = await siguiente(q, s.tenantId, 'recepcion');
       const [r] = await q(
@@ -246,13 +254,15 @@ export class OrdenesService {
       for (const l of d.lineas) {
         const oc = porProducto.get(l.productoId);
         if (!oc) throw new BadRequestException('Se recibió un producto que no está en la orden: agrégalo en otra orden o como ingreso de stock');
-        const costo = l.costoUnitario ?? Number(oc.costo_unitario);
+        const neto = l.costoUnitario ?? Number(oc.costo_unitario);
+        const impuesto = extranjero ? 0 : Math.round(neto * tasaImpuestoAdicional(oc.codigo_impuesto) * 100) / 10_000;
+        const costo = neto + impuesto;
         await registrarMovimiento(q, {
           tenantId: s.tenantId, productoId: l.productoId, sucursalId: o.sucursal_id, tipo: 'ingreso', cantidad: l.cantidad, costoUnitario: costo,
           motivo: `Recepción N° ${numero} (OC N° ${o.numero})`, usuarioId: s.usuarioId, origen: { tipo: 'recepcion', id: r.id }, lotes: l.lotes,
         });
-        await q(`INSERT INTO recepcion_lineas (tenant_id, recepcion_id, linea, producto_id, cantidad, costo_unitario) VALUES ($1,$2,$3,$4,$5,$6)`, [
-          s.tenantId, r.id, ++i, l.productoId, l.cantidad, costo,
+        await q(`INSERT INTO recepcion_lineas (tenant_id, recepcion_id, linea, producto_id, cantidad, costo_unitario, impuesto_unitario) VALUES ($1,$2,$3,$4,$5,$6,$7)`, [
+          s.tenantId, r.id, ++i, l.productoId, l.cantidad, costo, impuesto,
         ]);
         await q(`UPDATE orden_compra_lineas SET recibida = recibida + $3 WHERE orden_compra_id = $1 AND producto_id = $2`, [id, l.productoId, l.cantidad]);
       }
@@ -287,7 +297,7 @@ export class OrdenesService {
 
   private async obtenerEn(q: Q, id: string) {
     const [o] = await q(
-      `SELECT o.*, p.rut, p.dv, p.razon_social, su.nombre AS sucursal, u.nombre AS creada_por_nombre, a.nombre AS aprobada_por_nombre,
+      `SELECT o.*, p.rut, p.dv, p.razon_social, p.extranjero, su.nombre AS sucursal, u.nombre AS creada_por_nombre, a.nombre AS aprobada_por_nombre,
               x.nombre AS exceso_aprobado_por_nombre
          FROM ordenes_compra o JOIN proveedores p ON p.id = o.proveedor_id JOIN sucursales su ON su.id = o.sucursal_id
          JOIN usuarios u ON u.id = o.creada_por LEFT JOIN usuarios a ON a.id = o.aprobada_por LEFT JOIN usuarios x ON x.id = o.exceso_aprobado_por
@@ -296,7 +306,8 @@ export class OrdenesService {
     );
     if (!o) throw new NotFoundException('La orden de compra no existe');
     const lineas = await q(
-      `SELECT l.*, pr.sku, pr.unidad, pr.pack_cantidad, COALESCE(pb.control_lotes, pr.control_lotes) AS control_lotes
+      `SELECT l.*, pr.sku, pr.unidad, pr.pack_cantidad, COALESCE(pb.control_lotes, pr.control_lotes) AS control_lotes,
+              COALESCE(pr.codigo_impuesto_adicional, pb.codigo_impuesto_adicional) AS codigo_impuesto
          FROM orden_compra_lineas l JOIN productos pr ON pr.id = l.producto_id LEFT JOIN productos pb ON pb.id = pr.pack_de WHERE l.orden_compra_id = $1 ORDER BY l.linea`,
       [id],
     );
@@ -315,6 +326,8 @@ export class OrdenesService {
       aprobadaPorRegla: o.aprobada_por_regla as boolean,
       excesoAprobado: o.exceso_aprobado_por ? { por: o.exceso_aprobado_por_nombre as string, en: new Date(o.exceso_aprobado_en).toISOString(), motivo: o.exceso_motivo as string } : null,
       presupuesto,
+      /** ILA que traerá la factura según los productos: se suma al costo al recibir. */
+      impuestoBebidas: o.extranjero ? 0 : impuestoBebidas(lineas.map((l) => ({ neto: Math.round(Number(l.cantidad) * Number(l.costo_unitario)), codigo: l.codigo_impuesto }))),
       lineas: lineas.map((l) => ({
         linea: Number(l.linea), productoId: l.producto_id as string, descripcion: l.descripcion as string, sku: l.sku as string, unidad: l.unidad as string,
         cantidad: Number(l.cantidad), costoUnitario: Number(l.costo_unitario), recibida: Number(l.recibida),

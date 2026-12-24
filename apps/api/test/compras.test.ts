@@ -62,7 +62,7 @@ describe('compras y proveedores (hito C1)', () => {
       lineas: [{ nombre: 'Jabón "Suave" & <grande>', codigo: 'J-1', cantidad: 3, precio: 1250.5 }], referencia: { tipoDte: 33, folio: 99 },
     });
     expect(leerDetalleDte(xml)).toEqual({
-      lineas: [{ descripcion: 'Jabón "Suave" & <grande>', codigo: 'J-1', cantidad: 3, precio: 1250.5, monto: 3752, exento: false, unidad: null }],
+      lineas: [{ descripcion: 'Jabón "Suave" & <grande>', codigo: 'J-1', cantidad: 3, precio: 1250.5, monto: 3752, exento: false, codigoImpuesto: null, unidad: null }],
       vencimiento: null,
       referencias: [{ tipoDte: 33, folio: 99 }],
     });

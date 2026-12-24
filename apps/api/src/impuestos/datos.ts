@@ -217,6 +217,7 @@ export async function entradaF29(q: Q, tenantId: string, periodo: string, manual
     ventas: ventasF29(await ventasDelPeriodo(q, periodo)),
     compras: comprasF29(await comprasDelPeriodo(q, periodo, ['aceptada'])),
     importaciones: await importacionesDelPeriodo(q, periodo),
+    facturasConIla: await facturasConIla(q, periodo),
     remanente: {
       anterior: decAnterior ? { periodo: anterior, monto77: montoDe(decAnterior.lineas, 77) } : null,
       utmActual: utm.get(periodo) ?? null,
@@ -224,6 +225,20 @@ export async function entradaF29(q: Q, tenantId: string, periodo: string, manual
       manual,
     },
   };
+}
+
+/** Facturas de venta del período con productos afectos al impuesto a las bebidas (ERP-IA no calcula su ILA). */
+async function facturasConIla(q: Q, periodo: string): Promise<{ cantidad: number; neto: number }> {
+  const { desde, hasta } = rangoPeriodo(periodo);
+  const [f] = await q<{ cantidad: string; neto: string }>(
+    `SELECT count(DISTINCT v.id) AS cantidad, COALESCE(round(sum(l.total / 1.19)), 0) AS neto
+       FROM ventas v LEFT JOIN documentos d ON d.venta_id = v.id AND d.fecha_emision IS NOT NULL JOIN venta_lineas l ON l.venta_id = v.id JOIN productos p ON p.id = l.producto_id LEFT JOIN productos b ON b.id = p.pack_de
+      WHERE v.tipo_documento = 'factura' AND v.estado = 'pagada' AND NOT l.exento
+        AND COALESCE(p.codigo_impuesto_adicional, b.codigo_impuesto_adicional) IS NOT NULL
+        AND COALESCE(d.fecha_emision, ${FECHA_CL('v.creada_en')}) BETWEEN $1::date AND $2::date`,
+    [desde, hasta],
+  );
+  return { cantidad: Number(f.cantidad), neto: Number(f.neto) };
 }
 
 /** Hito C7.2: importaciones con la DIN pagada en el período y su IVA (crédito de la línea 535 del F29). */

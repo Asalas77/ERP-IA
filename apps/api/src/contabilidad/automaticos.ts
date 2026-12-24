@@ -482,16 +482,17 @@ async function deCompra(ctx: Contexto, id: string): Promise<Borrador | null> {
   const tipo = c.tipo as string;
   const s = tipo === 'nota_credito' ? -1 : 1;
   const centroCostoId = await ctx.centroDeSucursal(c.sucursal_id);
-  const lineas = await q<{ producto_id: string | null; categoria_gasto_id: string | null; clase_activo_id: string | null; cantidad: string; factor: string; total: string; categoria_id: string | null }>(
-    `SELECT l.producto_id, l.categoria_gasto_id, l.clase_activo_id, l.cantidad, l.factor, l.total, pr.categoria_id
+  const lineas = await q<{ producto_id: string | null; categoria_gasto_id: string | null; clase_activo_id: string | null; cantidad: string; factor: string; total: string; impuesto: string; categoria_id: string | null }>(
+    `SELECT l.producto_id, l.categoria_gasto_id, l.clase_activo_id, l.cantidad, l.factor, l.total, l.impuesto, pr.categoria_id
        FROM compra_lineas l LEFT JOIN productos pr ON pr.id = l.producto_id WHERE l.compra_id = $1 ORDER BY l.linea`,
     [id],
   );
   const neto = Number(c.neto), exento = Number(c.exento), iva = Number(c.iva), noRecuperable = Number(c.iva_no_recuperable);
   const total = Number(c.total), retencion = Number(c.retencion);
-  // Las líneas de una boleta traen el IVA incluido: se reparten sobre neto + exento.
+  // Las líneas de una boleta traen el IVA incluido: se reparten sobre neto + exento. El impuesto a las bebidas de cada
+  // línea es parte de su costo (no se recupera al vender al consumidor final).
   const base = neto + exento;
-  const montos = lineas.length ? prorratear(base, lineas.map((l) => Number(l.total))) : [base];
+  const montos = lineas.length ? prorratear(base, lineas.map((l) => Number(l.total))).map((m, i) => m + Number(lineas[i].impuesto)) : [base];
   let costoRecepcion: Map<string, number> | null = null;
   if (!c.ingresa_stock && c.orden_compra_id && !['nota_credito', 'nota_debito'].includes(tipo)) {
     const filas = await q<{ producto_id: string; costo: string }>(
@@ -543,7 +544,7 @@ async function deCompra(ctx: Contexto, id: string): Promise<Borrador | null> {
   const honorarios = tipo === 'boleta_honorarios';
   await p.haber(honorarios ? 'honorarios_por_pagar' : 'proveedores', s * (total - retencion), proveedor);
   if (retencion) await p.haber(tipo === 'factura_compra' ? 'iva.retenido' : 'retencion_honorarios', s * retencion);
-  // Otros impuestos (por ejemplo, el ILA de una factura de bebidas) y pesos de redondeo del documento.
+  // Otros impuestos (los que no son de bebidas) y pesos de redondeo del documento.
   const resto = p.diferencia();
   if (resto && principal) await p.haber(principal, resto, { centroCostoId });
   const folio = c.folio ? ` N° ${c.folio}` : '';
