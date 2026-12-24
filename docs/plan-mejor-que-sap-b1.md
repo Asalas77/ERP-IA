@@ -76,7 +76,9 @@ Tres criterios:
   - **Sin conexión:** la venta entra igual; si un número no calza, queda por revisar y se anota el correcto.
   - **«Series y garantías»** (Inventario): a quién se le vendió cada número, si su garantía sigue vigente y toda su historia.
   - **Traslados y mermas** (desde el 2026-12-23, migración 037): al enviar un traslado se indica qué números viajan. En camino no se venden; al recibir pasan a la otra sucursal, y los que no llegaron quedan de baja. Una merma o un ajuste que resta también pide sus números y los da de baja. Si hay mercadería sin número, solo se exigen los que ella no explica.
-  - **Límites:** el conteo de stock no pide números: la ficha del producto muestra cuántos sobran o faltan en cada sucursal, y se corrigen a mano. La guía de despacho electrónica de un traslado no lleva los números; la hoja interna, sí. La factura de un pedido no los pide: se anotan después con «Anotar en una venta», y el documento ya emitido no los lleva.
+  - **Conteo** (desde el 2026-12-24): se escanean los números encontrados y la cantidad se suma sola. Antes de guardar se confirma cuáles quedarán de baja por no aparecer y cuáles figuraban en otra sucursal; los nuevos se agregan y los dados de baja se recuperan. Un número vendido o en camino detiene el conteo. Si no se escanea ninguno, solo se ajusta la cantidad.
+  - La guía de despacho electrónica de un traslado lleva los números que viajan (desde el 2026-12-24).
+  - **Límites:** la factura de un pedido no los pide: se anotan después con «Anotar en una venta», y el documento ya emitido no los lleva.
 - **Servicio técnico: hecho el 2026-12-23** (migración 036, permiso nuevo `servicio.gestionar`). Órdenes para recibir, reparar y entregar equipos.
   - **Al recibir:** el número de serie trae el producto, el cliente y su garantía, si se vendió aquí. También se reciben equipos de otra parte.
   - **Repuestos y mano de obra:** cada línea la paga el cliente o la cubre la garantía. Los repuestos usan su precio de venta; la mano de obra (un producto de tipo servicio) lleva el que se escriba.

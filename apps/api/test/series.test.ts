@@ -256,10 +256,69 @@ describe('números de serie y garantía', () => {
       expect((await mover({ tipo: 'merma', cantidad: 1, series: ['S-4'] })).estado).toBe(201);
       expect((await mover({ tipo: 'ajuste', cantidad: -1, series: ['S-5'] })).estado).toBe(201);
       expect(await estados('S-4', 'S-5')).toEqual([['baja', 'a'], ['baja', 'a']]);
-      // El conteo no sabe cuál falta: queda a la vista en la ficha.
+      // Un conteo sin números no sabe cuál falta: queda a la vista en la ficha.
       expect((await mover({ tipo: 'conteo', cantidad: 1 })).estado).toBe(201);
       expect((await ok('GET', `/inventario/series/resumen?productoId=${sierra}`))[0].sinNumero).toBe(-1);
       expect((await http('POST', '/stock/movimientos', { productoId: tornillo, sucursalId: e.a, motivo: 'Se perdió', tipo: 'merma', cantidad: 1, series: ['S-6'] })).estado).toBe(400);
+    });
+  });
+
+  describe('conteo con números de serie', () => {
+    let lijadora: string;
+    const contar = (cuerpo: object, sucursalId = e.a) => http('POST', '/stock/movimientos', { productoId: lijadora, sucursalId, tipo: 'conteo', ...cuerpo });
+    const ver = async (n: string) => { const x = await serie(n); return x && [x.estado, x.sucursal.id === e.a ? 'a' : 'b']; };
+    const saldo = async (suc = e.a) => Number((await e.sql(`SELECT cantidad FROM stock WHERE producto_id = $1 AND sucursal_id = $2`, [lijadora, suc]))[0].cantidad);
+    beforeAll(async () => {
+      ({ id: lijadora } = await ok('POST', '/productos', { nombre: 'Lijadora', precio: 20_000, controlSeries: true }));
+      precio[lijadora] = 20_000;
+      await ok('POST', '/stock/movimientos', { productoId: lijadora, sucursalId: e.a, tipo: 'ingreso', cantidad: 4, costoUnitario: 50 });
+      await ok('POST', '/stock/movimientos', { productoId: lijadora, sucursalId: e.b, tipo: 'ingreso', cantidad: 1, costoUnitario: 50 });
+      await ok('POST', '/inventario/series', { productoId: lijadora, sucursalId: e.a, numeros: ['L-1', 'L-2', 'L-3'] });
+      await ok('POST', '/inventario/series', { productoId: lijadora, sucursalId: e.b, numeros: ['L-9'] });
+    });
+
+    it('avisa qué números faltan o figuran en otra sucursal, y no cambia nada hasta que se confirma', async () => {
+      const cuerpo = { cantidad: 4, series: ['L-1', 'l-2', 'L-7', 'L-9'] };
+      const r = await contar(cuerpo);
+      expect(r).toMatchObject({ estado: 409, cuerpo: { codigo: 'confirmar_series', noEncontradas: ['L-3'], nuevas: ['L-7'], sinNumero: 0, deOtraSucursal: [{ numero: 'L-9' }] } });
+      expect([await ver('L-3'), await ver('L-7'), await ver('L-9')]).toEqual([['disponible', 'a'], undefined, ['disponible', 'b']]);
+      // Aunque la cantidad coincide, los números sí cambian.
+      const hecho = await contar({ ...cuerpo, confirmarSeries: true });
+      expect(hecho.estado, JSON.stringify(hecho.cuerpo)).toBe(201);
+      expect(hecho.cuerpo).toEqual({ sinCambios: false, saldo: 4, series: { nuevas: 1, recuperadas: 0, deOtraSucursal: 1, bajas: 1 } });
+      expect([await ver('L-3'), await ver('L-7'), await ver('L-9')]).toEqual([['baja', 'a'], ['disponible', 'a'], ['disponible', 'a']]);
+      const historia = (await ok('GET', `/inventario/series/${(await serie('L-9')).id}`)).historia;
+      expect(historia[0]).toMatchObject({ tipo: 'traslado', motivo: 'Toma de inventario' });
+      // Repetirlo no hace nada.
+      expect((await contar(cuerpo)).cuerpo).toEqual({ sinCambios: true, saldo: 4 });
+    });
+
+    it('ajusta el stock junto con los números y recupera uno dado de baja', async () => {
+      // Aparece L-3 y falta L-7.
+      const r = await contar({ cantidad: 5, series: ['L-1', 'L-2', 'L-3', 'L-9'], confirmarSeries: true });
+      expect(r.cuerpo).toMatchObject({ cantidad: 1, saldo: 5, series: { nuevas: 0, recuperadas: 1, deOtraSucursal: 0, bajas: 1 } });
+      expect([await ver('L-3'), await ver('L-7'), await saldo()]).toEqual([['disponible', 'a'], ['baja', 'a'], 5]);
+      // Sin nada que dar de baja no hace falta confirmar.
+      expect((await contar({ cantidad: 5, series: ['L-1', 'L-2', 'L-3', 'L-9', 'L-10'] })).cuerpo).toMatchObject({ sinCambios: false, series: { nuevas: 1 } });
+    });
+
+    it('rechaza más números que unidades, repetidos, uno vendido y un producto sin series, sin mover el stock', async () => {
+      expect((await contar({ cantidad: 1, series: ['L-1', 'L-2'] })).estado).toBe(400);
+      expect((await contar({ cantidad: 3, series: ['L-1', 'L-1'] })).estado).toBe(400);
+      expect((await vender([{ p: lijadora, n: 1, series: ['L-10'] }])).estado).toBeLessThan(300);
+      const vendida = await contar({ cantidad: 5, series: ['L-1', 'L-2', 'L-3', 'L-9', 'L-10'], confirmarSeries: true });
+      expect(vendida).toMatchObject({ estado: 409, cuerpo: { mensaje: expect.stringContaining('ya se vendió') } });
+      expect((await http('POST', '/stock/movimientos', { productoId: tornillo, sucursalId: e.a, tipo: 'conteo', cantidad: 5, series: ['X-1'] })).estado).toBe(400);
+      expect(await saldo()).toBe(4);
+    });
+
+    it('contar cero con la lista vacía da de baja todos; sin la lista, no toca los números', async () => {
+      expect((await contar({ cantidad: 3 })).cuerpo).not.toHaveProperty('series');
+      expect(await ver('L-1')).toEqual(['disponible', 'a']);
+      expect((await contar({ cantidad: 0, series: [] })).cuerpo.noEncontradas).toEqual(['L-1', 'L-2', 'L-3', 'L-9']);
+      expect((await contar({ cantidad: 0, series: [], confirmarSeries: true })).cuerpo).toMatchObject({ saldo: 0, series: { bajas: 4 } });
+      const resumen = await ok('GET', `/inventario/series/resumen?productoId=${lijadora}`);
+      expect(resumen.map((x: any) => x.disponibles)).toEqual([0, 0]);
     });
   });
 });

@@ -165,6 +165,75 @@ export async function seriesQueSalen(
   return { ids: [], falta: minimo ? { productoId: c.productoId, nombre: c.nombre, minimo, maximo: Math.min(c.cantidad, disponibles) } : null };
 }
 
+export interface ConteoSeries {
+  nuevas: string[];
+  recuperadas: { id: string; numero: string }[];
+  deOtraSucursal: { id: string; numero: string; sucursal: string }[];
+  noEncontradas: { id: string; numero: string }[];
+}
+
+/**
+ * Compara los números encontrados al contar con los que deberían estar en la sucursal. Todavía no cambia nada. Los que se
+ * van a dar de baja o a traer de otra sucursal se confirman antes. Los productos ya deben estar bloqueados.
+ */
+export async function compararConteo(
+  q: Q, c: { productoId: string; nombre: string; sucursalId: string; contadas: number; numeros: string[]; confirmado: boolean },
+): Promise<ConteoSeries> {
+  const numeros = [...new Set(c.numeros)].sort();
+  if (numeros.length !== c.numeros.length) throw new BadRequestException(`Hay números repetidos de ${c.nombre}`);
+  if (numeros.length > c.contadas) throw new BadRequestException(`Contaste ${c.contadas} y se indicaron ${numeros.length} números de serie`);
+  const filas = await q<FilaSerie & { sucursal_id: string; sucursal: string }>(
+    `SELECT s.id, s.producto_id, s.numero, s.estado, s.sucursal_id, su.nombre AS sucursal FROM series s JOIN sucursales su ON su.id = s.sucursal_id
+      WHERE s.producto_id = $1 AND (s.numero = ANY($2::text[]) OR (s.sucursal_id = $3 AND s.estado = 'disponible')) ORDER BY s.producto_id, s.numero FOR UPDATE OF s`,
+    [c.productoId, numeros, c.sucursalId],
+  );
+  const encontrados = new Set(numeros);
+  const conocidos = new Set(filas.map((f) => f.numero));
+  const r: ConteoSeries = { nuevas: numeros.filter((n) => !conocidos.has(n)), recuperadas: [], deOtraSucursal: [], noEncontradas: [] };
+  for (const f of filas) {
+    if (!encontrados.has(f.numero)) r.noEncontradas.push({ id: f.id, numero: f.numero });
+    else if (f.estado === 'vendida') throw new ConflictException(`La serie ${f.numero} de ${c.nombre} ya se vendió: si volvió, registra primero su devolución`);
+    else if (f.estado === 'en_camino') throw new ConflictException(`La serie ${f.numero} de ${c.nombre} va en camino entre sucursales: recibe primero su traslado`);
+    else if (f.estado === 'baja') r.recuperadas.push({ id: f.id, numero: f.numero });
+    else if (f.sucursal_id !== c.sucursalId) r.deOtraSucursal.push({ id: f.id, numero: f.numero, sucursal: f.sucursal });
+  }
+  if (!c.confirmado && (r.noEncontradas.length || r.deOtraSucursal.length)) {
+    throw new ConflictException({
+      message: r.noEncontradas.length
+        ? `${r.noEncontradas.length === 1 ? 'Un número de serie no se encontró y quedará de baja' : `${r.noEncontradas.length} números de serie no se encontraron y quedarán de baja`}: confírmalo`
+        : 'Hay números de serie que figuran en otra sucursal: confirma que están aquí',
+      codigo: 'confirmar_series',
+      noEncontradas: r.noEncontradas.map((x) => x.numero),
+      deOtraSucursal: r.deOtraSucursal.map(({ numero, sucursal }) => ({ numero, sucursal })),
+      nuevas: r.nuevas,
+      sinNumero: c.contadas - numeros.length,
+    });
+  }
+  return r;
+}
+
+/** Deja los números como se encontraron al contar y entrega cuántos cambiaron. */
+export async function aplicarConteo(
+  q: Q, c: { tenantId: string; productoId: string; sucursalId: string; usuarioId: string; motivo: string }, r: ConteoSeries,
+) {
+  const anotar = (ids: string[], tipo: TipoMovimientoSerie) =>
+    anotarHistoria(q, c.tenantId, ids, { tipo, sucursalId: c.sucursalId, usuarioId: c.usuarioId, motivo: c.motivo });
+  if (r.nuevas.length) {
+    const filas = await q<{ id: string }>(
+      `INSERT INTO series (tenant_id, producto_id, numero, sucursal_id) SELECT $1, $2, n, $3 FROM unnest($4::text[]) AS n RETURNING id`,
+      [c.tenantId, c.productoId, c.sucursalId, r.nuevas],
+    );
+    await anotar(filas.map((x) => x.id), 'ingreso');
+  }
+  for (const [lista, estado, tipo] of [[r.recuperadas, 'disponible', 'alta'], [r.deOtraSucursal, 'disponible', 'traslado'], [r.noEncontradas, 'baja', 'baja']] as const) {
+    if (!lista.length) continue;
+    const ids = lista.map((x) => x.id);
+    await q(`UPDATE series SET estado = $2, sucursal_id = $3 WHERE id = ANY($1::uuid[])`, [ids, estado, c.sucursalId]);
+    await anotar(ids, tipo);
+  }
+  return { nuevas: r.nuevas.length, recuperadas: r.recuperadas.length, deOtraSucursal: r.deOtraSucursal.length, bajas: r.noEncontradas.length };
+}
+
 /** Los números que siguen vendidos en una venta (sin los devueltos), por línea. */
 export async function seriesDeVenta(q: Q, ventaId: string): Promise<Map<number, { id: string; numero: string }[]>> {
   const filas = await q<{ id: string; numero: string; venta_linea: number }>(`SELECT id, numero, venta_linea FROM series WHERE venta_id = $1 ORDER BY numero`, [ventaId]);

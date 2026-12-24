@@ -389,16 +389,22 @@ describe('venta a empresas con facturación electrónica', () => {
 
   it('guía de un traslado entre sucursales: tipo 5, sin mover stock ni asiento, y bloquea deshacer el traslado', async () => {
     const norte = await e.ok('POST', '/sucursales', { nombre: 'Norte' });
-    const t = await e.ok('POST', '/inventario/traslados', { origenId: e.sucursalId, destinoId: norte.id, lineas: [{ productoId: cerveza, cantidad: 2 }] });
+    const { id: visicooler } = await e.ok('POST', '/productos', { nombre: 'Visicooler', precio: 200_000, controlSeries: true });
+    await e.ok('POST', '/stock/movimientos', { productoId: visicooler, sucursalId: e.sucursalId, tipo: 'ingreso', cantidad: 2, costoUnitario: 100_000 });
+    await e.ok('POST', '/inventario/series', { productoId: visicooler, sucursalId: e.sucursalId, numeros: ['VC-1', 'VC-2'] });
+    const t = await e.ok('POST', '/inventario/traslados', { origenId: e.sucursalId, destinoId: norte.id, lineas: [{ productoId: cerveza, cantidad: 2 }, { productoId: visicooler, cantidad: 2 }] });
     const cuerpo = () => ({ id: randomUUID(), trasladoId: t.id, transporte: e.transporte() });
     expect((await e.llamar('POST', '/despachos/traslado', cuerpo())).estado).toBe(409);
-    await e.ok('POST', `/inventario/traslados/${t.id}/enviar`, {});
+    await e.ok('POST', `/inventario/traslados/${t.id}/enviar`, { series: [{ productoId: visicooler, numeros: ['VC-2', 'VC-1'] }] });
     expect((await e.llamar('POST', '/despachos/traslado', cuerpo())).estado).toBe(400); // sin dirección
     await e.ok('PATCH', `/sucursales/${norte.id}`, { direccion: 'Camino Norte 100', comuna: 'Colina' });
     const antes = await e.stock(cerveza);
     const g = await e.ok('POST', '/despachos/traslado', cuerpo());
     expect(g).toMatchObject({ tipo: 'traslado', total: 0, cliente: null, traslado: { id: t.id }, destino: { direccion: 'Camino Norte 100', comuna: 'Colina' }, documento: { tipoDte: 52, estado: 'emitido' } });
     expect(falsa.documentos.at(-1)!.cuerpo).toMatchObject({ idDoc: { indTraslado: 5 }, traslado: { motivoSinPrecio: expect.any(String) } });
+    const detalle = falsa.documentos.at(-1)!.cuerpo.detalle;
+    expect(detalle[0]).not.toHaveProperty('descripcion');
+    expect(detalle[1]).toMatchObject({ nombre: 'Visicooler', descripcion: 'N° de serie: VC-1, VC-2' });
     expect(await e.stock(cerveza)).toBe(antes);
     expect(await e.asiento('despacho', g.id)).toBeNull();
     expect(await e.sinAsiento()).toBe(0);
