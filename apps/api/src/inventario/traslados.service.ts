@@ -12,10 +12,11 @@ import { comprometidoDe } from '../pedidos/comprometido';
 import { cifra, Lote, ParteLote } from '../stock/lotes';
 import { bloquearProductos, LoteMovimiento, redondear3, registrarMovimiento } from '../stock/movimientos';
 import { anotarHistoria, exigirSeries, NumeroSerieSchema, productosConSeries, seriesQueSalen, SeriesPorIndicar, SeriesSchema } from '../stock/series';
-import { DIAS_HISTORIA, ExistenciaSucursal, sugerirTraslado } from './calculo';
+import { ExistenciaSucursal, sugerirTraslado } from './calculo';
 import { EN_TRANSITO } from './en-transito';
 import { salidasRecientes } from './vencimientos';
 import { parcial } from '../comun/parcial';
+import { parametros } from '../parametros/parametros';
 
 const LineasSchema = z
   .array(z.object({ productoId: z.string().uuid(), cantidad: z.number().min(0.001, 'Debe ser mayor que cero').max(1e9).transform(redondear3) }))
@@ -62,7 +63,7 @@ export const ListarTrasladosSchema = z.object({
   limite: z.coerce.number().int().min(1).max(200).default(50),
   desde: z.coerce.number().int().min(0).default(0),
 });
-export const SugerenciasSchema = z.object({ destinoId: z.string().uuid(), dias: z.coerce.number().int().min(1).max(120).default(14) });
+export const SugerenciasSchema = z.object({ destinoId: z.string().uuid(), dias: z.coerce.number().int().min(1).max(120).optional() });
 
 type Borrador = z.infer<typeof BorradorSchema>;
 
@@ -244,6 +245,7 @@ export class TrasladosService {
       const destino = sucursales.find((x) => x.id === f.destinoId);
       if (!destino) throw new NotFoundException('La sucursal no existe o está inactiva');
       const salidas = await salidasRecientes(q);
+      const dias = f.dias ?? (await parametros(q)).coberturaDias;
       const comprometido = await comprometidoDe(q);
       // Solo lo que se vende o está pedido en el destino: lo que ahí no se mueve no hace falta traerlo.
       const pedidos = new Set([
@@ -267,17 +269,17 @@ export class TrasladosService {
         );
         const aqui = existencias.get(destino.id)!;
         existencias.delete(destino.id);
-        return sugerirTraslado(p.unidad, aqui, [...existencias.values()], f.dias).map(({ sucursalId, cantidad }) => {
+        return sugerirTraslado(p.unidad, aqui, [...existencias.values()], dias, salidas.historico).map(({ sucursalId, cantidad }) => {
           const alla = existencias.get(sucursalId)!;
           return {
             origenId: sucursalId, producto: { id: p.id, sku: p.sku, nombre: p.nombre, unidad: p.unidad }, cantidad,
-            stockDestino: aqui.stock, enCamino: aqui.enCamino, comprometido: aqui.comprometido, salidaDiaria: redondear3(aqui.salidas / DIAS_HISTORIA),
-            stockOrigen: alla.stock, salidaDiariaOrigen: redondear3(alla.salidas / DIAS_HISTORIA),
+            stockDestino: aqui.stock, enCamino: aqui.enCamino, comprometido: aqui.comprometido, salidaDiaria: redondear3(aqui.salidas / salidas.historico),
+            stockOrigen: alla.stock, salidaDiariaOrigen: redondear3(alla.salidas / salidas.historico),
           };
         });
       });
       return {
-        destino, dias: f.dias, historico: DIAS_HISTORIA,
+        destino, dias, historico: salidas.historico,
         grupos: sucursales.map((origen) => ({ origen, lineas: lineas.filter((l) => l.origenId === origen.id).map(({ origenId: _, ...l }) => l) })).filter((g) => g.lineas.length),
       };
     });

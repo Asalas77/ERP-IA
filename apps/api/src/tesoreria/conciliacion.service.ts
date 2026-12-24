@@ -9,6 +9,7 @@ import { anularContabilizacion, contabilizar } from '../contabilidad/automaticos
 import { parametrosTributarios } from '../impuestos/parametros';
 import { CandidatosCalce, DocumentoCalce, MovimientoCalce, normalizarGlosa, proponer, Propuesta, redondearConfianza, TipoDocumentoCalce } from './calce';
 import { bancoPorDefecto, cuentaTesoreria } from './cuentas';
+import { parametros } from '../parametros/parametros';
 
 export const ConfirmarSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(500) });
 export const ConciliarSchema = z.union([
@@ -146,8 +147,8 @@ async function documentosDe(q: Q, cuentaId: string, desde: string, hasta: string
   const girados = await q<Record<string, any>>(
     `SELECT p.id, p.numero AS pago, p.fecha::text AS fecha, ch.monto, ch.numero, ch.librador_nombre FROM cheques ch JOIN pagos_proveedores p ON p.id = ch.pago_proveedor_id
       WHERE ch.tipo = 'girado' AND ch.estado = 'en_cartera' AND p.estado = 'vigente' AND ${filtroCuenta('p.cuenta_tesoreria_id')}
-        AND p.fecha BETWEEN ($2::date - 30) AND $3 AND ${SIN_CONCILIACION('pago_proveedor', 'p.id')}`,
-    [cuentaId, desde, hasta],
+        AND p.fecha BETWEEN ($2::date - $4::int) AND $3 AND ${SIN_CONCILIACION('pago_proveedor', 'p.id')}`,
+    [cuentaId, desde, hasta, (await parametros(q)).chequeDiasCobro],
   );
   for (const g of girados) {
     docs.push({
@@ -225,7 +226,7 @@ async function candidatosDe(q: Q, cuentaId: string, desde: string, hasta: string
             COALESCE(sum(pg.monto) FILTER (WHERE pg.medio = 'credito'), 0) AS credito
        FROM pagos pg JOIN ventas v ON v.id = pg.venta_id JOIN turnos_caja t ON t.id = v.turno_id
       WHERE pg.medio IN ('debito', 'credito') AND v.estado = 'pagada' AND t.estado = 'cerrado'
-        AND (v.creada_en AT TIME ZONE 'America/Santiago')::date BETWEEN ($1::date - 10) AND $2
+        AND (v.creada_en AT TIME ZONE 'America/Santiago')::date BETWEEN ($1::date - 14) AND $2
         AND NOT EXISTS (SELECT 1 FROM conciliaciones co WHERE co.referencia_tipo = 'transbank'
                           AND co.referencia_id = (v.creada_en AT TIME ZONE 'America/Santiago')::date::text AND co.estado IN ('propuesta', 'confirmada'))
       GROUP BY 1`,
@@ -251,6 +252,7 @@ async function candidatosDe(q: Q, cuentaId: string, desde: string, hasta: string
     tarjetas: tarjetas.map((t) => ({ fecha: t.fecha, debito: Number(t.debito), credito: Number(t.credito) })),
     deudores: [...deudores.values()],
     iva: (await parametrosTributarios(q)).iva,
+    limites: await parametros(q),
     reglas: reglas.map((r) => ({ id: r.id, patron: r.patron, cuentaId: r.cuenta_id, veces: Number(r.veces) })),
   };
 }

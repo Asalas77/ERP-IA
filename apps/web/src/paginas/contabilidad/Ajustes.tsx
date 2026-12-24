@@ -31,6 +31,7 @@ import {
   type TrabajadorVacaciones,
   type TramoAjuste,
 } from './tipos';
+import { useParametros } from '../../parametros';
 
 /** Monto con signo: los negativos entre paréntesis. */
 const monto = (n: number | null | undefined) => {
@@ -332,13 +333,14 @@ function TarjetaAjuste({ ajuste: a, periodo, tasaEfectiva, editable, alCambiar }
 
 function DetalleDeterioro({ detalle, editable, alCambiar }: { detalle: TipoDetalleDeterioro; editable: boolean; alCambiar(): Promise<void> }) {
   const [error, setError] = useState('');
+  const { deterioroMeses, deterioroMesesMinimo } = useParametros();
   const tramos = detalle.tramos;
   const estimacion = tramos.reduce((s, t) => s + t.estimacion, 0);
   return (
     <>
       <p className="tenue chico">
-        Pérdida esperada: el saldo por cobrar de cada tramo de antigüedad por su tasa. La tasa histórica sale de los castigos de los últimos 24 meses sobre el saldo promedio
-        del tramo ({plural(detalle.historiaMeses, 'mes', 'meses')} de historia; con menos de 6 se usan tasas por defecto). Una tasa manual no la reemplaza el cálculo.
+        Pérdida esperada: el saldo por cobrar de cada tramo de antigüedad por su tasa. La tasa histórica sale de los castigos de los últimos {deterioroMeses} meses sobre el saldo promedio
+        del tramo ({plural(detalle.historiaMeses, 'mes', 'meses')} de historia; con menos de {deterioroMesesMinimo} se usan tasas por defecto). Una tasa manual no la reemplaza el cálculo.
       </p>
       {error && <Aviso tipo="error">{error}</Aviso>}
       <div className="tabla-desplazable">

@@ -15,6 +15,7 @@ import { CobrosService } from './cobros.service';
 import { partidasPorCobrar, Tramo, TRAMOS, tramoDe } from './antiguedad';
 import { deudaCliente, pesos, PROTESTO_PENDIENTE_SQL } from './credito';
 import { tasaIva } from '../impuestos/parametros';
+import { parametros } from '../parametros/parametros';
 
 const Fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
@@ -277,14 +278,15 @@ export class CobranzaService {
     };
   }
 
-  /** Castigo de una deuda incobrable: solo con saldo y vencida hace más de 90 días. */
+  /** Castigo de una deuda incobrable: solo con saldo y vencida hace más de los días que fija la empresa. */
   castigar(s: Sesion, ventaId: string, d: z.infer<typeof CastigarSchema>) {
     return this.db.tx(s.tenantId, async (q) => {
       const v = await this.ventaACredito(q, ventaId);
       const fecha = d.fecha ?? hoyEnChile();
       const dias = diasEntre(v.vencimiento, fecha);
-      if (dias <= 90) {
-        throw new ConflictException(`Solo se castiga una deuda vencida hace más de 90 días: la venta N° ${v.numero} lleva ${Math.max(0, dias)} días vencida`);
+      const { castigoDias } = await parametros(q);
+      if (dias <= castigoDias) {
+        throw new ConflictException(`Solo se castiga una deuda vencida hace más de ${castigoDias} días: la venta N° ${v.numero} lleva ${Math.max(0, dias)} días vencida`);
       }
       const monto = Number(v.saldo);
       const [k] = await q<{ id: string }>(

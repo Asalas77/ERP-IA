@@ -15,6 +15,7 @@ import Modal from '../pos/Modal';
 import { aEntero, MontoConSigno, porcentaje, useCuentasTesoreria } from './comun';
 import ImportarCartola from './ImportarCartola';
 import { ESTADOS_MOVIMIENTO, nombreBanco, REGLAS_CALCE, TIPOS_REFERENCIA, type Candidato, type Movimiento, type PaginaMovimientos } from './tipos';
+import { useParametros } from '../../parametros';
 
 type Dialogo = null | 'importar' | 'manual' | { conciliar: Movimiento };
 
@@ -61,6 +62,7 @@ export default function Banco() {
     }
   };
 
+  const { bancoConfianza } = useParametros();
   const calzar = () =>
     ejecutar(async () => {
       const { data } = await api.post<{ propuestas: number }>(`/tesoreria/cuentas/${id}/calzar`);
@@ -74,11 +76,11 @@ export default function Banco() {
       let cursor: string | undefined;
       do {
         const { data } = await api.get<PaginaMovimientos>(`/tesoreria/cuentas/${id}/movimientos`, { params: { estado: 'propuesto', cursor } });
-        for (const m of data.datos) if (m.conciliacion?.estado === 'propuesta' && m.conciliacion.confianza >= 0.9) ids.push(m.conciliacion.id);
+        for (const m of data.datos) if (m.conciliacion?.estado === 'propuesta' && m.conciliacion.confianza * 100 >= bancoConfianza - 1e-9) ids.push(m.conciliacion.id);
         cursor = data.siguiente || undefined;
       } while (cursor);
-      if (!ids.length) return 'No hay propuestas con confianza de 90 % o más.';
-      if (!(await confirmarAccion({ titulo: `¿Confirmar ${plural(ids.length, 'propuesta', 'propuestas')}?`, detalle: 'Son las que tienen una confianza de 90 % o más.', accion: 'Confirmar' }))) return;
+      if (!ids.length) return `No hay propuestas con confianza de ${bancoConfianza} % o más.`;
+      if (!(await confirmarAccion({ titulo: `¿Confirmar ${plural(ids.length, 'propuesta', 'propuestas')}?`, detalle: `Son las que tienen una confianza de ${bancoConfianza} % o más.`, accion: 'Confirmar' }))) return;
       await api.post('/tesoreria/conciliaciones/confirmar', { ids });
       return `${plural(ids.length, 'movimiento conciliado', 'movimientos conciliados')}.`;
     });
@@ -128,7 +130,7 @@ export default function Banco() {
           <div className="acciones-linea">
             <button className="boton secundario chico" onClick={() => setDialogo('manual')}>Agregar movimiento a mano</button>
             <button className="boton secundario chico" onClick={calzar} disabled={ocupado}>Volver a buscar coincidencias</button>
-            <button className="boton primario chico" onClick={confirmarSeguras} disabled={ocupado}>Confirmar las de 90 % o más</button>
+            <button className="boton primario chico" onClick={confirmarSeguras} disabled={ocupado}>Confirmar las de {bancoConfianza} % o más</button>
           </div>
         </section>
       )}

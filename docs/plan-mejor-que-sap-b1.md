@@ -96,6 +96,7 @@ Tres criterios:
   - En cada impuesto adicional se elige si va al costo, si se descuenta del IVA o si solo se informa, y se pueden agregar otros.
   - El IVA anticipado de harina, carne y faenamiento se separa en la compra, tiene su cuenta contable y se descuenta en el F29 (códigos 556, 557, 558, 543, 598 y 573).
   - **Límites:** API_SII emite con el IVA fijo en 19 %. El reembolso de una devolución de anticipo se contabiliza a mano. Lo debe validar el contador.
+- **Parámetros de la empresa y tasa de renta por año: hecho el 2026-12-24** (migración 040). Los plazos, topes y tolerancias se cambian en Configuración › Parámetros.
 - **Sucursales:** no se puede desactivar una sucursal con mercadería en camino hacia ella; antes hay que recibir o anular el traslado (2026-12-23).
 - Con tu autorización: RRHH (remuneraciones), CRMV, INVENTARIO e Identidad.
 

@@ -6,7 +6,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, enOrden, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { hoyEnChile } from '../comun/fechas';
-import { TASA_POR_REGIMEN } from '../contabilidad/estados.service';
+import { tasaRenta } from '../impuestos/parametros';
 import { Determinacion as DeterminacionCuentas, Partida, registrarAsiento, reversarAsiento } from '../contabilidad/motor';
 import { asegurarPlan } from '../contabilidad/plan';
 import {
@@ -416,7 +416,7 @@ export class RentaService {
     const [t] = await q<{ regimen_tributario: Regimen }>(`SELECT regimen_tributario FROM tenants WHERE id = $1`, [tenantId]);
     const regimen = fila && fila.estado !== 'borrador' ? fila.regimen : t.regimen_tributario;
     const tasaPorDefecto = fila?.tasa === null || fila?.tasa === undefined;
-    const tasa = tasaPorDefecto ? (TASA_POR_REGIMEN[regimen] ?? 25) : Number(fila!.tasa);
+    const tasa = tasaPorDefecto ? await tasaRenta(q, regimen, `${anio}-12-31`) : Number(fila!.tasa);
     const datos = await leerDatos(q, { anio, regimen, tasa, fila });
     const c = calcularRenta(datos.entrada);
     if (regimen === 'pro_pyme_transparente' && !tasaPorDefecto) c.advertencias.push('En el régimen transparente la tasa no aplica: la empresa no paga impuesto de primera categoría');

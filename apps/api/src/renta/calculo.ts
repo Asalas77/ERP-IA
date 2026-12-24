@@ -233,8 +233,8 @@ export function imputarPerdida(subtotal: number, perdidaInicial: number): { perd
 /** Impuesto de primera categoría: RLI × tasa ÷ 100, al peso. */
 export const impuestoDe = (rli: number, tasa: number) => Math.round((Math.max(0, rli) * tasa) / 100);
 
-/** Tasa del crédito por impuesto de primera categoría sobre un retiro: tasa ÷ (100 − tasa) (25 % → 0,3333). */
-export const tasaCredito = (tasa: number) => (tasa >= 100 ? 0 : redondear4(tasa / (100 - tasa)));
+/** Tasa del crédito por impuesto de primera categoría sobre un retiro: tasa ÷ (100 − tasa) (12,5 % → 0,142857, como lo publica el SII en su circular 53 de 2025). */
+export const tasaCredito = (tasa: number) => (tasa >= 100 ? 0 : Math.round((tasa / (100 - tasa)) * 1_000_000) / 1_000_000);
 
 /** PPM por mes con su factor y el reajustado. */
 export function reajustarPpm(meses: { periodo: string; nominal: number }[], ipc: TablaIpc, anio: number, faltantes?: Set<string>): MesPpm[] {
@@ -324,6 +324,8 @@ export interface EntradaRegistros {
   impuesto: number;
   ppmNominal: number;
   tasa: number;
+  /** Parte (%) del crédito que se restituye en el semi integrado ese año. */
+  restitucionCredito: number;
   /** Movimiento manual del DDAN (reemplazo de la clave ddan_movimiento). */
   ddanMovimiento: number;
 }
@@ -391,7 +393,9 @@ export function calcularRegistros(e: EntradaRegistros, ipc: TablaIpc, faltantes?
   };
   const registros = [rai, rex, sac];
   if (e.regimen === 'semi_integrado') {
-    advertencias.push('Régimen semi integrado: revisa la restitución del 35 % del crédito por impuesto de primera categoría asignado a los retiros');
+    if (e.restitucionCredito > 0) {
+      advertencias.push(`Régimen semi integrado: revisa la restitución del ${e.restitucionCredito.toLocaleString('es-CL')} % del crédito por impuesto de primera categoría asignado a los retiros`);
+    }
     advertencias.push('El DDAN (depreciación acelerada) no se calcula: ingresa su movimiento del año como ajuste si corresponde');
     registros.push({
       registro: 'DDAN', saldoInicial: e.iniciales.ddan, reajuste: reajuste(e.iniciales.ddan),
@@ -426,6 +430,8 @@ export interface EntradaRenta {
   /** Saldos deudores al 1-1 (31-12 anterior) y al 31-12 de clientes, proveedores (acreedor en negativo) e inventario. */
   /** Tasa de IVA (%) al cierre del año. */
   tasaIva: number;
+  /** Parte (%) del crédito que se restituye en el régimen semi integrado ese año. */
+  restitucionCredito: number;
   percibido: { clientes: [number, number]; proveedores: [number, number]; inventario: [number, number] };
   cm: Omit<EntradaCm, 'anio' | 'existencias'>;
   perdidaInicial: number;
@@ -545,7 +551,7 @@ export function calcularRenta(e: EntradaRenta): CalculoRenta {
   const deducciones = -suma(todas.filter((l) => l.seccion === 'deduccion').map((l) => l.monto));
   const reg = calcularRegistros(
     {
-      anio: e.anio, regimen: e.regimen, ...e.registros, capital: e.cm.capital, retiros: e.cm.retiros, deducciones, impuesto, ppmNominal: ppm.nominal, tasa,
+      anio: e.anio, regimen: e.regimen, ...e.registros, capital: e.cm.capital, retiros: e.cm.retiros, deducciones, impuesto, ppmNominal: ppm.nominal, tasa, restitucionCredito: e.restitucionCredito,
       ddanMovimiento: Math.round(reemplazos.get('ddan_movimiento')?.monto ?? 0),
     },
     e.ipc,

@@ -25,6 +25,7 @@ import { cuentasSobrePresupuesto } from '../presupuestos/datos';
 import { baseDesdeEstados } from './indicadores';
 import { lineasVendidas, margenPct } from './margen';
 import { margenEn, MargenProducto } from './reportes.service';
+import { parametros } from '../parametros/parametros';
 
 export type Bloque<T> = T | { error: string };
 const esError = (b: unknown): b is { error: string } => typeof b === 'object' && b !== null && 'error' in b;
@@ -249,6 +250,7 @@ export class PanelService {
     hoy: string,
     previos: { minimoCaja?: { fecha: string; saldo: number }; ventas?: { mes: number; mesAnterior: number }; negativos?: { nombre: string; margen: number }[] },
   ) {
+    const p = await this.db.tx(s.tenantId, (q) => parametros(q));
     const alertas: Alerta[] = [];
     const revisar = async (nombre: string, fn: () => Promise<Alerta[]>) => {
       try {
@@ -258,7 +260,7 @@ export class PanelService {
       }
     };
     await revisar('documentos', async () => alertasDocumentos(await this.facturacion.alertas(s)));
-    await revisar('compras', async () => alertaPlazoReclamo((await this.compras.resumen(s)).plazoPronto));
+    await revisar('compras', async () => alertaPlazoReclamo((await this.compras.resumen(s)).plazoPronto, p.avisoReclamoDias));
     await revisar('f29', () =>
       this.db.tx(s.tenantId, async (q) => {
         const periodo = periodoAnterior(hoy.slice(0, 7));
@@ -267,17 +269,17 @@ export class PanelService {
             ORDER BY CASE estado WHEN 'borrador' THEN 1 ELSE 0 END LIMIT 1`,
           [periodo],
         );
-        return alertaF29({ periodo, diaDelMes: Number(hoy.slice(8, 10)), estado: d?.estado ?? null, totalAPagar: d ? montoDe(d.lineas, 91) : 0 });
+        return alertaF29({ periodo, diaDelMes: Number(hoy.slice(8, 10)), estado: d?.estado ?? null, totalAPagar: d ? montoDe(d.lineas, 91) : 0, diaAviso: p.avisoF29Dia });
       }),
     );
     await revisar('cobranza', () =>
-      this.db.tx(s.tenantId, async (q) => alertaFacturasVencidas((await partidasPorCobrar(q)).map((p) => ({ saldo: p.saldo, diasVencida: diasEntre(p.desde, hoy) })))),
+      this.db.tx(s.tenantId, async (q) => alertaFacturasVencidas((await partidasPorCobrar(q)).map((x) => ({ saldo: x.saldo, diasVencida: diasEntre(x.desde, hoy) })), p.avisoCobranzaDias)),
     );
     if (previos.negativos) alertas.push(...alertaMargenNegativo(previos.negativos));
     await revisar('stock', async () => alertaStockBajo((await this.stock.alertas(s)).length));
     if (previos.minimoCaja) alertas.push(...alertaCajaNegativa(previos.minimoCaja));
-    if (previos.ventas) alertas.push(...alertaCaidaVentas(previos.ventas.mes, previos.ventas.mesAnterior));
-    await revisar('gastos', () => this.db.tx(s.tenantId, async (q) => alertasGastoInusual(await gastosPorProveedor(q, hoy))));
+    if (previos.ventas) alertas.push(...alertaCaidaVentas(previos.ventas.mes, previos.ventas.mesAnterior, p.avisoCaidaVentas));
+    await revisar('gastos', () => this.db.tx(s.tenantId, async (q) => alertasGastoInusual(await gastosPorProveedor(q, hoy), p.avisoGastoVeces)));
     await revisar('presupuesto', () => this.db.tx(s.tenantId, async (q) => alertaPresupuesto(await cuentasSobrePresupuesto(q, hoy))));
     await revisar('inventario', () => this.db.tx(s.tenantId, (q) => alertasInventario(q, hoy)));
     await revisar('pedidos', () => this.db.tx(s.tenantId, (q) => alertasPedidos(q, hoy)));

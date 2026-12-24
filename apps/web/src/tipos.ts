@@ -1,4 +1,4 @@
-import type { ParametrosTributarios } from '@erpia/dominio';
+import type { Parametros, ParametrosTributarios } from '@erpia/dominio';
 
 export type Rubro = 'minimarket' | 'botilleria' | 'ferreteria' | 'restaurante';
 export type ModoPos = 'rapido' | 'meson' | 'restaurante';
@@ -30,6 +30,8 @@ export interface Yo {
   rol: { id: string; nombre: string; esDueno: boolean; permisos: string[] };
   /** Tasas de impuestos de la empresa, con la fecha desde la que rige cada una. */
   impuestos: ParametrosTributarios;
+  /** Topes, plazos y tolerancias de la empresa. */
+  parametros: Parametros;
 }
 
 export interface Caja {

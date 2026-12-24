@@ -31,6 +31,11 @@ export interface ParametrosTributarios {
   iva: TasaDesde[];
   retencionHonorarios: TasaDesde[];
   derechosAduana: TasaDesde[];
+  /** Impuesto de primera categoría de cada régimen que lo paga; se usa la tasa del año. */
+  rentaProPyme: TasaDesde[];
+  rentaSemiIntegrado: TasaDesde[];
+  /** Parte del crédito por ese impuesto que los socios del semi integrado restituyen. */
+  restitucionCredito: TasaDesde[];
   adicionales: ImpuestoAdicional[];
 }
 

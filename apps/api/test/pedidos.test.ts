@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { PARAMETROS_INICIALES } from '@erpia/dominio';
 import { hoyEnChile } from '../src/comun/fechas';
 import { contarSinAsiento } from '../src/contabilidad/automaticos';
 import { alertasGuias, alertasPedidos } from '../src/pedidos/alertas';
@@ -10,28 +11,28 @@ import { dia, empresaConBodegas } from './inventario-apoyo';
 
 describe('plazos para facturar guías (función pura)', () => {
   it('este mes, mes anterior hasta el día 10 y vencido', () => {
-    expect(plazoFactura('2026-12', '2026-12-31')).toMatchObject({ estado: 'este_mes', limite: '2027-01-10' });
-    expect(plazoFactura('2026-12', '2027-01-05')).toEqual({ estado: 'mes_anterior', finDeMes: '2026-12-31', limite: '2027-01-10', dias: 5 });
-    expect(plazoFactura('2026-12', '2027-01-10')).toMatchObject({ estado: 'mes_anterior', dias: 0 });
-    expect(plazoFactura('2026-12', '2027-01-11')).toMatchObject({ estado: 'vencido', dias: -1 });
-    expect(plazoFactura('2028-02', '2028-03-01').finDeMes).toBe('2028-02-29');
+    expect(plazoFactura('2026-12', '2026-12-31', 10)).toMatchObject({ estado: 'este_mes', limite: '2027-01-10' });
+    expect(plazoFactura('2026-12', '2027-01-05', 10)).toEqual({ estado: 'mes_anterior', finDeMes: '2026-12-31', limite: '2027-01-10', dias: 5 });
+    expect(plazoFactura('2026-12', '2027-01-10', 10)).toMatchObject({ estado: 'mes_anterior', dias: 0 });
+    expect(plazoFactura('2026-12', '2027-01-11', 10)).toMatchObject({ estado: 'vencido', dias: -1 });
+    expect(plazoFactura('2028-02', '2028-03-01', 10).finDeMes).toBe('2028-02-29');
   });
 
   it('la fecha de la factura', () => {
-    expect(fechaDeFactura('2026-12', '2026-12-20', {})).toBe('2026-12-20');
-    expect(fechaDeFactura('2026-12', '2027-01-10', {})).toBe('2026-12-31');
-    expect(fechaDeFactura('2026-12', '2027-01-10', { fecha: 'hoy' })).toBe('2027-01-10');
-    expect(() => fechaDeFactura('2026-12', '2027-01-11', {})).toThrow(/venció el 10 de enero/);
-    expect(() => fechaDeFactura('2026-12', '2027-01-11', { fecha: 'mes_entrega', fueraDePlazo: true })).toThrow();
-    expect(fechaDeFactura('2026-12', '2027-01-11', { fueraDePlazo: true })).toBe('2027-01-11');
+    expect(fechaDeFactura('2026-12', '2026-12-20', 10, {})).toBe('2026-12-20');
+    expect(fechaDeFactura('2026-12', '2027-01-10', 10, {})).toBe('2026-12-31');
+    expect(fechaDeFactura('2026-12', '2027-01-10', 10, { fecha: 'hoy' })).toBe('2027-01-10');
+    expect(() => fechaDeFactura('2026-12', '2027-01-11', 10, {})).toThrow(/venció el 10 de enero/);
+    expect(() => fechaDeFactura('2026-12', '2027-01-11', 10, { fecha: 'mes_entrega', fueraDePlazo: true })).toThrow();
+    expect(fechaDeFactura('2026-12', '2027-01-11', 10, { fueraDePlazo: true })).toBe('2027-01-11');
   });
 
   it('las alertas suben de gravedad desde el día 6 y cuando el plazo pasó', () => {
     const meses = [{ mes: '2026-12', guias: 4, total: 1_500_000 }];
-    expect(alertasGuias(meses, '2027-01-05')).toMatchObject([{ clave: 'guias_por_facturar', gravedad: 'media', texto: 'Tienes hasta el 10 de enero para facturar 4 guías de diciembre ($1.500.000)' }]);
-    expect(alertasGuias(meses, '2027-01-06')).toMatchObject([{ gravedad: 'alta' }]);
-    expect(alertasGuias(meses, '2027-01-11')).toMatchObject([{ clave: 'guias_fuera_de_plazo', gravedad: 'alta' }]);
-    expect(alertasGuias([], '2027-01-11')).toEqual([]);
+    expect(alertasGuias(meses, '2027-01-05', PARAMETROS_INICIALES)).toMatchObject([{ clave: 'guias_por_facturar', gravedad: 'media', texto: 'Tienes hasta el 10 de enero para facturar 4 guías de diciembre ($1.500.000)' }]);
+    expect(alertasGuias(meses, '2027-01-06', PARAMETROS_INICIALES)).toMatchObject([{ gravedad: 'alta' }]);
+    expect(alertasGuias(meses, '2027-01-11', PARAMETROS_INICIALES)).toMatchObject([{ clave: 'guias_fuera_de_plazo', gravedad: 'alta' }]);
+    expect(alertasGuias([], '2027-01-11', PARAMETROS_INICIALES)).toEqual([]);
   });
 });
 

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PARAMETROS_INICIALES } from '@erpia/dominio';
 import { diasEntre, hoyEnChile, sumarDias } from '../src/comun/fechas';
 import { diasHabiles, normalizarGlosa, proponer, rutsEnGlosa, CandidatosCalce } from '../src/tesoreria/calce';
 import { huellas, parsearCartola, parsearFecha, parsearMonto } from '../src/tesoreria/cartola';
@@ -100,7 +101,7 @@ describe('cartola (funciones puras)', () => {
 });
 
 describe('calce automático (función pura)', () => {
-  const vacio = (): CandidatosCalce => ({ documentos: [], tarjetas: [], deudores: [], reglas: [], iva: TRIBUTARIOS.iva });
+  const vacio = (): CandidatosCalce => ({ documentos: [], tarjetas: [], deudores: [], reglas: [], iva: TRIBUTARIOS.iva, limites: PARAMETROS_INICIALES });
   const mov = (monto: number, glosa = 'MOVIMIENTO', fecha = '2026-12-10', documento: string | null = null) => ({ id: 'm', fecha, glosa, documento, monto });
 
   it('exacta: mismo monto y signo dentro de la ventana; la glosa con el número sube la confianza; varios bajan a 0.7', () => {

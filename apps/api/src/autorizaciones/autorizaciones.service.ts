@@ -7,15 +7,11 @@ import { Sesion } from '../comun/decoradores';
 import { costoBcrypt } from '../comun/entorno';
 import { LimitesAuth } from '../auth/limites-auth';
 import { tienePermiso } from '../permisos/catalogo';
+import { parametros } from '../parametros/parametros';
 import { notificar } from '../reportes-medida/notificaciones.service';
 import { AUTORIZABLES, CON_PERMISO, type PermisoAutorizable, PERMISOS_AUTORIZABLES } from './exigir';
 
-const MAX_FALLOS = 5;
-const MINUTOS_BLOQUEO = 15;
-/** Cuánto espera una solicitud a que alguien la responda, y cuánto dura aprobada sin usarse. */
-const MINUTOS_PENDIENTE = 10;
-const MINUTOS_APROBADA = 5;
-/** Solicitudes por persona en esos 10 minutos, también las canceladas: cada una avisa a todos los encargados. */
+/** Solicitudes por persona mientras vence una, también las canceladas: cada una avisa a todos los encargados. */
 const MAX_SOLICITUDES = 10;
 
 /** Todos iguales o una escalera (1234, 9876): lo primero que alguien prueba. */
@@ -137,32 +133,33 @@ export class AutorizacionesService {
 
   private async conPin(q: Q, s: Sesion, d: z.infer<typeof SolicitarSchema>, encargadoId: string, pin: string) {
     if (encargadoId === s.usuarioId) throw new BadRequestException('No puedes autorizarte tú');
+    const p = await parametros(q);
     // FOR UPDATE: varios intentos simultáneos se cuentan de a uno.
-    const [p] = await q<{ hash: string; fallos: number; bloqueado: boolean; puede: boolean }>(
+    const [e] = await q<{ hash: string; fallos: number; bloqueado: boolean; puede: boolean }>(
       `SELECT p.hash, p.fallos, COALESCE(p.bloqueado_hasta > now(), false) AS bloqueado, ${CON_PERMISO('p.usuario_id', '$2')} AS puede
          FROM autorizacion_pines p WHERE p.usuario_id = $1 FOR UPDATE OF p`,
       [encargadoId, d.permiso],
     );
-    if (!p?.puede) throw new BadRequestException('Esa persona no puede autorizar esto con PIN');
-    const bloqueado = { fallo: `El PIN se bloqueó por ${MINUTOS_BLOQUEO} minutos después de ${MAX_FALLOS} intentos. Pide la aprobación por la app.`, estado: 429 };
-    if (p.bloqueado) return bloqueado;
-    if (!(await bcrypt.compare(pin, p.hash))) {
-      const fallos = p.fallos + 1;
-      const agota = fallos >= MAX_FALLOS;
+    if (!e?.puede) throw new BadRequestException('Esa persona no puede autorizar esto con PIN');
+    const bloqueado = { fallo: `El PIN se bloqueó por ${p.pinMinutosBloqueo} minutos después de ${p.pinIntentos} intentos. Pide la aprobación por la app.`, estado: 429 };
+    if (e.bloqueado) return bloqueado;
+    if (!(await bcrypt.compare(pin, e.hash))) {
+      const fallos = e.fallos + 1;
+      const agota = fallos >= p.pinIntentos;
       await q(
         `UPDATE autorizacion_pines SET fallos = $2, bloqueado_hasta = CASE WHEN $3 THEN now() + make_interval(mins => $4) END WHERE usuario_id = $1`,
-        [encargadoId, agota ? 0 : fallos, agota, MINUTOS_BLOQUEO],
+        [encargadoId, agota ? 0 : fallos, agota, p.pinMinutosBloqueo],
       );
-      if (!agota) return { fallo: `El PIN no es correcto. ${MAX_FALLOS - fallos === 1 ? 'Queda 1 intento' : `Quedan ${MAX_FALLOS - fallos} intentos`}.`, estado: 400 };
-      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'usuario', entidadId: encargadoId, accion: 'bloquear_pin', cambios: { intentos: MAX_FALLOS }, ip: s.ip });
-      await notificar(q, s.tenantId, [encargadoId], { titulo: 'Tu PIN se bloqueó', cuerpo: `Hubo ${MAX_FALLOS} intentos fallidos. Si no fuiste tú, cámbialo en Mi cuenta.`, enlace: '/mi-cuenta' });
+      if (!agota) return { fallo: `El PIN no es correcto. ${p.pinIntentos - fallos === 1 ? 'Queda 1 intento' : `Quedan ${p.pinIntentos - fallos} intentos`}.`, estado: 400 };
+      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'usuario', entidadId: encargadoId, accion: 'bloquear_pin', cambios: { intentos: p.pinIntentos }, ip: s.ip });
+      await notificar(q, s.tenantId, [encargadoId], { titulo: 'Tu PIN se bloqueó', cuerpo: `Hubo ${p.pinIntentos} intentos fallidos. Si no fuiste tú, cámbialo en Mi cuenta.`, enlace: '/mi-cuenta' });
       return bloqueado;
     }
     await q('UPDATE autorizacion_pines SET fallos = 0, bloqueado_hasta = NULL WHERE usuario_id = $1', [encargadoId]);
     const [a] = await q<{ id: string }>(
       `INSERT INTO autorizaciones (tenant_id, solicitante_id, permiso, valor, referencia, estado, decidida_por, decidida_en, con_pin, vence_en)
-       VALUES ($1, $2, $3, $4, $5, 'aprobada', $6, now(), true, now() + make_interval(mins => ${MINUTOS_APROBADA})) RETURNING id`,
-      [s.tenantId, s.usuarioId, d.permiso, d.valor, d.referencia ?? null, encargadoId],
+       VALUES ($1, $2, $3, $4, $5, 'aprobada', $6, now(), true, now() + make_interval(mins => $7)) RETURNING id`,
+      [s.tenantId, s.usuarioId, d.permiso, d.valor, d.referencia ?? null, encargadoId, p.autorizacionMinutosUso],
     );
     await this.auditar(q, s, encargadoId, a.id, 'aprobar', d, true);
     return { id: a.id, estado: 'aprobada' as const };
@@ -170,16 +167,17 @@ export class AutorizacionesService {
 
   private async avisar(q: Q, s: Sesion, d: z.infer<typeof SolicitarSchema>) {
     const quienes = await q<{ usuario_id: string }>(`SELECT x.usuario_id FROM membresias x WHERE x.usuario_id <> $1 AND x.tenant_id = $3 AND ${CON_PERMISO('x.usuario_id', '$2')}`, [s.usuarioId, d.permiso, s.tenantId]);
+    const { autorizacionMinutosRespuesta: minutos } = await parametros(q);
     if (!quienes.length) throw new ConflictException('Nadie más en la empresa tiene ese permiso');
-    const [{ n }] = await q<{ n: number }>(`SELECT count(*)::int AS n FROM autorizaciones WHERE solicitante_id = $1 AND NOT con_pin AND creada_en > now() - make_interval(mins => ${MINUTOS_PENDIENTE})`, [s.usuarioId]);
+    const [{ n }] = await q<{ n: number }>(`SELECT count(*)::int AS n FROM autorizaciones WHERE solicitante_id = $1 AND NOT con_pin AND creada_en > now() - make_interval(mins => $2)`, [s.usuarioId, minutos]);
     if (n >= MAX_SOLICITUDES) throw new ConflictException('Hiciste muchas solicitudes seguidas: espera unos minutos o pide el PIN');
     const [a] = await q<{ id: string; nombre: string }>(
       `INSERT INTO autorizaciones (tenant_id, solicitante_id, permiso, valor, referencia, vence_en)
-       VALUES ($1, $2, $3, $4, $5, now() + make_interval(mins => ${MINUTOS_PENDIENTE})) RETURNING id, (SELECT nombre FROM usuarios WHERE id = $2) AS nombre`,
-      [s.tenantId, s.usuarioId, d.permiso, d.valor, d.referencia ?? null],
+       VALUES ($1, $2, $3, $4, $5, now() + make_interval(mins => $6)) RETURNING id, (SELECT nombre FROM usuarios WHERE id = $2) AS nombre`,
+      [s.tenantId, s.usuarioId, d.permiso, d.valor, d.referencia ?? null, minutos],
     );
     await notificar(q, s.tenantId, quienes.map((x) => x.usuario_id), {
-      titulo: `${a.nombre.slice(0, 60)} pide tu autorización`, cuerpo: `${AUTORIZABLES[d.permiso](d.valor)}. Vence en ${MINUTOS_PENDIENTE} minutos.`, enlace: '/autorizaciones', origen: { tipo: 'autorizacion', id: a.id },
+      titulo: `${a.nombre.slice(0, 60)} pide tu autorización`, cuerpo: `${AUTORIZABLES[d.permiso](d.valor)}. Vence en ${minutos} minutos.`, enlace: '/autorizaciones', origen: { tipo: 'autorizacion', id: a.id },
     });
     return { id: a.id, estado: 'pendiente' as const };
   }
@@ -217,7 +215,7 @@ export class AutorizacionesService {
       if (a.estado !== 'pendiente' || a.vencida) {
         throw new ConflictException(a.estado === 'pendiente' ? 'La solicitud venció: pide que la hagan de nuevo' : a.decidida_por_nombre ? `Ya la respondió ${a.decidida_por_nombre}` : 'La solicitud se canceló');
       }
-      await q(`UPDATE autorizaciones SET estado = $2, decidida_por = $3, decidida_en = now(), vence_en = now() + make_interval(mins => ${MINUTOS_APROBADA}) WHERE id = $1`, [id, aprobar ? 'aprobada' : 'rechazada', s.usuarioId]);
+      await q(`UPDATE autorizaciones SET estado = $2, decidida_por = $3, decidida_en = now(), vence_en = now() + make_interval(mins => $4) WHERE id = $1`, [id, aprobar ? 'aprobada' : 'rechazada', s.usuarioId, (await parametros(q)).autorizacionMinutosUso]);
       await this.auditar(q, s, s.usuarioId, id, aprobar ? 'aprobar' : 'rechazar', { permiso: a.permiso, valor: Number(a.valor), referencia: a.referencia }, false, a.solicitante_id);
       const [despues] = await q<Fila>(`SELECT ${COLUMNAS} ${DESDE} WHERE a.id = $1`, [id]);
       return presentar(despues);

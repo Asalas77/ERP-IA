@@ -9,13 +9,14 @@ import { Determinacion, pesos } from '../contabilidad/motor';
 import { ClaveDeterminacion } from '../contabilidad/plan';
 import { enTransitoAl } from '../inventario/en-transito';
 import {
-  calcularDeterioro, HistoriaDeterioro, MESES_HISTORIA, saldosPorTramo, TasaTramo, tasasAUsar, tasasHistoricas, TramoCalculado, TramoDeterioro,
+  calcularDeterioro, HistoriaDeterioro, saldosPorTramo, TasaTramo, tasasAUsar, tasasHistoricas, TramoCalculado, TramoDeterioro,
 } from './deterioro-deudores';
 import { AVISO_TRANSPARENTE, calcularImpuestosDiferidos, Diferencia, SaldoBalance } from './impuestos-diferidos';
 import { calcularIngresosDiferidos, Reconocimiento } from './ingresos-diferidos';
 import { BaseVacaciones, calcularVacaciones, elegirBase, TrabajadorVacaciones } from './vacaciones';
 import { calcularVnr, ProductoVnr, ProductoVnrCalculado } from './vnr';
 import { tasaIva } from '../impuestos/parametros';
+import { parametros } from '../parametros/parametros';
 
 /**
  * Datos y cálculo de los ajustes IFRS de un mes. Las fórmulas son funciones puras (un archivo por tipo); aquí se leen
@@ -121,16 +122,17 @@ export async function tasasDeterioro(q: Q, fecha: string): Promise<{ historiaMes
   );
   const historiaMeses = primera?.fecha && primera.fecha <= fecha ? mesesEntre(primera.fecha, fecha) : 0;
   let historicas = { al_dia: null, '1_30': null, '31_60': null, '61_90': null, mas_90: null, mas_180: null } as Record<TramoDeterioro, number | null>;
-  if (historiaMeses >= 6) {
+  const { deterioroMeses, deterioroMesesMinimo } = await parametros(q);
+  if (historiaMeses >= deterioroMesesMinimo) {
     // Saldos por tramo al cierre de cada mes del plazo (el mes de la fecha cuenta a la fecha).
-    const n = Math.min(MESES_HISTORIA, historiaMeses);
+    const n = Math.min(deterioroMeses, historiaMeses);
     const historia: HistoriaDeterioro = { saldosMensuales: [], castigos: [] };
     for (let i = 0; i < n; i++) {
       const al = i === 0 ? fecha : finDeMes(periodoMenos(periodoDe(fecha), i));
       const partidas = await partidasPorCobrar(q, al);
       historia.saldosMensuales.push(saldosPorTramo(partidas.map((p) => ({ saldo: p.saldo, diasAtraso: diasEntre(p.desde, al) }))));
     }
-    const desde = sumarDias(finDeMes(periodoMenos(periodoDe(fecha), MESES_HISTORIA)), 1);
+    const desde = sumarDias(finDeMes(periodoMenos(periodoDe(fecha), deterioroMeses)), 1);
     const castigos = await q<{ monto: string; fecha: string; vencimiento: string }>(
       `SELECT k.monto, k.fecha::text AS fecha, v.vencimiento::text AS vencimiento FROM castigos k JOIN ventas v ON v.id = k.venta_id
         WHERE k.fecha BETWEEN $1::date AND $2::date`,
@@ -140,7 +142,7 @@ export async function tasasDeterioro(q: Q, fecha: string): Promise<{ historiaMes
     historicas = tasasHistoricas(historia);
   }
   const manuales = await q<{ tramo: TramoDeterioro; tasa_pct: string }>(`SELECT tramo, tasa_pct FROM matriz_deterioro WHERE origen = 'manual'`);
-  const { tasas, advertencias } = tasasAUsar({ historiaMeses, historicas, manuales: Object.fromEntries(manuales.map((m) => [m.tramo, Number(m.tasa_pct)])) });
+  const { tasas, advertencias } = tasasAUsar({ historiaMeses, mesesMinimos: deterioroMesesMinimo, historicas, manuales: Object.fromEntries(manuales.map((m) => [m.tramo, Number(m.tasa_pct)])) });
   return { historiaMeses, tasas, advertencias };
 }
 

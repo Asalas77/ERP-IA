@@ -10,6 +10,7 @@ import { useCentrosCosto } from '../contabilidad/comun';
 import { hoy, MESES } from '../contabilidad/tipos';
 import { porcentaje } from '../reportes/PanelDueno';
 import { SEMAFOROS, TEXTO_TIPO, type FilaControl, type RespuestaControl, type TipoCuentaPresupuesto, type TotalControl } from './tipos';
+import { useParametros } from '../../parametros';
 
 const SECCIONES: { tipo: TipoCuentaPresupuesto; total: keyof RespuestaControl['totales'] }[] = [
   { tipo: 'ingreso', total: 'ingresos' },
@@ -30,6 +31,7 @@ const ultimoDia = (anio: number, mes: number) => `${anio}-${String(mes).padStart
  * con la barra de ejecución del año y el semáforo con texto. Cada cuenta lleva a su libro mayor.
  */
 export default function Control() {
+  const { presupuestoAtencion: atencion } = useParametros();
   const { puede } = useAuth();
   const centros = useCentrosCosto();
   const [parametros, setParametros] = useSearchParams();
@@ -199,7 +201,7 @@ export default function Control() {
               </div>
             )}
             <p className="tenue chico nota-control">
-              El semáforo mira el acumulado: en gastos, hasta 90 % va bien, entre 90 y 100 % pide atención y sobre 100 % está excedido; en ingresos es al revés.
+              El semáforo mira el acumulado: en gastos, hasta {atencion} % va bien, entre {atencion} y 100 % pide atención y sobre 100 % está excedido; en ingresos es al revés.
               Los compromisos son órdenes de compra aprobadas que falta facturar. Los totales incluyen el real de las cuentas sin presupuesto.
             </p>
           </section>

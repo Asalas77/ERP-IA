@@ -11,11 +11,11 @@ describe('tipos de cambio (funciones puras, hito C7.1)', () => {
   ];
 
   it('el vigente es el último valor hasta la fecha, con advertencia si es antiguo', () => {
-    expect(seleccionarVigente('CLP', [], '2026-12-10')).toMatchObject({ valor: 1, advertencia: null });
-    expect(seleccionarVigente('USD', valores, '2026-12-03')).toMatchObject({ fecha: '2026-12-01', valor: 955.5, advertencia: null });
-    expect(seleccionarVigente('USD', valores, '2026-11-30')).toMatchObject({ fecha: '2026-11-28', valor: 950 });
-    expect(seleccionarVigente('USD', valores, '2026-11-01')).toBeNull();
-    expect(seleccionarVigente('USD', valores, '2026-12-10')?.advertencia).toBe('El último valor del USD es del 01-12-2026 (9 días antes)');
+    expect(seleccionarVigente('CLP', [], '2026-12-10', 5)).toMatchObject({ valor: 1, advertencia: null });
+    expect(seleccionarVigente('USD', valores, '2026-12-03', 5)).toMatchObject({ fecha: '2026-12-01', valor: 955.5, advertencia: null });
+    expect(seleccionarVigente('USD', valores, '2026-11-30', 5)).toMatchObject({ fecha: '2026-11-28', valor: 950 });
+    expect(seleccionarVigente('USD', valores, '2026-11-01', 5)).toBeNull();
+    expect(seleccionarVigente('USD', valores, '2026-12-10', 5)?.advertencia).toBe('El último valor del USD es del 01-12-2026 (9 días antes)');
   });
 
   it('lee texto pegado con fechas y números chilenos, informa los errores y se queda con el último repetido', () => {

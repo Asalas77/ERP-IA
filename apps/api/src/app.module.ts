@@ -55,6 +55,7 @@ import { crearDb, DbService } from './comun/db.service';
 import { SaludController } from './comun/salud.controller';
 import { SesionGuard } from './comun/sesion.guard';
 import { EmpresasController } from './empresas/empresas.controller';
+import { ParametrosController } from './parametros/parametros.controller';
 import { EmpresasService } from './empresas/empresas.service';
 import { RolesController } from './roles/roles.controller';
 import { RolesService } from './roles/roles.service';
@@ -128,6 +129,7 @@ const areas = [precios, inventario, servicio, pedidos, reportesMedida, asistente
     SaludController,
     AuthController,
     EmpresasController,
+    ParametrosController,
     UsuariosController,
     RolesController,
     SucursalesController,

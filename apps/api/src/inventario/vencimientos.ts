@@ -1,23 +1,25 @@
 import type { Q } from '../comun/db.service';
 import { diasEntre, hoyEnChile, instanteEnChile, sumarDias } from '../comun/fechas';
 import { cantidadSinLote, lotesEnStock } from '../stock/lotes';
-import { DIAS_HISTORIA, estimarSobrantes } from './calculo';
+import { estimarSobrantes } from './calculo';
+import { parametros } from '../parametros/parametros';
 
 const clave = (productoId: string, sucursalId: string) => `${productoId}:${sucursalId}`;
 
 /**
- * Lo que se vendió o se consumió de cada producto en cada sucursal en los últimos DIAS_HISTORIA días, descontando las
+ * Lo que se vendió o se consumió de cada producto en cada sucursal en los últimos días (los que fija la empresa), descontando las
  * devoluciones. Ni las mermas ni los traslados son demanda.
  */
 export async function salidasRecientes(q: Q, productoIds?: string[]) {
+  const { salidasDias: historico } = await parametros(q);
   const filas = await q<{ producto_id: string; sucursal_id: string; salidas: string }>(
     `SELECT producto_id, sucursal_id, -sum(cantidad) AS salidas FROM movimientos_stock
       WHERE creado_en >= $1 AND tipo IN ('venta', 'devolucion', 'produccion_consumo') AND ($2::uuid[] IS NULL OR producto_id = ANY($2::uuid[]))
       GROUP BY producto_id, sucursal_id HAVING -sum(cantidad) > 0`,
-    [instanteEnChile(sumarDias(hoyEnChile(), 1 - DIAS_HISTORIA), 0), productoIds ?? null],
+    [instanteEnChile(sumarDias(hoyEnChile(), 1 - historico), 0), productoIds ?? null],
   );
   const salidas = new Map(filas.map((f) => [clave(f.producto_id, f.sucursal_id), Number(f.salidas)]));
-  return { filas, de: (productoId: string, sucursalId: string) => salidas.get(clave(productoId, sucursalId)) ?? 0 };
+  return { filas, historico, de: (productoId: string, sucursalId: string) => salidas.get(clave(productoId, sucursalId)) ?? 0 };
 }
 
 export interface LoteConVencimiento {
@@ -61,7 +63,7 @@ export async function lotesConVencimiento(q: Q, hoy: string, f: { sucursalId?: s
   const lotes = filas.map((x) => ({
     id: x.id, codigo: x.codigo, vencimiento: x.vencimiento, dias: diasEntre(hoy, x.vencimiento), diasAviso: Number(x.dias_aviso_vencimiento),
     producto: { id: x.producto_id, sku: x.sku, nombre: x.producto, unidad: x.unidad }, sucursal: { id: x.sucursal_id, nombre: x.sucursal },
-    cantidad: Number(x.cantidad), salidaDiaria: salidas.de(x.producto_id, x.sucursal_id) / DIAS_HISTORIA, sobrante: 0, costo: Number(x.costo_promedio),
+    cantidad: Number(x.cantidad), salidaDiaria: salidas.de(x.producto_id, x.sucursal_id) / salidas.historico, sobrante: 0, costo: Number(x.costo_promedio),
     sinLote: Number(x.sin_lote),
   }));
   const estantes = new Map<string, typeof lotes>();

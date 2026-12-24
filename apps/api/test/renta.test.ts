@@ -2,6 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { tasaRetencion } from './tributarios';
 import { hoyEnChile } from '../src/comun/fechas';
 import { Contexto, crearContexto, invitar, registrarEmpresa, rutDePrueba } from './harness';
+import { tasaEn } from '@erpia/dominio';
+import { TRIBUTARIOS } from './tributarios';
 
 /**
  * Renta anual (hito C9.1). Los montos esperados se calculan a mano en cada prueba. Todas las reglas están por validar
@@ -11,6 +13,7 @@ describe('renta anual, F22 y DJ 1879 (hito C9.1)', () => {
   let ctx: Contexto;
   const hoy = hoyEnChile();
   const A = Number(hoy.slice(0, 4)) - 1;
+  const PRO_PYME = tasaEn(TRIBUTARIOS.rentaProPyme, `${A}-12-31`), SEMI = tasaEn(TRIBUTARIOS.rentaSemiIntegrado, `${A}-12-31`);
   const Y0 = A - 1;
 
   type Empresa = { t: string; tenantId: string; cuentas: Record<string, string>; centroId: string };
@@ -101,7 +104,7 @@ describe('renta anual, F22 y DJ 1879 (hito C9.1)', () => {
 
     it('calcula la RLI y la corrección monetaria al peso', async () => {
       const d = await ok(e, 'POST', `/renta/${A}/calcular`);
-      expect(d).toMatchObject({ anio: A, regimen: 'semi_integrado', estado: 'borrador', guardada: true, tasa: 27, tasaPorDefecto: true });
+      expect(d).toMatchObject({ anio: A, regimen: 'semi_integrado', estado: 'borrador', guardada: true, tasa: SEMI, tasaPorDefecto: true });
       // CPT inicial = caja 700.000 al 31-12 de Y0.
       const cmCpt = Math.round(700_000 * fInicial);
       const aumento = Math.round(200_000 * fMes);
@@ -257,7 +260,7 @@ describe('renta anual, F22 y DJ 1879 (hito C9.1)', () => {
       expect(d.lineas.map((l: any) => [l.clave, l.monto])).toEqual([
         ['base', 500_000], ['percibido_clientes', -500_000], ['pagado_proveedores', 500_000], ['existencias', 0],
       ]);
-      expect(d).toMatchObject({ subtotal: 500_000, rli: 500_000, tasa: 25, impuesto: 125_000, correccionMonetaria: { aplica: false } });
+      expect(d).toMatchObject({ subtotal: 500_000, rli: 500_000, tasa: PRO_PYME, impuesto: 5_000 * PRO_PYME, correccionMonetaria: { aplica: false } });
       expect(d.ppm).toMatchObject({ fuente: 'cuenta', nominal: 0, meses: [] });
       expect(d.registros.registros.map((r: any) => r.registro)).toEqual(['RAI', 'REX', 'SAC']);
       expect(d.advertencias.join(' ')).toMatch(/art\. 14 D/);
@@ -284,7 +287,7 @@ describe('renta anual, F22 y DJ 1879 (hito C9.1)', () => {
       expect((await ctx.http('DELETE', `/renta/${A}/ajustes/${ajusteId}`, { token: e.t })).estado).toBe(404);
       // La tasa se cambia y se vuelve a la del régimen.
       expect((await ok(e, 'PUT', `/renta/${A}/parametros`, { tasa: 10 })).impuesto).toBe(48_000);
-      expect(await ok(e, 'PUT', `/renta/${A}/parametros`, { tasa: null, perdidaArrastreInicial: 80_000 })).toMatchObject({ tasaPorDefecto: true, tasa: 25, rli: 400_000, impuesto: 100_000 });
+      expect(await ok(e, 'PUT', `/renta/${A}/parametros`, { tasa: null, perdidaArrastreInicial: 80_000 })).toMatchObject({ tasaPorDefecto: true, tasa: PRO_PYME, rli: 400_000, impuesto: 4_000 * PRO_PYME });
     });
 
     it('el cierre del ejercicio avisa que la renta no está contabilizada, sin bloquearlo', async () => {

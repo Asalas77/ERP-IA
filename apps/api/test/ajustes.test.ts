@@ -4,6 +4,8 @@ import { finDeMes } from '../src/activos/depreciacion';
 import { hoyEnChile, sumarDias } from '../src/comun/fechas';
 import { crearApiSiiFalsa } from './api-sii-falsa';
 import { Contexto, crearContexto, invitar, registrarEmpresa } from './harness';
+import { tasaEn } from '@erpia/dominio';
+import { TRIBUTARIOS } from './tributarios';
 
 /** AAAA-MM de hace `n` meses. */
 function mesMenos(n: number): string {
@@ -35,6 +37,7 @@ describe('ajustes IFRS del mes (hito C5.2)', () => {
   let ingresoId: string;
   const hoy = hoyEnChile();
   const periodo = hoy.slice(0, 7);
+  const tasaPct = tasaEn(TRIBUTARIOS.rentaProPyme, `${periodo}-01`);
   const [anio, mes] = periodo.split('-').map(Number);
   const mAnterior = mesMenos(1);
   /** Los ajustes se fechan el último día del mes. */
@@ -142,17 +145,17 @@ describe('ajustes IFRS del mes (hito C5.2)', () => {
     expect(ajuste(r, 'vacaciones')).toMatchObject({ estado: 'sin_cambios', objetivo: 0, ajuste: 0 });
   });
 
-  it('impuestos diferidos: el activo con depreciación instantánea da un pasivo diferido igual a la diferencia × 25 %', async () => {
+  it('impuestos diferidos: el activo con depreciación instantánea da un pasivo diferido igual a la diferencia por la tasa de renta', async () => {
     const r = await get(`/contabilidad/ajustes/${periodo}`);
     const id = ajuste(r, 'impuestos_diferidos');
-    expect(id.detalle.tasa).toBe(25);
+    expect(id.detalle.tasa).toBe(tasaPct);
     const pasivo = id.detalle.diferencias.filter((d: any) => d.activoPasivo === 'pasivo');
-    expect(pasivo).toEqual([expect.objectContaining({ diferencia: 840_000, monto: 210_000 })]);
+    expect(pasivo).toEqual([expect.objectContaining({ diferencia: 840_000, monto: 8_400 * tasaPct })]);
     // El deterioro y el VNR pendientes se simulan: sus estimaciones solo IFRS dan activo diferido.
     expect(id.detalle.incluyePendientes).toBe(true);
-    expect(id.detalle.objetivoActivo).toBe(Math.round(47_600 * 0.25) + Math.round(10_000 * 0.25));
-    expect(id.detalle.objetivoPasivo).toBe(210_000);
-    expect(r.tasaEfectiva).toMatchObject({ tasaLegalPct: 25, impuestoCorriente: null });
+    expect(id.detalle.objetivoActivo).toBe(Math.round(476 * tasaPct) + Math.round(100 * tasaPct));
+    expect(id.detalle.objetivoPasivo).toBe(8_400 * tasaPct);
+    expect(r.tasaEfectiva).toMatchObject({ tasaLegalPct: tasaPct, impuestoCorriente: null });
   });
 
   it('solo el contador o el dueño registran; registrar el deterioro solo cambia el libro IFRS y repetirlo lo omite', async () => {
@@ -188,7 +191,7 @@ describe('ajustes IFRS del mes (hito C5.2)', () => {
     expect(r.registrados).toEqual(['vnr', 'ingresos_diferidos', 'impuestos_diferidos']);
     for (const a of r.ajustes) expect(['registrado', 'sin_cambios']).toContain(a.estado);
     expect(ajuste(r, 'impuestos_diferidos')).toMatchObject({ estado: 'registrado', ajuste: 0 });
-    expect(ajuste(r, 'impuestos_diferidos').detalle).toMatchObject({ saldoPasivo: 210_000, saldoActivo: 11_900 + 2_500 });
+    expect(ajuste(r, 'impuestos_diferidos').detalle).toMatchObject({ saldoPasivo: 8_400 * tasaPct, saldoActivo: Math.round(476 * tasaPct) + Math.round(100 * tasaPct) });
 
     const [i] = (await get('/contabilidad/ingresos-diferidos')) as any[];
     expect(i).toMatchObject({ id: ingresoId, reconocido: 100_000, pendiente: 200_000, estado: 'vigente' });
@@ -198,7 +201,7 @@ describe('ajustes IFRS del mes (hito C5.2)', () => {
     const cierre = await get(`/contabilidad/cierre/${anio}/${mes}`);
     expect(cierre.verificaciones.find((v: any) => v.clave === 'ajustes_ifrs')).toMatchObject({ estado: 'ok' });
     // La tasa efectiva cuenta el gasto por impuesto diferido registrado.
-    expect(r.tasaEfectiva.impuestoDiferido).toBe(210_000 - 14_400);
+    expect(r.tasaEfectiva.impuestoDiferido).toBe(8_400 * tasaPct - Math.round(476 * tasaPct) - Math.round(100 * tasaPct));
   });
 
   it('un ingreso diferido sin reconocer se anula con la reversa de su asiento', async () => {
@@ -225,8 +228,8 @@ describe('ajustes IFRS del mes (hito C5.2)', () => {
     }
     const ifrs = await get(`/contabilidad/estados?libro=ifrs&hasta=${fin}`);
     const lineas = ifrs.situacion.secciones.flatMap((s: any) => s.lineas);
-    expect(lineas.find((l: any) => l.codigo === 'sf_impuestos_diferidos_pasivo').actual).toBe(210_000);
-    expect(lineas.find((l: any) => l.codigo === 'sf_impuestos_diferidos_activo').actual).toBe(14_400);
+    expect(lineas.find((l: any) => l.codigo === 'sf_impuestos_diferidos_pasivo').actual).toBe(8_400 * tasaPct);
+    expect(lineas.find((l: any) => l.codigo === 'sf_impuestos_diferidos_activo').actual).toBe(Math.round(476 * tasaPct) + Math.round(100 * tasaPct));
   });
 
   it('matriz, parámetros, VNR manual y base de vacaciones', async () => {

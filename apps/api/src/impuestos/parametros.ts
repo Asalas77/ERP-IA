@@ -13,8 +13,18 @@ export async function parametrosTributarios(q: Q): Promise<ParametrosTributarios
     iva: de('iva'),
     retencionHonorarios: de('retencion_honorarios'),
     derechosAduana: de('derechos_aduana'),
+    rentaProPyme: de('renta_pro_pyme_general'),
+    rentaSemiIntegrado: de('renta_semi_integrado'),
+    restitucionCredito: de('restitucion_credito'),
     adicionales: adicionales.map((a) => ({ ...a, codigo: Number(a.codigo), tasas: de(String(a.codigo)) })),
   };
+}
+
+/** Tasa (%) del impuesto a la renta de un régimen a una fecha. En el transparente la empresa no lo paga: tributan los socios. */
+export async function tasaRenta(q: Q, regimen: string, fecha: string): Promise<number> {
+  if (regimen === 'pro_pyme_transparente') return 0;
+  const [r] = await q<{ tasa: string }>(`SELECT tasa_impuesto('renta_' || $1::text, $2::date) AS tasa`, [regimen, fecha]);
+  return Number(r.tasa);
 }
 
 /** Tasa de IVA (%) de la empresa a una fecha (hoy si no se indica). */

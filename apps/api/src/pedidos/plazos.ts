@@ -4,12 +4,6 @@ import type { Q } from '../comun/db.service';
 import { diasEntre, sumarDias } from '../comun/fechas';
 import { periodoCerrado } from '../contabilidad/motor';
 
-/**
- * Plazo del SII para facturar lo entregado con guía: hasta el día 10 del mes siguiente, con fecha del mes de la entrega.
- * https://www.sii.cl/preguntas_frecuentes/factura_electronica/001_003_6609.htm
- */
-const DIA_LIMITE = 10;
-
 export interface PlazoFactura {
   /** 'este_mes': la entrega es de este mes. 'mes_anterior': todavía se factura con la fecha de su mes. 'vencido': solo con la de hoy. */
   estado: 'este_mes' | 'mes_anterior' | 'vencido';
@@ -20,10 +14,14 @@ export interface PlazoFactura {
   dias: number;
 }
 
-/** Plazo para facturar lo entregado en un mes (AAAA-MM). */
-export function plazoFactura(mes: string, hoy: string): PlazoFactura {
+/**
+ * Plazo del SII para facturar lo entregado con guía en un mes (AAAA-MM): hasta el día `diaLimite` del mes siguiente (el 10,
+ * parámetro `guiasDiaLimite`), con fecha del mes de la entrega.
+ * https://www.sii.cl/preguntas_frecuentes/factura_electronica/001_003_6609.htm
+ */
+export function plazoFactura(mes: string, hoy: string, diaLimite: number): PlazoFactura {
   const fin = finDeMes(mes);
-  const limite = sumarDias(fin, DIA_LIMITE);
+  const limite = sumarDias(fin, diaLimite);
   return { estado: hoy <= fin ? 'este_mes' : hoy <= limite ? 'mes_anterior' : 'vencido', finDeMes: fin, limite, dias: diasEntre(hoy, limite) };
 }
 
@@ -33,11 +31,11 @@ export const mesEnPalabras = (mes: string) => MESES[Number(mes.slice(5, 7)) - 1]
 export const diaEnPalabras = (fecha: string) => `${Number(fecha.slice(8, 10))} de ${mesEnPalabras(fecha)}`;
 
 /**
- * Fecha de la factura de unas guías entregadas en un mes. Las de este mes, hoy. Las del mes pasado, hasta el día 10, el
+ * Fecha de la factura de unas guías entregadas en un mes. Las de este mes, hoy. Las del mes pasado, hasta el día límite, el
  * último día de su mes (o la de hoy si se pide). Después, solo la de hoy y confirmando que va fuera de plazo.
  */
-export function fechaDeFactura(mes: string, hoy: string, d: { fecha?: 'hoy' | 'mes_entrega'; fueraDePlazo?: boolean }): string {
-  const plazo = plazoFactura(mes, hoy);
+export function fechaDeFactura(mes: string, hoy: string, diaLimite: number, d: { fecha?: 'hoy' | 'mes_entrega'; fueraDePlazo?: boolean }): string {
+  const plazo = plazoFactura(mes, hoy, diaLimite);
   if (plazo.estado === 'este_mes') return hoy;
   if (plazo.estado === 'mes_anterior') return d.fecha === 'hoy' ? hoy : plazo.finDeMes;
   if (d.fecha === 'mes_entrega' || !d.fueraDePlazo) {

@@ -5,6 +5,7 @@ import { api, mensajeError } from '../../api';
 import { fechaDia } from '../../formato';
 import type { Cotizacion, CotizacionResumen } from '../../tipos';
 import Modal from './Modal';
+import { useParametros } from '../../parametros';
 
 /** Abre la cotización lista para imprimir o guardar como PDF, en otra pestaña. */
 export const abrirCotizacion = (id: string) => window.open(`/cotizaciones/${id}?imprimir=1`, '_blank', 'noopener');
@@ -24,7 +25,8 @@ export function GuardarCotizacion({
   alCerrar(): void;
   alGuardar(c: Cotizacion): void;
 }) {
-  const [dias, setDias] = useState('15');
+  const { cotizacionDias } = useParametros();
+  const [dias, setDias] = useState(String(cotizacionDias));
   const [nota, setNota] = useState('');
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
@@ -34,7 +36,7 @@ export function GuardarCotizacion({
     setEnviando(true);
     setError('');
     try {
-      const { data } = await api.post<Cotizacion>('/cotizaciones', { ...cuerpo, validaDias: Number(dias) || 15, ...(nota.trim() ? { nota: nota.trim() } : {}) });
+      const { data } = await api.post<Cotizacion>('/cotizaciones', { ...cuerpo, validaDias: Number(dias), ...(nota.trim() ? { nota: nota.trim() } : {}) });
       alGuardar(data);
     } catch (err) {
       setError(mensajeError(err));
@@ -54,7 +56,7 @@ export function GuardarCotizacion({
         <div className="campo">
           <label htmlFor="vigencia">Vigencia</label>
           <select id="vigencia" value={dias} onChange={(e) => setDias(e.target.value)}>
-            {[5, 10, 15, 30].map((d) => <option key={d} value={d}>{d} días</option>)}
+            {[...new Set([5, 10, 15, 30, cotizacionDias])].sort((a, b) => a - b).map((d) => <option key={d} value={d}>{d === 1 ? '1 día' : `${d} días`}</option>)}
           </select>
         </div>
         <div className="campo">

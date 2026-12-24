@@ -13,6 +13,9 @@ const BASICOS = [
   { impuesto: 'iva', clave: 'iva', nombre: 'IVA', ayuda: 'Ventas, compras e importaciones. Las boletas y facturas electrónicas las emite API_SII con su propia tasa: si cambia por ley, hay que actualizar los dos.' },
   { impuesto: 'retencion_honorarios', clave: 'retencionHonorarios', nombre: 'Retención de honorarios', ayuda: 'Se descuenta de las boletas de honorarios que recibes.' },
   { impuesto: 'derechos_aduana', clave: 'derechosAduana', nombre: 'Derechos de aduana', ayuda: 'Se propone en las importaciones nuevas; en cada una se puede cambiar.' },
+  { impuesto: 'renta_pro_pyme_general', clave: 'rentaProPyme', nombre: 'Renta, Pro Pyme general', ayuda: 'Impuesto de primera categoría. La renta de cada año usa la tasa que rige al 31 de diciembre; en el régimen transparente la empresa no lo paga.' },
+  { impuesto: 'renta_semi_integrado', clave: 'rentaSemiIntegrado', nombre: 'Renta, semi integrado', ayuda: 'Impuesto de primera categoría del régimen 14 A.' },
+  { impuesto: 'restitucion_credito', clave: 'restitucionCredito', nombre: 'Restitución del crédito, semi integrado', ayuda: 'Parte del crédito por ese impuesto que los socios devuelven al retirar.' },
 ] as const;
 
 interface Editando {
@@ -118,7 +121,7 @@ function DialogoTasas({ impuesto, nombre, tasas, gestionar, alCerrar }: { impues
 
   /** Una tasa que ya empezó cambia lo que se calcula al vuelo sobre el pasado (márgenes, F29 en borrador). */
   const confirmarPasado = (dia: string, titulo: string, accion: string) =>
-    dia > hoy() ? Promise.resolve(true) : confirmar({ titulo, detalle: 'Esa tasa ya empezó a regir. Los documentos guardados conservan sus montos, pero los márgenes y los F29 en borrador se calcularán con el cambio.', accion });
+    dia > hoy() ? Promise.resolve(true) : confirmar({ titulo, detalle: 'Esa tasa ya empezó a regir. Los documentos guardados conservan sus montos, pero los márgenes, los F29 y las rentas en borrador se calcularán con el cambio.', accion });
 
   const ejecutar = async (accion: () => Promise<unknown>) => {
     setError('');

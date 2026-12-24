@@ -55,8 +55,8 @@ describe('renta anual: pérdida, impuesto y resultado', () => {
     expect(impuestoDe(1_234_567, 25)).toBe(308_642);
     expect(impuestoDe(1_000_001, 27)).toBe(270_000);
     expect(impuestoDe(0, 25)).toBe(0);
-    expect(tasaCredito(25)).toBe(0.3333);
-    expect(tasaCredito(27)).toBe(0.3699);
+    expect(tasaCredito(12.5)).toBe(0.142857);
+    expect(tasaCredito(27)).toBe(0.369863);
   });
 
   it('imputación de retiros: RAI, luego REX, el resto sin imputar', () => {
@@ -95,7 +95,7 @@ describe('renta anual: corrección monetaria y registros', () => {
   it('registros: RAI con retiros imputados, REX, SAC con su crédito (25 % → 33,33 %) y retiros en exceso', () => {
     const base = {
       anio: 2026, regimen: 'pro_pyme_general' as const, iniciales: { rai: 0, rex: 100_000, sac: 50_000, ddan: 0 }, desdeAnterior: false,
-      provisionContabilizada: false, capitalInicial: 1_000_000, capital: [], deducciones: 20_000, impuesto: 250_000, ppmNominal: 100_000, tasa: 25, ddanMovimiento: 0,
+      provisionContabilizada: false, capitalInicial: 1_000_000, capital: [], deducciones: 20_000, impuesto: 250_000, ppmNominal: 100_000, tasa: 25, restitucionCredito: 35, ddanMovimiento: 0,
     };
     // Sin IPC: factores 0.
     const r = calcularRegistros({ ...base, patrimonioFinal: 3_000_000, retiros: [{ periodo: '2026-06', monto: 300_000 }] }, {});
@@ -106,7 +106,7 @@ describe('renta anual: corrección monetaria y registros', () => {
     // RAI antes = 2.850.000 + 300.000 − 1.000.000 − 120.000 = 2.030.000; retiros al RAI 300.000.
     expect(reg.RAI.saldoFinal).toBe(1_730_000);
     expect(reg.REX.saldoFinal).toBe(120_000);
-    expect(reg.SAC.saldoFinal).toBe(50_000 + 250_000 - Math.round(300_000 * 0.3333));
+    expect(reg.SAC.saldoFinal).toBe(50_000 + 250_000 - Math.round(300_000 * 0.333333));
     expect(reg.DDAN).toBeUndefined();
     for (const x of r.registros.registros) expect(x.saldoInicial + x.reajuste + x.movimientos.reduce((t, m) => t + m.monto, 0)).toBe(x.saldoFinal);
     expect(r.registros.sinImputar).toBe(0);
@@ -124,13 +124,15 @@ describe('renta anual: corrección monetaria y registros', () => {
     const semi = calcularRegistros({ ...base, regimen: 'semi_integrado', patrimonioFinal: 3_000_000, retiros: [], ddanMovimiento: 5_000 }, {});
     expect(semi.registros.registros.map((x) => x.registro)).toEqual(['RAI', 'REX', 'SAC', 'DDAN']);
     expect(semi.advertencias.join(' ')).toMatch(/35 %/);
+    // Desde 2029 ya no hay restitución que revisar.
+    expect(calcularRegistros({ ...base, regimen: 'semi_integrado', patrimonioFinal: 3_000_000, retiros: [], restitucionCredito: 0 }, {}).advertencias.join(' ')).not.toMatch(/restitución/);
     expect(calcularRegistros({ ...base, regimen: 'pro_pyme_transparente', patrimonioFinal: 0, retiros: [] }, {}).registros.aplica).toBe(false);
   });
 });
 
 describe('renta anual: determinación completa', () => {
   const entrada = (o: Partial<EntradaRenta> = {}): EntradaRenta => ({
-    anio: 2026, regimen: 'pro_pyme_general', tasa: 25, tasaIva: 19, ipc: IPC, resultadoTributario: 1_000_000,
+    anio: 2026, regimen: 'pro_pyme_general', tasa: 25, tasaIva: 19, restitucionCredito: 35, ipc: IPC, resultadoTributario: 1_000_000,
     tratamientos: [
       { cuentaId: 'm', codigo: '6.1.03.004', nombre: 'Multas e intereses fiscales', saldo: 50_000, tratamiento: 'agregado' },
       { cuentaId: 'x', codigo: '4.2.01.001', nombre: 'Otros ingresos', saldo: -30_000, tratamiento: 'deduccion' },

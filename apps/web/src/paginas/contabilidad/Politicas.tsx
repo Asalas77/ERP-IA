@@ -124,7 +124,7 @@ export default function Politicas() {
                 alCambiar={(v) => cambiar({ tasaImpuestoRenta: v })}
                 inputMode="decimal"
                 required
-                ayuda="25 % en Pro Pyme general, 0 % en Pro Pyme transparente y 27 % en semi integrado."
+                ayuda="La de tu régimen está en Impuestos › Configuración. Para impuestos diferidos, tu contador puede usar la que regirá cuando se reviertan."
               />
               <Campo
                 etiqueta="Vigente desde"

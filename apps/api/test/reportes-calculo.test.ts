@@ -75,21 +75,21 @@ describe('margen por producto (agregación pura)', () => {
 
 describe('reglas de alertas del panel', () => {
   it('F29: sin presentar después del 12, o presentado sin pagar', () => {
-    expect(alertaF29({ periodo: '2026-11', diaDelMes: 10, estado: null, totalAPagar: 0 })).toEqual([]);
-    expect(alertaF29({ periodo: '2026-11', diaDelMes: 13, estado: 'borrador', totalAPagar: 0 })[0]).toMatchObject({ clave: 'f29_sin_presentar', gravedad: 'alta' });
-    expect(alertaF29({ periodo: '2026-11', diaDelMes: 5, estado: 'presentada', totalAPagar: 1000 })[0]).toMatchObject({ clave: 'f29_sin_pagar', gravedad: 'media' });
-    expect(alertaF29({ periodo: '2026-11', diaDelMes: 25, estado: 'pagada', totalAPagar: 1000 })).toEqual([]);
+    expect(alertaF29({ periodo: '2026-11', diaDelMes: 10, estado: null, totalAPagar: 0, diaAviso: 12 })).toEqual([]);
+    expect(alertaF29({ periodo: '2026-11', diaDelMes: 13, estado: 'borrador', totalAPagar: 0, diaAviso: 12 })[0]).toMatchObject({ clave: 'f29_sin_presentar', gravedad: 'alta' });
+    expect(alertaF29({ periodo: '2026-11', diaDelMes: 5, estado: 'presentada', totalAPagar: 1000, diaAviso: 12 })[0]).toMatchObject({ clave: 'f29_sin_pagar', gravedad: 'media' });
+    expect(alertaF29({ periodo: '2026-11', diaDelMes: 25, estado: 'pagada', totalAPagar: 1000, diaAviso: 12 })).toEqual([]);
   });
 
   it('facturas vencidas hace más de 30 días, margen negativo, caja proyectada y caída de ventas', () => {
-    expect(alertaFacturasVencidas([{ saldo: 100, diasVencida: 30 }])).toEqual([]);
-    expect(alertaFacturasVencidas([{ saldo: 100, diasVencida: 31 }, { saldo: 50, diasVencida: 90 }])[0].texto).toMatch(/^2 facturas .* \$150$/);
+    expect(alertaFacturasVencidas([{ saldo: 100, diasVencida: 30 }], 30)).toEqual([]);
+    expect(alertaFacturasVencidas([{ saldo: 100, diasVencida: 31 }, { saldo: 50, diasVencida: 90 }], 30)[0].texto).toMatch(/^2 facturas .* \$150$/);
     expect(alertaMargenNegativo([{ nombre: 'Pala', margen: -10 }, { nombre: 'Clavo', margen: 5 }])[0].texto).toMatch(/1 producto se vendió bajo su costo este mes: Pala/);
     expect(alertaCajaNegativa({ fecha: '2026-12-20', saldo: 0 })).toEqual([]);
     expect(alertaCajaNegativa({ fecha: '2026-12-20', saldo: -1 })[0].gravedad).toBe('alta');
-    expect(alertaCaidaVentas(80, 100)).toEqual([]);
-    expect(alertaCaidaVentas(79, 100)[0]).toMatchObject({ clave: 'caida_ventas', gravedad: 'media' });
-    expect(alertaCaidaVentas(10, 0)).toEqual([]);
+    expect(alertaCaidaVentas(80, 100, 20)).toEqual([]);
+    expect(alertaCaidaVentas(79, 100, 20)[0]).toMatchObject({ clave: 'caida_ventas', gravedad: 'media' });
+    expect(alertaCaidaVentas(10, 0, 20)).toEqual([]);
   });
 
   it('gasto de un proveedor sobre 3 veces el promedio de sus 6 meses anteriores: señal para revisar', () => {
@@ -97,7 +97,7 @@ describe('reglas de alertas del panel', () => {
       { proveedorId: 'p1', nombre: 'Ferretería Sur', mes: 700, anteriores: [600, 0, 0, 0, 0, 0] },
       { proveedorId: 'p2', nombre: 'Distribuidora', mes: 1800, anteriores: [600, 600, 600, 600, 600, 600] },
       { proveedorId: 'p3', nombre: 'Nuevo', mes: 999_999, anteriores: [0, 0, 0, 0, 0, 0] },
-    ]);
+    ], 3);
     expect(r).toHaveLength(1);
     expect(r[0]).toMatchObject({ gravedad: 'baja', enlace: '/compras?proveedorId=p1' });
     expect(r[0].texto).toMatch(/^Señal para revisar/);

@@ -1,9 +1,6 @@
 import { unidadAdmiteDecimales } from '@erpia/dominio';
 import { redondear3, sugerirCompra } from '../produccion/calculo';
 
-/** Días de historia con que se mide cuánto sale de cada producto, contando hoy. */
-export const DIAS_HISTORIA = 28;
-
 /**
  * De cada lote, cuánto quedará sin vender al vencer si la sucursal sigue vendiendo `salidaDiaria`. La venta se descuenta
  * en el mismo orden que el stock: primero lo que está sin lote y después el lote que vence antes, así que a cada uno le
@@ -25,7 +22,7 @@ export interface ExistenciaSucursal {
   comprometido: number;
   /** Lo que ya viene de otra sucursal. */
   enCamino: number;
-  /** Lo que salió en los últimos DIAS_HISTORIA días. */
+  /** Lo que salió en los días de historia que usa la empresa. */
   salidas: number;
 }
 
@@ -35,8 +32,8 @@ export interface ExistenciaSucursal {
  * esos días y sus pedidos, partiendo por el que más tiene. El stock mínimo no entra: es de la empresa completa y un
  * traslado no lo cambia.
  */
-export function sugerirTraslado(unidad: string, destino: ExistenciaSucursal, origenes: ExistenciaSucursal[], dias: number): { sucursalId: string; cantidad: number }[] {
-  const medir = (e: ExistenciaSucursal) => sugerirCompra({ ...e, unidad, stockMinimo: 0, costoUnitario: 0 }, dias, DIAS_HISTORIA);
+export function sugerirTraslado(unidad: string, destino: ExistenciaSucursal, origenes: ExistenciaSucursal[], dias: number, historico: number): { sucursalId: string; cantidad: number }[] {
+  const medir = (e: ExistenciaSucursal) => sugerirCompra({ ...e, unidad, stockMinimo: 0, costoUnitario: 0 }, dias, historico);
   let falta = medir(destino).sugerido;
   return origenes
     .map((o) => {

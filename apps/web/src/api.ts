@@ -113,7 +113,7 @@ export interface PedidoAutorizacion {
   mensaje: string;
 }
 
-/** Autorizaciones ya dadas (duran 5 minutos y sirven una vez): se envían en cada cambio, y el servidor usa la que calce. */
+/** Autorizaciones ya dadas (duran unos minutos y sirven una vez): se envían en cada cambio, y el servidor usa la que calce. */
 let autorizadas: { id: string; hasta: number }[] = [];
 let pedirAutorizacion: ((p: PedidoAutorizacion) => Promise<string | null>) | null = null;
 

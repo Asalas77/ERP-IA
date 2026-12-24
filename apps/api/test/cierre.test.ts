@@ -1,6 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hoyEnChile } from '../src/comun/fechas';
 import { Contexto, crearContexto, invitar, registrarEmpresa } from './harness';
+import { tasaEn } from '@erpia/dominio';
+import { TRIBUTARIOS } from './tributarios';
 
 describe('cierre mensual, cierre anual, mapeo, políticas y estados (hito C5.1)', () => {
   let ctx: Contexto;
@@ -231,12 +233,12 @@ describe('cierre mensual, cierre anual, mapeo, políticas y estados (hito C5.1)'
 
     it('políticas: la por defecto según el régimen, el historial y la vigente por fecha', async () => {
       const inicial = await get('/contabilidad/politicas');
-      expect(inicial).toMatchObject({ porDefecto: true, historial: [], vigente: { porDefecto: true, tasaImpuestoRenta: 25, presentacionGastos: 'funcion', metodoFlujo: 'indirecto' } });
+      expect(inicial).toMatchObject({ porDefecto: true, historial: [], vigente: { porDefecto: true, tasaImpuestoRenta: tasaEn(TRIBUTARIOS.rentaProPyme, hoyEnChile()), presentacionGastos: 'funcion', metodoFlujo: 'indirecto' } });
       const encargado = await invitar(ctx, t, { rol: 'Encargado' });
       expect((await ctx.http('PUT', '/contabilidad/politicas', { token: encargado.tokens.accessToken, cuerpo: { vigenteDesde: `${A}-01-01` } })).estado).toBe(403);
 
       const p1 = await ok('PUT', '/contabilidad/politicas', { vigenteDesde: `${A}-01-01`, presentacionGastos: 'naturaleza' });
-      expect(p1).toMatchObject({ presentacionGastos: 'naturaleza', tasaImpuestoRenta: 25, porDefecto: false, advertencias: [] });
+      expect(p1).toMatchObject({ presentacionGastos: 'naturaleza', tasaImpuestoRenta: tasaEn(TRIBUTARIOS.rentaProPyme, `${A}-01-01`), porDefecto: false, advertencias: [] });
       const p2 = await ok('PUT', '/contabilidad/politicas', { vigenteDesde: `${anioActual}-01-01`, metodoFlujo: 'directo', tasaImpuestoRenta: 27 });
       expect(p2.advertencias).toEqual(['Aún no implementado: los estados usan el método indirecto']);
 

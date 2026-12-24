@@ -57,16 +57,16 @@ describe('presupuestos: cálculo (hito C8.1)', () => {
   });
 
   it('semáforo de gasto y de ingreso, con su texto', () => {
-    expect(semaforo('gasto', 100, 90)).toBe('bien');
-    expect(semaforo('gasto', 100, 91)).toBe('atencion');
-    expect(semaforo('gasto', 100, 100)).toBe('atencion');
-    expect(semaforo('gasto', 100, 101)).toBe('mal');
-    expect(semaforo('costo', 0, 1)).toBe('mal');
-    expect(semaforo('activo', 0, 0)).toBe('bien');
-    expect(semaforo('ingreso', 100, 100)).toBe('bien');
-    expect(semaforo('ingreso', 100, 95)).toBe('atencion');
-    expect(semaforo('ingreso', 100, 89)).toBe('mal');
-    expect(semaforo('ingreso', 0, 0)).toBe('bien');
+    expect(semaforo('gasto', 100, 90, 90)).toBe('bien');
+    expect(semaforo('gasto', 100, 91, 90)).toBe('atencion');
+    expect(semaforo('gasto', 100, 100, 90)).toBe('atencion');
+    expect(semaforo('gasto', 100, 101, 90)).toBe('mal');
+    expect(semaforo('costo', 0, 1, 90)).toBe('mal');
+    expect(semaforo('activo', 0, 0, 90)).toBe('bien');
+    expect(semaforo('ingreso', 100, 100, 90)).toBe('bien');
+    expect(semaforo('ingreso', 100, 95, 90)).toBe('atencion');
+    expect(semaforo('ingreso', 100, 89, 90)).toBe('mal');
+    expect(semaforo('ingreso', 0, 0, 90)).toBe('bien');
     expect(textoSemaforo('gasto', 'mal')).toBe('Sobre el presupuesto');
     expect(textoSemaforo('ingreso', 'mal')).toBe('Bajo el presupuesto');
   });
@@ -79,7 +79,7 @@ describe('presupuestos: cálculo (hito C8.1)', () => {
       ['inv', { id: 'inv', codigo: '1.1.04.001', nombre: 'Mercaderías', tipo: 'activo' }],
     ]);
     const r = realContraPresupuesto({
-      cuentas, mes: 2, toleranciaPct: 0, centroCostoId: null,
+      cuentas, mes: 2, toleranciaPct: 0, atencionPct: 90, centroCostoId: null,
       presupuesto: [...fila('ven', null, { 1: 1000, 2: 1000 }), ...fila('arr', 'cc1', { 1: 100, 2: 100 }), ...fila('inv', null, { 2: 500 })],
       real: [
         { cuentaId: 'ven', centroCostoId: 'cc1', mes: 1, monto: 900 },

@@ -18,6 +18,7 @@ import { siguiente } from './lineas';
 import { PagoSchema, redondeoAlContado, revisarPagos } from './pagos';
 import { calcularEsperado } from './turnos.service';
 import { tasaIva } from '../impuestos/parametros';
+import { parametros } from '../parametros/parametros';
 
 const Pesos = z.number().int().min(0).max(1_000_000_000);
 
@@ -67,8 +68,6 @@ export type Motivo =
 
 /** Margen antes de desconfiar del reloj de la caja. */
 const TOLERANCIA_RELOJ = 2 * 60_000;
-/** Un corte más largo que esto se le avisa a quien revisa: mientras tanto las ventas estaban en un solo equipo. */
-const DEMORA = 24 * 3_600_000;
 
 @Injectable()
 export class SinConexionService {
@@ -109,7 +108,8 @@ export class SinConexionService {
     const maximo = Math.min(Date.now(), turno.cerrado_en ? new Date(turno.cerrado_en).getTime() : Infinity);
     const ocurrida = new Date(Math.max(minimo, Math.min(dicha, maximo)));
     if (Math.abs(ocurrida.getTime() - dicha) > TOLERANCIA_RELOJ) motivos.add('hora_corregida');
-    if (Date.now() - ocurrida.getTime() > DEMORA) motivos.add('demora');
+    // Un corte muy largo se le avisa a quien revisa: mientras tanto las ventas estaban en un solo equipo.
+    if (Date.now() - ocurrida.getTime() > (await parametros(q)).cajaHorasSinConexion * 3_600_000) motivos.add('demora');
 
     const [vendedor] = await q<{ activa: boolean; es_dueno: boolean; permisos: string[] }>(
       `SELECT m.activa, r.es_dueno, r.permisos FROM membresias m JOIN roles r ON r.id = m.rol_id WHERE m.usuario_id = $1 AND m.tenant_id = $2`,

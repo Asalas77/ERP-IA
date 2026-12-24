@@ -26,8 +26,6 @@ export const NOMBRE_TRAMO: Record<TramoDeterioro, string> = {
 /** Tasas por defecto (%), sin historia suficiente. Valores de partida: deben validarse con el contador. */
 export const TASAS_POR_DEFECTO: Record<TramoDeterioro, number> = { al_dia: 0.5, '1_30': 2, '31_60': 5, '61_90': 15, mas_90: 40, mas_180: 100 };
 
-export const MESES_HISTORIA_MINIMA = 6;
-export const MESES_HISTORIA = 24;
 export const AVISO_TASAS_POR_DEFECTO = 'Tasas por defecto: valídalas con tu contador';
 
 /** Tramo de una partida según los días de atraso. */
@@ -84,14 +82,14 @@ export interface TasaTramo {
 }
 
 /**
- * Tasas que se usan: la manual si la hay; si no, la histórica cuando hay al menos 6 meses de historia y el tramo tuvo
+ * Tasas que se usan: la manual si la hay; si no, la histórica cuando hay al menos `mesesMinimos` de historia y el tramo tuvo
  * saldo; si no, la por defecto.
  */
-export function tasasAUsar(o: { historiaMeses: number; historicas: Record<TramoDeterioro, number | null>; manuales: Partial<Record<TramoDeterioro, number>> }): {
+export function tasasAUsar(o: { historiaMeses: number; mesesMinimos: number; historicas: Record<TramoDeterioro, number | null>; manuales: Partial<Record<TramoDeterioro, number>> }): {
   tasas: TasaTramo[];
   advertencias: string[];
 } {
-  const conHistoria = o.historiaMeses >= MESES_HISTORIA_MINIMA;
+  const conHistoria = o.historiaMeses >= o.mesesMinimos;
   const tasas = TRAMOS_DETERIORO.map((tramo): TasaTramo => {
     const historica = conHistoria ? o.historicas[tramo] : null;
     const manual = o.manuales[tramo];

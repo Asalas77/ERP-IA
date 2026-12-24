@@ -22,6 +22,7 @@ import { ImpuestosDte, otrosImpuestosDe, repartirImpuestoDeCompra } from './impu
 import { parametrosTributarios } from '../impuestos/parametros';
 import { aProveedor, proveedorPorRut, rutProveedor } from './proveedores';
 import { exigirImportacionAbierta, importacionResumida, vincularCompra } from '../importaciones/vinculos';
+import { parametros } from '../parametros/parametros';
 
 export const TIPOS_COMPRA = [
   'factura', 'factura_exenta', 'factura_compra', 'nota_debito', 'nota_credito', 'boleta_honorarios', 'boleta', 'sin_documento',
@@ -290,14 +291,14 @@ export class ComprasService {
 
   /** Cuántos documentos esperan revisión y cuántos vencen su plazo de reclamo pronto. */
   async resumen(s: Sesion) {
-    const [r] = await this.db.tx(s.tenantId, (q) =>
+    const [r] = await this.db.tx(s.tenantId, async (q) =>
       q<{ por_revisar: string; plazo_pronto: string; sincronizado: Date | null; facturacion: boolean }>(
         `SELECT (SELECT count(*) FROM compras WHERE estado = 'por_revisar') AS por_revisar,
                 (SELECT count(*) FROM compras WHERE estado = 'por_revisar' AND estado_sii = 'pendiente'
-                    AND plazo_reclamo BETWEEN $1::date AND $1::date + 2) AS plazo_pronto,
+                    AND plazo_reclamo BETWEEN $1::date AND $1::date + $3::int) AS plazo_pronto,
                 t.recibidos_sincronizados_en AS sincronizado, t.facturacion_activa AS facturacion
            FROM tenants t WHERE t.id = $2`,
-        [hoyEnChile(), s.tenantId],
+        [hoyEnChile(), s.tenantId, (await parametros(q)).avisoReclamoDias],
       ),
     );
     return { porRevisar: Number(r.por_revisar), plazoPronto: Number(r.plazo_pronto), sincronizadoEn: r.sincronizado, facturacionActiva: r.facturacion };
@@ -362,7 +363,7 @@ export class ComprasService {
 
   /**
    * Cruce de tres vías: por producto, lo pedido en la orden, lo recibido en bodega y lo facturado. Marca diferencias
-   * de cantidad y costos que se alejan más de un 2 % de lo acordado.
+   * de cantidad y costos que se alejan de lo acordado más que la tolerancia de la empresa.
    */
   private async cruce(q: Q, ordenId: string, compraId: string) {
     const filas = await q<{ producto_id: string; nombre: string; pedido: string; costo_oc: string; recibido: string; facturado: string; costo_factura: string | null }>(
@@ -378,6 +379,7 @@ export class ComprasService {
       [ordenId, compraId],
     );
     const [{ recepciones }] = await q<{ recepciones: string }>(`SELECT count(*) AS recepciones FROM recepciones WHERE orden_compra_id = $1`, [ordenId]);
+    const { compraToleranciaCosto: tolerancia } = await parametros(q);
     const lineas = filas.map((f) => {
       const pedido = Number(f.pedido), recibido = Number(f.recibido), facturado = Number(f.facturado);
       const costoOc = Number(f.costo_oc), costoFactura = f.costo_factura === null ? null : Number(f.costo_factura);
@@ -385,7 +387,7 @@ export class ComprasService {
       const avisos: string[] = [];
       if (facturado > referencia) avisos.push(Number(recepciones) > 0 ? 'Se factura más de lo recibido' : 'Se factura más de lo pedido');
       if (facturado > 0 && facturado < referencia) avisos.push('Se factura menos de lo recibido o pedido');
-      if (costoFactura !== null && costoOc > 0 && Math.abs(costoFactura - costoOc) / costoOc > 0.02) avisos.push('El costo difiere de la orden en más de un 2 %');
+      if (costoFactura !== null && costoOc > 0 && (Math.abs(costoFactura - costoOc) / costoOc) * 100 > tolerancia + 1e-9) avisos.push(`El costo difiere de la orden en más de un ${tolerancia.toLocaleString('es-CL')} %`);
       return { productoId: f.producto_id, nombre: f.nombre, pedido, recibido, facturado, costoOrden: costoOc, costoFactura, avisos };
     });
     return { ordenCompraId: ordenId, conRecepciones: Number(recepciones) > 0, lineas, cuadra: lineas.every((l) => !l.avisos.length) };

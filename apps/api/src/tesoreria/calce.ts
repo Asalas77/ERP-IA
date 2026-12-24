@@ -1,4 +1,4 @@
-import { netoDesdeBruto, tasaEn, TasaDesde, calcularDv } from '@erpia/dominio';
+import { netoDesdeBruto, type Parametros, tasaEn, TasaDesde, calcularDv } from '@erpia/dominio';
 
 /**
  * Calce automático de un movimiento del banco con lo registrado en ERP-IA. Es una función pura: recibe el movimiento y
@@ -58,6 +58,8 @@ export interface CandidatosCalce {
   reglas: ReglaCalce[];
   /** Tasas de IVA de la empresa: separan el IVA de la comisión de las tarjetas. */
   iva: TasaDesde[];
+  /** Plazos y comisión que acepta la empresa. */
+  limites: Pick<Parametros, 'bancoDiasDespues' | 'chequeDiasCobro' | 'tarjetaDiasAbono' | 'tarjetaComisionMaxima'>;
 }
 
 export type Propuesta =
@@ -122,19 +124,17 @@ function contieneClave(glosa: string, documento: string | null, claves: string[]
 }
 
 /** Ventana de fechas (días del movimiento menos el documento) de cada tipo. */
-const VENTANA: Record<TipoDocumentoCalce, [number, number]> = {
-  pago_proveedor: [-3, 5],
-  cobro: [-3, 5],
-  deposito_cheque: [-3, 5],
-  cheque_girado: [-3, 30],
-  movimiento_caja: [0, 5],
-};
+const ventana = (tipo: TipoDocumentoCalce, l: CandidatosCalce['limites']): [number, number] => [
+  // Lo que se registra después de hacerlo puede llevar una fecha algo posterior a la del banco; un retiro de caja, no.
+  tipo === 'movimiento_caja' ? 0 : -3,
+  tipo === 'cheque_girado' ? l.chequeDiasCobro : l.bancoDiasDespues,
+];
 
-function exacta(m: MovimientoCalce, documentos: DocumentoCalce[]): Propuesta | null {
+function exacta(m: MovimientoCalce, documentos: DocumentoCalce[], limites: CandidatosCalce['limites']): Propuesta | null {
   const calzan = documentos.filter((d) => {
     if (d.monto !== m.monto) return false;
     const dif = dias(d.fecha, m.fecha);
-    const [min, max] = VENTANA[d.tipo];
+    const [min, max] = ventana(d.tipo, limites);
     return dif >= min && dif <= max;
   });
   if (!calzan.length) return null;
@@ -149,14 +149,14 @@ function exacta(m: MovimientoCalce, documentos: DocumentoCalce[]): Propuesta | n
 
 const ES_TRANSBANK = /transbank|\btbk\b|redcompra|webpay/i;
 
-function transbank(m: MovimientoCalce, tarjetas: VentasTarjetaDia[], iva: TasaDesde[]): Propuesta | null {
+function transbank(m: MovimientoCalce, tarjetas: VentasTarjetaDia[], iva: TasaDesde[], limites: CandidatosCalce['limites']): Propuesta | null {
   if (m.monto <= 0 || !ES_TRANSBANK.test(m.glosa)) return null;
   const posibles = tarjetas
     .map((t) => ({ ...t, habiles: diasHabiles(t.fecha, m.fecha), bruto: t.debito + t.credito }))
-    .filter((t) => t.habiles >= 1 && t.habiles <= 4 && t.bruto > 0)
+    .filter((t) => t.habiles >= 1 && t.habiles <= limites.tarjetaDiasAbono && t.bruto > 0)
     .filter((t) => {
       const comision = t.bruto - m.monto;
-      return comision >= 0 && comision <= t.bruto * 0.04;
+      return comision >= 0 && comision * 100 <= t.bruto * limites.tarjetaComisionMaxima;
     })
     .sort((a, b) => a.habiles - b.habiles || a.bruto - m.monto - (b.bruto - m.monto));
   const t = posibles[0];
@@ -202,7 +202,7 @@ function reglaAprendida(m: MovimientoCalce, reglas: ReglaCalce[]): Propuesta | n
 
 /** Propone la conciliación de un movimiento, o null si nada calza (queda pendiente). */
 export function proponer(m: MovimientoCalce, c: CandidatosCalce): Propuesta | null {
-  return exacta(m, c.documentos) ?? transbank(m, c.tarjetas, c.iva) ?? rutEnGlosa(m, c.deudores) ?? reglaAprendida(m, c.reglas);
+  return exacta(m, c.documentos, c.limites) ?? transbank(m, c.tarjetas, c.iva, c.limites) ?? rutEnGlosa(m, c.deudores) ?? reglaAprendida(m, c.reglas);
 }
 
 /** Confianza redondeada a 3 decimales, como se guarda. */

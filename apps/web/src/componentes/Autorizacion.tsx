@@ -3,6 +3,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { alPedirAutorizacion, api, mensajeError, type PedidoAutorizacion } from '../api';
 import Modal from '../paginas/pos/Modal';
 import { Aviso } from './Campos';
+import { useParametros } from '../parametros';
 
 /** Los permisos que se pueden prestar para una operación (igual que en la API). */
 export const PERMISOS_AUTORIZABLES = ['descuentos.sobre_tope', 'devoluciones.crear', 'caja.retirar', 'credito.autorizar'];
@@ -61,6 +62,7 @@ function Autorizar({ pedido, alTerminar }: { pedido: PedidoAutorizacion; alTermi
     if (solicitud && estado === 'aprobada') alTerminar(solicitud);
   }, [solicitud, estado]);
 
+  const { autorizacionMinutosRespuesta: minutos } = useParametros();
   const desistir = () => {
     if (solicitud && (!estado || estado === 'pendiente')) void api.post(`/autorizaciones/${solicitud}/cancelar`).catch(() => undefined);
     alTerminar(null);
@@ -82,7 +84,7 @@ function Autorizar({ pedido, alTerminar }: { pedido: PedidoAutorizacion; alTermi
             ) : cerrada ? (
               <Aviso tipo="error">Nadie respondió a tiempo.</Aviso>
             ) : (
-              <p className="tenue">Avisamos a los encargados. Esto sigue solo cuando uno lo apruebe; tienen 10 minutos.</p>
+              <p className="tenue">Avisamos a los encargados. Esto sigue solo cuando uno lo apruebe; tienen {minutos} minutos.</p>
             )}
           </div>
           {!cerrada && espera.error && <Aviso tipo="error">{mensajeError(espera.error)}</Aviso>}

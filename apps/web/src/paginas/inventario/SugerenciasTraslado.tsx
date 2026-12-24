@@ -6,6 +6,7 @@ import { Aviso } from '../../componentes/Campos';
 import { cantidad } from '../../formato';
 import type { Sucursal } from '../../tipos';
 import type { Sugerencias, TrasladoDetalle } from './tipos';
+import { useParametros } from '../../parametros';
 
 /** Qué traer a una sucursal desde las demás; con un clic queda armado el borrador del traslado. */
 export default function SugerenciasTraslado({ sucursales }: { sucursales: Sucursal[] }) {
@@ -13,7 +14,8 @@ export default function SugerenciasTraslado({ sucursales }: { sucursales: Sucurs
   const qc = useQueryClient();
   const [parametros, setParametros] = useSearchParams();
   const destinoId = parametros.get('destinoId') ?? '';
-  const dias = parametros.get('dias') ?? '14';
+  const { coberturaDias } = useParametros();
+  const dias = parametros.get('dias') ?? String(coberturaDias);
   const [error, setError] = useState('');
   const [creando, setCreando] = useState(false);
   const cambiar = (clave: string, valor: string) => {
@@ -50,7 +52,7 @@ export default function SugerenciasTraslado({ sucursales }: { sucursales: Sucurs
           {sucursales.map((x) => <option key={x.id} value={x.id}>{x.nombre}</option>)}
         </select>
         <select aria-label="Para cuántos días" value={dias} onChange={(e) => cambiar('dias', e.target.value)}>
-          {[7, 14, 21, 30].map((n) => <option key={n} value={n}>Para {n} días de venta</option>)}
+          {[...new Set([7, 14, 21, 30, Number(dias)])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>Para {n} días de venta</option>)}
         </select>
       </section>
       {(error || consulta.error) && <Aviso tipo="error">{error || mensajeError(consulta.error)}</Aviso>}

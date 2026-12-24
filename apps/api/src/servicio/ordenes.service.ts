@@ -11,11 +11,10 @@ import { parcial } from '../comun/parcial';
 import { contabilizar } from '../contabilidad/automaticos';
 import { registrarMovimientos } from '../stock/movimientos';
 import { productosConSeries } from '../stock/series';
+import { parametros } from '../parametros/parametros';
 
 const ABIERTOS = ['recibida', 'por_aprobar', 'en_reparacion', 'lista'] as const;
 const ESTADOS = [...ABIERTOS, 'entregada', 'anulada'] as const;
-/** Días que se respetan los precios de una orden enviada a la caja. */
-const VIGENCIA_COBRO = 30;
 
 const texto = (max: number) => z.string().trim().max(max);
 const Fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida').refine((f) => !Number.isNaN(Date.parse(f)) && new Date(f).toISOString().startsWith(f), 'Fecha inválida');
@@ -237,7 +236,7 @@ export class ServicioTecnicoService {
       // Una enviada antes que venció queda anulada: no se puede vender dos veces la misma orden.
       if (o.cotizacion_id) await q(`UPDATE cotizaciones SET estado = 'anulada' WHERE id = $1 AND estado = 'vigente'`, [o.cotizacion_id]);
       const c = await crearCotizacion(q, s, {
-        sucursalId: o.sucursal_id, clienteId: o.cliente_id, tipoDocumento: d.tipoDocumento, validaDias: VIGENCIA_COBRO,
+        sucursalId: o.sucursal_id, clienteId: o.cliente_id, tipoDocumento: d.tipoDocumento, validaDias: (await parametros(q)).servicioCobroDias,
         nota: `Orden de servicio N° ${o.numero}: ${o.equipo}`.slice(0, 500), lineas: preparadas,
       });
       await q(`UPDATE ordenes_servicio SET cotizacion_id = $2 WHERE id = $1`, [id, c.id]);

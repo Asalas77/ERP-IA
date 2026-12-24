@@ -15,6 +15,7 @@ import { cerrarCompletos, Fecha, LineasParciales, MAX_LINEAS_DTE } from './comun
 import { bloquearGuias, lineasPedidas, sumarAlPedido } from './despachos.service';
 import { fechaDeFactura, impedimentoDelMes } from './plazos';
 import { tasaIva } from '../impuestos/parametros';
+import { parametros } from '../parametros/parametros';
 
 const Pago = {
   /** Por defecto, la del pedido. Un pedido al contado no se factura a crédito: no se revisó su límite. */
@@ -84,7 +85,7 @@ export class FacturarService {
       if (guias.some((x) => x.fecha.slice(0, 7) !== mes)) throw new BadRequestException('Las guías son de distintos meses de entrega: factúralas por separado');
 
       const hoy = hoyEnChile();
-      const fecha = fechaDeFactura(mes, hoy, d);
+      const fecha = fechaDeFactura(mes, hoy, (await parametros(q)).guiasDiaLimite, d);
       if (fecha !== hoy) {
         const impedimento = await impedimentoDelMes(q, mes);
         if (impedimento) throw new ConflictException(impedimento);

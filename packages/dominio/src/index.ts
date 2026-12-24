@@ -5,6 +5,7 @@ export * from './numeros';
 export * from './catalogo';
 export * from './importacion';
 export * from './impuestos';
+export * from './parametros';
 export * from './planilla';
 export * from './ventas';
 export * from './balanza';

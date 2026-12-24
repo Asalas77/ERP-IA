@@ -89,7 +89,7 @@ function FormRegimen({ gestionar }: { gestionar: boolean }) {
           <label className="campo">
             <span className="etiqueta">Tasa de PPM (%)</span>
             <input value={tasa} onChange={(e) => setTasa(e.target.value)} inputMode="decimal" required disabled={!gestionar || !config.data} placeholder="0,25" />
-            <small className="campo-ayuda">Código 115 del F29. Si no la conoces, pregúntale a tu contador.</small>
+            <small className="campo-ayuda">Código 115 del F29. En Pro Pyme general está rebajada a la mitad entre agosto de 2025 y diciembre de 2027 (Ley 21.755): 0,125 %, o 0,25 % si el año anterior vendiste más de 50.000 UF. Confírmala con tu contador.</small>
           </label>
         </div>
         {aviso && <Aviso tipo="exito">{aviso}</Aviso>}

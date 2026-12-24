@@ -200,10 +200,10 @@ describe('traslados entre sucursales', () => {
   it('sugiere cuánto traer sin dejar corto al origen', async () => {
     const s = (sucursalId: string, stock: number, salidas: number, extra = {}) => ({ sucursalId, stock, salidas, enCamino: 0, comprometido: 0, ...extra });
     // Sale uno al día aquí y medio allá: faltan 14 − 2 − 3 en camino + 1 pedido = 10, y allá sobran 20 − 7 = 13.
-    expect(sugerirTraslado('UN', s('d', 2, 28, { enCamino: 3, comprometido: 1 }), [s('o', 20, 14)], 14)).toEqual([{ sucursalId: 'o', cantidad: 10 }]);
-    expect(sugerirTraslado('UN', s('d', 0, 28), [s('o', 10, 14)], 14)).toEqual([{ sucursalId: 'o', cantidad: 3 }]);
-    expect(sugerirTraslado('UN', s('d', 0, 28), [s('o', 7, 14)], 14)).toEqual([]);
-    expect(sugerirTraslado('UN', s('d', 14, 28), [s('o', 100, 0)], 14)).toEqual([]);
+    expect(sugerirTraslado('UN', s('d', 2, 28, { enCamino: 3, comprometido: 1 }), [s('o', 20, 14)], 14, 28)).toEqual([{ sucursalId: 'o', cantidad: 10 }]);
+    expect(sugerirTraslado('UN', s('d', 0, 28), [s('o', 10, 14)], 14, 28)).toEqual([{ sucursalId: 'o', cantidad: 3 }]);
+    expect(sugerirTraslado('UN', s('d', 0, 28), [s('o', 7, 14)], 14, 28)).toEqual([]);
+    expect(sugerirTraslado('UN', s('d', 14, 28), [s('o', 100, 0)], 14, 28)).toEqual([]);
 
     const p = await e.producto('Té');
     await e.ingresar(p, 50);

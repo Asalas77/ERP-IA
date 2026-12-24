@@ -1,5 +1,6 @@
 import { Q } from '../comun/db.service';
 import { BaseControl, Celda, CuentaInfo, realContraPresupuesto, TipoPresupuestable } from './calculo';
+import { parametros } from '../parametros/parametros';
 
 /**
  * Consultas del hito C8.1: la versión vigente, sus líneas, el real y los compromisos por cuenta, centro y mes. Las
@@ -157,7 +158,7 @@ export async function cuentasSobrePresupuesto(q: Q, hoy: string): Promise<number
   const cuentas = await cuentasPresupuestables(q, ids);
   const activos = [...cuentas.values()].filter((c) => c.tipo === 'activo').map((c) => c.id);
   const real = await realPorCelda(q, { anio, libro: 'tributario', activos, cuentaIds: ids });
-  return realContraPresupuesto({ presupuesto, real, compromisos: [], cuentas, mes, toleranciaPct: p.toleranciaPct, centroCostoId: null }).resumen.cuentasSobrePresupuesto;
+  return realContraPresupuesto({ presupuesto, real, compromisos: [], cuentas, mes, toleranciaPct: p.toleranciaPct, atencionPct: (await parametros(q)).presupuestoAtencion, centroCostoId: null }).resumen.cuentasSobrePresupuesto;
 }
 
 /**

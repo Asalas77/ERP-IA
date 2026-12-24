@@ -36,23 +36,23 @@ export function alertasDocumentos(d: { rechazados: number; porEmitir: number }):
   return r;
 }
 
-/** Compras por revisar cuyo plazo de 8 días para reclamar ante el SII vence en 2 días o menos. */
-export function alertaPlazoReclamo(plazoPronto: number): Alerta[] {
+/** Compras por revisar cuyo plazo de 8 días para reclamar ante el SII vence en `dias` días o menos. */
+export function alertaPlazoReclamo(plazoPronto: number, dias: number): Alerta[] {
   if (plazoPronto <= 0) return [];
   return [{
     clave: 'compras_plazo_reclamo', gravedad: 'alta',
-    texto: `${plural(plazoPronto, 'documento de proveedor vence', 'documentos de proveedores vencen')} su plazo de reclamo en 2 días o menos: revísalos`,
+    texto: `${plural(plazoPronto, 'documento de proveedor vence', 'documentos de proveedores vencen')} su plazo de reclamo ${dias === 0 ? 'hoy' : dias === 1 ? 'hoy o mañana' : `en ${dias} días o menos`}: revísalos`,
     enlace: '/compras?estado=por_revisar',
   }];
 }
 
 /**
- * F29 del mes anterior: sin presentar pasado el día 12 del mes (alta), o presentado con monto a pagar y sin pagar (media).
+ * F29 del mes anterior: sin presentar pasado el día `diaAviso` del mes (alta), o presentado con monto a pagar y sin pagar (media).
  * `estado` null: no hay declaración calculada.
  */
-export function alertaF29(d: { periodo: string; diaDelMes: number; estado: 'borrador' | 'presentada' | 'pagada' | null; totalAPagar: number }): Alerta[] {
+export function alertaF29(d: { periodo: string; diaDelMes: number; estado: 'borrador' | 'presentada' | 'pagada' | null; totalAPagar: number; diaAviso: number }): Alerta[] {
   const enlace = `/impuestos/f29/${d.periodo}`;
-  if ((d.estado === null || d.estado === 'borrador') && d.diaDelMes > 12) {
+  if ((d.estado === null || d.estado === 'borrador') && d.diaDelMes > d.diaAviso) {
     return [{ clave: 'f29_sin_presentar', gravedad: 'alta', texto: `El F29 de ${mesTexto(d.periodo)} no está presentado`, enlace }];
   }
   if (d.estado === 'presentada' && d.totalAPagar > 0) {
@@ -61,14 +61,14 @@ export function alertaF29(d: { periodo: string; diaDelMes: number; estado: 'borr
   return [];
 }
 
-/** Facturas de clientes vencidas hace más de 30 días, con su monto y cantidad. */
-export function alertaFacturasVencidas(partidas: { saldo: number; diasVencida: number }[]): Alerta[] {
-  const vencidas = partidas.filter((p) => p.diasVencida > 30 && p.saldo > 0);
+/** Facturas de clientes vencidas hace más de `dias` días, con su monto y cantidad. */
+export function alertaFacturasVencidas(partidas: { saldo: number; diasVencida: number }[], dias: number): Alerta[] {
+  const vencidas = partidas.filter((p) => p.diasVencida > dias && p.saldo > 0);
   if (!vencidas.length) return [];
   const monto = vencidas.reduce((t, p) => t + p.saldo, 0);
   return [{
     clave: 'facturas_vencidas', gravedad: 'media',
-    texto: `${plural(vencidas.length, 'factura de cliente vencida', 'facturas de clientes vencidas')} hace más de 30 días, por ${pesos(monto)}`,
+    texto: `${plural(vencidas.length, 'factura de cliente vencida', 'facturas de clientes vencidas')} hace más de ${dias} días, por ${pesos(monto)}`,
     enlace: '/cobranza',
   }];
 }
@@ -114,11 +114,11 @@ export function alertaCajaNegativa(minimo: { fecha: string; saldo: number } | nu
   }];
 }
 
-/** Caída de las ventas del mes de más de 20 % contra el mismo período del mes anterior. */
-export function alertaCaidaVentas(mes: number, mesAnterior: number): Alerta[] {
+/** Caída de las ventas del mes de más de `maximo` % contra el mismo período del mes anterior. */
+export function alertaCaidaVentas(mes: number, mesAnterior: number, maximo: number): Alerta[] {
   if (mesAnterior <= 0) return [];
   const variacion = (mes - mesAnterior) / mesAnterior;
-  if (variacion >= -0.2) return [];
+  if (-variacion * 100 <= maximo + 1e-9) return [];
   return [{
     clave: 'caida_ventas', gravedad: 'media',
     texto: `Las ventas del mes van ${Math.round(-variacion * 100)} % bajo el mismo período del mes anterior (${pesos(mes)} contra ${pesos(mesAnterior)})`,
@@ -136,13 +136,13 @@ export interface GastoProveedor {
 }
 
 /**
- * Gasto de un proveedor en el mes que supera 3 veces el promedio de sus 6 meses anteriores. Es una señal para revisar,
+ * Gasto de un proveedor en el mes que supera `veces` veces el promedio de sus 6 meses anteriores. Es una señal para revisar,
  * no un error: exige que el proveedor tenga compras en alguno de esos meses (sin historia no hay promedio con qué comparar).
  */
-export function alertasGastoInusual(gastos: GastoProveedor[]): Alerta[] {
+export function alertasGastoInusual(gastos: GastoProveedor[], veces: number): Alerta[] {
   return gastos
     .map((g) => ({ g, promedio: g.anteriores.reduce((t, x) => t + x, 0) / 6 }))
-    .filter(({ g, promedio }) => promedio > 0 && g.mes > 3 * promedio)
+    .filter(({ g, promedio }) => promedio > 0 && g.mes > veces * promedio)
     .sort((a, b) => b.g.mes / b.promedio - a.g.mes / a.promedio)
     .map(({ g, promedio }) => ({
       clave: 'gasto_inusual', gravedad: 'baja' as const,

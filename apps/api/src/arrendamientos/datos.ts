@@ -6,7 +6,7 @@ import {
 } from '../ajustes/arrendamientos';
 import { Q } from '../comun/db.service';
 import { diasEntre, fechaIso } from '../comun/fechas';
-import { DIAS_ANTIGUEDAD } from '../monedas/tipos-cambio';
+import { parametros } from '../parametros/parametros';
 
 /**
  * Datos de los arrendamientos (hito C9.3): lectura de los contratos, valores de la UF y del USD, lo ya registrado por
@@ -72,7 +72,7 @@ const MONEDA_TABLA: Record<Exclude<MonedaArriendo, 'CLP'>, 'CLF' | 'USD'> = { UF
 export interface ValoresMoneda {
   /**
    * Valor a una fecha: el de ese día o el último anterior. Estricto (el ajuste y la tabla): solo si tiene a lo más
-   * 5 días de antigüedad; si no, null.
+   * la antigüedad que fija el parámetro `tipoCambioDias`; si no, null.
    */
   al(moneda: MonedaArriendo, fecha: string, estricto?: boolean): number | null;
 }
@@ -82,6 +82,7 @@ export async function valoresMoneda(q: Q): Promise<ValoresMoneda> {
   const filas = await q<{ moneda: string; fecha: Date | string; valor: string }>(
     `SELECT moneda, fecha, valor FROM tipos_cambio WHERE moneda IN ('CLF', 'USD') ORDER BY moneda, fecha`,
   );
+  const { tipoCambioDias } = await parametros(q);
   const lista = new Map<string, { fecha: string; valor: number }[]>();
   for (const f of filas) {
     const l = lista.get(f.moneda) ?? [];
@@ -98,7 +99,7 @@ export async function valoresMoneda(q: Q): Promise<ValoresMoneda> {
         elegido = v;
       }
       if (!elegido) return null;
-      if (estricto && diasEntre(elegido.fecha, fecha) > DIAS_ANTIGUEDAD) return null;
+      if (estricto && diasEntre(elegido.fecha, fecha) > tipoCambioDias) return null;
       return elegido.valor;
     },
   };

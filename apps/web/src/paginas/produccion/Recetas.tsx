@@ -7,6 +7,7 @@ import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';
 import { cantidad, fechaHora, plural } from '../../formato';
+import { useParametros } from '../../parametros';
 import Modal from '../pos/Modal';
 import {
   MODOS_RECETA,
@@ -18,15 +19,13 @@ import {
   type RespuestaRecalcular,
 } from './tipos';
 
-/** Variación del costo actual contra el estándar desde la que se avisa (en %). */
-const ALERTA_COSTO_PCT = 5;
-
 /**
  * Recetas vigentes: qué cuesta hoy cada plato contra su costo estándar y cuánto deja. Arriba, las cifras que piden
  * atención (platos bajo el margen mínimo, costos que subieron); abajo, la lista para profundizar.
  */
 export default function Recetas() {
   const { puede, yo } = useAuth();
+  const { recetaAlertaCosto } = useParametros();
   const editable = puede('recetas.editar');
   const navegar = useNavigate();
   const [parametros, setParametros] = useSearchParams();
@@ -121,8 +120,8 @@ export default function Recetas() {
               <tbody>
                 {lista.data.map((r) => {
                   const bajo = bajoUmbral(r);
-                  const sube = r.variacionPct !== null && r.variacionPct >= ALERTA_COSTO_PCT;
-                  const baja = r.variacionPct !== null && r.variacionPct <= -ALERTA_COSTO_PCT;
+                  const sube = r.variacionPct !== null && r.variacionPct >= recetaAlertaCosto;
+                  const baja = r.variacionPct !== null && r.variacionPct <= -recetaAlertaCosto;
                   return (
                     <tr key={r.id} className={`fila-enlace${r.producto.activo ? '' : ' inactiva'}`} onClick={() => navegar(`/recetas/${r.producto.id}`)}>
                       <td>
@@ -183,13 +182,14 @@ export default function Recetas() {
 
 /** Las cifras que piden atención: cuántas recetas hay, el margen típico de los platos y cuántos están en problemas. */
 function CifrasRecetas({ recetas, umbral, filtrado }: { recetas: RecetaResumen[]; umbral: number | null; filtrado: boolean }) {
+  const { recetaAlertaCosto } = useParametros();
   const platos = recetas.filter((r) => r.modo === 'venta' && r.margenActualPct !== null);
   const elaborados = recetas.filter((r) => r.modo === 'produccion').length;
   const ventaNeta = platos.reduce((t, r) => t + (r.precioNeto ?? 0), 0);
   const margenTotal = platos.reduce((t, r) => t + (r.margenActual ?? 0), 0);
   const margenMedio = ventaNeta > 0 ? Math.round((margenTotal / ventaNeta) * 1000) / 10 : null;
   const bajos = umbral === null ? [] : platos.filter((r) => (r.margenActualPct ?? 0) < umbral);
-  const suben = recetas.filter((r) => r.variacionPct !== null && r.variacionPct >= ALERTA_COSTO_PCT);
+  const suben = recetas.filter((r) => r.variacionPct !== null && r.variacionPct >= recetaAlertaCosto);
   const ambito = filtrado ? ' (en la búsqueda)' : '';
 
   return (
@@ -214,7 +214,7 @@ function CifrasRecetas({ recetas, umbral, filtrado }: { recetas: RecetaResumen[]
         </span>
       </div>
       <div className="cifra-clave">
-        <span className="cifra-rotulo">Costo subió {ALERTA_COSTO_PCT} % o más</span>
+        <span className="cifra-rotulo">Costo subió {recetaAlertaCosto} % o más</span>
         <span className={`cifra-valor${suben.length ? ' texto-peligro' : ''}`}>{suben.length ? <><span aria-hidden="true">▲ </span>{suben.length}</> : '0'}</span>
         <span className="cifra-contexto tenue">
           {suben.length ? 'Contra su costo estándar. Revisa el precio o recalcula los costos.' : 'Los costos de hoy siguen cerca del estándar.'}

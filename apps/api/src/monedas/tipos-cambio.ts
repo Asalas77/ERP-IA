@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { Moneda, MONEDAS_EXTRANJERAS, redondearTipoCambio } from '@erpia/dominio';
 import { Q } from '../comun/db.service';
 import { diasEntre, fechaIso } from '../comun/fechas';
+import { parametros } from '../parametros/parametros';
 
 /**
  * Tipos de cambio (hito C7.1): selección del valor vigente en una fecha, lectura del texto pegado desde Excel y de la
@@ -11,9 +12,6 @@ import { diasEntre, fechaIso } from '../comun/fechas';
 
 export type MonedaExtranjera = Exclude<Moneda, 'CLP'>;
 export type FuenteTipoCambio = 'manual' | 'cmf' | 'importado';
-
-/** Días de antigüedad desde los que el valor usado lleva advertencia. */
-export const DIAS_ANTIGUEDAD = 5;
 
 export interface ValorTipoCambio {
   fecha: string;
@@ -42,26 +40,26 @@ export const mensajeFalta = (moneda: Moneda, fecha: string) => `Falta el tipo de
 
 /**
  * El valor vigente en `fecha`: el de esa fecha o el último anterior (de `valores`, en cualquier orden). Si el último
- * tiene más de 5 días se usa igual, con advertencia. Sin ninguno: null.
+ * tiene más de `diasMaximos` días se usa igual, con advertencia. Sin ninguno: null.
  */
-export function seleccionarVigente(moneda: Moneda, valores: ValorTipoCambio[], fecha: string): Vigente | null {
+export function seleccionarVigente(moneda: Moneda, valores: ValorTipoCambio[], fecha: string, diasMaximos: number): Vigente | null {
   if (moneda === 'CLP') return { moneda, fecha, valor: 1, fuente: null, advertencia: null };
   let elegido: ValorTipoCambio | null = null;
   for (const v of valores) if (v.fecha <= fecha && (!elegido || v.fecha > elegido.fecha)) elegido = v;
   if (!elegido) return null;
   const dias = diasEntre(elegido.fecha, fecha);
-  const advertencia = dias > DIAS_ANTIGUEDAD ? `El último valor ${delMoneda(moneda)} es del ${fechaTexto(elegido.fecha)} (${dias} días antes)` : null;
+  const advertencia = dias > diasMaximos ? `El último valor ${delMoneda(moneda)} es del ${fechaTexto(elegido.fecha)} (${dias} días antes)` : null;
   return { moneda, fecha: elegido.fecha, valor: elegido.valor, fuente: elegido.fuente, advertencia };
 }
 
 /** El valor vigente en `fecha` según la tabla, o null. */
 export async function vigenteEn(q: Q, moneda: Moneda, fecha: string): Promise<Vigente | null> {
-  if (moneda === 'CLP') return seleccionarVigente(moneda, [], fecha);
+  if (moneda === 'CLP') return seleccionarVigente(moneda, [], fecha, 0);
   const filas = await q<{ fecha: Date | string; valor: string; fuente: FuenteTipoCambio }>(
     `SELECT fecha, valor, fuente FROM tipos_cambio WHERE moneda = $1 AND fecha <= $2::date ORDER BY fecha DESC LIMIT 1`,
     [moneda, fecha],
   );
-  return seleccionarVigente(moneda, filas.map((f) => ({ fecha: fechaIso(f.fecha)!, valor: Number(f.valor), fuente: f.fuente })), fecha);
+  return seleccionarVigente(moneda, filas.map((f) => ({ fecha: fechaIso(f.fecha)!, valor: Number(f.valor), fuente: f.fuente })), fecha, (await parametros(q)).tipoCambioDias);
 }
 
 /** Como vigenteEn, pero sin valor responde 400 con «Falta el tipo de cambio…». */

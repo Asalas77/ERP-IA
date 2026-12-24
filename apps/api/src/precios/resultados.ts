@@ -2,6 +2,7 @@ import { diaDeLaSemana } from '@erpia/dominio';
 import { Q } from '../comun/db.service';
 import { diasEntre, hoyEnChile, sumarDias } from '../comun/fechas';
 import { prorratear } from '../contabilidad/motor';
+import { parametros } from '../parametros/parametros';
 import { porcentaje, redondear2, redondear3 } from '../produccion/calculo';
 import { Alcance, SQL_ALCANCE } from './comun';
 
@@ -28,8 +29,6 @@ export interface PromocionResultados {
   activa: boolean;
 }
 
-/** Días que se miran antes de la promoción para comparar. */
-const DIAS_ANTES = 28;
 /** Productos que se detallan (los de mayor venta); los totales son de todos. */
 const MAX_PRODUCTOS = 200;
 
@@ -147,7 +146,7 @@ export async function resultadosPromocion(q: Q, p: PromocionResultados, conCosto
 
 /**
  * Unidades vendidas de los productos del alcance, con y sin la promoción, en los días en que corre y en los mismos días de
- * la semana de los 28 anteriores. Cuenta el día completo aunque la promoción sea de unas horas: si la gente solo cambió la
+ * la semana de los días anteriores (parámetro `promocionDiasAntes`). Cuenta el día completo aunque la promoción sea de unas horas: si la gente solo cambió la
  * hora de comprar, no se vendió más.
  */
 async function comparar(q: Q, p: PromocionResultados) {
@@ -169,8 +168,8 @@ async function comparar(q: Q, p: PromocionResultados) {
   if (!p.activa && (ultima ?? '') < fin) fin = ultima ?? '';
   const durante = p.desde <= hoy && fin >= p.desde ? periodo(p.desde, fin, p.dias) : null;
   if (!durante) return { antes: null, durante, porProducto };
-  // Un negocio que partió hace 10 días no tiene 28 con los que comparar.
-  const inicio = sumarDias(p.desde, -DIAS_ANTES);
+  // Un negocio que partió hace 10 días no tiene todos los días con los que comparar.
+  const inicio = sumarDias(p.desde, -(await parametros(q)).promocionDiasAntes);
   const antes = primera && primera < p.desde ? periodo(primera > inicio ? primera : inicio, sumarDias(p.desde, -1), p.dias) : null;
 
   const filas = await q<{ producto_id: string; antes: string; durante: string }>(

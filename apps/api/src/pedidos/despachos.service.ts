@@ -16,6 +16,7 @@ import { aDocumentoBreve, LineasParciales, MAX_LINEAS_DTE, Motivo, numeroONulo, 
 import { impedimentoDelMes, plazoFactura } from './plazos';
 import { DestinoSchema, TransporteSchema } from './transporte';
 import { tasaIva } from '../impuestos/parametros';
+import { parametros } from '../parametros/parametros';
 
 /** `id` es un UUID generado por la pantalla: si el despacho se reenvía, no se duplica. */
 export const DespachoSchema = z.object({
@@ -214,6 +215,7 @@ export class DespachosService {
   /** Guías de venta sin facturar, juntas por cliente, sucursal y mes de entrega: cada grupo cabe en una factura. Primero lo que vence antes. */
   porFacturar(s: Sesion) {
     return this.db.tx(s.tenantId, async (q) => {
+      const { guiasDiaLimite } = await parametros(q);
       const hoy = hoyEnChile();
       const filas = await q<Record<string, any>>(
         `SELECT d.id, d.numero, d.fecha::text AS fecha, d.total, d.cliente_id, d.sucursal_id, d.pedido_id, c.rut, c.dv, c.razon_social, c.dias_credito, su.nombre AS sucursal,
@@ -227,7 +229,7 @@ export class DespachosService {
         const clave = `${f.fecha.slice(0, 7)}|${f.cliente_id}|${f.sucursal_id}`;
         grupos.set(clave, [...(grupos.get(clave) ?? []), f]);
       }
-      const mesesEnPlazo = [...new Set(filas.map((f) => f.fecha.slice(0, 7) as string))].filter((m) => plazoFactura(m, hoy).estado === 'mes_anterior');
+      const mesesEnPlazo = [...new Set(filas.map((f) => f.fecha.slice(0, 7) as string))].filter((m) => plazoFactura(m, hoy, guiasDiaLimite).estado === 'mes_anterior');
       const impedimentos = new Map<string, string | null>();
       for (const m of mesesEnPlazo) impedimentos.set(m, (await impedimentoDelMes(q, m))?.message ?? null);
       return {
@@ -237,7 +239,7 @@ export class DespachosService {
           const mes = g.fecha.slice(0, 7) as string;
           return {
             mes,
-            plazo: { ...plazoFactura(mes, hoy), /** Por qué no se puede usar la fecha del mes de entrega, aunque haya plazo. */ impedimento: impedimentos.get(mes) ?? null },
+            plazo: { ...plazoFactura(mes, hoy, guiasDiaLimite), /** Por qué no se puede usar la fecha del mes de entrega, aunque haya plazo. */ impedimento: impedimentos.get(mes) ?? null },
             cliente: { id: g.cliente_id as string, rut: rutCliente(g.rut, g.dv), razonSocial: g.razon_social as string, diasCredito: Number(g.dias_credito) },
             sucursal: { id: g.sucursal_id as string, nombre: g.sucursal as string },
             total: guias.reduce((t, x) => t + Number(x.total), 0),

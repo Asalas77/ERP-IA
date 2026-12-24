@@ -8,11 +8,12 @@ import { OrdenesService } from '../compras/ordenes.service';
 import { EN_TRANSITO } from '../inventario/en-transito';
 import { comprometidoDe } from '../pedidos/comprometido';
 import { agruparPorProveedor, redondear2, redondear3, sugerirCompra } from './calculo';
+import { parametros } from '../parametros/parametros';
 
 export const ComprasSugeridasSchema = z.object({
   sucursalId: z.string().uuid().optional(),
-  dias: z.coerce.number().int().min(1).max(120).default(14),
-  historico: z.coerce.number().int().min(7).max(365).default(28),
+  dias: z.coerce.number().int().min(1).max(120).optional(),
+  historico: z.coerce.number().int().min(7).max(365).optional(),
 });
 
 export const CrearOrdenesSugeridasSchema = z.object({
@@ -42,6 +43,8 @@ export class ComprasSugeridasService {
   sugerir(s: Sesion, f: z.infer<typeof ComprasSugeridasSchema>) {
     return this.db.tx(s.tenantId, async (q) => {
       const sucursal = f.sucursalId ?? null;
+      const p = await parametros(q);
+      const dias = f.dias ?? p.coberturaDias, historico = f.historico ?? p.salidasDias;
       const filas = await q<{
         id: string; sku: string; nombre: string; unidad: string; tipo: string; stock_minimo: string; costo_promedio: string; stock: string; salidas: string;
         comprometido: string; en_camino: string;
@@ -61,7 +64,7 @@ export class ComprasSugeridasService {
            FROM productos p
            LEFT JOIN (SELECT producto_id, sum(cantidad) AS cantidad FROM ${EN_TRANSITO} x WHERE $1::uuid IS NULL OR x.destino_id = $1 GROUP BY producto_id) t ON t.producto_id = p.id
           WHERE p.activo AND p.tipo IN ('simple', 'pesable') AND NOT EXISTS (SELECT 1 FROM recetas r WHERE r.producto_id = p.id AND r.vigente)`,
-        [sucursal, hoyEnChile(), f.historico],
+        [sucursal, hoyEnChile(), historico],
       );
       const enPedidos = new Map<string, number>();
       for (const c of await comprometidoDe(q)) if (!sucursal || c.sucursalId === sucursal) enPedidos.set(c.productoId, (enPedidos.get(c.productoId) ?? 0) + c.cantidad);
@@ -97,7 +100,7 @@ export class ComprasSugeridasService {
             comprometido: redondear3(Number(p.comprometido) + (enPedidos.get(p.id) ?? 0)),
             enCamino: redondear3(Number(p.en_camino)), costoUnitario,
           };
-          const r = sugerirCompra(datos, f.dias, f.historico);
+          const r = sugerirCompra(datos, dias, historico);
           return {
             producto: { id: p.id, sku: p.sku, nombre: p.nombre, unidad: p.unidad, tipo: p.tipo },
             nombre: p.nombre,
@@ -109,7 +112,7 @@ export class ComprasSugeridasService {
         })
         .filter((x) => x.sugerido > 0);
       const grupos = agruparPorProveedor(sugeridas).map((g) => ({ ...g, filas: g.filas.map(({ nombre: _n, ...fila }) => fila) }));
-      return { sucursalId: sucursal, dias: f.dias, historico: f.historico, grupos, total: grupos.reduce((t, g) => t + g.total, 0) };
+      return { sucursalId: sucursal, dias, historico, grupos, total: grupos.reduce((t, g) => t + g.total, 0) };
     });
   }
 

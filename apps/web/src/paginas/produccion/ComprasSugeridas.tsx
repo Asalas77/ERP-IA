@@ -10,9 +10,8 @@ import type { Sucursal } from '../../tipos';
 import { SelectorProveedor } from '../compras/SelectorProveedor';
 import { ESTADOS_ORDEN, type OrdenDetalle, type Proveedor } from '../compras/tipos';
 import { leerNumero, numero, pesosUnitarios, type FilaCompraSugerida, type GrupoProveedor, type RespuestaComprasSugeridas } from './tipos';
+import { useParametros } from '../../parametros';
 
-const DIAS = 14;
-const HISTORICO = 28;
 const entero = (texto: string | null, porDefecto: number, min: number, max: number) => {
   const n = Number(texto);
   return Number.isInteger(n) && n >= min && n <= max ? n : porDefecto;
@@ -30,9 +29,10 @@ export default function ComprasSugeridas() {
   const crearOrdenes = puede('compras.editar');
   const qc = useQueryClient();
   const [parametros, setParametros] = useSearchParams();
+  const { coberturaDias, salidasDias } = useParametros();
   const sucursalId = parametros.get('sucursalId') ?? '';
-  const dias = entero(parametros.get('dias'), DIAS, 1, 120);
-  const historico = entero(parametros.get('historico'), HISTORICO, 7, 365);
+  const dias = entero(parametros.get('dias'), coberturaDias, 1, 120);
+  const historico = entero(parametros.get('historico'), salidasDias, 7, 365);
   const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
   const activas = (sucursales.data ?? []).filter((s) => s.activa);
 

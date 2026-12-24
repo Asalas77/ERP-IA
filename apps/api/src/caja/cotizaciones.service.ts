@@ -5,14 +5,15 @@ import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { LineaPreparada, LineaSchema, prepararLineas, PreciosCotizados, siguiente, totalesDe, validarCliente } from './lineas';
 import { tasaIva } from '../impuestos/parametros';
+import { parametros } from '../parametros/parametros';
 
 export const CotizacionSchema = z.object({
   /** La sucursal sale de la caja donde se cotiza. */
   cajaId: z.string().uuid(),
   tipoDocumento: z.enum(['boleta', 'factura']).default('boleta'),
   clienteId: z.string().uuid().optional(),
-  /** Días de vigencia de los precios. */
-  validaDias: z.number().int().min(1).max(90).default(15),
+  /** Días de vigencia de los precios; sin él, los de la configuración de la empresa. */
+  validaDias: z.number().int().min(1).max(90).optional(),
   nota: z.string().trim().max(500).optional(),
   lineas: z.array(LineaSchema.omit({ modificadores: true, nota: true, series: true })).min(1).max(300),
 });
@@ -110,7 +111,7 @@ export class CotizacionesService {
         sucursalId: caja.sucursal_id, clienteId: d.clienteId, modo: 'unitario',
       });
       await validarCliente(q, d.tipoDocumento, d.clienteId);
-      const c = await crearCotizacion(q, s, { ...d, sucursalId: caja.sucursal_id, lineas });
+      const c = await crearCotizacion(q, s, { ...d, validaDias: d.validaDias ?? (await parametros(q)).cotizacionDias, sucursalId: caja.sucursal_id, lineas });
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'cotizacion', entidadId: c.id, accion: 'crear', cambios: { numero: c.numero, total: c.total }, ip: s.ip,
       });

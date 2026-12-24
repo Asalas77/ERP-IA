@@ -1,6 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { hoyEnChile } from '../src/comun/fechas';
 import { Contexto, crearContexto, invitar, registrarEmpresa } from './harness';
+import { tasaEn } from '@erpia/dominio';
+import { TRIBUTARIOS } from './tributarios';
+
+/** Impuesto diferido de las diferencias del ejemplo ($10.000 y $400.000), con la tasa de renta de hoy. */
+const DIFERIDO = 4_100 * tasaEn(TRIBUTARIOS.rentaProPyme, hoyEnChile());
 
 describe('transición a IFRS (hito C5.2)', () => {
   let ctx: Contexto;
@@ -49,16 +54,16 @@ describe('transición a IFRS (hito C5.2)', () => {
     expect(efecto('vacaciones')).toBe(-400_000);
     expect(efecto('deterioro_deudores')).toBe(0);
     // Activo diferido por la estimación de VNR y la provisión de vacaciones (solo IFRS).
-    expect(efecto('impuestos_diferidos')).toBe(Math.round(10_000 * 0.25) + Math.round(400_000 * 0.25));
+    expect(efecto('impuestos_diferidos')).toBe(DIFERIDO);
 
     const c = r.propuesta.conciliacion;
     expect(c.cuadra).toBe(true);
-    expect(c.patrimonioTributario + c.diferenciasPrevias + -10_000 + -400_000 + 102_500).toBe(c.patrimonioIfrs);
+    expect(c.patrimonioTributario + c.diferenciasPrevias + -10_000 + -400_000 + DIFERIDO).toBe(c.patrimonioIfrs);
     expect(c.filas.at(-1)).toMatchObject({ monto: c.patrimonioIfrs });
     const lineas = r.propuesta.lineas;
     expect(lineas.reduce((s: number, l: any) => s + l.debe - l.haber, 0)).toBe(0);
     const acumulados = lineas.filter((l: any) => l.cuenta.codigo.startsWith('3.')).reduce((s: number, l: any) => s + l.haber - l.debe, 0);
-    expect(acumulados).toBe(-10_000 - 400_000 + 102_500);
+    expect(acumulados).toBe(-10_000 - 400_000 + DIFERIDO);
   });
 
   it('aplicar registra un asiento solo en el libro IFRS; aplicar dos veces o modificarla responde 409', async () => {

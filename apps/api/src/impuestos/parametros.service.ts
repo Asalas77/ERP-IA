@@ -8,7 +8,7 @@ import { parametrosTributarios } from './parametros';
 
 const Fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Fecha inválida').refine((v) => !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v), 'Fecha inválida');
 const Tasa = z.number().min(0, 'La tasa va de 0 a 100 %').max(100, 'La tasa va de 0 a 100 %').refine((n) => Math.abs(n * 1000 - Math.round(n * 1000)) < 1e-6, 'La tasa admite hasta 3 decimales');
-const Impuesto = z.string().regex(/^(iva|retencion_honorarios|derechos_aduana|\d{1,6})$/, 'Impuesto desconocido');
+const Impuesto = z.string().regex(/^(iva|retencion_honorarios|derechos_aduana|renta_pro_pyme_general|renta_semi_integrado|restitucion_credito|\d{1,6})$/, 'Impuesto desconocido');
 
 export const CodigoImpuestoSchema = z.coerce.number().int().min(1).max(999_999);
 export const TasaSchema = z.object({ impuesto: Impuesto, desde: Fecha, tasa: Tasa });

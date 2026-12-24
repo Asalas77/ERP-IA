@@ -18,7 +18,7 @@ describe('ajustes IFRS (funciones puras, hito C5.2)', () => {
     });
 
     it('sin 6 meses de historia usa las tasas por defecto, con advertencia', () => {
-      const { tasas, advertencias } = tasasAUsar({ historiaMeses: 3, historicas: { ...sinHistoricas, al_dia: 1 }, manuales: {} });
+      const { tasas, advertencias } = tasasAUsar({ historiaMeses: 3, mesesMinimos: 6, historicas: { ...sinHistoricas, al_dia: 1 }, manuales: {} });
       expect(tasas.map((t) => t.tasaPct)).toEqual([0.5, 2, 5, 15, 40, 100]);
       expect(tasas.every((t) => t.origen === 'defecto' && t.tasaHistoricaPct === null)).toBe(true);
       expect(advertencias).toEqual(['Tasas por defecto: valídalas con tu contador']);
@@ -36,7 +36,7 @@ describe('ajustes IFRS (funciones puras, hito C5.2)', () => {
         castigos: [{ monto: 20_000, diasAtraso: 100 }, { monto: 10_000, diasAtraso: 75 }],
       });
       expect(historicas).toEqual({ al_dia: 3, '1_30': null, '31_60': null, '61_90': 15, mas_90: 20, mas_180: null });
-      const { tasas, advertencias } = tasasAUsar({ historiaMeses: 12, historicas, manuales: { al_dia: 1.5 } });
+      const { tasas, advertencias } = tasasAUsar({ historiaMeses: 12, mesesMinimos: 6, historicas, manuales: { al_dia: 1.5 } });
       expect(tasas.map((t) => [t.tramo, t.tasaPct, t.origen])).toEqual([
         ['al_dia', 1.5, 'manual'], ['1_30', 2, 'defecto'], ['31_60', 5, 'defecto'], ['61_90', 15, 'historica'], ['mas_90', 20, 'historica'], ['mas_180', 100, 'defecto'],
       ]);

@@ -142,21 +142,20 @@ export function controlarOrden(base: BaseControl, montos: Celda[]): ResultadoCon
 /* ------------------------------------------------------------------ semáforo */
 
 /**
- * Semáforo de la ejecución acumulada. Gasto, costo y activo: hasta 90 % bien, más de 90 % y hasta 100 % atención, más de
- * 100 % mal (sin presupuesto y con real, mal). Ingreso, al revés: 100 % o más bien, desde 90 % atención, bajo 90 % mal
+ * Semáforo de la ejecución acumulada. Gasto, costo y activo: hasta `atencionPct` % bien, más de eso y hasta 100 % atención, más de
+ * 100 % mal (sin presupuesto y con real, mal). Ingreso, al revés: 100 % o más bien, desde `atencionPct` % atención, bajo eso mal
  * (sin presupuesto, bien).
  */
-export const UMBRAL_ATENCION = 0.9;
-
-export function semaforo(tipo: TipoPresupuestable, presupuesto: number, real: number): Semaforo {
+export function semaforo(tipo: TipoPresupuestable, presupuesto: number, real: number, atencionPct: number): Semaforo {
+  const umbral = atencionPct / 100;
   if (tipo === 'ingreso') {
     if (presupuesto <= 0) return 'bien';
     const r = real / presupuesto;
-    return r >= 1 ? 'bien' : r >= UMBRAL_ATENCION ? 'atencion' : 'mal';
+    return r >= 1 ? 'bien' : r >= umbral ? 'atencion' : 'mal';
   }
   if (presupuesto <= 0) return real > 0 ? 'mal' : 'bien';
   const r = real / presupuesto;
-  return r <= UMBRAL_ATENCION ? 'bien' : r <= 1 ? 'atencion' : 'mal';
+  return r <= umbral ? 'bien' : r <= 1 ? 'atencion' : 'mal';
 }
 
 /** El semáforo en palabras: la web no depende solo del color. */
@@ -210,13 +209,13 @@ const totalVacio = (): TotalControl => ({ presupuestoMes: 0, realMes: 0, presupu
 /** Arma una fila del real contra presupuesto desde sus 12 meses de presupuesto, real y compromisos. */
 export function filaControl(d: {
   cuentaId: string; tipo: TipoPresupuestable; centroCostoId: string | null; enPresupuesto: boolean;
-  presupuesto: number[]; real: number[]; compromisos: number; mes: number; toleranciaPct: number;
+  presupuesto: number[]; real: number[]; compromisos: number; mes: number; toleranciaPct: number; atencionPct: number;
 }): FilaControlCalculada {
   const acum = (xs: number[]) => suma(xs.slice(0, d.mes));
   const presupuestoAcumulado = acum(d.presupuesto), realAcumulado = acum(d.real);
   const presupuestoAnual = suma(d.presupuesto), realAnual = suma(d.real);
   const presupuestoMes = d.presupuesto[d.mes - 1], realMes = d.real[d.mes - 1];
-  const s = semaforo(d.tipo, presupuestoAcumulado, realAcumulado);
+  const s = semaforo(d.tipo, presupuestoAcumulado, realAcumulado, d.atencionPct);
   return {
     cuentaId: d.cuentaId, tipo: d.tipo, centroCostoId: d.centroCostoId, enPresupuesto: d.enPresupuesto,
     presupuestoMes, realMes, presupuestoAcumulado, realAcumulado, presupuestoAnual, realAnual, compromisos: d.compromisos,
@@ -251,6 +250,7 @@ export function realContraPresupuesto(d: {
   cuentas: Map<string, CuentaInfo>;
   mes: number;
   toleranciaPct: number;
+  atencionPct: number;
   centroCostoId: string | null;
 }): ResultadoReal {
   const filasPresupuesto = aFilas(d.presupuesto).filter((f) => d.cuentas.has(f.cuentaId) && (d.centroCostoId === null || f.centroCostoId === d.centroCostoId));
@@ -265,7 +265,7 @@ export function realContraPresupuesto(d: {
     return filaControl({
       cuentaId: f.cuentaId, tipo: d.cuentas.get(f.cuentaId)!.tipo, centroCostoId: f.centroCostoId, enPresupuesto: true,
       presupuesto: f.meses, real: realPor(f.cuentaId, ambito, d.real), compromisos: suma(realPor(f.cuentaId, ambito, d.compromisos)),
-      mes: d.mes, toleranciaPct: d.toleranciaPct,
+      mes: d.mes, toleranciaPct: d.toleranciaPct, atencionPct: d.atencionPct,
     });
   });
   const presupuestadas = new Set(aFilas(d.presupuesto).map((f) => f.cuentaId));
@@ -275,7 +275,7 @@ export function realContraPresupuesto(d: {
     if (real.every((x) => x === 0)) continue;
     filas.push(filaControl({
       cuentaId, tipo: d.cuentas.get(cuentaId)!.tipo, centroCostoId: d.centroCostoId, enPresupuesto: false, presupuesto: cerosMeses(), real,
-      compromisos: suma(realPor(cuentaId, null, d.compromisos)), mes: d.mes, toleranciaPct: d.toleranciaPct,
+      compromisos: suma(realPor(cuentaId, null, d.compromisos)), mes: d.mes, toleranciaPct: d.toleranciaPct, atencionPct: d.atencionPct,
     }));
   }
   filas.sort((a, b) => {
@@ -322,13 +322,13 @@ export function realContraPresupuesto(d: {
 }
 
 /** Suma filas del real contra presupuesto (para agrupar por línea de los estados). */
-export function sumarFilas(filas: FilaControlCalculada[], tipo: TipoPresupuestable, toleranciaPct: number): Omit<FilaControlCalculada, 'cuentaId' | 'centroCostoId'> {
+export function sumarFilas(filas: FilaControlCalculada[], tipo: TipoPresupuestable, toleranciaPct: number, atencionPct: number): Omit<FilaControlCalculada, 'cuentaId' | 'centroCostoId'> {
   const s = (k: keyof FilaControlCalculada) => suma(filas.map((f) => f[k] as number));
   const presupuestoAcumulado = s('presupuestoAcumulado'), realAcumulado = s('realAcumulado');
   const presupuestoMes = s('presupuestoMes'), realMes = s('realMes');
   const presupuestoAnual = s('presupuestoAnual'), realAnual = s('realAnual'), compromisos = s('compromisos');
   const enPresupuesto = filas.some((f) => f.enPresupuesto);
-  const sem = semaforo(tipo, presupuestoAcumulado, realAcumulado);
+  const sem = semaforo(tipo, presupuestoAcumulado, realAcumulado, atencionPct);
   return {
     tipo, enPresupuesto, presupuestoMes, realMes, presupuestoAcumulado, realAcumulado, presupuestoAnual, realAnual, compromisos,
     disponibleAnual: disponible({ presupuesto: presupuestoAnual, toleranciaPct, real: realAnual, compromisos }),

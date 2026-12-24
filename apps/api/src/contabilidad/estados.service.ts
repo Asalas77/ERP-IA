@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
+import { tasaRenta } from '../impuestos/parametros';
 import { DbService, enOrden, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { fechaIso, hoyEnChile } from '../comun/fechas';
@@ -43,8 +44,6 @@ export const EstadosSchema = z.object({
 /** Filtro de los estados; `comparar` es opcional para quienes los usan desde el código (por defecto, el año anterior). */
 export type FiltroEstados = Omit<z.infer<typeof EstadosSchema>, 'comparar'> & { comparar?: 'anterior' | 'presupuesto' };
 
-/** Tasa de impuesto a la renta por defecto según el régimen tributario (porcentaje). */
-export const TASA_POR_REGIMEN: Record<string, number> = { pro_pyme_general: 25, pro_pyme_transparente: 0, semi_integrado: 27 };
 const NO_IMPLEMENTADO = 'Aún no implementado: los estados usan el método indirecto';
 
 /** Los estados no cuentan el cierre anual: calculan los saldos desde el origen del libro. */
@@ -78,11 +77,11 @@ const advertenciasPolitica = (p: Politica) => [
   ...(p.monedaFuncional !== 'CLP' ? ['Aún no implementado: los estados se presentan en pesos chilenos (CLP)'] : []),
 ];
 
-async function politicaPorDefecto(q: Q, tenantId: string): Promise<Politica> {
+async function politicaPorDefecto(q: Q, tenantId: string, fecha: string): Promise<Politica> {
   const [t] = await q<{ regimen_tributario: string }>(`SELECT regimen_tributario FROM tenants WHERE id = $1`, [tenantId]);
   return {
     id: null, vigenteDesde: null, norma: 'niif_pymes', monedaFuncional: 'CLP', presentacionGastos: 'funcion', metodoFlujo: 'indirecto', modeloPpe: 'costo',
-    formulaInventario: 'promedio_ponderado', tasaImpuestoRenta: TASA_POR_REGIMEN[t?.regimen_tributario] ?? 25, creadoPor: null, creadoEn: null, porDefecto: true,
+    formulaInventario: 'promedio_ponderado', tasaImpuestoRenta: await tasaRenta(q, t.regimen_tributario, fecha), creadoPor: null, creadoEn: null, porDefecto: true,
   };
 }
 
@@ -93,7 +92,7 @@ export async function politicaVigente(q: Q, tenantId: string, fecha: string): Pr
       WHERE p.vigente_desde <= $1 ORDER BY p.vigente_desde DESC, p.creado_en DESC, p.id DESC LIMIT 1`,
     [fecha],
   );
-  return f ? aPolitica(f) : politicaPorDefecto(q, tenantId);
+  return f ? aPolitica(f) : politicaPorDefecto(q, tenantId, fecha);
 }
 
 interface CuentaPlan extends CuentaMapeable {
@@ -193,8 +192,8 @@ export class EstadosService {
 
   /* ------------------------------------------------------------------ políticas */
 
-  private politicaPorDefecto(q: Q, tenantId: string): Promise<Politica> {
-    return politicaPorDefecto(q, tenantId);
+  private politicaPorDefecto(q: Q, tenantId: string, fecha: string): Promise<Politica> {
+    return politicaPorDefecto(q, tenantId, fecha);
   }
 
   /** La política vigente en una fecha: la de mayor vigente_desde que no la supere (o la por defecto). */
@@ -217,7 +216,7 @@ export class EstadosService {
 
   guardarPolitica(s: Sesion, d: z.infer<typeof PoliticaSchema>) {
     return this.tx(s, async (q) => {
-      const tasa = d.tasaImpuestoRenta ?? (await this.politicaPorDefecto(q, s.tenantId)).tasaImpuestoRenta;
+      const tasa = d.tasaImpuestoRenta ?? (await this.politicaPorDefecto(q, s.tenantId, d.vigenteDesde)).tasaImpuestoRenta;
       const [p] = await q<{ id: string }>(
         `INSERT INTO politicas_contables (tenant_id, vigente_desde, norma, moneda_funcional, presentacion_gastos, metodo_flujo, modelo_ppe, formula_inventario,
                                           tasa_impuesto_renta, creado_por)

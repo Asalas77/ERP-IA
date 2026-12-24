@@ -13,6 +13,7 @@ import {
 } from './calculo';
 import { centroDeSucursal, cuentaInventarioDe } from './control-ordenes';
 import { baseControl, compromisosPorCelda, cuentasPresupuestables, lineasPresupuesto, presupuestoVigente, realPorCelda } from './datos';
+import { parametros } from '../parametros/parametros';
 
 const Anio = z.coerce.number().int().min(2000).max(2100);
 const Libro = z.enum(['ifrs', 'tributario']);
@@ -411,12 +412,13 @@ export class PresupuestosService {
       const activos = [...new Set(presupuesto.map((c) => c.cuentaId))].filter((id) => cuentas.get(id)?.tipo === 'activo');
       const real = await realPorCelda(q, { anio, libro: f.libro, activos, centroCostoId: f.centroCostoId ?? null });
       const compromisos = await compromisosPorCelda(q, { anio, centroCostoId: f.centroCostoId ?? null });
-      const r = realContraPresupuesto({ presupuesto, real, compromisos, cuentas, mes, toleranciaPct: p.toleranciaPct, centroCostoId: f.centroCostoId ?? null });
+      const { presupuestoAtencion: atencionPct } = await parametros(q);
+      const r = realContraPresupuesto({ presupuesto, real, compromisos, cuentas, mes, toleranciaPct: p.toleranciaPct, atencionPct, centroCostoId: f.centroCostoId ?? null });
       const centros = new Map((await q<{ id: string; codigo: string; nombre: string }>(`SELECT id, codigo, nombre FROM centros_costo`)).map((c) => [c.id, c]));
       const filas =
         f.agrupar === 'cuenta'
           ? r.filas.map((x) => this.filaPorCuenta(x, cuentas, centros))
-          : await this.filasPorLinea(q, s.tenantId, hasta, r.filas, cuentas, p.toleranciaPct, centroCosto);
+          : await this.filasPorLinea(q, s.tenantId, hasta, r.filas, cuentas, p.toleranciaPct, atencionPct, centroCosto);
       return {
         presupuesto: { id: p.id, anio: p.anio, version: p.version, nombre: p.nombre, control: p.control, toleranciaPct: p.toleranciaPct },
         ...comun, filas, totales: r.totales, resumen: r.resumen,
@@ -438,7 +440,7 @@ export class PresupuestosService {
 
   /** Agrupa las filas por línea de los estados: resultados según la presentación de la política; activos, situación. */
   private async filasPorLinea(
-    q: Q, tenantId: string, hasta: string, filas: FilaControlCalculada[], cuentas: Map<string, CuentaInfo>, toleranciaPct: number,
+    q: Q, tenantId: string, hasta: string, filas: FilaControlCalculada[], cuentas: Map<string, CuentaInfo>, toleranciaPct: number, atencionPct: number,
     centroCosto: { id: string; codigo: string; nombre: string } | null,
   ) {
     const politica = await politicaVigente(q, tenantId, `${hasta}-01`);
@@ -465,7 +467,7 @@ export class PresupuestosService {
         const tipo = cuentas.get(xs[0].cuentaId)!.tipo;
         return {
           clave: codigo, cuenta: null, linea: { codigo, nombre: l?.nombre ?? 'Sin línea en los estados' }, centroCosto, orden: l ? (l.estado === 'situacion' ? 1000 : 0) + l.orden : 9999,
-          ...sumarFilas(xs, tipo, toleranciaPct),
+          ...sumarFilas(xs, tipo, toleranciaPct, atencionPct),
         };
       })
       .sort((a, b) => a.orden - b.orden)

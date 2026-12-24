@@ -3,7 +3,8 @@ import { SIN_CIERRES } from '../contabilidad/estados.service';
 import type { ClaveDeterminacion } from '../contabilidad/plan';
 import { montoDe } from '../impuestos/f29';
 import type { LineaF29 } from '../impuestos/f29';
-import { tasaIva } from '../impuestos/parametros';
+import { tasaEn } from '@erpia/dominio';
+import { parametrosTributarios } from '../impuestos/parametros';
 import type { AjusteRenta, Determinacion, EntradaRenta, Regimen, SaldosRegistros, Socio, TablaIpc } from './calculo';
 
 /** Aplica `fn` a cada elemento uno tras otro (las consultas de una transacción comparten cliente). */
@@ -236,13 +237,15 @@ export async function leerDatos(
   const manual = fila?.saldos_iniciales_registros ?? {};
   const iniciales: SaldosRegistros = regAnterior ?? { rai: Number(manual.rai ?? 0), rex: Number(manual.rex ?? 0), sac: Number(manual.sac ?? 0), ddan: Number(manual.ddan ?? 0) };
 
+  const tributarios = await parametrosTributarios(q);
   const provisionContabilizada = fila?.estado === 'contabilizada' && !!fila.asiento_provision_id;
   const entrada: EntradaRenta = {
     anio, regimen, tasa: o.tasa,
     ipc: await tablaIpc(q, `${anio - 1}-11`, `${anio}-12`),
     resultadoTributario,
     tratamientos,
-    tasaIva: await tasaIva(q, `${anio}-12-31`),
+    tasaIva: tasaEn(tributarios.iva, fin),
+    restitucionCredito: tasaEn(tributarios.restitucionCredito, fin),
     percibido: { clientes: par(clientes), proveedores: par(proveedores), inventario: par(inventario) },
     cm: { cptInicial, capital: capitalMeses, retiros: retirosMeses, activos: activosCm },
     perdidaInicial,
