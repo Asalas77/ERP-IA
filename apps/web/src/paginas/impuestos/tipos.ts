@@ -141,6 +141,13 @@ export interface DeclaracionF29 {
   montoPagado: number | null;
   asientoId: string | null;
   rectificaId: string | null;
+  /** Devolución de IVA anticipado que pide el F29 presentado y lo que ya depositó el SII. */
+  devolucionAnticipo: {
+    solicitada: number;
+    recibida: number;
+    pendiente: number;
+    reembolsos: { id: string; fecha: string; monto: number; reajuste: number; cuenta: string; asientoId: string | null }[];
+  } | null;
 }
 
 /** Las advertencias se guardan en jsonb: se aceptan textos u objetos con mensaje. */

@@ -229,6 +229,8 @@ export const ORIGENES: Record<string, string> = {
   compra: 'Compra',
   recepcion: 'Recepción de mercadería',
   pago_proveedor: 'Pago a proveedor',
+  pago_f29: 'Pago del F29',
+  reembolso_anticipo: 'Reembolso de IVA anticipado',
   alta_activo: 'Alta de activo fijo',
   baja_activo: 'Baja de activo fijo',
   depreciacion: 'Depreciación',

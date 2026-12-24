@@ -8,7 +8,7 @@ import {
   deCastigo, deCesion, deCesionPagada, deCobro, deConciliacion, deCreditoBancario, deCuotaCredito, deDepositoCheque, deInversion, deNotaDebito,
   deProtestoCheque, deRendicion, deRescateInversion, deTraspaso,
 } from './automaticos-tesoreria';
-import { dePagoF29 } from './automaticos-impuestos';
+import { dePagoF29, deReembolsoAnticipo } from './automaticos-impuestos';
 import { deAltaActivo, deBajaActivo, deDepreciacion } from './automaticos-activos';
 import { deAjusteIfrs, deIngresoDiferido } from './automaticos-ajustes';
 import { deDiferenciaCambio } from '../monedas/automaticos-moneda';
@@ -25,7 +25,7 @@ export const ORIGENES = [
   'nota_debito', 'cobro', 'deposito_cheque', 'protesto_cheque', 'traspaso', 'rendicion', 'credito_bancario', 'cuota_credito',
   'inversion', 'rescate_inversion', 'castigo', 'cesion', 'cesion_pagada', 'conciliacion',
   // Hito C4: impuestos mensuales.
-  'pago_f29',
+  'pago_f29', 'reembolso_anticipo',
   // Hito C5.1: activo fijo (depreciacion: id = AAAA-MM).
   'alta_activo', 'baja_activo', 'depreciacion',
   // Hito C5.2: ajustes IFRS (ajuste_ifrs: id = «tipo:AAAA-MM») e ingresos diferidos.
@@ -626,6 +626,7 @@ const CONSTRUCTORES: Record<Origen, (ctx: Contexto, id: string) => Promise<Borra
   cesion_pagada: deCesionPagada,
   conciliacion: deConciliacion,
   pago_f29: dePagoF29,
+  reembolso_anticipo: deReembolsoAnticipo,
   alta_activo: deAltaActivo,
   baja_activo: deBajaActivo,
   depreciacion: deDepreciacion,
@@ -706,6 +707,8 @@ export const HECHOS_SQL = `
    WHERE co.estado = 'confirmada' AND (co.regla IN ('transbank', 'deposito') OR co.cuenta_id IS NOT NULL)
   UNION ALL
   SELECT 'pago_f29', d.id::text, d.pagada_en FROM declaraciones d WHERE d.formulario = 'F29' AND d.pagada_en IS NOT NULL AND d.monto_pagado IS NOT NULL
+  UNION ALL
+  SELECT 'reembolso_anticipo', ra.id::text, ra.fecha FROM reembolsos_anticipo ra WHERE ra.estado = 'vigente'
   UNION ALL
   SELECT 'alta_activo', af.id::text, af.fecha_alta FROM activos af WHERE af.compra_id IS NULL
   UNION ALL

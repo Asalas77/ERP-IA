@@ -1,10 +1,10 @@
 import { Consulta, Cuerpo } from '../comun/documentacion';
 import { ApiTags } from '@nestjs/swagger';
-import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, StreamableFile } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query, StreamableFile } from '@nestjs/common';
 import { z } from 'zod';
 import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
 import {
-  AnticipoF29Schema, ConfiguracionSchema, GenerarLibroSchema, ImpuestosService, LibroConsultaSchema, PagarSchema, Periodo, PresentarSchema, RemanenteSchema, TipoLibroSchema,
+  AnticipoF29Schema, AnularReembolsoSchema, ConfiguracionSchema, GenerarLibroSchema, ImpuestosService, LibroConsultaSchema, PagarSchema, Periodo, PresentarSchema, ReembolsoAnticipoSchema, RemanenteSchema, TipoLibroSchema,
   UtmSchema,
 } from './impuestos.service';
 import { CodigoImpuestoSchema, ImpuestoAdicionalSchema, ParametrosTributariosService, QuitarTasaSchema, TasaSchema } from './parametros.service';
@@ -98,6 +98,22 @@ export class ImpuestosController {
   @Cuerpo(PagarSchema)
   pagar(@SesionActual() s: Sesion, @Param('periodo') periodo: string, @Body() cuerpo: unknown) {
     return this.impuestos.pagar(s, Periodo.parse(periodo), PagarSchema.parse(cuerpo));
+  }
+
+  /** Registra lo que el SII depositó de la devolución de IVA anticipado pedida en ese F29. */
+  @Requiere('impuestos.gestionar')
+  @Post('f29/:periodo/reembolsos')
+  @Cuerpo(ReembolsoAnticipoSchema)
+  reembolso(@SesionActual() s: Sesion, @Param('periodo') periodo: string, @Body() cuerpo: unknown) {
+    return this.impuestos.reembolso(s, Periodo.parse(periodo), ReembolsoAnticipoSchema.parse(cuerpo));
+  }
+
+  @Requiere('impuestos.gestionar')
+  @HttpCode(200)
+  @Post('reembolsos-anticipo/:id/anular')
+  @Cuerpo(AnularReembolsoSchema)
+  anularReembolso(@SesionActual() s: Sesion, @Param('id', ParseUUIDPipe) id: string, @Body() cuerpo: unknown) {
+    return this.impuestos.anularReembolso(s, id, AnularReembolsoSchema.parse(cuerpo));
   }
 
   @Requiere('impuestos.gestionar')

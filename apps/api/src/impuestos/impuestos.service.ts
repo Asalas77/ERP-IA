@@ -4,9 +4,10 @@ import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { hoyEnChile, instanteEnChile } from '../comun/fechas';
-import { contabilizar } from '../contabilidad/automaticos';
+import { anularContabilizacion, contabilizar } from '../contabilidad/automaticos';
 import { ApiSiiCliente, ErrorApiSii } from '../facturacion/api-sii.cliente';
 import { FacturacionService } from '../facturacion/facturacion.service';
+import { cuentaTesoreria, descartarPropuestas } from '../tesoreria/cuentas';
 import { TrabajosService } from '../trabajos/trabajos.service';
 import { TrabajosWorker } from '../trabajos/trabajos.worker';
 import { comprasDelPeriodo, entradaF29, manualDe, ManualF29, PERIODO, ventasDelPeriodo } from './datos';
@@ -29,6 +30,17 @@ export const RemanenteSchema = z.object({ monto: z.number().int().min(0).max(1e1
 const Monto = z.number().int().min(0).max(1e13).nullable();
 /** IVA anticipado que no sale de los documentos: el remanente que se traía y la devolución que se pidió al SII. */
 export const AnticipoF29Schema = z.object({ remanente: Monto, devolucion: Monto });
+export const ReembolsoAnticipoSchema = z.object({
+  /** Lo genera quien llama: el mismo id reenviado no registra otro reembolso. */
+  id: z.string().uuid(),
+  fecha: Fecha,
+  /** Lo que entró al banco. */
+  monto: z.number().int().positive().max(1e13),
+  /** Parte que es reajuste; por defecto, lo que pase de lo que faltaba por recibir. */
+  reajuste: z.number().int().min(0).max(1e13).optional(),
+  cuentaTesoreriaId: z.string().uuid(),
+});
+export const AnularReembolsoSchema = z.object({ motivo: z.string().trim().min(3).max(300) });
 export const ConfiguracionSchema = z.object({
   regimenTributario: z.enum(['pro_pyme_general', 'pro_pyme_transparente', 'semi_integrado']),
   tasaPpm: z.number().min(0).max(100).refine((n) => Math.round(n * 1000) === n * 1000, 'La tasa admite hasta 3 decimales'),
@@ -40,6 +52,7 @@ const DOCUMENTOS_GUARDADOS = 50;
 /** Hora de Chile a la que corre la propuesta del día 1. */
 const HORA_F29 = 6;
 
+const pesos = (n: number) => `$${n.toLocaleString('es-CL')}`;
 const mesTexto = (periodo: string) => `${periodo.slice(5, 7)}-${periodo.slice(0, 4)}`;
 const periodoActual = () => hoyEnChile().slice(0, 7);
 
@@ -239,7 +252,7 @@ export class ImpuestosService implements OnApplicationBootstrap {
     return this.db.tx(s.tenantId, async (q) => {
       const d = await this.actualEn(q, periodo);
       if (!d) throw new NotFoundException(`No hay F29 de ${mesTexto(periodo)}: calcúlalo primero`);
-      return aDeclaracion(d);
+      return { ...aDeclaracion(d), devolucionAnticipo: await this.devolucionEn(q, periodo) };
     });
   }
 
@@ -290,13 +303,17 @@ export class ImpuestosService implements OnApplicationBootstrap {
   presentar(s: Sesion, periodo: string, d: z.infer<typeof PresentarSchema>) {
     if (d.fecha > hoyEnChile()) throw new BadRequestException('La fecha de presentación no puede ser futura');
     return this.db.tx(s.tenantId, async (q) => {
-      const [b] = await q<{ id: string; rectifica_id: string | null }>(
-        `SELECT id, rectifica_id FROM declaraciones WHERE formulario = 'F29' AND periodo = $1 AND estado = 'borrador' FOR UPDATE`,
+      const [b] = await q<{ id: string; rectifica_id: string | null; lineas: LineaF29[] }>(
+        `SELECT id, rectifica_id, lineas FROM declaraciones WHERE formulario = 'F29' AND periodo = $1 AND estado = 'borrador' FOR UPDATE`,
         [periodo],
       );
       if (!b) {
         if (await this.vigenteEn(q, periodo)) throw new ConflictException(`El F29 de ${mesTexto(periodo)} ya está presentado`);
         throw new NotFoundException(`No hay F29 de ${mesTexto(periodo)}: calcúlalo primero`);
+      }
+      const reembolsado = (await this.devolucionEn(q, periodo))?.recibida ?? 0;
+      if (reembolsado > montoDe(b.lineas, 558)) {
+        throw new ConflictException(`Ya recibiste ${pesos(reembolsado)} de la devolución de IVA anticipado: el código 558 no puede ser menor. Corrígelo o anula el reembolso`);
       }
       // La declaración rectificada deja de ser la vigente cuando se presenta la nueva.
       if (b.rectifica_id) await q(`UPDATE declaraciones SET estado = 'rectificada' WHERE id = $1`, [b.rectifica_id]);
@@ -331,6 +348,73 @@ export class ImpuestosService implements OnApplicationBootstrap {
       });
       return aDeclaracion((await this.actualEn(q, periodo))!);
     });
+  }
+
+  /** El SII depositó la devolución de IVA anticipado pedida en un F29 (código 558), toda o una parte. */
+  reembolso(s: Sesion, periodo: string, d: z.infer<typeof ReembolsoAnticipoSchema>) {
+    if (d.fecha > hoyEnChile()) throw new BadRequestException('La fecha del reembolso no puede ser futura');
+    return this.db.tx(s.tenantId, async (q) => {
+      // Bloquea la declaración: dos reembolsos simultáneos no pasan juntos de lo pedido.
+      const [v] = await q<{ presentada_en: string }>(
+        `SELECT (SELECT min(presentada_en) FROM declaraciones WHERE formulario = 'F29' AND periodo = $1)::text AS presentada_en FROM declaraciones
+          WHERE formulario = 'F29' AND periodo = $1 AND estado IN ('presentada', 'pagada') FOR UPDATE`,
+        [periodo],
+      );
+      const dev = v && (await this.devolucionEn(q, periodo));
+      const [previo] = await q<{ periodo: string }>(`SELECT periodo FROM reembolsos_anticipo WHERE id = $1`, [d.id]);
+      if (previo && previo.periodo !== periodo) throw new ConflictException('Ese identificador ya es de otro reembolso');
+      if (previo) return dev!;
+      if (!dev || !dev.solicitada) throw new ConflictException(`El F29 presentado de ${mesTexto(periodo)} no pide devolución de IVA anticipado (código 558)`);
+      if (d.fecha < v.presentada_en) throw new BadRequestException('El reembolso no puede ser anterior a la presentación del F29');
+      if (!dev.pendiente) throw new ConflictException(`La devolución del F29 de ${mesTexto(periodo)} ya se recibió completa`);
+      const reajuste = d.reajuste ?? Math.max(0, d.monto - dev.pendiente);
+      if (reajuste >= d.monto) throw new BadRequestException('El reajuste debe ser menor que lo recibido');
+      if (d.monto - reajuste > dev.pendiente) throw new BadRequestException(`De la devolución faltan ${pesos(dev.pendiente)}: lo que pase de eso es reajuste`);
+      const cuenta = await cuentaTesoreria(q, d.cuentaTesoreriaId, ['banco']);
+      if (cuenta.moneda !== 'CLP') throw new BadRequestException(`La cuenta ${cuenta.nombre} no es en pesos: el SII reembolsa en pesos`);
+      await q(
+        `INSERT INTO reembolsos_anticipo (id, tenant_id, periodo, fecha, monto, reajuste, cuenta_tesoreria_id, creado_por) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        [d.id, s.tenantId, periodo, d.fecha, d.monto, reajuste, d.cuentaTesoreriaId, s.usuarioId],
+      );
+      await contabilizar(q, s.tenantId, { tipo: 'reembolso_anticipo', id: d.id }, s.usuarioId);
+      await this.auditoria.registrar(q, {
+        tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'reembolso_anticipo', entidadId: d.id, accion: 'crear',
+        cambios: { periodo, fecha: d.fecha, monto: d.monto, reajuste, cuentaTesoreriaId: d.cuentaTesoreriaId }, ip: s.ip,
+      });
+      return (await this.devolucionEn(q, periodo))!;
+    });
+  }
+
+  anularReembolso(s: Sesion, id: string, d: z.infer<typeof AnularReembolsoSchema>) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const [r] = await q<{ periodo: string; estado: string }>(`SELECT periodo, estado FROM reembolsos_anticipo WHERE id = $1 FOR UPDATE`, [id]);
+      if (!r) throw new NotFoundException('El reembolso no existe');
+      if (r.estado === 'anulado') throw new ConflictException('El reembolso ya está anulado');
+      const [conciliado] = await q(`SELECT 1 FROM conciliaciones WHERE referencia_tipo = 'reembolso_anticipo' AND referencia_id = $1 AND estado = 'confirmada'`, [id]);
+      if (conciliado) throw new ConflictException('El reembolso está conciliado con el banco: deshaz primero esa conciliación');
+      await descartarPropuestas(q, 'reembolso_anticipo', id);
+      await q(`UPDATE reembolsos_anticipo SET estado = 'anulado', motivo_anulacion = $2 WHERE id = $1`, [id, d.motivo]);
+      await anularContabilizacion(q, s.tenantId, { tipo: 'reembolso_anticipo', id }, { glosa: `Anulación del reembolso de IVA anticipado de ${mesTexto(r.periodo)}: ${d.motivo}`, usuarioId: s.usuarioId });
+      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'reembolso_anticipo', entidadId: id, accion: 'anular', cambios: { motivo: d.motivo }, ip: s.ip });
+      return this.devolucionEn(q, r.periodo);
+    });
+  }
+
+  /** La devolución de IVA anticipado pedida en el F29 presentado del período y lo que ya se recibió; null si no hay ninguna de las dos. */
+  private async devolucionEn(q: Q, periodo: string) {
+    const vigente = await this.vigenteEn(q, periodo);
+    const solicitada = vigente ? montoDe(vigente.lineas, 558) : 0;
+    const filas = await q<{ id: string; fecha: string; monto: string; reajuste: string; cuenta: string; asiento_id: string | null }>(
+      `SELECT r.id, r.fecha::text AS fecha, r.monto, r.reajuste, ct.nombre AS cuenta,
+              (SELECT a.id FROM asientos a WHERE a.origen = 'reembolso_anticipo' AND a.origen_id = r.id::text AND a.vigente AND a.tipo <> 'reversa' LIMIT 1) AS asiento_id
+         FROM reembolsos_anticipo r JOIN cuentas_tesoreria ct ON ct.id = r.cuenta_tesoreria_id
+        WHERE r.periodo = $1 AND r.estado = 'vigente' ORDER BY r.fecha, r.creado_en`,
+      [periodo],
+    );
+    if (!solicitada && !filas.length) return null;
+    const reembolsos = filas.map((r) => ({ id: r.id, fecha: r.fecha, monto: Number(r.monto), reajuste: Number(r.reajuste), cuenta: r.cuenta, asientoId: r.asiento_id }));
+    const recibida = reembolsos.reduce((t, r) => t + r.monto - r.reajuste, 0);
+    return { solicitada, recibida, pendiente: Math.max(0, solicitada - recibida), reembolsos };
   }
 
   /** Crea un borrador nuevo que rectifica la declaración presentada; esta queda rectificada al presentar la nueva. */

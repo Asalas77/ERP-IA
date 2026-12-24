@@ -39,3 +39,21 @@ export async function dePagoF29(ctx: Contexto, id: string): Promise<Borrador | n
   const mes = `${d.periodo.slice(5, 7)}-${d.periodo.slice(0, 4)}`;
   return { fecha: d.fecha, glosa: `Pago del F29${original ? ' rectificatorio' : ''} de ${mes}${d.folio ? ` (folio ${d.folio})` : ''}`, partida: p };
 }
+
+/**
+ * Reembolso de una devolución de IVA anticipado (código 558): Debe el banco por lo recibido / Haber IVA anticipado, y el
+ * reajuste a resultado por unidades de reajuste.
+ */
+export async function deReembolsoAnticipo(ctx: Contexto, id: string): Promise<Borrador | null> {
+  const [r] = await ctx.q<{ periodo: string; fecha: string; monto: string; reajuste: string; cuenta_id: string }>(
+    `SELECT r.periodo, r.fecha::text AS fecha, r.monto, r.reajuste, ct.cuenta_id FROM reembolsos_anticipo r JOIN cuentas_tesoreria ct ON ct.id = r.cuenta_tesoreria_id
+      WHERE r.id = $1 AND r.estado = 'vigente'`,
+    [id],
+  );
+  if (!r) return null;
+  const p = ctx.partida();
+  await p.debe({ cuentaId: r.cuenta_id }, Number(r.monto));
+  await p.haber('iva.anticipado', Number(r.monto) - Number(r.reajuste));
+  await p.haber('resultado_unidades_reajuste', Number(r.reajuste));
+  return { fecha: r.fecha, glosa: `Reembolso del IVA anticipado pedido en el F29 de ${r.periodo.slice(5, 7)}-${r.periodo.slice(0, 4)}`, partida: p };
+}

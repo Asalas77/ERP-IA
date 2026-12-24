@@ -15,7 +15,7 @@ export const ConfirmarSchema = z.object({ ids: z.array(z.string().uuid()).min(1)
 export const ConciliarSchema = z.union([
   z.object({
     referencia: z.object({
-      tipo: z.enum(['pago_proveedor', 'cobro', 'deposito_cheque', 'cheque_girado', 'movimiento_caja']),
+      tipo: z.enum(['pago_proveedor', 'cobro', 'deposito_cheque', 'cheque_girado', 'movimiento_caja', 'reembolso_anticipo']),
       id: z.string().trim().min(1).max(80),
     }),
   }),
@@ -156,6 +156,12 @@ async function documentosDe(q: Q, cuentaId: string, desde: string, hasta: string
       texto: `Cheque N° ${g.numero ?? 's/n'} a ${g.librador_nombre ?? 'proveedor'} (pago N° ${g.pago})`, claves: [g.numero].filter(Boolean),
     });
   }
+  const reembolsos = await q<Record<string, any>>(
+    `SELECT r.id, r.periodo, r.fecha::text AS fecha, r.monto FROM reembolsos_anticipo r
+      WHERE r.estado = 'vigente' AND r.cuenta_tesoreria_id = $1 AND r.fecha BETWEEN $2 AND $3 AND ${SIN_CONCILIACION('reembolso_anticipo', 'r.id')}`,
+    [cuentaId, desde, hasta],
+  );
+  docs.push(...reembolsos.map(aReembolso));
   if (cuenta.tipo === 'banco') {
     const retiros = await q<Record<string, any>>(
       `SELECT m.id::text AS id, (m.creado_en AT TIME ZONE 'America/Santiago')::date::text AS fecha, m.monto, m.motivo, c.nombre AS caja
@@ -170,6 +176,10 @@ async function documentosDe(q: Q, cuentaId: string, desde: string, hasta: string
   }
   return docs;
 }
+
+const aReembolso = (r: Record<string, any>): DocumentoCalce => ({
+  tipo: 'reembolso_anticipo', id: r.id, fecha: r.fecha, monto: Number(r.monto), texto: `Reembolso del IVA anticipado, F29 de ${r.periodo.slice(5, 7)}-${r.periodo.slice(0, 4)}`, claves: [],
+});
 
 async function documentoPorId(q: Q, tipo: TipoDocumentoCalce, id: string): Promise<DocumentoCalce | null> {
   if (tipo === 'movimiento_caja') {
@@ -197,6 +207,10 @@ async function documentoPorId(q: Q, tipo: TipoDocumentoCalce, id: string): Promi
       tipo, id: p.id, fecha: p.fecha, monto: -Number(p.monto),
       texto: esCheque ? `Cheque N° ${p.cheque ?? 's/n'} a ${p.razon_social} (pago N° ${p.numero})` : `Pago N° ${p.numero} a ${p.razon_social}`, claves: [],
     };
+  }
+  if (tipo === 'reembolso_anticipo') {
+    const [r] = await q<Record<string, any>>(`SELECT id, periodo, fecha::text AS fecha, monto FROM reembolsos_anticipo WHERE id = $1 AND estado = 'vigente'`, [id]);
+    return r ? aReembolso(r) : null;
   }
   if (tipo === 'cobro') {
     const [c] = await q<Record<string, any>>(

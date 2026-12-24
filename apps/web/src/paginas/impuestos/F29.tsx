@@ -56,10 +56,10 @@ export default function F29() {
   const { periodo = '' } = useParams();
   const { yo, puede } = useAuth();
   const qc = useQueryClient();
-  const { confirmar } = useConfirmar();
+  const { confirmar, preguntar } = useConfirmar();
   const gestionar = puede('impuestos.gestionar');
   const impuestos = useImpuestos();
-  const [dialogo, setDialogo] = useState<'presentar' | 'pagar' | 'remanente' | 'anticipo' | null>(null);
+  const [dialogo, setDialogo] = useState<'presentar' | 'pagar' | 'remanente' | 'anticipo' | 'reembolso' | null>(null);
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const consulta = useQuery({
@@ -85,6 +85,18 @@ export default function F29() {
       setError(mensajeError(e));
     } finally {
       setOcupado(false);
+    }
+  };
+
+  const anularReembolso = async (id: string) => {
+    const motivo = await preguntar({ titulo: '¿Anular este reembolso?', etiqueta: 'Motivo', valor: '', accion: 'Anular', peligro: true, detalle: 'Se reversa su asiento y vuelve a quedar por recibir.' });
+    if (!motivo) return;
+    setError('');
+    try {
+      await api.post(`/impuestos/reembolsos-anticipo/${id}/anular`, { motivo });
+      await refrescar();
+    } catch (e) {
+      setError(mensajeError(e));
     }
   };
 
@@ -165,6 +177,40 @@ export default function F29() {
             </section>
           )}
 
+          {d.devolucionAnticipo && (
+            <section className="tarjeta no-imprimir">
+              <div className="tarjeta-encabezado">
+                <h2>Devolución de IVA anticipado</h2>
+                {gestionar && d.devolucionAnticipo.pendiente > 0 && <button className="boton secundario" onClick={() => setDialogo('reembolso')}>Registrar reembolso</button>}
+              </div>
+              <p className="tenue">
+                Pediste {formatearPesos(d.devolucionAnticipo.solicitada)} (código 558).{' '}
+                {d.devolucionAnticipo.pendiente > 0 ? `Faltan ${formatearPesos(d.devolucionAnticipo.pendiente)} por recibir del SII.` : 'El SII ya la reembolsó completa.'}
+              </p>
+              {d.devolucionAnticipo.reembolsos.length > 0 && (
+                <div className="tabla-ancha">
+                  <table className="tabla compacta">
+                    <thead><tr><th>Fecha</th><th>Cuenta</th><th className="numero">Recibido</th><th className="numero">Reajuste</th><th /></tr></thead>
+                    <tbody>
+                      {d.devolucionAnticipo.reembolsos.map((r) => (
+                        <tr key={r.id}>
+                          <td>{fechaDia(r.fecha)}</td>
+                          <td>{r.cuenta}</td>
+                          <td className="numero">{formatearPesos(r.monto)}</td>
+                          <td className="numero">{r.reajuste ? formatearPesos(r.reajuste) : '—'}</td>
+                          <td className="numero">
+                            {r.asientoId && <Link to={`/contabilidad/asientos/${r.asientoId}`}>Ver asiento</Link>}
+                            {gestionar && <> <button type="button" className="boton fantasma chico" onClick={() => anularReembolso(r.id)}>Anular</button></>}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          )}
+
           <div className="formulario-29">
             {agrupar(d.lineas).map((s) => (
               <section key={s.titulo} className="tarjeta sin-relleno seccion-f29">
@@ -192,6 +238,7 @@ export default function F29() {
       {d && dialogo === 'presentar' && <DialogoPresentar periodo={periodo} total={totalAPagar} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
       {d && dialogo === 'pagar' && <DialogoPago periodo={periodo} total={totalAPagar} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
       {d && dialogo === 'anticipo' && <DialogoAnticipo periodo={periodo} lineas={d.lineas} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
+      {d?.devolucionAnticipo && dialogo === 'reembolso' && <DialogoReembolso periodo={periodo} pendiente={d.devolucionAnticipo.pendiente} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
       {d && dialogo === 'remanente' && <DialogoRemanente periodo={periodo} actual={remanenteActual} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
     </div>
   );
@@ -369,6 +416,57 @@ function DialogoPago({ periodo, total, alCerrar, alListo }: { periodo: string; t
         <div className="acciones">
           <button type="button" className="boton secundario" onClick={alCerrar}>Cancelar</button>
           <button className="boton primario" disabled={enviando}>{enviando ? 'Registrando…' : `Registrar pago de ${formatearPesos(valor)}`}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+/** El SII depositó la devolución pedida: entra al banco y baja la cuenta del IVA anticipado. */
+function DialogoReembolso({ periodo, pendiente, alCerrar, alListo }: { periodo: string; pendiente: number; alCerrar(): void; alListo(): Promise<void> }) {
+  const qc = useQueryClient();
+  const [id] = useState(() => crypto.randomUUID());
+  const [fecha, setFecha] = useState(hoy());
+  const [monto, setMonto] = useState(String(pendiente));
+  const [reajuste, setReajuste] = useState<string | null>(null);
+  const [cuentaId, setCuentaId] = useState('');
+  const [error, setError] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const valor = aEntero(monto);
+  // Lo que pasa de lo pedido es reajuste, salvo que se escriba otro.
+  const deReajuste = reajuste === null ? Math.max(0, valor - pendiente) : reajuste.trim() ? aEntero(reajuste) : 0;
+  const queda = pendiente - (valor - deReajuste);
+  const enviar = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!(valor > 0)) return setError('Indica el monto recibido');
+    if (!cuentaId) return setError('Elige la cuenta donde llegó el dinero');
+    setError('');
+    setEnviando(true);
+    try {
+      await api.post(`/impuestos/f29/${periodo}/reembolsos`, { id, fecha, monto: valor, reajuste: deReajuste, cuentaTesoreriaId: cuentaId });
+      await qc.invalidateQueries({ queryKey: ['tesoreria'] });
+      await alListo();
+      alCerrar();
+    } catch (err) {
+      setError(mensajeError(err));
+      setEnviando(false);
+    }
+  };
+  return (
+    <Modal titulo="Registrar el reembolso del SII" alCerrar={alCerrar}>
+      <form className="formulario" onSubmit={enviar}>
+        <div className="rejilla-2">
+          <Campo etiqueta="Fecha del depósito" type="date" valor={fecha} alCambiar={setFecha} required max={hoy()} />
+          <Campo etiqueta="Monto recibido" inputMode="numeric" valor={monto} alCambiar={setMonto} required ayuda={`Por recibir: ${formatearPesos(pendiente)}`} />
+        </div>
+        <Campo etiqueta="De eso, reajuste" inputMode="numeric" valor={reajuste ?? String(deReajuste)} alCambiar={setReajuste} ayuda="Lo que el SII agrega sobre lo que pediste" />
+        <SelectorCuentaTesoreria etiqueta="Llegó a" valor={cuentaId} alCambiar={setCuentaId} />
+        {queda > 0 && valor > 0 && <Aviso tipo="practica">Quedarán {formatearPesos(queda)} por recibir.</Aviso>}
+        <p className="tenue chico">El dinero entra a la cuenta elegida y baja el IVA anticipado en la contabilidad. En Bancos, concilia el depósito de la cartola con este reembolso.</p>
+        {error && <Aviso tipo="error">{error}</Aviso>}
+        <div className="acciones">
+          <button type="button" className="boton secundario" onClick={alCerrar}>Cancelar</button>
+          <button className="boton primario" disabled={enviando}>{enviando ? 'Registrando…' : 'Registrar reembolso'}</button>
         </div>
       </form>
     </Modal>

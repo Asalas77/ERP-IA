@@ -117,6 +117,62 @@ describe('impuestos configurables e IVA anticipado', () => {
           WHERE c.nombre = 'IVA anticipado por cambio de sujeto' AND a.vigente`);
       expect(Number(rows[0].saldo)).toBe(lineas(d)[573]);
     });
+
+    it('el reembolso del SII entra al banco, baja la cuenta del anticipo y calza con la cartola', async () => {
+      const ruta = `/impuestos/f29/${PERIODO}/reembolsos`;
+      const [banco] = (await get('/tesoreria/cuentas')).datos;
+      const cuerpo = (monto: number, extra = {}) => ({ id: randomUUID(), fecha: HOY, monto, cuentaTesoreriaId: banco.id, ...extra });
+      const devolucion = async () => (await get(`/impuestos/f29/${PERIODO}`)).devolucionAnticipo;
+      expect(await devolucion()).toBeNull();
+      expect((await post(ruta, cuerpo(100))).estado).toBe(409);
+
+      // Se pide la devolución al rectificar; cuenta desde que se presenta.
+      expect((await post(`/impuestos/f29/${PERIODO}/rectificar`)).estado).toBe(201);
+      await put(`/impuestos/f29/${PERIODO}/anticipo`, { remanente: null, devolucion: 1000 });
+      expect((await post(ruta, cuerpo(100))).estado).toBe(409);
+      expect((await post(`/impuestos/f29/${PERIODO}/presentar`, { folio: '123457', fecha: HOY })).estado).toBe(200);
+      expect(await devolucion()).toEqual({ solicitada: 1000, recibida: 0, pendiente: 1000, reembolsos: [] });
+
+      expect((await post(ruta, cuerpo(1200, { reajuste: 100 }))).estado).toBe(400);
+      expect((await post(ruta, cuerpo(400, { reajuste: 400 }))).estado).toBe(400);
+      expect((await post(ruta, cuerpo(400, { fecha: '2020-01-01' }))).estado).toBe(400);
+      const parte = cuerpo(400);
+      expect((await post(ruta, parte)).cuerpo).toMatchObject({ recibida: 400, pendiente: 600 });
+      // El mismo id reenviado no lo repite.
+      expect((await post(ruta, parte)).cuerpo).toMatchObject({ recibida: 400, reembolsos: [{ id: parte.id }] });
+
+      const resto = cuerpo(650);
+      const completa = (await post(ruta, resto)).cuerpo;
+      expect(completa).toMatchObject({ recibida: 1000, pendiente: 0 });
+      expect(completa.reembolsos.find((r: any) => r.id === resto.id)).toMatchObject({ monto: 650, reajuste: 50, asientoId: expect.any(String) });
+      const a = await asiento('reembolso_anticipo', resto.id);
+      expect(a).toMatchObject({ 'IVA anticipado por cambio de sujeto': -600, 'Resultado por unidades de reajuste': -50 });
+      expect(Object.values(a).reduce((x, y) => x + y, 0)).toBe(0);
+      expect((await post(ruta, cuerpo(10))).estado).toBe(409);
+
+      const cartola = await post(`/tesoreria/cuentas/${banco.id}/cartolas`, {
+        nombreArchivo: 'cartola.xlsx',
+        filas: [['BancoEstado'], ['Fecha', 'N° Documento', 'Descripción', 'Cargos', 'Abonos', 'Saldo'], [HOY.split('-').reverse().join('/'), '', 'TESORERIA GENERAL', '', '$650', '$650']],
+      });
+      expect(cartola.cuerpo).toMatchObject({ nuevas: 1, propuestas: 1 });
+      const [m] = (await get(`/tesoreria/cuentas/${banco.id}/movimientos`)).datos;
+      expect(m.conciliacion).toMatchObject({ regla: 'exacta', referencia: { tipo: 'reembolso_anticipo', id: resto.id } });
+      expect((await post('/tesoreria/conciliaciones/confirmar', { ids: [m.conciliacion.id] })).estado).toBe(200);
+      const anular = (id: string) => post(`/impuestos/reembolsos-anticipo/${id}/anular`, { motivo: 'Mal registrado' });
+      expect((await anular(resto.id)).estado).toBe(409);
+      expect((await anular(parte.id)).cuerpo).toMatchObject({ recibida: 600, pendiente: 400 });
+      // Lo último que queda es la reversa: sale del banco y vuelve al anticipo.
+      expect(await asiento('reembolso_anticipo', parte.id)).toMatchObject({ 'IVA anticipado por cambio de sujeto': 400 });
+      expect((await anular(parte.id)).estado).toBe(409);
+
+      // Una rectificatoria no puede pedir menos de lo que ya llegó.
+      await post(`/impuestos/f29/${PERIODO}/rectificar`);
+      await put(`/impuestos/f29/${PERIODO}/anticipo`, { remanente: null, devolucion: 500 });
+      expect((await post(`/impuestos/f29/${PERIODO}/presentar`, { folio: '123458', fecha: HOY })).cuerpo.mensaje).toContain('558');
+      await put(`/impuestos/f29/${PERIODO}/anticipo`, { remanente: null, devolucion: 600 });
+      expect((await post(`/impuestos/f29/${PERIODO}/presentar`, { folio: '123458', fecha: HOY })).estado).toBe(200);
+      expect(await devolucion()).toMatchObject({ solicitada: 600, recibida: 600, pendiente: 0 });
+    });
   });
 
   describe('configuración', () => {

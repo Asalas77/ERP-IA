@@ -72,6 +72,7 @@ export const TIPOS_REFERENCIA: Record<string, string> = {
   deposito_cheque: 'Depósito de cheque',
   movimiento_caja: 'Depósito de efectivo',
   transbank: 'Ventas con tarjeta',
+  reembolso_anticipo: 'Reembolso del SII',
   asiento: 'Asiento',
   regla: 'Regla',
 };

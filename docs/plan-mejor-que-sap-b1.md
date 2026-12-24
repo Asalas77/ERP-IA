@@ -100,7 +100,8 @@ Tres criterios:
   - El IVA, la retención de honorarios, los derechos de aduana y los impuestos adicionales se cambian en Impuestos › Configuración, con la fecha desde la que rigen. Cada documento usa la tasa de su fecha.
   - En cada impuesto adicional se elige si va al costo, si se descuenta del IVA o si solo se informa, y se pueden agregar otros.
   - El IVA anticipado de harina, carne y faenamiento se separa en la compra, tiene su cuenta contable y se descuenta en el F29 (códigos 556, 557, 558, 543, 598 y 573).
-  - **Límites:** API_SII emite con el IVA fijo en 19 %. El reembolso de una devolución de anticipo se contabiliza a mano. Lo debe validar el contador.
+  - **Límites:** API_SII emite con el IVA fijo en 19 %. Lo debe validar el contador.
+  - **Reembolso del SII** (desde el 2026-12-24, migración 042): cuando deposita la devolución de anticipo pedida en un F29, se registra en ese F29, completa o en partes y con su reajuste. Hace el asiento y calza con la cartola del banco.
 - **Parámetros de la empresa y tasa de renta por año: hecho el 2026-12-24** (migración 040). Los plazos, topes y tolerancias se cambian en Configuración › Parámetros.
 - **Sucursales:** no se puede desactivar una sucursal con mercadería en camino hacia ella; antes hay que recibir o anular el traslado (2026-12-23).
 - Con tu autorización: RRHH (remuneraciones), CRMV, INVENTARIO e Identidad.
