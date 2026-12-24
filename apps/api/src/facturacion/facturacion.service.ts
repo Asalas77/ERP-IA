@@ -485,7 +485,7 @@ export class FacturacionService {
     );
     return cuerpoNotaCredito({
       devolucionId: dev.id,
-      lineas: devueltas.map((d) => ({ ...vendidas[d.linea - 1], cantidad: Number(d.cantidad), descuentoMonto: Number(d.descuento_promocion) })),
+      lineas: devueltas.map((d) => ({ ...vendidas[d.linea - 1], series: undefined, cantidad: Number(d.cantidad), descuentoMonto: Number(d.descuento_promocion) })),
       receptor: await this.receptor(q, dev.cliente_id),
       referencia: { tipoDte: ref.tipo_dte, folio: ref.folio, fecha: fechaIso(ref.fecha_emision)! },
       codigoReferencia: dev.codigo_referencia,
@@ -580,7 +580,7 @@ export class FacturacionService {
 /** Fila de venta_lineas o de despacho_lineas (que no llevan descuento en pesos) con el sku y la unidad del producto. */
 const aLinea = (l: Record<string, any>): LineaDocumento => ({
   descripcion: l.descripcion, sku: l.sku, unidad: l.unidad, cantidad: Number(l.cantidad), precioUnitario: Number(l.precio_unitario),
-  descuentoPorcentaje: Number(l.descuento_porcentaje), descuentoMonto: Number(l.descuento_promocion ?? 0), exento: l.exento,
+  descuentoPorcentaje: Number(l.descuento_porcentaje), descuentoMonto: Number(l.descuento_promocion ?? 0), exento: l.exento, series: l.series,
 });
 
 function aDocumento(d: Record<string, any>) {

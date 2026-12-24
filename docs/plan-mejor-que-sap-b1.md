@@ -18,7 +18,7 @@ Tres criterios:
 | Contabilidad, impuestos y cierre | Contabilidad completa; lo chileno va por complementos o socios | F29, RCV, renta, IFRS, consolidación, activos y presupuestos incluidos | Igual |
 | Punto de venta | No confirmado si es propio o de un socio | Cuatro modos de caja, comandas, balanza, turnos | Precios y promociones en vivo |
 | Listas de precios y descuentos | Listas, descuentos por período y por volumen | Un solo precio | **M1**: listas por cliente y sucursal, por cantidad y promociones «3x2», por día y por hora, con resultado medido |
-| Lotes, vencimientos y traslados | Lotes, series y traslados | No había | **M2**: lotes que se manejan solos, sobrante estimado antes de vencer, traslados sugeridos. Series, después |
+| Lotes, vencimientos y traslados | Lotes, series y traslados | No había | **M2**: lotes que se manejan solos, sobrante estimado antes de vencer, traslados sugeridos. Series con garantía, desde el 2026-12-23 |
 | Pedido, guía y factura | Ciclo completo | Solo venta por caja y cotización | **M3**: pedido, guía electrónica, una factura para varias guías y plazos del SII vigilados |
 | Reportes propios y alertas | Consultas SQL guardadas, alertas basadas en ellas | Reportes fijos | **M4**: armador sin SQL, con los permisos de cada persona, y «avísame cuando…» |
 | Inteligencia artificial | «Ask AI» y consultas con IA desde agosto de 2026, solo lectura; agentes anunciados para la versión 11 | No había | **M5**: asistente que consulta los datos permitidos a cada persona y deja propuestas para confirmar |
@@ -70,7 +70,13 @@ Tres criterios:
 - **Campos propios: hecho el 2026-12-23** (migración 033), en Configuración, Campos propios. Cada empresa agrega datos a productos, clientes, proveedores, pedidos, órdenes de compra y activos fijos: texto, número, fecha, sí o no, o una lista de opciones. Se llenan en la ficha, con sus mismos permisos, y quedan en la auditoría. En los reportes a medida se filtra por los de productos, clientes, proveedores y pedidos, y se agrupa por ellos salvo los números; el asistente también los conoce. Uno ya usado no se borra: se archiva. Hasta 30 por ficha. No salen en los documentos impresos ni en la API de integración, y no se pueden hacer obligatorios.
 - **Caja que sigue vendiendo sin conexión: etapa 1 hecha el 2026-12-23** (migración 034), en empresas que todavía no emiten boletas. Se activa por caja; el equipo abre, cobra e imprime sin internet y sube las ventas solo al volver. Lo que no calza queda en «Ventas sin conexión». Detalle en [diseno-caja-sin-conexion.md](diseno-caja-sin-conexion.md). Faltan la etapa 2 (boleta con folio en el momento, que requiere cambiar API_SII) y la 3 (restaurante).
 - **Carga del catálogo desde cualquier planilla: hecho el 2026-12-23**, en Importar productos. Lee Excel de varias hojas y CSV con tildes de Excel antiguo; encuentra sola la fila de encabezados, reconoce el nombre, el código de barras y la unidad por su contenido, toma como categoría los subtítulos, suma el IVA a precios netos, salta totales y encabezados repetidos, y pregunta por las unidades que no conoce. Un precio nunca se adivina por su contenido. Si no basta, un botón le envía las primeras 40 filas a la IA, que propone cómo leerla: no escribe productos y la persona revisa antes de guardar. Pide los permisos `asistente.usar` y `productos.editar`, y cuenta en el tope de gasto del asistente. Probado con una API de Claude simulada, no con la real.
-- Números de serie y servicio técnico.
+- **Números de serie y garantía: hecho el 2026-12-23** (migración 035). Se activan por producto, con sus meses de garantía.
+  - **Al vender:** la caja pide un número por unidad y no deja vender dos veces el mismo. Un número que no estaba ingresado se crea al venderlo. Va en el comprobante y en la descripción de la boleta o factura.
+  - **Al devolver:** se indica cuál vuelve. Si la mercadería no reingresa, el número queda de baja.
+  - **Sin conexión:** la venta entra igual; si un número no calza, queda por revisar y se anota el correcto.
+  - **«Series y garantías»** (Inventario): a quién se le vendió cada número, si su garantía sigue vigente y toda su historia.
+  - **Límites:** el número no mueve stock. Las mermas y los traslados no piden números: la ficha del producto muestra cuántos sobran o faltan en cada sucursal, y se corrigen a mano. La factura de un pedido no los pide: se anotan después con «Anotar en una venta», y el documento ya emitido no los lleva.
+- Servicio técnico: órdenes de reparación, con o sin garantía, sobre estos números.
 - Con tu autorización: RRHH (remuneraciones), CRMV, INVENTARIO e Identidad.
 
 ## 6. Fuentes y límites de la comparación

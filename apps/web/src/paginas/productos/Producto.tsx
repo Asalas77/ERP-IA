@@ -10,6 +10,7 @@ import { SelectorProducto } from '../../componentes/SelectorProducto';
 import type { Categoria, GrupoModificadores, ProductoDetalle, TipoProducto, Unidad } from '../../tipos';
 import PanelStock from './PanelStock';
 import SeccionLotes from './SeccionLotes';
+import SeccionSeries from './SeccionSeries';
 import SeccionPrecios from './SeccionPrecios';
 
 /** Crear (ruta /productos/nuevo) o ver y editar un producto, con su stock y kardex. */
@@ -39,6 +40,7 @@ export default function Producto() {
       {!nuevo && <CamposPropios key={detalle.data!.id} entidad="producto" id={detalle.data!.id} />}
       {!nuevo && <SeccionPrecios producto={detalle.data!} />}
       {!nuevo && <SeccionLotes producto={detalle.data!} />}
+      {!nuevo && <SeccionSeries producto={detalle.data!} />}
     </div>
   );
 }
@@ -89,6 +91,8 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
     controlLotes: producto?.tipo !== 'pack' && !!producto?.controlLotes,
     diasAvisoVencimiento: String(producto?.diasAvisoVencimiento ?? 30),
     vidaUtilDias: producto?.vidaUtilDias ? String(producto.vidaUtilDias) : '',
+    controlSeries: producto?.tipo !== 'pack' && !!producto?.controlSeries,
+    garantiaMeses: producto?.garantiaMeses ? String(producto.garantiaMeses) : '',
     activo: producto?.activo ?? true,
   });
   const [envase, setEnvase] = useState(producto?.envase ?? null);
@@ -101,6 +105,8 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
   const [ocupado, setOcupado] = useState(false);
   const cambiar = (p: Partial<typeof f>) => setF({ ...f, ...p });
   const llevaStock = f.tipo === 'simple' || f.tipo === 'pesable';
+
+  const admiteSeries = f.tipo === 'simple' && f.unidad === 'UN';
 
   // El lector de códigos termina con Enter: se agrega el código sin enviar el formulario.
   const agregarCodigo = (e?: KeyboardEvent) => {
@@ -135,6 +141,8 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
       ubicacion: f.ubicacion || null,
       controlLotes: llevaStock && f.controlLotes,
       ...(llevaStock && f.controlLotes ? { diasAvisoVencimiento: Number(f.diasAvisoVencimiento || 0), vidaUtilDias: f.vidaUtilDias ? Number(f.vidaUtilDias) : null } : {}),
+      controlSeries: admiteSeries && f.controlSeries,
+      ...(admiteSeries && f.controlSeries ? { garantiaMeses: f.garantiaMeses ? Number(f.garantiaMeses) : null } : {}),
       codigosBarra: codigos,
       gruposModificadores: gruposElegidos,
       ...(producto ? { activo: f.activo } : f.costo ? { costo: parsearMonto(f.costo) ?? 0 } : {}),
@@ -285,6 +293,17 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
               <div className="rejilla-2">
                 <Campo etiqueta="Avisar antes de vencer (días)" type="number" required min={1} max={365} step={1} valor={f.diasAvisoVencimiento} alCambiar={(diasAvisoVencimiento) => cambiar({ diasAvisoVencimiento })} error={errores.diasAvisoVencimiento} />
                 <Campo etiqueta="Vida útil (días)" type="number" min={1} max={3650} step={1} valor={f.vidaUtilDias} alCambiar={(vidaUtilDias) => cambiar({ vidaUtilDias })} error={errores.vidaUtilDias} ayuda="Opcional: propone la fecha del lote al terminar una producción" />
+              </div>
+            )}
+          </div>
+        )}
+        {admiteSeries && (
+          <div className="campo">
+            <label className="casilla"><input type="checkbox" checked={f.controlSeries} onChange={(e) => cambiar({ controlSeries: e.target.checked })} /> Vender con número de serie</label>
+            {errores.controlSeries && <small className="campo-error">{errores.controlSeries}</small>}
+            {f.controlSeries && (
+              <div className="rejilla-2">
+                <Campo etiqueta="Garantía (meses)" type="number" min={1} max={240} step={1} valor={f.garantiaMeses} alCambiar={(garantiaMeses) => cambiar({ garantiaMeses })} error={errores.garantiaMeses} ayuda="Opcional. Corre desde la fecha de la venta." />
               </div>
             )}
           </div>

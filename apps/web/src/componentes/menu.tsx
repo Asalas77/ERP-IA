@@ -192,6 +192,7 @@ export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
       { a: '/productos/importar', texto: 'Importar productos', icono: <IconoSubir />, permiso: 'productos.editar', palabras: 'excel csv planilla carga masiva' },
       { a: '/inventario/traslados', texto: 'Traslados', icono: <IconoCamion />, permiso: 'stock.trasladar', exacto: false, palabras: 'mover bodega sucursal' },
       { a: '/inventario/vencimientos', texto: 'Lotes y vencimientos', icono: <IconoCalendario />, permiso: 'stock.ajustar', palabras: 'caducidad fecha merma trazabilidad' },
+      { a: '/inventario/series', texto: 'Series y garantías', icono: <IconoEtiqueta />, permiso: ['ventas.crear', 'stock.ajustar'], exacto: false, rubros: ['ferreteria', 'minimarket', 'botilleria'], palabras: 'numero de serie imei postventa' },
     ],
   },
   {

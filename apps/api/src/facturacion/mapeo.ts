@@ -18,6 +18,8 @@ export interface LineaDocumento {
   /** Descuento de una promoción, en pesos. Si es mayor que cero, reemplaza al porcentaje: API_SII admite uno de los dos. */
   descuentoMonto?: number;
   exento: boolean;
+  /** Números de serie entregados: van en la descripción de la línea. */
+  series?: string[];
 }
 
 export interface Receptor {
@@ -64,6 +66,7 @@ const descuentoDe = (l: LineaDocumento) =>
 
 const item = (l: LineaDocumento) => ({
   nombre: l.descripcion.slice(0, 80),
+  ...(l.series?.length ? { descripcion: `N° de serie: ${l.series.join(', ')}`.slice(0, 1000) } : {}),
   codigoItem: l.sku.slice(0, 35),
   unidad: l.unidad.slice(0, 4),
   cantidad: l.cantidad,

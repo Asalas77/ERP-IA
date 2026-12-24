@@ -10,13 +10,14 @@ import { FacturacionService } from '../facturacion/facturacion.service';
 import { devolverInsumos, productosDeDevolucion, salidaDeLinea } from '../produccion/consumo-venta';
 import { tienePermiso } from '../permisos/catalogo';
 import { bloquearProductos, registrarMovimiento } from '../stock/movimientos';
+import { devolverSeries, SeriesSchema } from '../stock/series';
 import { lineaGuardada } from './lineas-guardadas';
 import { VentasService } from './ventas.service';
 
 export const DevolucionSchema = z.object({
   /** UUID del POS: reintentar no duplica la devolución ni la nota de crédito. */
   id: z.string().uuid(),
-  lineas: z.array(z.object({ linea: z.number().int().min(1), cantidad: z.number().positive().max(1_000_000) })).min(1).max(300),
+  lineas: z.array(z.object({ linea: z.number().int().min(1), cantidad: z.number().positive().max(1_000_000), series: SeriesSchema.optional() })).min(1).max(300),
   motivo: z.string().trim().min(3).max(90),
   reingresaStock: z.boolean().default(true),
   medio: z.enum(['efectivo', 'debito', 'credito', 'transferencia']).default('efectivo'),
@@ -160,6 +161,12 @@ export class DevolucionesService {
           }
         }
       }
+      await devolverSeries(
+        q, { tenantId: s.tenantId, sucursalId: venta.sucursal_id, ventaId, devolucionId: d.id, usuarioId: s.usuarioId, reingresa: d.reingresaStock, motivo: d.motivo },
+        lineas.map((l) => ({
+          linea: l.linea, productoId: l.venta.producto_id, descripcion: l.venta.descripcion, cantidad: l.cantidad, quedaban: Number(l.venta.cantidad) - yaDevuelto(l.linea), series: l.series,
+        })),
+      );
       if (turnoId) {
         // El efectivo devuelto sale de la caja, redondeado a $10 como todo pago en efectivo.
         await q(`INSERT INTO movimientos_caja (tenant_id, turno_id, tipo, monto, motivo, usuario_id, devolucion_id) VALUES ($1,$2,'retiro',$3,$4,$5,$6)`, [

@@ -15,6 +15,8 @@ export interface LineaCarrito {
   /** Restaurante: opciones elegidas y nota para la cocina. */
   modificadores?: OpcionElegida[];
   nota?: string;
+  /** Números de serie de las unidades, si el producto los lleva. */
+  series?: string[];
 }
 
 /** Lo que el POS usa del cliente de la venta. El crédito se vuelve a pedir al cobrar. */
@@ -71,7 +73,7 @@ export interface VentaRegistrada {
   sucursal: string;
   vendedor: string;
   lineas: {
-    descripcion: string; cantidad: number; precioUnitario: number; descuento: number; total: number; nota: string | null;
+    descripcion: string; cantidad: number; precioUnitario: number; descuento: number; total: number; nota: string | null; series?: string[];
     promocion: { id: string; nombre: string } | null;
   }[];
   totales: { descuento: number; neto: number; exento: number; iva: number; total: number };

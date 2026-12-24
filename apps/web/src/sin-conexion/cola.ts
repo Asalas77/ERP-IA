@@ -15,7 +15,7 @@ export interface CuerpoSinConexion {
   ocurridaEn: string;
   lineas: {
     productoId: string; descripcion: string; cantidad: number; precio: number; precioBase: number; descuentoPorcentaje: number; descuentoPromocion: number; exento: boolean;
-    listaId: string | null; promocion: { id: string; nombre: string } | null;
+    listaId: string | null; promocion: { id: string; nombre: string } | null; series: string[];
   }[];
   pagos: PagoCarrito[];
   total: number;

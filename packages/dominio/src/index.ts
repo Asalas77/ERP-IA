@@ -9,3 +9,4 @@ export * from './ventas';
 export * from './balanza';
 export * from './monedas';
 export * from './precios';
+export * from './series';

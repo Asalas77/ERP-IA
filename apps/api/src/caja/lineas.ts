@@ -6,6 +6,7 @@ import { Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { tienePermiso } from '../permisos/catalogo';
 import { cargarContextoPrecios } from '../precios/contexto';
+import { SeriesSchema } from '../stock/series';
 import { OpcionElegida, resolverModificadores } from '../restaurante/restaurante';
 
 export const LineaSchema = z.object({
@@ -17,8 +18,10 @@ export const LineaSchema = z.object({
   modificadores: z.array(z.string().uuid()).max(20).default([]),
   /** Nota para la cocina ("bien cocido"). */
   nota: z.string().trim().max(140).optional(),
+  /** Un número por unidad, si el producto los lleva. Solo se usan al vender. */
+  series: SeriesSchema.default([]),
 });
-export type LineaEntrada = z.infer<typeof LineaSchema>;
+export type LineaEntrada = Omit<z.infer<typeof LineaSchema>, 'series'> & { series?: string[] };
 
 interface FilaProductoLinea {
   id: string;

@@ -54,6 +54,7 @@ function leerLinea(l: unknown): LineaCarrito | null {
   return {
     uid: esTexto(l.uid) ? l.uid : crypto.randomUUID(), producto: producto as unknown as Producto, cantidad, descuentoPorcentaje,
     ...(modificadores.length ? { modificadores } : {}), ...(esTexto(nota) ? { nota } : {}),
+    ...(Array.isArray(l.series) && l.series.every(esTexto) && l.series.length ? { series: l.series } : {}),
   };
 }
 

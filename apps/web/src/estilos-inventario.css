@@ -107,6 +107,20 @@
   gap: 8px;
 }
 
+/* Una lista larga de números de serie se recorre sin alejar los botones. */
+.etiquetas-series {
+  max-height: 14rem;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
+.pos-series {
+  padding-inline: 0;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .etiquetas .quitar {
   margin-left: 2px;
   padding: 0 2px;

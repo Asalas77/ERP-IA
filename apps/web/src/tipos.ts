@@ -131,6 +131,9 @@ export interface Producto {
   controlLotes?: boolean;
   diasAvisoVencimiento?: number;
   vidaUtilDias?: number | null;
+  /** Cada unidad se vende con su número de serie. Un pack responde por su producto base. */
+  controlSeries?: boolean;
+  garantiaMeses?: number | null;
 }
 
 export interface ProductoDetalle extends Producto {

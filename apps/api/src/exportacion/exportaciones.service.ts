@@ -13,6 +13,7 @@ import { FacturacionService } from '../facturacion/facturacion.service';
 import { AduanaVenta } from '../facturacion/mapeo';
 import { valoresVentas } from '../monedas/saldos';
 import { tipoCambioDe } from '../monedas/tipos-cambio';
+import { liberarSeries } from '../stock/series';
 import { bloquearProductos, registrarMovimiento } from '../stock/movimientos';
 import { existeEnAduana, nombreAduana, TablaAduana, UNIDAD_KILOGRAMO } from './tablas';
 
@@ -248,6 +249,7 @@ export class ExportacionesService {
           motivo: `Anulación de la exportación ${v.numero}`, usuarioId: s.usuarioId, origen: { tipo: 'anulacion_venta', id }, devuelveDe: { tipo: 'venta', id },
         });
       }
+      await liberarSeries(q, { tenantId: s.tenantId, sucursalId: v.sucursal_id, ventaId: id, usuarioId: s.usuarioId, motivo: `Anulación de la exportación ${v.numero}` });
       await q(`UPDATE ventas SET estado = 'anulada', saldo = 0, saldo_origen = 0, motivo_anulacion = $2, anulada_en = now() WHERE id = $1`, [id, d.motivo]);
       await anularContabilizacion(q, s.tenantId, { tipo: 'venta', id }, { glosa: `Anulación de la factura de exportación N° ${v.numero}: ${d.motivo}`, usuarioId: s.usuarioId });
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'venta', entidadId: id, accion: 'anular', cambios: { motivo: d.motivo }, ip: s.ip });

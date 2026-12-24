@@ -6,6 +6,7 @@ import { parsearId } from '../comun/id';
 import {
   AsignarLoteSchema, CorregirLoteSchema, LotesProductoSchema, LotesService, QuitarLoteSchema, RastroSchema, VencimientosSchema,
 } from './lotes.service';
+import { AnotarSeriesVentaSchema, CambiarSerieSchema, IngresarSeriesSchema, ListarSeriesSchema, ResumenSeriesSchema, SeriesService } from './series.service';
 import {
   AnularTrasladoSchema, EditarTrasladoSchema, EnviarTrasladoSchema, ListarTrasladosSchema, RecibirTrasladoSchema, SugerenciasSchema, TrasladoSchema, TrasladosService,
 } from './traslados.service';
@@ -16,7 +17,56 @@ export class InventarioController {
   constructor(
     private readonly traslados: TrasladosService,
     private readonly lotes: LotesService,
+    private readonly series: SeriesService,
   ) {}
+
+  /* ------------------------------------------------------------ números de serie y garantía */
+
+  /** Busca por el comienzo del número. Lo usan quien vende (una garantía en el mostrador) y quien maneja el stock. */
+  @SoloSesion()
+  @Get('series')
+  @Consulta(ListarSeriesSchema)
+  listarSeries(@SesionActual() s: Sesion, @Query() consulta: unknown) {
+    return this.series.listar(s, ListarSeriesSchema.parse(consulta));
+  }
+
+  @SoloSesion()
+  @Get('series/resumen')
+  @Consulta(ResumenSeriesSchema)
+  resumenSeries(@SesionActual() s: Sesion, @Query() consulta: unknown) {
+    return this.series.resumen(s, ResumenSeriesSchema.parse(consulta).productoId);
+  }
+
+  /** El número con su venta, su garantía y toda su historia. */
+  @SoloSesion()
+  @Get('series/:id')
+  obtenerSerie(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.series.obtener(s, parsearId(id));
+  }
+
+  /** Anota los números de mercadería que ya está en stock; el stock no cambia. */
+  @Requiere('stock.ajustar')
+  @Post('series')
+  @Cuerpo(IngresarSeriesSchema)
+  ingresarSeries(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.series.ingresar(s, IngresarSeriesSchema.parse(cuerpo));
+  }
+
+  @Requiere('stock.ajustar')
+  @Patch('series/:id')
+  @Cuerpo(CambiarSerieSchema)
+  cambiarSerie(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.series.cambiar(s, parsearId(id), CambiarSerieSchema.parse(cuerpo));
+  }
+
+  /** Anota los números que faltan en una venta ya hecha. */
+  @Requiere('ventas.crear')
+  @Post('series/ventas/:ventaId')
+  @HttpCode(200)
+  @Cuerpo(AnotarSeriesVentaSchema)
+  anotarSeries(@SesionActual() s: Sesion, @Param('ventaId') ventaId: string, @Body() cuerpo: unknown) {
+    return this.series.anotarEnVenta(s, parsearId(ventaId), AnotarSeriesVentaSchema.parse(cuerpo));
+  }
 
   /* ------------------------------------------------------------ traslados entre sucursales */
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router';
 import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
@@ -43,6 +44,7 @@ const explicar = (v: VentaSinConexion, motivo: string): string => {
       demora: 'Tardó más de un día en subir.',
       turno_cerrado: 'Llegó con el turno ya cerrado: se corrigieron su cuadre y su contabilidad.',
       periodo_cerrado: 'El mes contable de la venta ya estaba cerrado: su asiento quedó con la fecha en que llegó.',
+      series: 'Un número de serie no calza: faltaba, ya se había vendido o está dado de baja. Anota el correcto.',
       repetida_distinta: `Llegó dos veces con datos distintos (la segunda, por ${enSistema}). Vale la primera.`,
     }[motivo] ?? motivo
   );
@@ -98,7 +100,7 @@ export default function SinConexion() {
                     <div className="tenue chico">Subió el {fechaHora(v.recibidaEn)}</div>
                   </td>
                   <td>
-                    {v.motivos.length ? v.motivos.map((m) => <div key={m} className="chico">{explicar(v, m)}</div>) : <span className="insignia exito">Sin diferencias</span>}
+                    {v.motivos.length ? v.motivos.map((m) => <div key={m} className="chico">{explicar(v, m)}{m === 'series' && !v.revisadaEn && puede('ventas.crear') && <> <Link to={`/inventario/series?venta=${v.numero}`}>Anotar números</Link></>}</div>) : <span className="insignia exito">Sin diferencias</span>}
                     {v.revisadaEn && <div className="tenue chico">Revisada por {v.revisadaPor} el {fechaHora(v.revisadaEn)}</div>}
                   </td>
                   <td className="numero">{formatearPesos(v.total)}</td>

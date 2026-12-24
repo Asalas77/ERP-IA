@@ -1,0 +1,177 @@
+import { BadRequestException, ConflictException } from '@nestjs/common';
+import { NUMERO_SERIE, seriesPorLinea } from '@erpia/dominio';
+import { z } from 'zod';
+import { Q } from '../comun/db.service';
+
+export const NumeroSerieSchema = z.string().trim().toUpperCase().regex(NUMERO_SERIE, 'Un número de serie tiene hasta 60 caracteres, sin espacios ni comas');
+export const SeriesSchema = z.array(NumeroSerieSchema).max(1000);
+
+export type TipoMovimientoSerie = 'ingreso' | 'venta' | 'devolucion' | 'baja' | 'alta' | 'traslado';
+
+interface LineaConSeries {
+  linea: number;
+  productoId: string;
+  descripcion: string;
+  cantidad: number;
+  series: string[];
+}
+
+interface FilaSerie {
+  id: string;
+  producto_id: string;
+  numero: string;
+  estado: 'disponible' | 'vendida' | 'baja';
+}
+
+export async function anotarHistoria(
+  q: Q, tenantId: string, serieIds: string[],
+  m: { tipo: TipoMovimientoSerie; sucursalId: string; usuarioId: string; ventaId?: string; devolucionId?: string; motivo?: string },
+) {
+  await q(
+    `INSERT INTO movimientos_serie (tenant_id, serie_id, tipo, sucursal_id, venta_id, devolucion_id, motivo, usuario_id)
+     SELECT $1, x, $3, $4, $5, $6, $7, $8 FROM unnest($2::uuid[]) AS x`,
+    [tenantId, serieIds, m.tipo, m.sucursalId, m.ventaId ?? null, m.devolucionId ?? null, m.motivo ?? null, m.usuarioId],
+  );
+}
+
+/** Los productos con control de series entre los indicados. Un pack responde por su producto base, que es el que tiene los números. */
+export async function productosConSeries(q: Q, productoIds: string[]) {
+  const filas = await q<{ id: string; base_id: string; pack_cantidad: string | null; garantia_meses: number | null }>(
+    `SELECT p.id, b.id AS base_id, p.pack_cantidad, b.garantia_meses FROM productos p JOIN productos b ON b.id = COALESCE(p.pack_de, p.id)
+      WHERE p.id = ANY($1::uuid[]) AND b.control_series`,
+    [[...new Set(productoIds)]],
+  );
+  return new Map(filas.map((p) => [p.id, { baseId: p.base_id, packCantidad: p.pack_cantidad === null ? null : Number(p.pack_cantidad), garantiaMeses: p.garantia_meses }]));
+}
+
+/**
+ * Marca como vendidos los números de cada línea y hace correr su garantía. Un número que no estaba ingresado se crea aquí:
+ * la mercadería pudo entrar sin rotular. Con `estricto`, lo que no calza (faltan números, o uno ya se vendió) rechaza la
+ * venta; sin él, se marca lo que se puede y entrega `false` para que alguien lo revise.
+ */
+export async function venderSeries(
+  q: Q,
+  c: { tenantId: string; sucursalId: string; ventaId: string; usuarioId: string; fecha: string; estricto: boolean; permitirMenos?: boolean },
+  lineas: LineaConSeries[],
+): Promise<boolean> {
+  const productos = await productosConSeries(q, lineas.map((l) => l.productoId));
+  let calza = true;
+  const falla = (error: Error) => {
+    if (c.estricto) throw error;
+    calza = false;
+  };
+  const pedidas: { linea: number; productoId: string; numero: string; garantiaMeses: number | null; descripcion: string }[] = [];
+  const vistas = new Set<string>();
+  for (const l of lineas) {
+    const p = productos.get(l.productoId);
+    if (!p) {
+      if (l.series.length) falla(new BadRequestException(`${l.descripcion} no lleva números de serie`));
+      continue;
+    }
+    const pide = seriesPorLinea(l.cantidad, p.packCantidad);
+    if (l.series.length > pide || (l.series.length < pide && !c.permitirMenos)) {
+      falla(new BadRequestException(`${l.descripcion} lleva ${pide === 1 ? 'un número de serie' : `${pide} números de serie`} y ${l.series.length === 1 ? 'se indicó 1' : `se indicaron ${l.series.length}`}`));
+    }
+    for (const numero of l.series) {
+      const clave = `${p.baseId}:${numero}`;
+      if (vistas.has(clave)) {
+        falla(new BadRequestException(`La serie ${numero} está repetida en la venta`));
+        continue;
+      }
+      vistas.add(clave);
+      pedidas.push({ linea: l.linea, productoId: p.baseId, numero, garantiaMeses: p.garantiaMeses, descripcion: l.descripcion });
+    }
+  }
+  if (!pedidas.length) return calza;
+  // En un orden fijo: dos ventas a la vez con los mismos números se esperan en vez de trabarse.
+  pedidas.sort((a, b) => a.productoId.localeCompare(b.productoId) || (a.numero < b.numero ? -1 : 1));
+  const claves = JSON.stringify(pedidas.map((x) => ({ p: x.productoId, n: x.numero })));
+  await q(
+    `INSERT INTO series (tenant_id, producto_id, numero, sucursal_id)
+     SELECT $1, x.p, x.n, $2 FROM ROWS FROM (jsonb_to_recordset($3::jsonb) AS (p uuid, n text)) WITH ORDINALITY AS x(p, n, orden) ORDER BY x.orden
+     ON CONFLICT (tenant_id, producto_id, numero) DO NOTHING`,
+    [c.tenantId, c.sucursalId, claves],
+  );
+  const filas = await q<FilaSerie>(
+    `SELECT s.id, s.producto_id, s.numero, s.estado FROM series s JOIN jsonb_to_recordset($1::jsonb) AS x(p uuid, n text) ON s.producto_id = x.p AND s.numero = x.n
+      ORDER BY s.producto_id, s.numero FOR UPDATE OF s`,
+    [claves],
+  );
+  const porClave = new Map(filas.map((f) => [`${f.producto_id}:${f.numero}`, f]));
+  const listas = pedidas.flatMap((x) => {
+    const s = porClave.get(`${x.productoId}:${x.numero}`)!;
+    if (s.estado === 'disponible') return [{ ...x, id: s.id }];
+    falla(new ConflictException(`La serie ${x.numero} de ${x.descripcion} ${s.estado === 'vendida' ? 'ya se vendió' : 'está dada de baja'}`));
+    return [];
+  });
+  if (!listas.length) return calza;
+  await q(
+    `UPDATE series s SET estado = 'vendida', sucursal_id = $2, venta_id = $3, venta_linea = x.linea, vendida_el = $4::date,
+            garantia_hasta = ($4::date + make_interval(months => x.meses))::date
+       FROM jsonb_to_recordset($1::jsonb) AS x(id uuid, linea int, meses int) WHERE s.id = x.id`,
+    [JSON.stringify(listas.map((x) => ({ id: x.id, linea: x.linea, meses: x.garantiaMeses }))), c.sucursalId, c.ventaId, c.fecha],
+  );
+  await anotarHistoria(q, c.tenantId, listas.map((x) => x.id), { tipo: 'venta', sucursalId: c.sucursalId, usuarioId: c.usuarioId, ventaId: c.ventaId });
+  return calza;
+}
+
+/** Los números que siguen vendidos en una venta (sin los devueltos), por línea. */
+export async function seriesDeVenta(q: Q, ventaId: string): Promise<Map<number, { id: string; numero: string }[]>> {
+  const filas = await q<{ id: string; numero: string; venta_linea: number }>(`SELECT id, numero, venta_linea FROM series WHERE venta_id = $1 ORDER BY numero`, [ventaId]);
+  const mapa = new Map<number, { id: string; numero: string }[]>();
+  for (const f of filas) mapa.set(Number(f.venta_linea), [...(mapa.get(Number(f.venta_linea)) ?? []), { id: f.id, numero: f.numero }]);
+  return mapa;
+}
+
+/**
+ * Devuelve los números de las líneas que vuelven: a disponible si la mercadería reingresa, o de baja si no. Si vuelve todo
+ * lo que quedaba de una línea no hace falta decir cuáles; si vuelve una parte, sí.
+ */
+export async function devolverSeries(
+  q: Q,
+  c: { tenantId: string; sucursalId: string; ventaId: string; devolucionId: string; usuarioId: string; reingresa: boolean; motivo: string },
+  lineas: { linea: number; productoId: string; descripcion: string; cantidad: number; quedaban: number; series?: string[] }[],
+) {
+  const vendidas = await seriesDeVenta(q, c.ventaId);
+  const productos = await q<{ id: string; pack_cantidad: string | null }>(`SELECT id, pack_cantidad FROM productos WHERE id = ANY($1::uuid[])`, [[...new Set(lineas.map((l) => l.productoId))]]);
+  const pack = new Map(productos.map((p) => [p.id, p.pack_cantidad === null ? null : Number(p.pack_cantidad)]));
+  const vuelven: string[] = [];
+  for (const l of lineas) {
+    const suyas = vendidas.get(l.linea) ?? [];
+    const indicadas = [...new Set(l.series ?? [])];
+    const ajena = indicadas.find((n) => !suyas.some((s) => s.numero === n));
+    if (ajena) throw new BadRequestException(`La serie ${ajena} no está entre las vendidas de ${l.descripcion}`);
+    if (!suyas.length) continue;
+    if (Math.abs(l.cantidad - l.quedaban) < 1e-9) {
+      vuelven.push(...suyas.map((s) => s.id));
+      continue;
+    }
+    const unidades = seriesPorLinea(l.cantidad, pack.get(l.productoId));
+    // Puede haber unidades vendidas sin número anotado: esas también pueden ser las que vuelven.
+    const sinNumero = seriesPorLinea(l.quedaban, pack.get(l.productoId)) - suyas.length;
+    const minimo = Math.max(0, unidades - sinNumero);
+    if (indicadas.length < minimo || indicadas.length > unidades) {
+      throw new BadRequestException(`Indica ${unidades === 1 ? 'el número de serie que vuelve' : `los ${unidades} números de serie que vuelven`} de ${l.descripcion}`);
+    }
+    vuelven.push(...suyas.filter((s) => indicadas.includes(s.numero)).map((s) => s.id));
+  }
+  await liberar(q, c, vuelven);
+}
+
+/** Una venta que se anula completa devuelve todos sus números. */
+export async function liberarSeries(q: Q, c: { tenantId: string; sucursalId: string; ventaId: string; usuarioId: string; motivo: string }) {
+  const ids = [...(await seriesDeVenta(q, c.ventaId)).values()].flat().map((x) => x.id);
+  await liberar(q, { ...c, reingresa: true }, ids);
+}
+
+async function liberar(
+  q: Q, c: { tenantId: string; sucursalId: string; ventaId: string; devolucionId?: string; usuarioId: string; reingresa: boolean; motivo: string }, vuelven: string[],
+) {
+  if (!vuelven.length) return;
+  await q(`UPDATE series SET estado = $2, sucursal_id = $3, venta_id = NULL, venta_linea = NULL, vendida_el = NULL, garantia_hasta = NULL WHERE id = ANY($1::uuid[])`, [
+    vuelven, c.reingresa ? 'disponible' : 'baja', c.sucursalId,
+  ]);
+  await anotarHistoria(q, c.tenantId, vuelven, {
+    tipo: 'devolucion', sucursalId: c.sucursalId, usuarioId: c.usuarioId, ventaId: c.ventaId, devolucionId: c.devolucionId, motivo: c.reingresa ? c.motivo : `${c.motivo} (no vuelve al stock)`,
+  });
+}

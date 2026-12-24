@@ -182,3 +182,23 @@ export const datosError = <T,>(e: unknown) => (e as AxiosError<{ codigo?: string
 
 /** 2.5 -> "2,5": una cantidad para escribirla en un campo. */
 export const aCampo = (n: number) => String(n).replace('.', ',');
+
+export interface Serie {
+  id: string;
+  numero: string;
+  estado: 'disponible' | 'vendida' | 'baja';
+  producto: { id: string; nombre: string; sku: string };
+  sucursal: { id: string; nombre: string };
+  venta: { id: string; numero: number; fecha: string; cliente: { id: string; razonSocial: string } | null } | null;
+  garantia: { hasta: string; vigente: boolean } | null;
+}
+
+export interface SerieDetalle extends Serie {
+  historia: { id: string; tipo: string; motivo: string | null; fecha: string; sucursal: string; usuario: string | null; ventaNumero: number | null }[];
+}
+
+export const ESTADO_SERIE: Record<Serie['estado'], { texto: string; tono: string; detalle: string }> = {
+  disponible: { texto: 'Disponible', tono: 'exito', detalle: 'En stock' },
+  vendida: { texto: 'Vendida', tono: 'neutra', detalle: 'Vendida' },
+  baja: { texto: 'De baja', tono: 'peligro', detalle: 'Fuera de uso' },
+};

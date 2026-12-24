@@ -17,6 +17,7 @@ const CODIGOS_IMPUESTO = IMPUESTOS_ADICIONALES.map((i) => i.codigo as number);
 const textoOpcional = (max: number) => z.string().trim().max(max).nullish().transform((v) => (v ? v : null));
 const Cantidad = z.number().finite().min(0).max(1e9);
 const DiasAviso = z.number().int().min(1, 'De 1 a 365 días').max(365, 'De 1 a 365 días');
+const GarantiaMeses = z.number().int().min(1, 'De 1 a 240 meses').max(240, 'De 1 a 240 meses');
 const VidaUtil = z.number().int().min(1, 'De 1 a 3.650 días').max(3650, 'De 1 a 3.650 días');
 
 const camposProducto = {
@@ -47,6 +48,9 @@ const camposProducto = {
   controlLotes: z.boolean().default(false),
   diasAvisoVencimiento: DiasAviso.default(30),
   vidaUtilDias: VidaUtil.nullish().transform((v) => v ?? null),
+  /** Cada unidad se vende con su número de serie, y su garantía corre desde la venta. */
+  controlSeries: z.boolean().default(false),
+  garantiaMeses: GarantiaMeses.nullish().transform((v) => v ?? null),
 };
 
 export const ProductoSchema = z.object({ ...camposProducto, costo: z.number().min(0).max(1e9).optional() });
@@ -72,6 +76,8 @@ export const ActualizarProductoSchema = z.object({
   controlLotes: z.boolean().optional(),
   diasAvisoVencimiento: DiasAviso.optional(),
   vidaUtilDias: VidaUtil.nullable().optional(),
+  controlSeries: z.boolean().optional(),
+  garantiaMeses: GarantiaMeses.nullable().optional(),
 });
 
 export const ListarProductosSchema = z.object({
@@ -84,7 +90,7 @@ export const ListarProductosSchema = z.object({
   desde: z.coerce.number().int().min(0).default(0),
 });
 
-type DatosValidables = Pick<FilaProducto, 'tipo' | 'unidad' | 'pack_de' | 'pack_cantidad' | 'envase_id' | 'control_lotes'> & { id?: string };
+type DatosValidables = Pick<FilaProducto, 'tipo' | 'unidad' | 'pack_de' | 'pack_cantidad' | 'envase_id' | 'control_lotes' | 'control_series'> & { id?: string };
 
 /** El costo solo lo ve quien administra productos, stock o reportes. */
 export const veCostos = (s: Sesion) =>
@@ -134,6 +140,8 @@ export class ProductosService {
       controlLotes: Boolean(f.lleva_lotes),
       diasAvisoVencimiento: Number(f.dias_aviso_vencimiento),
       vidaUtilDias: f.vida_util_dias,
+      controlSeries: Boolean(f.lleva_series),
+      garantiaMeses: f.garantia_meses,
     };
   }
 
@@ -157,6 +165,7 @@ export class ProductosService {
                 (SELECT array_agg(pg.grupo_id ORDER BY pg.orden) FROM producto_grupos_modificadores pg WHERE pg.producto_id = p.id) AS grupos,
                 EXISTS (SELECT 1 FROM recetas r WHERE r.producto_id = p.id AND r.vigente) AS con_receta,
                 COALESCE((SELECT b.control_lotes FROM productos b WHERE b.id = p.pack_de), p.control_lotes) AS lleva_lotes,
+                COALESCE((SELECT b.control_series FROM productos b WHERE b.id = p.pack_de), p.control_series) AS lleva_series,
                 CASE WHEN p.tipo = 'pack'
                      THEN floor(COALESCE((SELECT sum(st.cantidad) FROM stock st WHERE st.producto_id = p.pack_de AND ($7::uuid IS NULL OR st.sucursal_id = $7::uuid)), 0) / p.pack_cantidad)
                      ELSE COALESCE((SELECT sum(st.cantidad) FROM stock st WHERE st.producto_id = p.id AND ($7::uuid IS NULL OR st.sucursal_id = $7::uuid)), 0) END AS stock_total
@@ -177,7 +186,8 @@ export class ProductosService {
                 (SELECT array_agg(cb.codigo ORDER BY cb.codigo) FROM codigos_barra cb WHERE cb.producto_id = p.id) AS codigos,
                 (SELECT array_agg(pg.grupo_id ORDER BY pg.orden) FROM producto_grupos_modificadores pg WHERE pg.producto_id = p.id) AS grupos,
                 EXISTS (SELECT 1 FROM recetas r WHERE r.producto_id = p.id AND r.vigente) AS con_receta,
-                COALESCE((SELECT b.control_lotes FROM productos b WHERE b.id = p.pack_de), p.control_lotes) AS lleva_lotes
+                COALESCE((SELECT b.control_lotes FROM productos b WHERE b.id = p.pack_de), p.control_lotes) AS lleva_lotes,
+                COALESCE((SELECT b.control_series FROM productos b WHERE b.id = p.pack_de), p.control_series) AS lleva_series
            FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id WHERE p.id = $1`,
         [id],
       );
@@ -226,7 +236,7 @@ export class ProductosService {
     return this.db.tx(s.tenantId, async (q) => {
       await this.validarReglas(q, {
         tipo: d.tipo, unidad: d.unidad, pack_de: d.packDe, pack_cantidad: d.packCantidad === null ? null : String(d.packCantidad), envase_id: d.envaseId,
-        control_lotes: d.controlLotes,
+        control_lotes: d.controlLotes, control_series: d.controlSeries,
       });
       await this.validarCategoria(q, d.categoriaId);
       const codigos = [...new Set(d.codigosBarra)];
@@ -235,12 +245,12 @@ export class ProductosService {
       const [fila] = await q<{ id: string }>(
         `INSERT INTO productos (tenant_id, sku, nombre, descripcion, categoria_id, tipo, unidad, precio, costo_promedio, exento,
                                 codigo_impuesto_adicional, es_alcohol, envase_id, pack_de, pack_cantidad, stock_minimo, ubicacion,
-                                control_lotes, dias_aviso_vencimiento, vida_util_dias)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id`,
+                                control_lotes, dias_aviso_vencimiento, vida_util_dias, control_series, garantia_meses)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING id`,
         [
           s.tenantId, sku, d.nombre, d.descripcion, d.categoriaId, d.tipo, d.unidad, d.precio, d.costo ?? 0, d.exento,
           d.codigoImpuestoAdicional, d.esAlcohol, d.envaseId, d.packDe, d.packCantidad, d.tipo === 'servicio' ? 0 : d.stockMinimo, d.ubicacion,
-          d.controlLotes, d.diasAvisoVencimiento, d.vidaUtilDias,
+          d.controlLotes, d.diasAvisoVencimiento, d.vidaUtilDias, d.controlSeries, d.garantiaMeses,
         ],
       );
       await agregarCodigos(q, s.tenantId, fila.id, codigos);
@@ -280,6 +290,7 @@ export class ProductosService {
       await this.validarReglas(q, {
         id, tipo, unidad: d.unidad ?? antes.unidad, pack_de: packDe, pack_cantidad: packCantidad === null ? null : String(packCantidad),
         envase_id: d.envaseId !== undefined ? d.envaseId : antes.envase_id, control_lotes: d.controlLotes ?? antes.control_lotes,
+        control_series: d.controlSeries ?? antes.control_series,
       });
       if (antes.control_lotes && d.controlLotes === false) await this.verificarSinLotes(q, antes);
       if (d.categoriaId) await this.validarCategoria(q, d.categoriaId);
@@ -290,6 +301,7 @@ export class ProductosService {
         envase_id: d.envaseId, pack_de: tipo === 'pack' ? packDe : null, pack_cantidad: tipo === 'pack' ? packCantidad : null,
         stock_minimo: d.stockMinimo, ubicacion: d.ubicacion, activo: d.activo,
         control_lotes: d.controlLotes, dias_aviso_vencimiento: d.diasAvisoVencimiento, vida_util_dias: d.vidaUtilDias,
+        control_series: d.controlSeries, garantia_meses: d.garantiaMeses,
       };
       const presentes = Object.entries(columnas).filter(([, v]) => v !== undefined);
       await q(
@@ -307,10 +319,12 @@ export class ProductosService {
         {
           sku: antes.sku, nombre: antes.nombre, precio: Number(antes.precio), tipo: antes.tipo, activo: antes.activo, stockMinimo: Number(antes.stock_minimo),
           controlLotes: antes.control_lotes, diasAvisoVencimiento: Number(antes.dias_aviso_vencimiento), vidaUtilDias: antes.vida_util_dias,
+          controlSeries: antes.control_series, garantiaMeses: antes.garantia_meses,
         },
         {
           sku: d.sku, nombre: d.nombre, precio: d.precio, tipo: d.tipo, activo: d.activo, stockMinimo: d.stockMinimo,
           controlLotes: d.controlLotes, diasAvisoVencimiento: d.diasAvisoVencimiento, vidaUtilDias: d.vidaUtilDias,
+          controlSeries: d.controlSeries, garantiaMeses: d.garantiaMeses,
         },
       );
       if (d.codigosBarra) cambios.codigosBarra = { antes: null, despues: d.codigosBarra };
@@ -364,6 +378,8 @@ export class ProductosService {
     if (p.tipo === 'pesable' && p.unidad === 'UN') throw new BadRequestException('Un producto pesable se vende por kilo, metro o litro');
     if (p.control_lotes && p.tipo === 'pack') throw new BadRequestException('Los lotes de un pack se controlan en su producto base');
     if (p.control_lotes && p.tipo === 'servicio') throw new BadRequestException('Un servicio no lleva lotes');
+    if (p.control_series && p.tipo === 'pack') throw new BadRequestException('Los números de serie de un pack se controlan en su producto base');
+    if (p.control_series && (p.tipo !== 'simple' || p.unidad !== 'UN')) throw new BadRequestException('Los números de serie son para productos que se venden por unidad');
     if (p.tipo === 'pack') {
       if (!p.pack_de || !p.pack_cantidad) throw new BadRequestException('Un pack indica su producto base y cuántas unidades trae');
       if (p.pack_de === p.id) throw new BadRequestException('Un pack no puede contenerse a sí mismo');

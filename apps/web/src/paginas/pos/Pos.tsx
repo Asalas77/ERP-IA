@@ -17,6 +17,7 @@ import Cobro, { type CreditoCliente } from './Cobro';
 import Comprobante from './Comprobante';
 import { abrirCotizacion, BuscarCotizacion, GuardarCotizacion } from './Cotizaciones';
 import Devolucion from './Devolucion';
+import SeriesLinea, { seriesDeLinea, seriesQuePide } from './SeriesLinea';
 import ElegirModificadores from './ElegirModificadores';
 import { leerBorrador, leerEspera } from './espera';
 import ImpresionComandas from './ImpresionComandas';
@@ -192,6 +193,8 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
   const [texto, setTexto] = useState('');
   const [aviso, setAviso] = useState('');
   const [dialogo, setDialogo] = useState<Dialogo>(null);
+  // La línea a la que se le piden sus números de serie. Si se llegó desde Cobrar, al completarlos se sigue cobrando.
+  const [pidiendoSeries, setPidiendoSeries] = useState<{ uid: string; cobrar: boolean } | null>(null);
   const [pendiente, setPendiente] = useState<Pendiente | null>(null);
   const [edadVerificada, setEdadVerificada] = useState(false);
   const [categoria, setCategoria] = useState('');
@@ -430,6 +433,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
       productoId: l.producto.id, cantidad: l.cantidad, descuentoPorcentaje: l.descuentoPorcentaje,
       ...(l.modificadores?.length ? { modificadores: l.modificadores.map((o) => o.id) } : {}),
       ...(l.nota ? { nota: l.nota } : {}),
+      ...(seriesQuePide(l) ? { series: seriesDeLinea(l) } : {}),
     }));
 
   const limpiarCarrito = () => {
@@ -448,9 +452,11 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     setDialogo('cerrar');
   };
 
-  const abrirCobro = () => {
+  const abrirCobro = (actuales = lineas) => {
     if (!puedeCobrar) return;
     if (corte && (cotizacion || tipoDocumento === 'factura')) return avisar(`Sin conexión no se puede vender una ${cotizacion ? 'cotización' : 'factura'}: déjala en espera (F8) hasta que vuelva`);
+    const incompleta = actuales.find((l) => seriesDeLinea(l).length < seriesQuePide(l));
+    if (incompleta) return setPidiendoSeries({ uid: incompleta.uid, cobrar: true });
     setErrorCobro('');
     setTotalACobrar(totales.total);
     setDialogo('cobro');
@@ -479,7 +485,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
           lineas: carrito.lineas.map((p, i) => ({
             productoId: productos[i].id, descripcion: productos[i].nombre, cantidad: lineas[i].cantidad, precio: p.precioUnitario, precioBase: p.precioBase,
             descuentoPorcentaje: p.descuentoPorcentaje, descuentoPromocion: p.descuentoPromocion, exento: productos[i].exento, listaId: p.listaId,
-            promocion: p.promocion && { id: p.promocion.id, nombre: p.promocion.nombre },
+            promocion: p.promocion && { id: p.promocion.id, nombre: p.promocion.nombre }, series: seriesDeLinea(lineas[i]),
           })),
         },
       });
@@ -491,7 +497,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
       id: ventaId, documento: null, numero: 0, referencia: referencia(ventaId), creadaEn, caja: estado.caja.nombre, sucursal: estado.caja.sucursal.nombre, vendedor: yo!.usuario.nombre,
       lineas: carrito.lineas.map((p, i) => ({
         descripcion: productos[i].nombre, cantidad: lineas[i].cantidad, precioUnitario: p.precioUnitario, descuento: totales.lineas[i].descuento, total: p.total, nota: null,
-        promocion: p.promocion && { id: p.promocion.id, nombre: p.promocion.nombre },
+        promocion: p.promocion && { id: p.promocion.id, nombre: p.promocion.nombre }, series: seriesDeLinea(lineas[i]),
       })),
       totales, redondeo: cobrado - totales.total, propina: 0, pedido: null, comandas: [], totalCobrado: cobrado,
       pagos: pagos.map((p) => ({ medio: p.medio, monto: p.monto, recibido: p.medio === 'efectivo' ? (p.recibido ?? p.monto) : null, vuelto: p.medio === 'efectivo' ? (p.recibido ?? p.monto) - p.monto : null })),
@@ -576,7 +582,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
   // Atajos de teclado del POS (solo con el carrito en pantalla, sin diálogos abiertos).
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
-      if (dialogo || pendiente) return;
+      if (dialogo || pendiente || pidiendoSeries) return;
       const atajos: Record<string, () => void> = {
         F2: () => buscador.current?.focus(),
         F4: () => seleccion >= 0 && setDialogo('cantidad'),
@@ -585,7 +591,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         F9: () => enEspera.length && setDialogo('espera'),
         F7: () => esMeson && puedeCobrar && !cotizacion && !corte && setDialogo('cotizar'),
         F10: () => (tipoDocumento === 'factura' ? (setTipoDocumento('boleta'), !esMeson && setCliente(null)) : setDialogo('cliente')),
-        F12: abrirCobro,
+        F12: () => abrirCobro(),
         Delete: () => seleccion >= 0 && quitar(seleccion),
         ArrowUp: () => setSeleccion((s) => Math.max(s - 1, 0)),
         ArrowDown: () => setSeleccion((s) => Math.min(s + 1, lineas.length - 1)),
@@ -602,6 +608,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     return () => window.removeEventListener('keydown', tecla);
   });
 
+  const lineaConSeries = pidiendoSeries && lineas.find((l) => l.uid === pidiendoSeries.uid);
   const lineaSeleccionada = seleccion >= 0 ? lineas[seleccion] : undefined;
   const nombreEmpresa = yo?.empresa.nombreFantasia || yo?.empresa.razonSocial || '';
 
@@ -701,6 +708,13 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
                           {l.descuentoPorcentaje > 0 && p.promocion && p.descuentoPorcentaje === 0 && <div className="chico tenue">Rebaja más que el {l.descuentoPorcentaje} % manual</div>}
                           {l.modificadores?.length ? <div className="chico tenue">{l.modificadores.map((o) => o.nombre).join(' · ')}</div> : null}
                           {l.nota && <div className="chico tenue">» {l.nota}</div>}
+                          {seriesQuePide(l) > 0 && (
+                            <div>
+                              <button type="button" className="boton fantasma chico pos-series" onClick={(e) => { e.stopPropagation(); setPidiendoSeries({ uid: l.uid, cobrar: false }); }}>
+                                {seriesDeLinea(l).length < seriesQuePide(l) ? `Anotar serie (${seriesDeLinea(l).length} de ${seriesQuePide(l)})` : `Serie ${seriesDeLinea(l).join(', ')}`}
+                              </button>
+                            </div>
+                          )}
                           {esMeson && l.producto.ubicacion && <div className="chico tenue">{l.producto.ubicacion}</div>}
                         </td>
                         <td className="numero">{textoCantidad(l.cantidad, l.producto.unidad)}</td>
@@ -757,7 +771,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
             <div className="pos-total"><span>Total</span><strong>{formatearPesos(totales.total)}</strong></div>
             {carrito.ahorro > 0 && <div className="pos-ahorro">Ahorras {formatearPesos(carrito.ahorro)}</div>}
             {!precios.listos && !precios.error && <div className="chico tenue" role="status">{cliente ? `Cargando los precios de ${cliente.razonSocial}…` : 'Cargando precios…'}</div>}
-            <button className="boton primario pos-cobrar" disabled={!puedeCobrar} onClick={abrirCobro}>
+            <button className="boton primario pos-cobrar" disabled={!puedeCobrar} onClick={() => abrirCobro()}>
               Cobrar <span className="tecla">F12</span>
             </button>
             {esMeson && (
@@ -840,6 +854,21 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         </Modal>
       )}
 
+      {lineaConSeries && (
+        <SeriesLinea
+          key={lineaConSeries.uid}
+          linea={lineaConSeries}
+          textoAceptar={pidiendoSeries!.cobrar ? 'Seguir' : 'Guardar'}
+          alAceptar={(series) => {
+            const nuevas = lineas.map((l) => (l.uid === lineaConSeries.uid ? { ...l, series } : l));
+            setLineas(nuevas);
+            setPidiendoSeries(null);
+            if (pidiendoSeries!.cobrar) abrirCobro(nuevas);
+            else enfocar();
+          }}
+          alCerrar={() => { setPidiendoSeries(null); enfocar(); }}
+        />
+      )}
       {dialogo === 'cantidad' && lineaSeleccionada && (
         <DialogoNumero
           titulo={`Cantidad de ${lineaSeleccionada.producto.nombre}`}

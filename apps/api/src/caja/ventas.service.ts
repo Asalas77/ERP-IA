@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { fechaIso, hoyEnChile, sumarDias } from '../comun/fechas';
+import { seriesPorLinea } from '@erpia/dominio';
 import { z } from 'zod';
 import { exigirPermiso } from '../autorizaciones/exigir';
 import { AuditoriaService } from '../auditoria/auditoria.service';
@@ -10,6 +11,7 @@ import { contabilizar } from '../contabilidad/automaticos';
 import { FacturacionService } from '../facturacion/facturacion.service';
 import { tipoDte } from '../facturacion/mapeo';
 import { descontarVenta } from '../produccion/consumo-venta';
+import { productosConSeries, seriesDeVenta, venderSeries } from '../stock/series';
 import { bloquearCotizacion, preciosCotizados } from './cotizaciones.service';
 import { guardarLineas, guardarPagos } from './guardar-venta';
 import { LineaPreparada, LineaSchema, prepararLineas, siguiente, totalesDe, validarCliente } from './lineas';
@@ -112,10 +114,14 @@ export class VentasService {
         lineas.map((l, i) => ({
           productoId: l.productoId, descripcion: l.descripcion, cantidad: l.cantidad, precio: l.precio, descuentoPorcentaje: l.descuentoPorcentaje,
           descuento: totales.lineas[i].descuento, total: totales.lineas[i].total, exento: l.producto.exento, modificadores: l.opciones, nota: l.nota ?? null,
-          precioBase: l.precioBase, listaId: l.listaId, promocion: l.promocion, descuentoPromocion: l.descuentoPromocion,
+          precioBase: l.precioBase, listaId: l.listaId, promocion: l.promocion, descuentoPromocion: l.descuentoPromocion, series: l.series ?? [],
         })),
       );
       await guardarPagos(q, s.tenantId, d.id, d.pagos);
+      await venderSeries(
+        q, { tenantId: s.tenantId, sucursalId: turno.sucursal_id, ventaId: d.id, usuarioId: s.usuarioId, fecha: hoyEnChile(), estricto: true },
+        lineas.map((l, i) => ({ linea: i + 1, productoId: l.productoId, descripcion: l.descripcion, cantidad: l.cantidad, series: l.series ?? [] })),
+      );
       // Hito C8.2: un plato con receta de venta descuenta sus insumos; lo demás, su propio stock como siempre.
       await descontarVenta(
         q,
@@ -198,6 +204,9 @@ export class VentasService {
       [id],
     );
     const comandas = await q<{ estacion: string; lineas: unknown }>(`SELECT estacion, lineas FROM comandas WHERE venta_id = $1 ORDER BY estacion`, [id]);
+    const conSeries = await productosConSeries(q, lineas.map((l) => l.producto_id));
+    const vendidas = conSeries.size ? await seriesDeVenta(q, id) : new Map<number, { numero: string }[]>();
+    const devueltaDe = (linea: unknown) => Number(devueltas.find((x) => Number(x.linea) === Number(linea))?.cantidad ?? 0);
     const [cliente] = v.cliente_id ? await q<Record<string, any>>(`SELECT id, rut, dv, razon_social FROM clientes WHERE id = $1`, [v.cliente_id]) : [];
     return {
       id: v.id,
@@ -217,13 +226,19 @@ export class VentasService {
         : null,
       lineas: lineas.map((l) => ({
         linea: Number(l.linea),
-        devuelta: Number(devueltas.find((x) => Number(x.linea) === Number(l.linea))?.cantidad ?? 0),
+        devuelta: devueltaDe(l.linea),
         productoId: l.producto_id, descripcion: l.descripcion, cantidad: Number(l.cantidad), precioUnitario: Number(l.precio_unitario),
         descuentoPorcentaje: Number(l.descuento_porcentaje), descuento: Number(l.descuento), total: Number(l.total), exento: l.exento,
         precioBase: l.precio_base === null ? null : Number(l.precio_base),
         promocion: l.promocion_id ? { id: l.promocion_id as string, nombre: (l.promocion_nombre ?? '') as string } : null,
         descuentoPromocion: Number(l.descuento_promocion),
         modificadores: l.modificadores, nota: l.nota,
+        /** Números de serie entregados, los que siguen en manos del cliente y cuántos faltan por anotar. */
+        series: l.series as string[],
+        seriesVendidas: (vendidas.get(Number(l.linea)) ?? []).map((x) => x.numero),
+        seriesPorAnotar: conSeries.has(l.producto_id)
+          ? Math.max(0, seriesPorLinea(Number(l.cantidad) - devueltaDe(l.linea), conSeries.get(l.producto_id)!.packCantidad) - (vendidas.get(Number(l.linea))?.length ?? 0))
+          : 0,
       })),
       totales: { descuento: Number(v.descuento), neto: Number(v.neto), exento: Number(v.exento), iva: Number(v.iva), total: Number(v.total) },
       redondeo: Number(v.redondeo),

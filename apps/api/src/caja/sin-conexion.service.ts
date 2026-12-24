@@ -12,6 +12,7 @@ import { tipoDte } from '../facturacion/mapeo';
 import { cargarContextoPrecios } from '../precios/contexto';
 import { descontarVenta } from '../produccion/consumo-venta';
 import { notificar } from '../reportes-medida/notificaciones.service';
+import { SeriesSchema, venderSeries } from '../stock/series';
 import { guardarLineas, guardarPagos } from './guardar-venta';
 import { siguiente } from './lineas';
 import { PagoSchema, redondeoAlContado, revisarPagos } from './pagos';
@@ -42,6 +43,7 @@ export const VentaSinConexionSchema = z.object({
         descuentoPromocion: Pesos.default(0),
         exento: z.boolean(),
         listaId: z.string().uuid().nullable().default(null),
+        series: SeriesSchema.default([]),
         promocion: z.object({ id: z.string().uuid(), nombre: z.string().max(200) }).nullable().default(null),
       }),
     )
@@ -60,7 +62,7 @@ export const ListarSinConexionSchema = z.object({
 /** Por qué una venta queda por revisar. La web pone el texto. */
 export type Motivo =
   | 'precio_distinto' | 'exencion_distinta' | 'producto_inactivo' | 'descuento' | 'vendedor_sin_acceso' | 'subida_por_otro' | 'caja_no_habilitada'
-  | 'hora_corregida' | 'demora' | 'turno_cerrado' | 'periodo_cerrado' | 'repetida_distinta';
+  | 'hora_corregida' | 'demora' | 'turno_cerrado' | 'periodo_cerrado' | 'repetida_distinta' | 'series';
 
 /** Margen antes de desconfiar del reloj de la caja. */
 const TOLERANCIA_RELOJ = 2 * 60_000;
@@ -154,6 +156,11 @@ export class SinConexionService {
       })),
     );
     await guardarPagos(q, s.tenantId, d.id, d.pagos);
+    const seriesCalzan = await venderSeries(
+      q, { tenantId: s.tenantId, sucursalId: turno.sucursal_id, ventaId: d.id, usuarioId: d.vendedorId, fecha: momentoEnChile(ocurrida).fecha, estricto: false },
+      d.lineas.map((l, i) => ({ linea: i + 1, productoId: l.productoId, descripcion: l.descripcion, cantidad: l.cantidad, series: l.series })),
+    );
+    if (!seriesCalzan) motivos.add('series');
     await descontarVenta(
       q,
       { tenantId: s.tenantId, sucursalId: turno.sucursal_id, origen: { tipo: 'venta', id: d.id }, motivo: `Venta ${numero}`, usuarioId: d.vendedorId },

@@ -13,7 +13,7 @@ export const CotizacionSchema = z.object({
   /** Días de vigencia de los precios. */
   validaDias: z.number().int().min(1).max(90).default(15),
   nota: z.string().trim().max(500).optional(),
-  lineas: z.array(LineaSchema.omit({ modificadores: true, nota: true })).min(1).max(300),
+  lineas: z.array(LineaSchema.omit({ modificadores: true, nota: true, series: true })).min(1).max(300),
 });
 
 export const ListarCotizacionesSchema = z.object({

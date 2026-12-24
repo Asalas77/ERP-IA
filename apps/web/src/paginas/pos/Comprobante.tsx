@@ -21,6 +21,7 @@ export default function Comprobante({ venta, empresa }: { venta: VentaRegistrada
         {venta.lineas.map((l, i) => (
           <div key={i}>
             <div>{l.descripcion}</div>
+            {!!l.series?.length && <div className="chico">N° de serie: {l.series.join(', ')}</div>}
             {l.promocion && <div className="chico">Promoción: {l.promocion.nombre}</div>}
             <div className="fila">
               <span>{l.cantidad.toLocaleString('es-CL')} x {formatearPesos(l.precioUnitario)}{l.descuento ? ` -${formatearPesos(l.descuento)}` : ''}</span>

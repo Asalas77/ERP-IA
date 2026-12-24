@@ -29,7 +29,7 @@ const DatosPedido = z.object({
   /** Dónde se entrega, si no es en la dirección del cliente. */
   entrega: z.object({ direccion: textoOpcional(70), comuna: textoOpcional(20), ciudad: textoOpcional(20) }).prefault({}),
   nota: textoOpcional(500),
-  lineas: z.array(LineaSchema.omit({ modificadores: true, nota: true }).extend({ cantidad: Cantidad })).min(1, 'Agrega al menos un producto').max(300),
+  lineas: z.array(LineaSchema.omit({ modificadores: true, nota: true, series: true }).extend({ cantidad: Cantidad })).min(1, 'Agrega al menos un producto').max(300),
 });
 export const ActualizarPedidoSchema = DatosPedido;
 /** `id` es un UUID generado por la pantalla: si el pedido se reenvía, no se duplica. */

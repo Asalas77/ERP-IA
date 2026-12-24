@@ -12,7 +12,7 @@ interface VentaDevolucion {
   creadaEn: string;
   cliente: { id: string; rut: string; razonSocial: string } | null;
   documento: DocumentoResumen | null;
-  lineas: { linea: number; descripcion: string; cantidad: number; devuelta: number; precioUnitario: number }[];
+  lineas: { linea: number; descripcion: string; cantidad: number; devuelta: number; precioUnitario: number; seriesVendidas: string[] }[];
 }
 
 interface Resultado {
@@ -26,6 +26,8 @@ export default function Devolucion({ cajaId, alCerrar, alTerminar }: { cajaId: s
   const [numero, setNumero] = useState('');
   const [venta, setVenta] = useState<VentaDevolucion | null>(null);
   const [cantidades, setCantidades] = useState<Record<number, string>>({});
+  /** Qué números de serie vuelven, por línea. */
+  const [series, setSeries] = useState<Record<number, string[]>>({});
   const [motivo, setMotivo] = useState('');
   const [medio, setMedio] = useState<MedioPago>('efectivo');
   const [reingresa, setReingresa] = useState(true);
@@ -43,6 +45,7 @@ export default function Devolucion({ cajaId, alCerrar, alTerminar }: { cajaId: s
       const { data } = await api.get<VentaDevolucion>('/ventas', { params: { numero } });
       setVenta(data);
       setCantidades({});
+      setSeries({});
     } catch (err) {
       setError(mensajeError(err));
     }
@@ -51,7 +54,7 @@ export default function Devolucion({ cajaId, alCerrar, alTerminar }: { cajaId: s
   const necesitaCliente = Boolean(venta?.documento && !venta.cliente);
   const lineas = venta
     ? venta.lineas
-        .map((l) => ({ linea: l.linea, cantidad: parsearCantidad(cantidades[l.linea] ?? '') ?? 0 }))
+        .map((l) => ({ linea: l.linea, cantidad: parsearCantidad(cantidades[l.linea] ?? '') ?? 0, ...(series[l.linea]?.length ? { series: series[l.linea] } : {}) }))
         .filter((l) => l.cantidad > 0)
     : [];
 
@@ -126,9 +129,30 @@ export default function Devolucion({ cajaId, alCerrar, alTerminar }: { cajaId: s
             <tbody>
               {venta.lineas.map((l) => {
                 const disponible = l.cantidad - l.devuelta;
+                const vuelve = parsearCantidad(cantidades[l.linea] ?? '') ?? 0;
                 return (
                   <tr key={l.linea}>
-                    <td>{l.descripcion}{l.devuelta > 0 && <div className="tenue chico">ya devuelto: {l.devuelta.toLocaleString('es-CL')}</div>}</td>
+                    <td>{l.descripcion}{l.devuelta > 0 && <div className="tenue chico">ya devuelto: {l.devuelta.toLocaleString('es-CL')}</div>}
+                      {l.seriesVendidas.length > 0 && vuelve > 0 && (
+                        vuelve >= disponible ? (
+                          <div className="tenue chico">Serie {l.seriesVendidas.join(', ')}</div>
+                        ) : (
+                          <fieldset className="casillas chico">
+                            <legend className="tenue">Qué número vuelve</legend>
+                            {l.seriesVendidas.map((n) => (
+                              <label key={n} className="casilla">
+                                <input
+                                  type="checkbox"
+                                  checked={series[l.linea]?.includes(n) ?? false}
+                                  onChange={(e) => setSeries({ ...series, [l.linea]: [...(series[l.linea] ?? []).filter((x) => x !== n), ...(e.target.checked ? [n] : [])] })}
+                                />{' '}
+                                {n}
+                              </label>
+                            ))}
+                          </fieldset>
+                        )
+                      )}
+                    </td>
                     <td className="numero">{l.cantidad.toLocaleString('es-CL')}</td>
                     <td className="numero">
                       <input
