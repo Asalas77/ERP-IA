@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { normalizarRut, parsearRut } from '@erpia/dominio';
+import { calcularIva, normalizarRut, parsearRut } from '@erpia/dominio';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { aCliente, CreditoClienteSchema, rutCliente } from '../clientes/clientes';
@@ -14,6 +14,7 @@ import { cuentaOBanco } from '../tesoreria/cuentas';
 import { CobrosService } from './cobros.service';
 import { partidasPorCobrar, Tramo, TRAMOS, tramoDe } from './antiguedad';
 import { deudaCliente, pesos, PROTESTO_PENDIENTE_SQL } from './credito';
+import { tasaIva } from '../impuestos/parametros';
 
 const Fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
@@ -48,7 +49,6 @@ export const PagadaPorDeudorSchema = z.object({ fecha: Fecha.optional() });
 export { TRAMOS };
 const vacio = () => Object.fromEntries(TRAMOS.map((t) => [t, 0])) as Record<Tramo, number>;
 
-const IVA = 0.19;
 
 @Injectable()
 export class CobranzaService {
@@ -250,7 +250,7 @@ export class CobranzaService {
         throw new ConflictException(`La factura de la venta N° ${original.numero} no tiene folio: no se puede referenciar en la nota de débito`);
       }
       const neto = d.monto;
-      const iva = Math.round(neto * IVA);
+      const iva = calcularIva(neto, await tasaIva(q));
       const total = neto + iva;
       const id = randomUUID();
       const numero = await siguiente(q, s.tenantId, 'venta');

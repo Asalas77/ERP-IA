@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { formatearPesos } from '@erpia/dominio';
+import { textoTasa, useTasaIva } from '../../impuestos';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
@@ -279,7 +280,7 @@ const formDin = (din: Din): FormDin => ({
 
 /**
  * Datos de la DIN: FOB, flete y seguro en la moneda de la importación; el CIF y su equivalente en pesos se calculan.
- * Los derechos y el IVA se proponen con la fórmula (6 % sobre el CIF; 19 % sobre CIF más derechos) y se pueden cambiar.
+ * Los derechos y el IVA se proponen con la fórmula (su tasa sobre el CIF; la del IVA sobre CIF más derechos) y se pueden cambiar.
  */
 function BloqueDin({ importacion: d, editable, ocupado, alGuardar }: { importacion: ImportacionDetalle; editable: boolean; ocupado: boolean; alGuardar(din: Record<string, unknown>): Promise<boolean> }) {
   const [f, setF] = useState<FormDin>(() => formDin(d.din));
@@ -295,13 +296,14 @@ function BloqueDin({ importacion: d, editable, ocupado, alGuardar }: { importaci
     setCambiado(true);
   };
 
+  const tasaIva = useTasaIva(f.fechaAceptacion || undefined);
   const tc = leerDecimalMoneda(f.tipoCambio);
   const cif = Math.round((leerOrigen(f.fob) + leerOrigen(f.flete) + leerOrigen(f.seguro)) * 10_000) / 10_000;
   const cifPesos = tc > 0 ? aPesos(cif, tc) : 0;
   const porcentaje = leerOrigen(f.derechosPorcentaje);
   const derechosCalculados = Math.round((cifPesos * porcentaje) / 100);
   const derechos = manual.derechos ? aEntero(f.derechos) : derechosCalculados;
-  const ivaCalculado = Math.round((cifPesos + derechos) * 0.19);
+  const ivaCalculado = Math.round(((cifPesos + derechos) * tasaIva) / 100);
   const iva = manual.iva ? aEntero(f.iva) : ivaCalculado;
   const invalido = [f.fob, f.flete, f.seguro, f.tipoCambio, f.derechosPorcentaje].some((t) => t.trim() !== '' && Number.isNaN(leerDecimalMoneda(t)));
 
@@ -389,7 +391,7 @@ function BloqueDin({ importacion: d, editable, ocupado, alGuardar }: { importaci
             inputMode="numeric"
             valor={manual.iva ? f.iva : String(ivaCalculado)}
             alCambiar={(t) => { setManual({ ...manual, iva: true }); cambiar({ iva: t }); }}
-            ayuda={manual.iva ? <button type="button" className="boton fantasma chico" onClick={() => setManual({ ...manual, iva: false })}>Usar el calculado ({formatearPesos(ivaCalculado)})</button> : '19 % sobre CIF más derechos'}
+            ayuda={manual.iva ? <button type="button" className="boton fantasma chico" onClick={() => setManual({ ...manual, iva: false })}>Usar el calculado ({formatearPesos(ivaCalculado)})</button> : `${textoTasa(tasaIva)} sobre CIF más derechos`}
           />
         </div>
         <p className="tenue chico">Total a pagar en la DIN: {formatearPesos(derechos + aEntero(f.otrosImpuestos) + iva)}.</p>

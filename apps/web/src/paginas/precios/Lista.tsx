@@ -2,6 +2,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
 import { formatearPesos, netoDesdeBruto, parsearMonto } from '@erpia/dominio';
+import { useTasaIva } from '../../impuestos';
 import { api, erroresDeCampos, mensajeError } from '../../api';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { useConfirmar } from '../../componentes/Confirmar';
@@ -148,6 +149,7 @@ const POR_PAGINA = 50;
 
 /** Precio de cada producto en la lista. Lo que se escribe queda marcado hasta guardarlo, aunque se cambie de página. */
 function Productos({ listaId }: { listaId: string }) {
+  const tasaIva = useTasaIva();
   const qc = useQueryClient();
   const categorias = useCategorias();
   const [texto, setTexto] = useState('');
@@ -227,8 +229,8 @@ function Productos({ listaId }: { listaId: string }) {
                 const propio = escrito === undefined ? p.precioPropio : escrito.trim() ? parsearMonto(escrito) : null;
                 // Al vaciar un precio propio, el precio de la lista se sabe recién al guardar.
                 const precio = propio ?? (p.precioPropio === null ? p.precioLista : null);
-                const neto = precio === null ? null : p.exento ? precio : netoDesdeBruto(precio);
-                const bajo = precio !== null && bajoElCosto(precio, p.exento, p.costo);
+                const neto = precio === null ? null : p.exento ? precio : netoDesdeBruto(precio, tasaIva);
+                const bajo = precio !== null && bajoElCosto(precio, p.exento, p.costo, tasaIva);
                 return (
                   <tr key={p.id} className={escrito === undefined ? undefined : 'precios-cambiada'}>
                     <td>{p.nombre}<div className="tenue chico">{[p.sku, p.categoria].filter(Boolean).join(' · ')}</div></td>

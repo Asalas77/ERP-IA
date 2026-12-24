@@ -5,6 +5,7 @@ import { diasHabiles, normalizarGlosa, proponer, rutsEnGlosa, CandidatosCalce } 
 import { huellas, parsearCartola, parsearFecha, parsearMonto } from '../src/tesoreria/cartola';
 import { tablaFrancesa, vencimientoCuota } from '../src/tesoreria/operaciones.service';
 import { Contexto, crearContexto, registrarEmpresa } from './harness';
+import { TRIBUTARIOS } from './tributarios';
 
 describe('cartola (funciones puras)', () => {
   it('montos chilenos', () => {
@@ -99,7 +100,7 @@ describe('cartola (funciones puras)', () => {
 });
 
 describe('calce automático (función pura)', () => {
-  const vacio = (): CandidatosCalce => ({ documentos: [], tarjetas: [], deudores: [], reglas: [] });
+  const vacio = (): CandidatosCalce => ({ documentos: [], tarjetas: [], deudores: [], reglas: [], iva: TRIBUTARIOS.iva });
   const mov = (monto: number, glosa = 'MOVIMIENTO', fecha = '2026-12-10', documento: string | null = null) => ({ id: 'm', fecha, glosa, documento, monto });
 
   it('exacta: mismo monto y signo dentro de la ventana; la glosa con el número sube la confianza; varios bajan a 0.7', () => {

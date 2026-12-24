@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { calcularTotales, momentoEnChile, preciar, unidadAdmiteDecimales } from '@erpia/dominio';
+import { totalConIva, calcularTotales, momentoEnChile, preciar, unidadAdmiteDecimales } from '@erpia/dominio';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
@@ -17,6 +17,7 @@ import { guardarLineas, guardarPagos } from './guardar-venta';
 import { siguiente } from './lineas';
 import { PagoSchema, redondeoAlContado, revisarPagos } from './pagos';
 import { calcularEsperado } from './turnos.service';
+import { tasaIva } from '../impuestos/parametros';
 
 const Pesos = z.number().int().min(0).max(1_000_000_000);
 
@@ -128,7 +129,7 @@ export class SinConexionService {
       if (!p.activo) motivos.add('producto_inactivo');
       if (p.exento !== l.exento) motivos.add('exencion_distinta');
     }
-    const totales = this.totales(d);
+    const totales = this.totales(d, await tasaIva(q, hoyEnChile(ocurrida)));
     if (totales.total !== d.total) throw new BadRequestException(`El total de la venta no calza con sus líneas: suman $${totales.total.toLocaleString('es-CL')}`);
     revisarPagos(d.pagos);
     const redondeo = redondeoAlContado(d.pagos, totales.total);
@@ -236,9 +237,9 @@ export class SinConexionService {
     return new Map(filas.map((p) => [p.id, p]));
   }
 
-  private totales(d: z.infer<typeof VentaSinConexionSchema>) {
+  private totales(d: z.infer<typeof VentaSinConexionSchema>, iva: number) {
     try {
-      return calcularTotales(d.lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: l.precio, descuentoPorcentaje: l.descuentoPorcentaje, descuentoMonto: l.descuentoPromocion, exento: l.exento })));
+      return calcularTotales(d.lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: l.precio, descuentoPorcentaje: l.descuentoPorcentaje, descuentoMonto: l.descuentoPromocion, exento: l.exento })), 'boleta', iva);
     } catch (e) {
       if (e instanceof RangeError) throw new BadRequestException(e.message);
       throw e;
@@ -259,11 +260,11 @@ export class SinConexionService {
       }),
       contexto,
     );
-    return calcularTotales(
+    return totalConIva(
       precios.map((p, i) => ({
         cantidad: d.lineas[i].cantidad, precioUnitario: p.precioUnitario, descuentoPorcentaje: p.descuentoPorcentaje, descuentoMonto: p.descuentoPromocion, exento: d.lineas[i].exento,
       })),
-    ).total;
+    );
   }
 
   private async referencias(q: Q, d: z.infer<typeof VentaSinConexionSchema>) {

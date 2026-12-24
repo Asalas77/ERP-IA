@@ -7,6 +7,7 @@ import {
   buscarCiclo, consumoPorUnidad, costoReceta, MAX_NIVELES, margen, niveles, porcentaje, precioNeto, RecetaGrafo, redondear2, redondear6,
 } from './calculo';
 import { cargarCosteo, costoActual, Costeo, grafoDe } from './datos';
+import { tasaIva } from '../impuestos/parametros';
 
 const Cantidad = z.number().positive().max(1_000_000);
 
@@ -102,12 +103,13 @@ export class RecetasService {
       );
       if (!filas.length) return [];
       const costeo = await cargarCosteo(q);
+      const iva = await tasaIva(q);
       const info = await productos(q, filas.map((r) => r.producto_id));
       return filas.map((r) => {
         const p = info.get(r.producto_id)!;
         const estandar = Number(r.costo_estandar);
         const actual = costoActual(costeo, r.producto_id);
-        const neto = precioNeto(Number(p.precio), p.exento);
+        const neto = precioNeto(Number(p.precio), p.exento, iva);
         return {
           id: r.id,
           producto: { ...corto(p), categoria: p.categoria_id ? { id: p.categoria_id, nombre: p.categoria! } : null, activo: p.activo },
@@ -140,6 +142,7 @@ export class RecetasService {
     const info = await productos(q, [...ids]);
     const p = info.get(productoId);
     if (!p) throw new NotFoundException('El producto no existe');
+    const iva = await tasaIva(q);
 
     const vigente = costeo.recetas.get(productoId);
     const filaVigente = versiones.find((v) => v.vigente);
@@ -159,12 +162,12 @@ export class RecetasService {
             costoLinea: redondear2(l.costoLinea), pctCosto: porcentaje(l.costoLinea, actual), esElaborado: costeo.produccion.has(l.productoId), stock: Number(ip.stock),
           };
         }),
-        ...margenes(vigente.modo, precioNeto(Number(p.precio), p.exento), estandar, actual),
+        ...margenes(vigente.modo, precioNeto(Number(p.precio), p.exento, iva), estandar, actual),
       };
     }
     return {
       producto: {
-        ...corto(p), categoria: p.categoria_id ? { id: p.categoria_id, nombre: p.categoria! } : null, precio: Number(p.precio), precioNeto: precioNeto(Number(p.precio), p.exento),
+        ...corto(p), categoria: p.categoria_id ? { id: p.categoria_id, nombre: p.categoria! } : null, precio: Number(p.precio), precioNeto: precioNeto(Number(p.precio), p.exento, iva),
         exento: p.exento, costoPromedio: redondear2(Number(p.costo_promedio)), stock: Number(p.stock),
       },
       receta,

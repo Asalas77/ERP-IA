@@ -41,10 +41,10 @@ describe('prorrateo de importaciones (hito C7.2)', () => {
   });
 
   it('calcula la DIN: CIF, derechos del 6 % e IVA del 19 %', () => {
-    expect(calcularDin({ fob: 10_000, flete: 800, seguro: 200, tipoCambio: 950, derechosPorcentaje: 6 })).toEqual({
+    expect(calcularDin({ fob: 10_000, flete: 800, seguro: 200, tipoCambio: 950, derechosPorcentaje: 6, tasaIva: 19 })).toEqual({
       cif: 11_000, cifPesos: 10_450_000, derechos: 627_000, iva: Math.round((10_450_000 + 627_000) * 0.19),
     });
-    expect(calcularDin({ fob: 100, flete: 0, seguro: 0, tipoCambio: null, derechosPorcentaje: 0 })).toMatchObject({ cifPesos: 0, derechos: 0, iva: 0 });
+    expect(calcularDin({ fob: 100, flete: 0, seguro: 0, tipoCambio: null, derechosPorcentaje: 0, tasaIva: 19 })).toMatchObject({ cifPesos: 0, derechos: 0, iva: 0 });
   });
 });
 

@@ -66,9 +66,9 @@ export async function costosDeHoy(q: Q, productoIds: string[]): Promise<Map<stri
 }
 
 /** Costo y margen % sobre el precio neto (los precios llevan IVA). Nulos si no se conoce el costo: no es un margen de 100 %. */
-export function costoYMargen(p: { precio: number; exento: boolean }, costo: number): { costo: number | null; margenPct: number | null } {
+export function costoYMargen(p: { precio: number; exento: boolean }, costo: number, tasaIva: number): { costo: number | null; margenPct: number | null } {
   if (!(costo > 0)) return { costo: null, margenPct: null };
-  return { costo: redondear2(costo), margenPct: margen(precioNeto(p.precio, p.exento), costo).margenPct };
+  return { costo: redondear2(costo), margenPct: margen(precioNeto(p.precio, p.exento, tasaIva), costo).margenPct };
 }
 
 /** Las palabras buscadas como patrones de LIKE, sin tildes; null si no se buscó nada. */

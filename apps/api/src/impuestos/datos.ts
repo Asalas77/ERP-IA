@@ -156,6 +156,8 @@ export interface CompraDoc {
   iva: number;
   ivaNoRecuperable: number;
   otrosImpuestos: number;
+  /** Parte de los otros impuestos que es anticipo de IVA. */
+  ivaAnticipado: number;
   retencion: number;
   total: number;
   estado: string;
@@ -183,7 +185,7 @@ export async function comprasDelPeriodo(q: Q, periodo: string, estados: string[]
   return filas.map((c) => ({
     id: c.id, tipo: c.tipo, tipoDte: c.tipo_dte === null ? null : Number(c.tipo_dte), folio: c.folio === null ? null : Number(c.folio), fecha: c.fecha,
     rut: normalizarRut({ cuerpo: Number(c.rut), dv: c.dv }), razonSocial: c.razon_social, proveedorId: c.proveedor_id, exento: Number(c.exento),
-    neto: Number(c.neto), iva: Number(c.iva), ivaNoRecuperable: Number(c.iva_no_recuperable), otrosImpuestos: Number(c.otros_impuestos),
+    neto: Number(c.neto), iva: Number(c.iva), ivaNoRecuperable: Number(c.iva_no_recuperable), otrosImpuestos: Number(c.otros_impuestos), ivaAnticipado: Number(c.iva_anticipado),
     retencion: Number(c.retencion), total: Number(c.total), estado: c.estado, origen: c.origen, activoFijo: c.activo_fijo === true,
   }));
 }
@@ -191,15 +193,28 @@ export async function comprasDelPeriodo(q: Q, periodo: string, estados: string[]
 export function comprasF29(compras: CompraDoc[]): CompraF29[] {
   return compras.map((c) => ({
     id: c.id, tipo: c.tipo, tipoDte: c.tipoDte, folio: c.folio, neto: c.neto, exento: c.exento, iva: c.iva, ivaNoRecuperable: c.ivaNoRecuperable,
-    retencion: c.retencion, total: c.total, activoFijo: c.activoFijo,
+    retencion: c.retencion, total: c.total, activoFijo: c.activoFijo, ivaAnticipado: c.ivaAnticipado,
   }));
 }
 
+/** Lo que se ingresa a mano en el F29 (null si no hay): remanente de crédito, y remanente y devolución de anticipo. */
+export interface ManualF29 {
+  remanente: number | null;
+  anticipoRemanente: number | null;
+  anticipoDevolucion: number | null;
+}
+
+/** Lo ingresado a mano en una declaración guardada. */
+export function manualDe(lineas: LineaF29[] | undefined): ManualF29 {
+  const de = (codigo: number) => lineas?.find((l) => l.codigo === codigo && l.origen.tipo === 'manual')?.monto ?? null;
+  return { remanente: de(504), anticipoRemanente: de(557), anticipoDevolucion: de(558) };
+}
+
 /**
- * Datos del período para el cálculo del F29. `manual`: remanente ingresado a mano (null si no hay). Lo usan la propuesta
+ * Datos del período para el cálculo del F29. `manual`: lo que se ingresó a mano. Lo usan la propuesta
  * de F29 y el IVA estimado del panel del dueño (hito C5.3), que calcula sin guardar nada.
  */
-export async function entradaF29(q: Q, tenantId: string, periodo: string, manual: number | null): Promise<EntradaF29> {
+export async function entradaF29(q: Q, tenantId: string, periodo: string, manual: ManualF29): Promise<EntradaF29> {
   const [t] = await q<{ tasa_ppm: string; rubro: string }>(`SELECT tasa_ppm, rubro FROM tenants WHERE id = $1`, [tenantId]);
   const anterior = periodoAnterior(periodo);
   const [decAnterior] = await q<{ lineas: LineaF29[] }>(
@@ -222,8 +237,9 @@ export async function entradaF29(q: Q, tenantId: string, periodo: string, manual
       anterior: decAnterior ? { periodo: anterior, monto77: montoDe(decAnterior.lineas, 77) } : null,
       utmActual: utm.get(periodo) ?? null,
       utmAnterior: utm.get(anterior) ?? null,
-      manual,
+      manual: manual.remanente,
     },
+    anticipo: { monto573: decAnterior ? montoDe(decAnterior.lineas, 573) : 0, remanenteManual: manual.anticipoRemanente, devolucion: manual.anticipoDevolucion },
   };
 }
 
@@ -231,10 +247,11 @@ export async function entradaF29(q: Q, tenantId: string, periodo: string, manual
 async function facturasConIla(q: Q, periodo: string): Promise<{ cantidad: number; neto: number }> {
   const { desde, hasta } = rangoPeriodo(periodo);
   const [f] = await q<{ cantidad: string; neto: string }>(
-    `SELECT count(DISTINCT v.id) AS cantidad, COALESCE(round(sum(l.total / 1.19)), 0) AS neto
-       FROM ventas v LEFT JOIN documentos d ON d.venta_id = v.id AND d.fecha_emision IS NOT NULL JOIN venta_lineas l ON l.venta_id = v.id JOIN productos p ON p.id = l.producto_id LEFT JOIN productos b ON b.id = p.pack_de
+    `SELECT count(DISTINCT v.id) AS cantidad, COALESCE(round(sum(l.total * 100 / (100 + tasa_impuesto('iva', COALESCE(d.fecha_emision, ${FECHA_CL('v.creada_en')}))))), 0) AS neto
+       FROM ventas v LEFT JOIN documentos d ON d.venta_id = v.id AND d.fecha_emision IS NOT NULL JOIN venta_lineas l ON l.venta_id = v.id JOIN productos p ON p.id = l.producto_id
+       LEFT JOIN productos b ON b.id = p.pack_de JOIN impuestos_adicionales i ON i.codigo = COALESCE(p.codigo_impuesto_adicional, b.codigo_impuesto_adicional)
       WHERE v.tipo_documento = 'factura' AND v.estado = 'pagada' AND NOT l.exento
-        AND COALESCE(p.codigo_impuesto_adicional, b.codigo_impuesto_adicional) IS NOT NULL
+        AND i.tratamiento = 'costo'
         AND COALESCE(d.fecha_emision, ${FECHA_CL('v.creada_en')}) BETWEEN $1::date AND $2::date`,
     [desde, hasta],
   );

@@ -1,7 +1,8 @@
 import { FormEvent, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
-import { formatearPesos } from '@erpia/dominio';
+import { calcularIva, formatearPesos } from '@erpia/dominio';
+import { useTasaIva } from '../../impuestos';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo, CampoRut } from '../../componentes/Campos';
@@ -138,6 +139,7 @@ function FormGasto({ rendicionId, alCerrar, alGuardar }: { rendicionId: string; 
   const categorias = useQuery({ queryKey: ['categorias-gasto'], queryFn: async () => (await api.get<CategoriaGasto[]>('/categorias-gasto')).data });
   const centros = useCentrosCosto();
   const [fecha, setFecha] = useState(hoy());
+  const tasaIva = useTasaIva(fecha || undefined);
   const [descripcion, setDescripcion] = useState('');
   const [categoriaId, setCategoriaId] = useState('');
   const [tipoDocumento, setTipoDocumento] = useState<'boleta' | 'factura' | 'sin_documento'>('boleta');
@@ -151,7 +153,7 @@ function FormGasto({ rendicionId, alCerrar, alGuardar }: { rendicionId: string; 
   // Con factura se ingresa el neto y se calcula el IVA; con boleta o sin documento, el total pagado.
   const valor = aEntero(monto);
   const neto = valor;
-  const iva = tipoDocumento === 'factura' ? Math.round(neto * 0.19) : 0;
+  const iva = tipoDocumento === 'factura' ? calcularIva(neto, tasaIva) : 0;
   const total = neto + iva;
 
   const guardar = async (e: FormEvent) => {

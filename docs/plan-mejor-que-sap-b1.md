@@ -90,7 +90,12 @@ Tres criterios:
   - El impuesto se reparte entre las bebidas según su tasa y entra a su costo, igual en el kardex y en la contabilidad. En una factura a mano se propone y se puede ajustar.
   - La recepción de una orden de compra lo incluye desde que llega la mercadería; la orden y las compras sugeridas siguen en valores netos.
   - El F29 ya no advierte del ILA a toda botillería: solo si hubo facturas de venta con bebidas.
-  - **Límites:** no se calcula el ILA de las ventas a otros comerciantes ni su crédito proporcional. El IVA anticipado (harina, carne) se guarda como otro impuesto, pero todavía no se usa como crédito. Lo debe validar el contador.
+  - **Límites:** no se calcula el ILA de las ventas a otros comerciantes ni su crédito proporcional. Lo debe validar el contador.
+- **Tasas e impuestos configurables, e IVA anticipado: hecho el 2026-12-24** (migración 039).
+  - El IVA, la retención de honorarios, los derechos de aduana y los impuestos adicionales se cambian en Impuestos › Configuración, con la fecha desde la que rigen. Cada documento usa la tasa de su fecha.
+  - En cada impuesto adicional se elige si va al costo, si se descuenta del IVA o si solo se informa, y se pueden agregar otros.
+  - El IVA anticipado de harina, carne y faenamiento se separa en la compra, tiene su cuenta contable y se descuenta en el F29 (códigos 556, 557, 558, 543, 598 y 573).
+  - **Límites:** API_SII emite con el IVA fijo en 19 %. El reembolso de una devolución de anticipo se contabiliza a mano. Lo debe validar el contador.
 - **Sucursales:** no se puede desactivar una sucursal con mercadería en camino hacia ella; antes hay que recibir o anular el traslado (2026-12-23).
 - Con tu autorización: RRHH (remuneraciones), CRMV, INVENTARIO e Identidad.
 

@@ -154,6 +154,7 @@ export const SECCIONES_F29: { titulo: string; codigos: (number | null)[] }[] = [
   { titulo: 'Débitos', codigos: [503, 502, 110, 111, 512, 513, 510, 509, 538] },
   { titulo: 'Créditos', codigos: [519, 520, 524, 525, 527, 528, 531, 532, 504, null, 537] },
   { titulo: 'Determinación del IVA', codigos: [89, 77] },
+  { titulo: 'IVA anticipado (cambio de sujeto)', codigos: [556, 557, 558, 543, 598, 573] },
   { titulo: 'PPM', codigos: [563, 115, 62] },
   { titulo: 'Retenciones', codigos: [151, 39, 48] },
   { titulo: 'Total', codigos: [91] },
@@ -162,7 +163,7 @@ export const SECCIONES_F29: { titulo: string; codigos: (number | null)[] }[] = [
 /** Código del monto -> código de la cantidad. */
 export const CODIGO_CANTIDAD: Record<number, number> = { 502: 503, 111: 110, 513: 512, 509: 510, 520: 519, 525: 524, 528: 527, 532: 531 };
 export const CODIGOS_QUE_RESTAN = new Set([509, 528]);
-export const CODIGOS_TOTAL = new Set([538, 537, 89, 77, 62, 91]);
+export const CODIGOS_TOTAL = new Set([538, 537, 89, 77, 543, 62, 91]);
 export const CODIGO_TASA_PPM = 115;
 export const CODIGO_TOTAL_A_PAGAR = 91;
 

@@ -42,7 +42,7 @@ describe('facturación electrónica con API_SII', () => {
 
   const vender = (lineas: { nombre: string; cantidad: number; descuentoPorcentaje?: number }[], extra: Record<string, unknown> = {}, token = t) => {
     const modo = extra.tipoDocumento === 'factura' ? 'factura' : 'boleta';
-    const { total } = calcularTotales(lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: productos[l.nombre].precio, descuentoPorcentaje: l.descuentoPorcentaje, exento: l.nombre === 'Corte de llaves' })), modo);
+    const { total } = calcularTotales(lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: productos[l.nombre].precio, descuentoPorcentaje: l.descuentoPorcentaje, exento: l.nombre === 'Corte de llaves' })), modo, 19);
     const cobro = calcularCobro(total, 0);
     return ctx.http('POST', '/ventas', {
       token,
@@ -125,7 +125,7 @@ describe('facturación electrónica con API_SII', () => {
     const lineas = [{ nombre: 'Martillo carpintero', cantidad: 3 }, { nombre: 'Cable eléctrico 2,5 mm', cantidad: 10.25 }];
     const r = await vender(lineas, { tipoDocumento: 'factura', clienteId: cliente.cuerpo.id });
     expect(r.estado).toBe(201);
-    const esperado = calcularTotales(lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: productos[l.nombre].precio })), 'factura');
+    const esperado = calcularTotales(lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: productos[l.nombre].precio })), 'factura', 19);
     expect(r.cuerpo.totales).toMatchObject({ neto: esperado.neto, iva: esperado.iva, total: esperado.total });
     expect(r.cuerpo.documento).toMatchObject({ tipoDte: 33, folio: 1 });
     const enviado = falsa.documentos.at(-1)!.cuerpo;
@@ -183,7 +183,7 @@ describe('facturación electrónica con API_SII', () => {
     const nota = falsa.documentos.at(-1)!.cuerpo;
     expect(nota.referencias).toEqual([{ tipoDocRef: '39', folioRef: boleta.folio, fechaRef: hoyEnChile(), codRef: 3, razonRef: 'Producto fallado' }]);
     expect(nota.receptor).toMatchObject({ rut: '12345678-5', razonSocial: 'Cliente de Mesón' });
-    expect(parcial.cuerpo.total).toBe(calcularTotales([{ cantidad: 1, precioUnitario: 8990 }], 'factura').total);
+    expect(parcial.cuerpo.total).toBe(calcularTotales([{ cantidad: 1, precioUnitario: 8990 }], 'factura', 19).total);
     expect((await ctx.http('GET', `/productos/${productos['Martillo carpintero'].id}`, { token: t })).cuerpo.stock).toBe(stockAntes + 1);
 
     const turno = (await ctx.http('GET', `/cajas/${cajaId}/turno`, { token: t })).cuerpo.turno;

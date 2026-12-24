@@ -3,6 +3,7 @@ import { SIN_CIERRES } from '../contabilidad/estados.service';
 import type { ClaveDeterminacion } from '../contabilidad/plan';
 import { montoDe } from '../impuestos/f29';
 import type { LineaF29 } from '../impuestos/f29';
+import { tasaIva } from '../impuestos/parametros';
 import type { AjusteRenta, Determinacion, EntradaRenta, Regimen, SaldosRegistros, Socio, TablaIpc } from './calculo';
 
 /** Aplica `fn` a cada elemento uno tras otro (las consultas de una transacción comparten cliente). */
@@ -241,6 +242,7 @@ export async function leerDatos(
     ipc: await tablaIpc(q, `${anio - 1}-11`, `${anio}-12`),
     resultadoTributario,
     tratamientos,
+    tasaIva: await tasaIva(q, `${anio}-12-31`),
     percibido: { clientes: par(clientes), proveedores: par(proveedores), inventario: par(inventario) },
     cm: { cptInicial, capital: capitalMeses, retiros: retirosMeses, activos: activosCm },
     perdidaInicial,

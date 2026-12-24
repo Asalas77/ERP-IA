@@ -1,7 +1,8 @@
 import { FormEvent, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
-import { formatearPesos } from '@erpia/dominio';
+import { calcularIva, formatearPesos } from '@erpia/dominio';
+import { useTasaIva } from '../../impuestos';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import Adjuntos from '../../componentes/Adjuntos';
@@ -22,6 +23,7 @@ const conPunto = (t: string) => (t.endsWith('.') ? t : `${t}.`);
 export default function Orden() {
   const { id } = useParams();
   const { puede } = useAuth();
+  const tasaIva = useTasaIva();
   const qc = useQueryClient();
   const { confirmar } = useConfirmar();
   const consulta = useQuery({ queryKey: ['orden-compra', id], queryFn: async () => (await api.get<OrdenDetalle>(`/ordenes-compra/${id}`)).data });
@@ -125,8 +127,9 @@ export default function Orden() {
             ))}
           </tbody>
         </table>
-        <dl className="totales"><dt><strong>Neto</strong></dt><dd><strong>{formatearPesos(o.neto)}</strong></dd><dt>IVA</dt><dd>{formatearPesos(Math.round(o.neto * 0.19))}</dd>
-          {o.impuestoBebidas > 0 && <><dt>Impuesto a las bebidas (ILA)</dt><dd>{formatearPesos(o.impuestoBebidas)}</dd></>}
+        <dl className="totales"><dt><strong>Neto</strong></dt><dd><strong>{formatearPesos(o.neto)}</strong></dd><dt>IVA</dt><dd>{formatearPesos(calcularIva(o.neto, tasaIva))}</dd>
+          {o.impuestoCosto > 0 && <><dt>Impuesto adicional</dt><dd>{formatearPesos(o.impuestoCosto)}</dd></>}
+          {o.ivaAnticipado > 0 && <><dt>IVA anticipado</dt><dd>{formatearPesos(o.ivaAnticipado)}</dd></>}
         </dl>
       </section>
       {o.nota && <p className="tenue">Nota: {o.nota}</p>}
@@ -185,7 +188,7 @@ function FormRecepcion({ orden, alCancelar, alListo }: { orden: OrdenDetalle; al
   return (
     <section className="tarjeta no-imprimir">
       <h2>Recibir mercadería</h2>
-      <p className="tenue">Cuenta lo que llegó. Entra al stock ahora, al costo de la orden{orden.impuestoBebidas > 0 ? ' más el impuesto a las bebidas' : ''}; si después la factura trae otro costo, el cruce lo muestra.</p>
+      <p className="tenue">Cuenta lo que llegó. Entra al stock ahora, al costo de la orden{orden.impuestoCosto > 0 ? ' más el impuesto adicional' : ''}; si después la factura trae otro costo, el cruce lo muestra.</p>
       <form className="formulario" onSubmit={enviar}>
         <table className="tabla">
           <thead><tr><th>Producto</th><th className="numero">Falta</th><th className="numero">Llegó</th></tr></thead>

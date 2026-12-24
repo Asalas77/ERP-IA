@@ -16,6 +16,7 @@ import { bloquearCotizacion, preciosCotizados } from './cotizaciones.service';
 import { guardarLineas, guardarPagos } from './guardar-venta';
 import { LineaPreparada, LineaSchema, prepararLineas, siguiente, totalesDe, validarCliente } from './lineas';
 import { PagoSchema, pesos, redondeoAlContado, revisarPagos } from './pagos';
+import { tasaIva } from '../impuestos/parametros';
 
 export const VentaSchema = z.object({
   /** UUID generado por el POS: si la venta se reenvía, no se duplica. */
@@ -73,7 +74,7 @@ export class VentasService {
       const cotizados = d.cotizacionId ? await preciosCotizados(q, d.cotizacionId) : undefined;
       const lineas = await prepararLineas(q, s, d.lineas, { sucursalId: turno.sucursal_id, clienteId: d.clienteId, cotizados, referencia: d.id });
       await validarCliente(q, d.tipoDocumento, d.clienteId);
-      const totales = totalesDe(lineas, d.tipoDocumento);
+      const totales = totalesDe(lineas, d.tipoDocumento, await tasaIva(q));
       if (d.totalMostrado !== undefined && d.totalMostrado !== totales.total) {
         throw new ConflictException({
           message: `Los precios cambiaron mientras armabas la venta: ahora el total es ${pesos(totales.total)} (antes ${pesos(d.totalMostrado)})`,

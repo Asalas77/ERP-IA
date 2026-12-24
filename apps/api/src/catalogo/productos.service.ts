@@ -1,5 +1,4 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { IMPUESTOS_ADICIONALES } from '@erpia/dominio';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
@@ -13,7 +12,6 @@ import { redondear2, redondear3 } from '../produccion/calculo';
 import { cargarCosteo, costoActual } from '../produccion/datos';
 import { agregarCodigos, CODIGO_BARRA, FilaProducto, formatearSku, siguienteSku, verificarCodigosLibres } from './productos.consultas';
 
-const CODIGOS_IMPUESTO = IMPUESTOS_ADICIONALES.map((i) => i.codigo as number);
 const textoOpcional = (max: number) => z.string().trim().max(max).nullish().transform((v) => (v ? v : null));
 const Cantidad = z.number().finite().min(0).max(1e9);
 const DiasAviso = z.number().int().min(1, 'De 1 a 365 días').max(365, 'De 1 a 365 días');
@@ -29,12 +27,7 @@ const camposProducto = {
   unidad: z.enum(['UN', 'KG', 'MT', 'LT']).default('UN'),
   precio: z.number().int().min(0).max(999_999_999),
   exento: z.boolean().default(false),
-  codigoImpuestoAdicional: z
-    .number()
-    .int()
-    .refine((c) => CODIGOS_IMPUESTO.includes(c), 'Código de impuesto adicional desconocido')
-    .nullish()
-    .transform((v) => v ?? null),
+  codigoImpuestoAdicional: z.number().int().positive().nullish().transform((v) => v ?? null),
   esAlcohol: z.boolean().default(false),
   envaseId: z.string().uuid().nullish().transform((v) => v ?? null),
   packDe: z.string().uuid().nullish().transform((v) => v ?? null),
@@ -63,7 +56,7 @@ export const ActualizarProductoSchema = z.object({
   unidad: z.enum(['UN', 'KG', 'MT', 'LT']).optional(),
   precio: camposProducto.precio.optional(),
   exento: z.boolean().optional(),
-  codigoImpuestoAdicional: z.number().int().refine((c) => CODIGOS_IMPUESTO.includes(c), 'Código de impuesto adicional desconocido').nullable().optional(),
+  codigoImpuestoAdicional: z.number().int().positive().nullable().optional(),
   esAlcohol: z.boolean().optional(),
   envaseId: z.string().uuid().nullable().optional(),
   packDe: z.string().uuid().nullable().optional(),
@@ -239,6 +232,7 @@ export class ProductosService {
         control_lotes: d.controlLotes, control_series: d.controlSeries,
       });
       await this.validarCategoria(q, d.categoriaId);
+      await this.validarImpuesto(q, d.codigoImpuestoAdicional);
       const codigos = [...new Set(d.codigosBarra)];
       await verificarCodigosLibres(q, codigos, null);
       const sku = d.sku || formatearSku(await siguienteSku(q));
@@ -294,6 +288,8 @@ export class ProductosService {
       });
       if (antes.control_lotes && d.controlLotes === false) await this.verificarSinLotes(q, antes);
       if (d.categoriaId) await this.validarCategoria(q, d.categoriaId);
+      // El que ya tenía se conserva aunque el impuesto se haya desactivado.
+      if (d.codigoImpuestoAdicional !== antes.codigo_impuesto_adicional) await this.validarImpuesto(q, d.codigoImpuestoAdicional);
 
       const columnas: Record<string, unknown> = {
         sku: d.sku, nombre: d.nombre, descripcion: d.descripcion, categoria_id: d.categoriaId, tipo: d.tipo, unidad: d.unidad,
@@ -365,6 +361,12 @@ export class ProductosService {
        SELECT $1, $2, g, o - 1 FROM unnest($3::uuid[]) WITH ORDINALITY AS x(g, o)`,
       [tenantId, productoId, unicos],
     );
+  }
+
+  private async validarImpuesto(q: Q, codigo: number | null | undefined) {
+    if (!codigo) return;
+    const [i] = await q(`SELECT 1 FROM impuestos_adicionales WHERE codigo = $1 AND activo AND tratamiento <> 'no_suma'`, [codigo]);
+    if (!i) throw new BadRequestException(`El impuesto adicional ${codigo} no está entre los de la empresa: revísalo en Impuestos › Configuración`);
   }
 
   private async validarCategoria(q: Q, categoriaId: string | null) {

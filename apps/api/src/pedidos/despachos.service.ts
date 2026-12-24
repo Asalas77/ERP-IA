@@ -15,6 +15,7 @@ import { redondear3, registrarMovimientos } from '../stock/movimientos';
 import { aDocumentoBreve, LineasParciales, MAX_LINEAS_DTE, Motivo, numeroONulo, textoOpcional } from './comun';
 import { impedimentoDelMes, plazoFactura } from './plazos';
 import { DestinoSchema, TransporteSchema } from './transporte';
+import { tasaIva } from '../impuestos/parametros';
 
 /** `id` es un UUID generado por la pantalla: si el despacho se reenvía, no se duplica. */
 export const DespachoSchema = z.object({
@@ -79,6 +80,7 @@ export class DespachosService {
       const totales = calcularTotales(
         lineas.map((l) => ({ cantidad: l.pedida, precioUnitario: Number(l.precio_unitario), descuentoPorcentaje: Number(l.descuento_porcentaje), exento: l.exento })),
         'factura',
+        await tasaIva(q),
       );
       if (electronica) {
         exigirMaximo(lineas.length);

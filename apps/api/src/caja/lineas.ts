@@ -128,12 +128,13 @@ export async function prepararLineas(q: Q, s: Sesion, entrada: LineaEntrada[], o
   return lineas;
 }
 
-export const totalesDe = (lineas: LineaPreparada[], modo: 'boleta' | 'factura') =>
+export const totalesDe = (lineas: LineaPreparada[], modo: 'boleta' | 'factura', iva: number) =>
   calcularTotales(
     lineas.map((l) => ({
       cantidad: l.cantidad, precioUnitario: l.precio, descuentoPorcentaje: l.descuentoPorcentaje, descuentoMonto: l.descuentoPromocion, exento: l.producto.exento,
     })),
     modo,
+    iva,
   );
 
 /** Revisa que el cliente exista y, para facturar, que tenga giro, dirección y comuna. */

@@ -1,4 +1,4 @@
-import { calcularDv } from '@erpia/dominio';
+import { netoDesdeBruto, tasaEn, TasaDesde, calcularDv } from '@erpia/dominio';
 
 /**
  * Calce automático de un movimiento del banco con lo registrado en ERP-IA. Es una función pura: recibe el movimiento y
@@ -56,6 +56,8 @@ export interface CandidatosCalce {
   tarjetas: VentasTarjetaDia[];
   deudores: DeudorCalce[];
   reglas: ReglaCalce[];
+  /** Tasas de IVA de la empresa: separan el IVA de la comisión de las tarjetas. */
+  iva: TasaDesde[];
 }
 
 export type Propuesta =
@@ -147,7 +149,7 @@ function exacta(m: MovimientoCalce, documentos: DocumentoCalce[]): Propuesta | n
 
 const ES_TRANSBANK = /transbank|\btbk\b|redcompra|webpay/i;
 
-function transbank(m: MovimientoCalce, tarjetas: VentasTarjetaDia[]): Propuesta | null {
+function transbank(m: MovimientoCalce, tarjetas: VentasTarjetaDia[], iva: TasaDesde[]): Propuesta | null {
   if (m.monto <= 0 || !ES_TRANSBANK.test(m.glosa)) return null;
   const posibles = tarjetas
     .map((t) => ({ ...t, habiles: diasHabiles(t.fecha, m.fecha), bruto: t.debito + t.credito }))
@@ -160,7 +162,7 @@ function transbank(m: MovimientoCalce, tarjetas: VentasTarjetaDia[]): Propuesta 
   const t = posibles[0];
   if (!t) return null;
   const comision = t.bruto - m.monto;
-  const comisionNeta = Math.round(comision / 1.19);
+  const comisionNeta = netoDesdeBruto(comision, tasaEn(iva, m.fecha));
   return {
     regla: 'transbank',
     confianza: 0.9,
@@ -200,7 +202,7 @@ function reglaAprendida(m: MovimientoCalce, reglas: ReglaCalce[]): Propuesta | n
 
 /** Propone la conciliación de un movimiento, o null si nada calza (queda pendiente). */
 export function proponer(m: MovimientoCalce, c: CandidatosCalce): Propuesta | null {
-  return exacta(m, c.documentos) ?? transbank(m, c.tarjetas) ?? rutEnGlosa(m, c.deudores) ?? reglaAprendida(m, c.reglas);
+  return exacta(m, c.documentos) ?? transbank(m, c.tarjetas, c.iva) ?? rutEnGlosa(m, c.deudores) ?? reglaAprendida(m, c.reglas);
 }
 
 /** Confianza redondeada a 3 decimales, como se guarda. */

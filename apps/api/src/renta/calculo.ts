@@ -424,6 +424,8 @@ export interface EntradaRenta {
   resultadoTributario: number;
   tratamientos: (CuentaConSaldo & { tratamiento: 'agregado' | 'deduccion' })[];
   /** Saldos deudores al 1-1 (31-12 anterior) y al 31-12 de clientes, proveedores (acreedor en negativo) e inventario. */
+  /** Tasa de IVA (%) al cierre del año. */
+  tasaIva: number;
   percibido: { clientes: [number, number]; proveedores: [number, number]; inventario: [number, number] };
   cm: Omit<EntradaCm, 'anio' | 'existencias'>;
   perdidaInicial: number;
@@ -484,15 +486,17 @@ export function calcularRenta(e: EntradaRenta): CalculoRenta {
   }
   // 4. Pro Pyme: base percibida y pagada (art. 14 D).
   if (ES_PRO_PYME(e.regimen)) {
+    const conIva = 1 + e.tasaIva / 100;
+    const divisor = `÷ ${conIva.toLocaleString('es-CL', { maximumFractionDigits: 5 })}`;
     const dCli = e.percibido.clientes[1] - e.percibido.clientes[0];
     const dProv = -(e.percibido.proveedores[1] - e.percibido.proveedores[0]);
     const dInv = e.percibido.inventario[1] - e.percibido.inventario[0];
     lineas.push(
-      { clave: 'percibido_clientes', seccion: 'percibido', glosa: 'Ventas no cobradas (variación de clientes ÷ 1,19)', monto: -Math.round(dCli / 1.19) || 0, origen: 'automatica', detalle: `Clientes: ${pesos(e.percibido.clientes[0])} al 1-1 y ${pesos(e.percibido.clientes[1])} al 31-12` },
-      { clave: 'pagado_proveedores', seccion: 'percibido', glosa: 'Gastos no pagados (variación de proveedores ÷ 1,19)', monto: Math.round(dProv / 1.19) || 0, origen: 'automatica', detalle: `Proveedores: ${pesos(-e.percibido.proveedores[0])} al 1-1 y ${pesos(-e.percibido.proveedores[1])} al 31-12` },
+      { clave: 'percibido_clientes', seccion: 'percibido', glosa: `Ventas no cobradas (variación de clientes ${divisor})`, monto: -Math.round(dCli / conIva) || 0, origen: 'automatica', detalle: `Clientes: ${pesos(e.percibido.clientes[0])} al 1-1 y ${pesos(e.percibido.clientes[1])} al 31-12` },
+      { clave: 'pagado_proveedores', seccion: 'percibido', glosa: `Gastos no pagados (variación de proveedores ${divisor})`, monto: Math.round(dProv / conIva) || 0, origen: 'automatica', detalle: `Proveedores: ${pesos(-e.percibido.proveedores[0])} al 1-1 y ${pesos(-e.percibido.proveedores[1])} al 31-12` },
       { clave: 'existencias', seccion: 'percibido', glosa: 'Existencias rebajadas al comprarlas (variación de inventario)', monto: -dInv || 0, origen: 'automatica', detalle: `Inventario: ${pesos(e.percibido.inventario[0])} al 1-1 y ${pesos(e.percibido.inventario[1])} al 31-12` },
     );
-    advertencias.push('Base percibida y pagada (art. 14 D): los ajustes de clientes y proveedores suponen ventas y compras afectas a IVA (÷ 1,19) y el de existencias rebaja las compras del año; son una aproximación');
+    advertencias.push(`Base percibida y pagada (art. 14 D): los ajustes de clientes y proveedores suponen ventas y compras afectas a IVA (${divisor}) y el de existencias rebaja las compras del año; son una aproximación`);
   }
   // 5. Corrección monetaria (semi integrado).
   let correccionMonetaria = CM_NO_APLICA;

@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { isAxiosError } from 'axios';
 import { Link, useParams } from 'react-router';
 import { formatearPesos } from '@erpia/dominio';
+import { useImpuestos } from '../../impuestos';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
@@ -57,7 +58,8 @@ export default function F29() {
   const qc = useQueryClient();
   const { confirmar } = useConfirmar();
   const gestionar = puede('impuestos.gestionar');
-  const [dialogo, setDialogo] = useState<'presentar' | 'pagar' | 'remanente' | null>(null);
+  const impuestos = useImpuestos();
+  const [dialogo, setDialogo] = useState<'presentar' | 'pagar' | 'remanente' | 'anticipo' | null>(null);
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const consulta = useQuery({
@@ -90,6 +92,7 @@ export default function F29() {
 
   const totalAPagar = d?.lineas.find((l) => l.codigo === CODIGO_TOTAL_A_PAGAR)?.monto ?? 0;
   const remanenteActual = d?.lineas.find((l) => l.codigo === 504)?.monto ?? 0;
+  const conAnticipo = !!d?.lineas.some((l) => l.codigo === 543);
   const estado = d ? ESTADOS_DECLARACION[d.estado] ?? { texto: d.estado, tono: 'neutra' as const } : null;
 
   return (
@@ -109,6 +112,7 @@ export default function F29() {
               <>
                 <button className="boton secundario" onClick={() => accion('calcular')} disabled={ocupado}>{ocupado ? 'Recalculando…' : 'Recalcular'}</button>
                 <button className="boton secundario" onClick={() => setDialogo('remanente')}>Ingresar remanente</button>
+                {(conAnticipo || impuestos.adicionales.some((i) => i.activo && i.tratamiento === 'anticipo')) && <button className="boton secundario" onClick={() => setDialogo('anticipo')}>IVA anticipado</button>}
                 <button className="boton primario" onClick={() => setDialogo('presentar')}>Marcar como presentada</button>
               </>
             )}
@@ -187,6 +191,7 @@ export default function F29() {
 
       {d && dialogo === 'presentar' && <DialogoPresentar periodo={periodo} total={totalAPagar} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
       {d && dialogo === 'pagar' && <DialogoPago periodo={periodo} total={totalAPagar} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
+      {d && dialogo === 'anticipo' && <DialogoAnticipo periodo={periodo} lineas={d.lineas} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
       {d && dialogo === 'remanente' && <DialogoRemanente periodo={periodo} actual={remanenteActual} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
     </div>
   );
@@ -364,6 +369,44 @@ function DialogoPago({ periodo, total, alCerrar, alListo }: { periodo: string; t
         <div className="acciones">
           <button type="button" className="boton secundario" onClick={alCerrar}>Cancelar</button>
           <button className="boton primario" disabled={enviando}>{enviando ? 'Registrando…' : `Registrar pago de ${formatearPesos(valor)}`}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function DialogoAnticipo({ periodo, lineas, alCerrar, alListo }: { periodo: string; lineas: DeclaracionF29['lineas']; alCerrar(): void; alListo(): Promise<void> }) {
+  const manual = (codigo: number) => {
+    const l = lineas.find((x) => x.codigo === codigo && x.origen.tipo === 'manual');
+    return l ? String(l.monto) : '';
+  };
+  const [remanente, setRemanente] = useState(manual(557));
+  const [devolucion, setDevolucion] = useState(manual(558));
+  const [error, setError] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const enviar = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setEnviando(true);
+    try {
+      await api.put(`/impuestos/f29/${periodo}/anticipo`, { remanente: remanente.trim() ? aEntero(remanente) : null, devolucion: devolucion.trim() ? aEntero(devolucion) : null });
+      await alListo();
+      alCerrar();
+    } catch (err) {
+      setError(mensajeError(err));
+      setEnviando(false);
+    }
+  };
+  return (
+    <Modal titulo="IVA anticipado de harina y carne" alCerrar={alCerrar}>
+      <form className="formulario" onSubmit={enviar}>
+        <p className="tenue">El anticipo de las facturas del mes se suma solo. Completa esto si traías un remanente de antes de usar ERP-IA o si pediste su devolución al SII.</p>
+        <Campo etiqueta="Remanente del mes anterior (código 557)" inputMode="numeric" valor={remanente} alCambiar={setRemanente} placeholder="Calculado por ERP-IA" ayuda="Vacío: se usa el del F29 anterior, reajustado por la UTM" />
+        <Campo etiqueta="Devolución solicitada (código 558)" inputMode="numeric" valor={devolucion} alCambiar={setDevolucion} placeholder="0" ayuda="Se resta del anticipo disponible" />
+        {error && <Aviso tipo="error">{error}</Aviso>}
+        <div className="acciones">
+          <button type="button" className="boton secundario" onClick={alCerrar}>Cancelar</button>
+          <button className="boton primario" disabled={enviando}>{enviando ? 'Guardando…' : 'Guardar'}</button>
         </div>
       </form>
     </Modal>

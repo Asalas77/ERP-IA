@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { tasaRetencion } from '../src/compras/compras.service';
+import { tasaRetencion } from './tributarios';
 import { hoyEnChile } from '../src/comun/fechas';
 import { Contexto, crearContexto, invitar, registrarEmpresa, rutDePrueba } from './harness';
 

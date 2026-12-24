@@ -16,6 +16,7 @@ import { costosDeHoy } from '../precios/comun';
 import { redondear3 } from '../stock/movimientos';
 import { comprometidoDe } from './comprometido';
 import { aDocumentoBreve, Cantidad, Fecha, Motivo, numeroONulo, textoOpcional } from './comun';
+import { tasaIva } from '../impuestos/parametros';
 
 const DatosPedido = z.object({
   /** Sucursal de donde sale la mercadería. */
@@ -146,7 +147,7 @@ export class PedidosService {
       const id = await this.insertar(
         q, s,
         { clienteId, sucursalId: d.sucursalId ?? c.sucursal_id, condicion: 'credito', ordenCliente: null, entrega: { direccion: null, comuna: null, ciudad: null }, nota: c.nota, cotizacionId: c.id },
-        lineas, totalesDeLineas(lineas),
+        lineas, totalesDeLineas(lineas, await tasaIva(q)),
       );
       await q(`UPDATE cotizaciones SET estado = 'pedida' WHERE id = $1`, [c.id]);
       return this.obtenerEn(q, id);
@@ -281,7 +282,7 @@ export class PedidosService {
     const lineas = await prepararLineas(q, s, d.lineas.map((l) => ({ ...l, modificadores: [] })), {
       sucursalId: d.sucursalId, clienteId: d.clienteId, cotizados: cotizacionId ? await preciosCotizados(q, cotizacionId) : undefined, modo: 'unitario',
     });
-    return { lineas, totales: totalesDe(lineas, 'factura') };
+    return { lineas, totales: totalesDe(lineas, 'factura', await tasaIva(q)) };
   }
 
   private async validarOrigen(q: Q, d: Pick<Datos, 'sucursalId' | 'clienteId'>) {
@@ -416,8 +417,8 @@ export class PedidosService {
 
 const soloTotales = ({ descuento, neto, exento, iva, total }: TotalesVenta) => ({ descuento, neto, exento, iva, total });
 
-const totalesDeLineas = (lineas: LineaNueva[]) =>
-  calcularTotales(lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: l.precio_unitario, descuentoPorcentaje: l.descuento_porcentaje, exento: l.exento })), 'factura');
+const totalesDeLineas = (lineas: LineaNueva[], iva: number) =>
+  calcularTotales(lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: l.precio_unitario, descuentoPorcentaje: l.descuento_porcentaje, exento: l.exento })), 'factura', iva);
 
 const aLineaNueva = (l: Awaited<ReturnType<typeof prepararLineas>>[number]): LineaNueva => ({
   producto_id: l.productoId, descripcion: l.descripcion, cantidad: l.cantidad, precio_base: l.precioBase, precio_unitario: l.precio, descuento_porcentaje: l.descuentoPorcentaje,

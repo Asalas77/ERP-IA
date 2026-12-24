@@ -150,7 +150,7 @@ export default function Cotizacion() {
           {c.totales.descuento > 0 && <div className="fila"><span>Descuentos</span><span>-{formatearPesos(c.totales.descuento)}</span></div>}
           <div className="fila"><span>Neto</span><span>{formatearPesos(c.totales.neto)}</span></div>
           {c.totales.exento > 0 && <div className="fila"><span>Exento</span><span>{formatearPesos(c.totales.exento)}</span></div>}
-          <div className="fila"><span>IVA (19 %)</span><span>{formatearPesos(c.totales.iva)}</span></div>
+          <div className="fila"><span>IVA</span><span>{formatearPesos(c.totales.iva)}</span></div>
           <div className="fila total"><span>Total</span><strong>{formatearPesos(c.totales.total)}</strong></div>
         </div>
 

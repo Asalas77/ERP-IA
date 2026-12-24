@@ -183,14 +183,14 @@ describe('modo unitario (cotizaciones y pedidos)', () => {
 describe('totales con el descuento de una promoción', () => {
   it('resta el monto de la línea, en boleta y en factura', () => {
     const lineas = [{ cantidad: 3, precioUnitario: 1190, descuentoMonto: 1190 }];
-    expect(calcularTotales(lineas)).toMatchObject({ total: 2380, neto: 2000, iva: 380, descuento: 1190 });
-    expect(calcularTotales(lineas, 'factura')).toMatchObject({ neto: 2000, iva: 380, total: 2380 });
+    expect(calcularTotales(lineas, 'boleta', 19)).toMatchObject({ total: 2380, neto: 2000, iva: 380, descuento: 1190 });
+    expect(calcularTotales(lineas, 'factura', 19)).toMatchObject({ neto: 2000, iva: 380, total: 2380 });
   });
 
   it('rechaza los dos descuentos a la vez, montos con decimales o mayores que la línea', () => {
-    expect(() => calcularTotales([{ cantidad: 1, precioUnitario: 100, descuentoMonto: 10, descuentoPorcentaje: 5 }])).toThrow(RangeError);
-    expect(() => calcularTotales([{ cantidad: 1, precioUnitario: 100, descuentoMonto: 10.5 }])).toThrow(RangeError);
-    expect(() => calcularTotales([{ cantidad: 1, precioUnitario: 100, descuentoMonto: 101 }])).toThrow(RangeError);
+    expect(() => calcularTotales([{ cantidad: 1, precioUnitario: 100, descuentoMonto: 10, descuentoPorcentaje: 5 }], 'boleta', 19)).toThrow(RangeError);
+    expect(() => calcularTotales([{ cantidad: 1, precioUnitario: 100, descuentoMonto: 10.5 }], 'boleta', 19)).toThrow(RangeError);
+    expect(() => calcularTotales([{ cantidad: 1, precioUnitario: 100, descuentoMonto: 101 }], 'boleta', 19)).toThrow(RangeError);
   });
 
   it('las devoluciones parciales suman el descuento completo', () => {

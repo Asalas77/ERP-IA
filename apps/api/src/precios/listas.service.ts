@@ -8,6 +8,7 @@ import { Sesion } from '../comun/decoradores';
 import { AjusteSchema, aProductoPrecio, CON_SUBCATEGORIAS, costosDeHoy, costoYMargen, patronesDe, PrecioSchema, RedondeoSchema, SIN_TILDES } from './comun';
 import { completarListas, FilaLista } from './contexto';
 import { parcial } from '../comun/parcial';
+import { tasaIva } from '../impuestos/parametros';
 
 const campos = {
   nombre: z.string().trim().min(2).max(60),
@@ -180,13 +181,14 @@ export class ListasService {
       const ids = filas.map((p) => p.id as string);
       const [lista] = await completarListas(q, [fila], ids);
       const costos = veCostos(s) ? await costosDeHoy(q, ids) : null;
+      const iva = await tasaIva(q);
       return {
         datos: filas.map((x) => {
           const p = aProductoPrecio(x);
           const precioLista = precioDeLista(p, lista);
           return {
             ...p, categoria: x.categoria as string | null, precioLista, precioPropio: lista.productos[p.id] ?? null,
-            ...(costos ? costoYMargen({ precio: precioLista, exento: p.exento }, costos.get(p.id)!) : {}),
+            ...(costos ? costoYMargen({ precio: precioLista, exento: p.exento }, costos.get(p.id)!, iva) : {}),
           };
         }),
         total,

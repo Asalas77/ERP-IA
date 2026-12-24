@@ -11,6 +11,7 @@ import { permisosEfectivos } from '../permisos/catalogo';
 import { Login, Registro } from './auth.esquemas';
 import { CuentaService } from './cuenta.service';
 import { TokensService } from './tokens.service';
+import { parametrosTributarios } from '../impuestos/parametros';
 
 @Injectable()
 export class AuthService {
@@ -136,6 +137,8 @@ export class AuthService {
         nombreFantasia: e.nombre_fantasia,
       })),
       rol: { id: s.rolId, nombre: s.rolNombre, esDueno: s.esDueno, permisos: permisosEfectivos(s) },
+      // Con la sesión: la caja los necesita al instante, también sin conexión.
+      impuestos: await this.db.tx(s.tenantId, (q) => parametrosTributarios(q)),
     };
   }
 

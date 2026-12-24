@@ -1,7 +1,6 @@
 import { CampoImportacion, CAMPOS_IMPORTACION, detectarColumnas, normalizar } from './importacion';
 import { parsearNumero, sinComasDeMiles } from './numeros';
 import { digitoEan13 } from './balanza';
-import { TASA_IVA } from './ventas';
 
 /**
  * Cómo leer una planilla de productos que nadie preparó para esta app: listas de proveedores, exportaciones de otro sistema,
@@ -124,7 +123,7 @@ export interface FilaPlanilla {
  * Las filas de productos según el plan. Se saltan las vacías, los títulos de categoría, los encabezados repetidos en cada
  * página y los totales; lo demás se entrega aunque venga malo, para que la importación diga qué le falta.
  */
-export function aplicarPlan(filas: CeldaPlanilla[][], plan: PlanPlanilla): { filas: FilaPlanilla[]; saltadas: number; unidadesDesconocidas: string[] } {
+export function aplicarPlan(filas: CeldaPlanilla[][], plan: PlanPlanilla, tasaIva: number): { filas: FilaPlanilla[]; saltadas: number; unidadesDesconocidas: string[] } {
   const salida: FilaPlanilla[] = [];
   const desconocidas = new Set<string>();
   let saltadas = 0;
@@ -152,7 +151,7 @@ export function aplicarPlan(filas: CeldaPlanilla[][], plan: PlanPlanilla): { fil
     if (plan.categoriaEnTitulos && categoria && !texto(datos.categoria)) datos.categoria = categoria;
     if (plan.preciosNetos && texto(datos.precio) !== '') {
       const neto = parsearNumero(sinComasDeMiles(datos.precio));
-      if (neto !== null) datos.precio = Math.round((neto * (100 + TASA_IVA)) / 100);
+      if (neto !== null) datos.precio = Math.round((neto * (100 + tasaIva)) / 100);
     }
     const unidad = claveUnidad(datos.unidad);
     if (unidad) {

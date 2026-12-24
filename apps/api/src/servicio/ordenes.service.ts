@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { calcularTotales } from '@erpia/dominio';
+import { totalConIva } from '@erpia/dominio';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { crearCotizacion } from '../caja/cotizaciones.service';
@@ -411,7 +411,7 @@ export class ServicioTecnicoService {
 
 const totalCliente = (lineas: Record<string, any>[]) =>
   lineas.length
-    ? calcularTotales(lineas.map((l) => ({ cantidad: Number(l.cantidad), precioUnitario: Number(l.precio_unitario), descuentoPorcentaje: Number(l.descuento_porcentaje), exento: l.exento })), 'boleta').total
+    ? totalConIva(lineas.map((l) => ({ cantidad: Number(l.cantidad), precioUnitario: Number(l.precio_unitario), descuentoPorcentaje: Number(l.descuento_porcentaje), exento: l.exento })))
     : 0;
 
 function resumen(o: Record<string, any>, total: number) {

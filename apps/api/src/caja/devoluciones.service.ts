@@ -1,3 +1,4 @@
+import { hoyEnChile } from '../comun/fechas';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { calcularTotales, descuentoDevuelto, redondearEfectivo, unidadAdmiteDecimales } from '@erpia/dominio';
 import { z } from 'zod';
@@ -13,6 +14,7 @@ import { bloquearProductos, registrarMovimiento } from '../stock/movimientos';
 import { devolverSeries, SeriesSchema } from '../stock/series';
 import { lineaGuardada } from './lineas-guardadas';
 import { VentasService } from './ventas.service';
+import { tasaIva } from '../impuestos/parametros';
 
 export const DevolucionSchema = z.object({
   /** UUID del POS: reintentar no duplica la devolución ni la nota de crédito. */
@@ -104,6 +106,8 @@ export class DevolucionesService {
           cantidad: l.cantidad, precio_unitario: l.venta.precio_unitario, descuento_porcentaje: l.venta.descuento_porcentaje, descuento_promocion: l.descuentoPromocion, exento: l.venta.exento,
         })),
         modo,
+        // La de la venta: devolver después de un cambio de tasa revierte el IVA que se cobró.
+        await tasaIva(q, hoyEnChile(venta.creada_en)),
       );
       const todoDeUnaVez = !previas.length && vendidas.every((v) => lineas.some((l) => l.linea === Number(v.linea) && Math.abs(l.cantidad - Number(v.cantidad)) < 1e-9));
       const codigoReferencia = todoDeUnaVez ? 1 : 3;

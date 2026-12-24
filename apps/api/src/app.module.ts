@@ -80,6 +80,7 @@ import { NominasController, TesoreriaController } from './tesoreria/tesoreria.co
 import { TesoreriaService } from './tesoreria/tesoreria.service';
 import { ImpuestosController } from './impuestos/impuestos.controller';
 import { ImpuestosService } from './impuestos/impuestos.service';
+import { ParametrosTributariosService } from './impuestos/parametros.service';
 import { RcvService } from './impuestos/rcv.service';
 import { ImpuestosAnualesController } from './impuestos/anuales.controller';
 import { ImpuestosAnualesService } from './impuestos/anuales.service';
@@ -225,6 +226,7 @@ const areas = [precios, inventario, servicio, pedidos, reportesMedida, asistente
     IntegracionService,
     IntegracionesService,
     ImpuestosService,
+    ParametrosTributariosService,
     RcvService,
     RentaService,
     ImpuestosAnualesService,

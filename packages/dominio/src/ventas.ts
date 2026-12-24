@@ -5,16 +5,18 @@ import { redondearEfectivo } from './dinero';
  * (dte-core/documento/totales.ts), para que el total del POS y el de la boleta coincidan al peso.
  */
 
-export const TASA_IVA = 19;
-
 /** Redondeo de montos de API_SII: al entero más cercano, evitando errores de coma flotante. */
 export function redondear(valor: number): number {
   return Math.round(Number(valor.toFixed(6)));
 }
 
-/** Neto contenido en un monto con IVA incluido: round(bruto / 1,19), con aritmética entera. */
-export function netoDesdeBruto(bruto: number): number {
-  return Math.floor((bruto * 200 + (100 + TASA_IVA)) / (2 * (100 + TASA_IVA)));
+/** La tasa y el 100 % como enteros, para calcular sin decimales: 19 → [19, 100]; 19,5 → [19500, 100000]. */
+const enteros = (tasa: number): [number, number] => (Number.isInteger(tasa) ? [tasa, 100] : [Math.round(tasa * 1000), 100_000]);
+
+/** Neto contenido en un monto con IVA incluido: round(bruto / 1,19) con la tasa de 19 %, con aritmética entera. */
+export function netoDesdeBruto(bruto: number, tasaIva: number): number {
+  const [tasa, cien] = enteros(tasaIva);
+  return Math.floor((bruto * 2 * cien + (cien + tasa)) / (2 * (cien + tasa)));
 }
 
 export interface LineaVenta {
@@ -43,9 +45,10 @@ export interface TotalesVenta {
   total: number;
 }
 
-/** IVA de un neto: round(neto * 19 %), mitades hacia arriba, con aritmética entera (como API_SII). */
-export function calcularIva(neto: number): number {
-  return Math.floor((neto * TASA_IVA + 50) / 100);
+/** IVA de un neto: round(neto * tasa), mitades hacia arriba, con aritmética entera (como API_SII). */
+export function calcularIva(neto: number, tasaIva: number): number {
+  const [tasa, cien] = enteros(tasaIva);
+  return Math.floor((neto * tasa + cien / 2) / cien);
 }
 
 export type ModoDocumento = 'boleta' | 'factura';
@@ -55,29 +58,16 @@ export type ModoDocumento = 'boleta' | 'factura';
  * y el IVA se calcula sobre la suma de los netos, como hace el SII: por eso el total de una factura puede diferir
  * en uno o dos pesos del de una boleta con los mismos productos.
  */
-export function calcularTotales(lineas: LineaVenta[], modo: ModoDocumento = 'boleta'): TotalesVenta {
-  if (modo === 'factura') return calcularTotalesFactura(lineas);
-  const detalle = lineas.map((l) => {
-    if (!(l.cantidad > 0)) throw new RangeError('La cantidad debe ser mayor que cero');
-    if (!(l.precioUnitario >= 0)) throw new RangeError('El precio no puede ser negativo');
-    const pct = l.descuentoPorcentaje ?? 0;
-    if (pct < 0 || pct > 100) throw new RangeError('El descuento debe estar entre 0 y 100 %');
-    const monto = l.descuentoMonto ?? 0;
-    if (!Number.isInteger(monto) || monto < 0) throw new RangeError('El descuento en pesos debe ser un entero positivo');
-    if (monto > 0 && pct > 0) throw new RangeError('Una línea lleva descuento en pesos o en porcentaje, no ambos');
-    const bruto = redondear(l.cantidad * l.precioUnitario);
-    if (monto > bruto) throw new RangeError('El descuento supera el valor de la línea');
-    const descuento = pct > 0 ? redondear((bruto * pct) / 100) : monto;
-    const total = bruto - descuento;
-    return { bruto, descuento, total, neto: l.exento ? total : netoDesdeBruto(total) };
-  });
+export function calcularTotales(lineas: LineaVenta[], modo: ModoDocumento, tasaIva: number): TotalesVenta {
+  if (modo === 'factura') return calcularTotalesFactura(lineas, tasaIva);
+  const detalle = montosDeLineas(lineas).map((d, i) => ({ ...d, neto: lineas[i].exento ? d.total : netoDesdeBruto(d.total, tasaIva) }));
   let afecto = 0;
   let exento = 0;
   detalle.forEach((d, i) => {
     if (lineas[i].exento) exento += d.total;
     else afecto += d.total;
   });
-  const neto = afecto > 0 ? netoDesdeBruto(afecto) : 0;
+  const neto = afecto > 0 ? netoDesdeBruto(afecto, tasaIva) : 0;
   return {
     lineas: detalle,
     descuento: detalle.reduce((s, d) => s + d.descuento, 0),
@@ -89,15 +79,35 @@ export function calcularTotales(lineas: LineaVenta[], modo: ModoDocumento = 'bol
   };
 }
 
-function calcularTotalesFactura(lineas: LineaVenta[]): TotalesVenta {
-  const boleta = calcularTotales(lineas, 'boleta');
+/** Lo que se paga por unas líneas con precios con IVA: no depende de la tasa. */
+export const totalConIva = (lineas: LineaVenta[]) => montosDeLineas(lineas).reduce((t, l) => t + l.total, 0);
+
+function montosDeLineas(lineas: LineaVenta[]) {
+  return lineas.map((l) => {
+    if (!(l.cantidad > 0)) throw new RangeError('La cantidad debe ser mayor que cero');
+    if (!(l.precioUnitario >= 0)) throw new RangeError('El precio no puede ser negativo');
+    const pct = l.descuentoPorcentaje ?? 0;
+    if (pct < 0 || pct > 100) throw new RangeError('El descuento debe estar entre 0 y 100 %');
+    const monto = l.descuentoMonto ?? 0;
+    if (!Number.isInteger(monto) || monto < 0) throw new RangeError('El descuento en pesos debe ser un entero positivo');
+    if (monto > 0 && pct > 0) throw new RangeError('Una línea lleva descuento en pesos o en porcentaje, no ambos');
+    const bruto = redondear(l.cantidad * l.precioUnitario);
+    if (monto > bruto) throw new RangeError('El descuento supera el valor de la línea');
+    const descuento = pct > 0 ? redondear((bruto * pct) / 100) : monto;
+    const total = bruto - descuento;
+    return { bruto, descuento, total };
+  });
+}
+
+function calcularTotalesFactura(lineas: LineaVenta[], tasaIva: number): TotalesVenta {
+  const boleta = calcularTotales(lineas, 'boleta', tasaIva);
   let neto = 0;
   let exento = 0;
   boleta.lineas.forEach((d, i) => {
     if (lineas[i].exento) exento += d.neto;
     else neto += d.neto;
   });
-  const iva = calcularIva(neto);
+  const iva = calcularIva(neto, tasaIva);
   return { ...boleta, afecto: neto + iva, exento, neto, iva, total: neto + exento + iva };
 }
 

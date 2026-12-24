@@ -18,14 +18,14 @@ describe('planillas de cualquier forma', () => {
     ];
     const plan = proponerPlan(filas);
     expect(plan).toEqual({ encabezado: 3, columnas: { sku: 0, nombre: 1, unidad: 2, precio: 3 }, preciosNetos: true, categoriaEnTitulos: true, unidades: {} });
-    const r = aplicarPlan(filas, plan);
+    const r = aplicarPlan(filas, plan, 19);
     expect(r.filas).toEqual([
       { origen: 5, datos: { sku: 'A1', nombre: 'Bebida cola 1,5 L', unidad: 'UN', precio: 1190, categoria: 'BEBIDAS' } },
       { origen: 6, datos: { sku: 'A2', nombre: 'Agua mineral 600 cc', unidad: 'DISP', precio: 600, categoria: 'BEBIDAS' } },
       { origen: 9, datos: { sku: 'B1', nombre: 'Arroz grado 1', unidad: 'KG', precio: 1999, categoria: 'ABARROTES' } },
     ]);
     expect(r).toMatchObject({ saltadas: 4, unidadesDesconocidas: ['DISP'] });
-    expect(aplicarPlan(filas, { ...plan, unidades: { DISP: 'UN' } })).toMatchObject({ unidadesDesconocidas: [], filas: [{}, { datos: { unidad: 'UN' } }, {}] });
+    expect(aplicarPlan(filas, { ...plan, unidades: { DISP: 'UN' } }, 19)).toMatchObject({ unidadesDesconocidas: [], filas: [{}, { datos: { unidad: 'UN' } }, {}] });
   });
 
   it('sin encabezados reconoce el nombre, el código de barras y la unidad por su contenido, y nunca adivina el precio', () => {
@@ -34,7 +34,7 @@ describe('planillas de cualquier forma', () => {
       ['7802920000015', 'Leche entera 1 L', 'UN', 1190, 800],
     ];
     expect(proponerPlan(filas)).toEqual({ encabezado: null, columnas: { codigoBarras: 0, nombre: 1, unidad: 2 }, preciosNetos: false, categoriaEnTitulos: false, unidades: {} });
-    expect(aplicarPlan(filas, proponerPlan(filas)).filas.map((f) => f.origen)).toEqual([0, 1]);
+    expect(aplicarPlan(filas, proponerPlan(filas), 19).filas.map((f) => f.origen)).toEqual([0, 1]);
   });
 
   it('una columna «Código» con códigos de barras no es el código interno, y encabezados raros no son un producto', () => {
@@ -51,7 +51,7 @@ describe('planillas de cualquier forma', () => {
     const filas = [['Nombre', 'Precio', 'Categoría'], ['Pan', '1.990', 'Panadería'], ['Precios sujetos a cambio', '', '']];
     const plan = proponerPlan(filas);
     expect(plan).toMatchObject({ encabezado: 0, preciosNetos: false, categoriaEnTitulos: false });
-    expect(aplicarPlan(filas, plan).filas).toEqual([
+    expect(aplicarPlan(filas, plan, 19).filas).toEqual([
       { origen: 1, datos: { nombre: 'Pan', precio: '1.990', categoria: 'Panadería' } },
       { origen: 2, datos: { nombre: 'Precios sujetos a cambio', precio: '', categoria: '' } },
     ]);

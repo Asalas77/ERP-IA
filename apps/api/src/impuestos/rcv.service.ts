@@ -245,7 +245,7 @@ export class RcvService {
           proveedorId: datos.proveedorId, tipo: 'boleta_honorarios', folio: b.folio, fechaEmision: b.fecha!, sucursalId: datos.sucursalId, moneda: 'CLP',
           nota: `Importada del informe de honorarios del SII (${d.nombreArchivo})`.slice(0, 500),
           lineas: [{ descripcion: `Boleta de honorarios N° ${b.folio}`, categoriaGastoId: datos.categoriaId, cantidad: 1, factor: 1, costoUnitario: b.bruto, exento: false }],
-          impuestoBebidas: 0,
+          impuestoCosto: 0, ivaAnticipado: 0,
         });
         // La retención es la que informa el SII (por ejemplo, sociedades profesionales sin retención).
         if (compra.retencion !== b.retenido) {

@@ -2,8 +2,9 @@ import { ChangeEvent, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import {
-  aplicarPlan, CAMPOS_IMPORTACION, letraColumna, parsearCsv, proponerPlan, TASA_IVA, type CeldaPlanilla, type PlanPlanilla, type UnidadPlanilla,
+  aplicarPlan, CAMPOS_IMPORTACION, letraColumna, parsearCsv, proponerPlan, type CeldaPlanilla, type PlanPlanilla, type UnidadPlanilla,
 } from '@erpia/dominio';
+import { textoTasa, useTasaIva } from '../../impuestos';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
@@ -58,6 +59,7 @@ async function leerArchivo(archivo: File): Promise<Hoja[]> {
 export default function Importar() {
   const qc = useQueryClient();
   const { puede } = useAuth();
+  const tasaIva = useTasaIva();
   const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
   const ia = useQuery({
     queryKey: ['asistente', 'estado'], enabled: puede('asistente.usar'),
@@ -114,7 +116,7 @@ export default function Importar() {
   };
 
   const crudas = useMemo(() => hojas[hoja]?.filas ?? [], [hojas, hoja]);
-  const leido = useMemo(() => (plan ? aplicarPlan(crudas, plan) : null), [crudas, plan]);
+  const leido = useMemo(() => (plan ? aplicarPlan(crudas, plan, tasaIva) : null), [crudas, plan, tasaIva]);
   const filas = useMemo(() => leido?.filas.map((f) => f.datos) ?? [], [leido]);
   const columnas = plan?.columnas ?? {};
   const cabeza = plan && plan.encabezado !== null ? crudas[plan.encabezado] : [];
@@ -127,7 +129,7 @@ export default function Importar() {
   const visibles = CAMPOS_IMPORTACION.filter((c) => columnas[c.campo] !== undefined || (c.campo === 'categoria' && plan?.categoriaEnTitulos));
   const faltan = CAMPOS_IMPORTACION.filter((c) => c.obligatorio && columnas[c.campo] === undefined && !(c.campo === 'precio' && (columnas.sku !== undefined || columnas.codigoBarras !== undefined)));
   /** Las que faltan por decir y las ya dichas a mano o por la IA que sí aparecen en la planilla. */
-  const unidadesPorDecir = useMemo(() => (plan ? aplicarPlan(crudas, { ...plan, unidades: {} }).unidadesDesconocidas.slice(0, 30) : []), [crudas, plan]);
+  const unidadesPorDecir = useMemo(() => (plan ? aplicarPlan(crudas, { ...plan, unidades: {} }, tasaIva).unidadesDesconocidas.slice(0, 30) : []), [crudas, plan, tasaIva]);
   const sobran = filas.length > MAXIMO;
   const iaLista = !!ia.data?.disponible && ia.data.activo && ia.data.puedeUsar && !ia.data.agotado;
 
@@ -235,7 +237,7 @@ export default function Importar() {
               </div>
             )}
           </div>
-          <label className="casilla"><input type="checkbox" checked={plan.preciosNetos} onChange={(e) => cambiarPlan({ preciosNetos: e.target.checked })} /> <span>Los precios de venta vienen sin IVA: sumarles el {TASA_IVA} %</span></label>
+          <label className="casilla"><input type="checkbox" checked={plan.preciosNetos} onChange={(e) => cambiarPlan({ preciosNetos: e.target.checked })} /> <span>Los precios de venta vienen sin IVA: sumarles el {textoTasa(tasaIva)}</span></label>
           <label className="casilla"><input type="checkbox" checked={plan.categoriaEnTitulos} onChange={(e) => cambiarPlan({ categoriaEnTitulos: e.target.checked })} /> <span>Una fila con un solo texto es la categoría de los productos que siguen</span></label>
           {unidadesPorDecir.length > 0 && (
             <fieldset className="sin-borde planilla-unidades">

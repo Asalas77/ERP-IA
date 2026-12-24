@@ -48,9 +48,9 @@ describe('ajustes IFRS (funciones puras, hito C5.2)', () => {
 
   describe('valor neto realizable', () => {
     it('VNR = precio neto de IVA menos el gasto de venta; ajusta solo cuando el costo es mayor', () => {
-      expect(vnrUnitario(11900, false, 0)).toEqual({ precioNeto: 10000, vnr: 10000 });
-      expect(vnrUnitario(11900, false, 10)).toEqual({ precioNeto: 10000, vnr: 9000 });
-      expect(vnrUnitario(5000, true, 0)).toEqual({ precioNeto: 5000, vnr: 5000 });
+      expect(vnrUnitario(11900, false, 0, 19)).toEqual({ precioNeto: 10000, vnr: 10000 });
+      expect(vnrUnitario(11900, false, 10, 19)).toEqual({ precioNeto: 10000, vnr: 9000 });
+      expect(vnrUnitario(5000, true, 0, 19)).toEqual({ precioNeto: 5000, vnr: 5000 });
       const base = { sku: 'X', nombre: 'X', exento: false, sinRotacion: false, manual: null };
       const r = calcularVnr(
         [
@@ -60,6 +60,7 @@ describe('ajustes IFRS (funciones puras, hito C5.2)', () => {
           { ...base, productoId: 'agotado', stock: 0, costo: 20000, precio: 11900 },
         ],
         0,
+        19,
       );
       expect(r).toMatchObject({ totalAutomatico: 10_000, totalManual: 7000, objetivo: 17_000, revisados: 3 });
       expect(r.productos.map((p) => [p.productoId, p.ajuste])).toEqual([['caro', 10_000], ['quieto', 0]]);

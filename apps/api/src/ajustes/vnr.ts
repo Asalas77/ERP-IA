@@ -9,8 +9,6 @@
  *   ajuste manual, que se suma al objetivo.
  */
 
-export const IVA = 0.19;
-
 export interface ProductoVnr {
   productoId: string;
   sku: string;
@@ -39,12 +37,12 @@ export interface ProductoVnrCalculado {
 
 const dec = (n: number, d = 4) => Math.round(n * 10 ** d) / 10 ** d;
 
-export function vnrUnitario(precio: number, exento: boolean, gastoVentaPct: number): { precioNeto: number; vnr: number } {
-  const precioNeto = exento ? precio : precio / (1 + IVA);
+export function vnrUnitario(precio: number, exento: boolean, gastoVentaPct: number, tasaIva: number): { precioNeto: number; vnr: number } {
+  const precioNeto = exento ? precio : precio / (1 + tasaIva / 100);
   return { precioNeto: dec(precioNeto), vnr: dec(precioNeto * (1 - gastoVentaPct / 100)) };
 }
 
-export function calcularVnr(productos: ProductoVnr[], gastoVentaPct: number): {
+export function calcularVnr(productos: ProductoVnr[], gastoVentaPct: number, tasaIva: number): {
   productos: ProductoVnrCalculado[];
   totalAutomatico: number;
   totalManual: number;
@@ -53,7 +51,7 @@ export function calcularVnr(productos: ProductoVnr[], gastoVentaPct: number): {
 } {
   const conStock = productos.filter((p) => p.stock > 0);
   const calculados = conStock.map((p) => {
-    const { precioNeto, vnr } = vnrUnitario(p.precio, p.exento, gastoVentaPct);
+    const { precioNeto, vnr } = vnrUnitario(p.precio, p.exento, gastoVentaPct, tasaIva);
     const ajuste = p.sinRotacion ? 0 : Math.round(Math.max(0, p.costo - vnr) * p.stock);
     return { productoId: p.productoId, sku: p.sku, nombre: p.nombre, stock: p.stock, costo: p.costo, precioNeto, vnr, ajuste, sinRotacion: p.sinRotacion, manual: p.manual };
   });
@@ -61,7 +59,7 @@ export function calcularVnr(productos: ProductoVnr[], gastoVentaPct: number): {
   const totalManual = productos.reduce((t, p) => t + (p.manual?.monto ?? 0), 0);
   const totalAutomatico = calculados.reduce((t, p) => t + p.ajuste, 0);
   const sinStockConManual = productos.filter((p) => p.stock <= 0 && p.manual).map((p) => ({
-    productoId: p.productoId, sku: p.sku, nombre: p.nombre, stock: p.stock, costo: p.costo, ...vnrUnitario(p.precio, p.exento, gastoVentaPct), ajuste: 0,
+    productoId: p.productoId, sku: p.sku, nombre: p.nombre, stock: p.stock, costo: p.costo, ...vnrUnitario(p.precio, p.exento, gastoVentaPct, tasaIva), ajuste: 0,
     sinRotacion: p.sinRotacion, manual: p.manual,
   }));
   return {

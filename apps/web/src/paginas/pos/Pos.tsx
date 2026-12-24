@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AxiosError } from 'axios';
 import { Link } from 'react-router';
 import { formatearPesos, leerEtiquetaBalanza, parsearCantidad, unidadAdmiteDecimales } from '@erpia/dominio';
+import { useTasaIva } from '../../impuestos';
 import { abrirPdf, api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { fechaDia, nombreDocumento, plural, cantidad as textoCantidad } from '../../formato';
@@ -227,12 +228,13 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
   const { ventas: porSubir } = useVentasPorSubir(yo?.empresa.id);
   const deEstaCaja = porSubir.filter((v) => v.cuerpo.cajaId === estado.caja.id);
   const precios = usePreciosPos(estado.caja.sucursal.id, cliente?.id ?? null);
+  const tasaIva = useTasaIva();
   const datosPrecios = useMemo(
     () => ({
-      contexto: precios.contexto, productos: catalogo.porId, cotizacion, documento: tipoDocumento,
+      contexto: precios.contexto, productos: catalogo.porId, cotizacion, documento: tipoDocumento, tasaIva,
       extras: new Map((grupos.data ?? []).flatMap((g) => g.opciones.map((o) => [o.id, o.precioExtra] as const))),
     }),
-    [precios.contexto, catalogo.porId, cotizacion, tipoDocumento, grupos.data],
+    [precios.contexto, catalogo.porId, cotizacion, tipoDocumento, tasaIva, grupos.data],
   );
   const carrito = useMemo(() => preciarCarrito(lineas, datosPrecios), [lineas, datosPrecios]);
   const { totales } = carrito;

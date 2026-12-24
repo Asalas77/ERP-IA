@@ -92,10 +92,10 @@ export function prorratearImportacion(criterio: CriterioProrrateo, lineas: Linea
 }
 
 /** CIF, CIF en pesos, derechos e IVA de la DIN calculados (los derechos y el IVA se pueden corregir a mano). */
-export function calcularDin(d: { fob: number; flete: number; seguro: number; tipoCambio: number | null; derechosPorcentaje: number }) {
+export function calcularDin(d: { fob: number; flete: number; seguro: number; tipoCambio: number | null; derechosPorcentaje: number; tasaIva: number }) {
   const cif = Math.round((d.fob + d.flete + d.seguro) * 10_000) / 10_000;
   const cifPesos = d.tipoCambio ? aPesos(cif, d.tipoCambio) : 0;
   const derechos = Math.round((cifPesos * d.derechosPorcentaje) / 100);
-  const iva = Math.round((cifPesos + derechos) * 0.19);
+  const iva = Math.round(((cifPesos + derechos) * d.tasaIva) / 100);
   return { cif, cifPesos, derechos, iva };
 }

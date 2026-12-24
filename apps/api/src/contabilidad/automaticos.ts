@@ -16,6 +16,7 @@ import { deCosteoImportacion, dePagoDin } from '../importaciones/automaticos-imp
 import { deOrdenProduccion } from '../produccion/automaticos-produccion';
 import { deTraslado } from '../inventario/automaticos-traslado';
 import { agregarCostoGuias, deDespacho } from '../pedidos/automaticos-despacho';
+import { tasaIva } from '../impuestos/parametros';
 
 /** Hechos que generan un asiento automático. `origen` del asiento = `tipo` del hecho. */
 export const ORIGENES = [
@@ -358,9 +359,9 @@ async function deDevolucion(ctx: Contexto, id: string): Promise<Borrador | null>
   const q = ctx.q;
   const [d] = await q<{
     venta_id: string; total: string; medio: string; cliente_id: string | null; numero: string; tipo_documento: string; sucursal_id: string; fecha: string;
-    con_documento: boolean; aplicado_saldo: string;
+    fecha_venta: string; con_documento: boolean; aplicado_saldo: string;
   }>(
-    `SELECT d.venta_id, d.total, d.medio, d.cliente_id, v.numero, v.tipo_documento, v.sucursal_id, ${FECHA_CL('d.creada_en')} AS fecha, d.aplicado_saldo,
+    `SELECT d.venta_id, d.total, d.medio, d.cliente_id, v.numero, v.tipo_documento, v.sucursal_id, ${FECHA_CL('d.creada_en')} AS fecha, ${FECHA_CL('v.creada_en')}::text AS fecha_venta, d.aplicado_saldo,
             EXISTS (SELECT 1 FROM documentos doc WHERE doc.venta_id = v.id) AS con_documento
        FROM devoluciones d JOIN ventas v ON v.id = d.venta_id WHERE d.id = $1`,
     [id],
@@ -374,7 +375,7 @@ async function deDevolucion(ctx: Contexto, id: string): Promise<Borrador | null>
   );
   // Mismo cálculo que hizo la devolución: con documento tributario, la nota de crédito usa precios netos.
   const modo = d.con_documento ? 'factura' : (d.tipo_documento as 'boleta' | 'factura');
-  const totales = calcularTotales(lineas.map(lineaGuardada), modo);
+  const totales = calcularTotales(lineas.map(lineaGuardada), modo, await tasaIva(q, d.fecha_venta));
   const total = Number(d.total);
   const iva = totales.iva + (total - totales.total);
   const centroCostoId = await ctx.centroDeSucursal(d.sucursal_id);
@@ -489,8 +490,8 @@ async function deCompra(ctx: Contexto, id: string): Promise<Borrador | null> {
   );
   const neto = Number(c.neto), exento = Number(c.exento), iva = Number(c.iva), noRecuperable = Number(c.iva_no_recuperable);
   const total = Number(c.total), retencion = Number(c.retencion);
-  // Las líneas de una boleta traen el IVA incluido: se reparten sobre neto + exento. El impuesto a las bebidas de cada
-  // línea es parte de su costo (no se recupera al vender al consumidor final).
+  // Las líneas de una boleta traen el IVA incluido: se reparten sobre neto + exento. El impuesto al costo de cada
+  // línea (como el de las bebidas) es parte de su costo (no se recupera al vender al consumidor final).
   const base = neto + exento;
   const montos = lineas.length ? prorratear(base, lineas.map((l) => Number(l.total))).map((m, i) => m + Number(lineas[i].impuesto)) : [base];
   let costoRecepcion: Map<string, number> | null = null;
@@ -537,6 +538,7 @@ async function deCompra(ctx: Contexto, id: string): Promise<Borrador | null> {
     }
   }
   await p.debe('iva.credito', s * (iva - noRecuperable));
+  await p.debe('iva.anticipado', s * Number(c.iva_anticipado));
   await p.debe('iva.no_recuperable', s * noRecuperable, { centroCostoId });
   // En moneda extranjera (hito C7.1) la línea del proveedor lleva el monto de origen y el tipo de cambio del documento.
   const origen = c.moneda && c.moneda !== 'CLP' ? { moneda: c.moneda as Moneda, monto: Number(c.total_origen), tipoCambio: Number(c.tipo_cambio) } : null;
@@ -544,7 +546,7 @@ async function deCompra(ctx: Contexto, id: string): Promise<Borrador | null> {
   const honorarios = tipo === 'boleta_honorarios';
   await p.haber(honorarios ? 'honorarios_por_pagar' : 'proveedores', s * (total - retencion), proveedor);
   if (retencion) await p.haber(tipo === 'factura_compra' ? 'iva.retenido' : 'retencion_honorarios', s * retencion);
-  // Otros impuestos (los que no son de bebidas) y pesos de redondeo del documento.
+  // Otros impuestos (los que no van al costo ni son anticipo de IVA) y pesos de redondeo del documento.
   const resto = p.diferencia();
   if (resto && principal) await p.haber(principal, resto, { centroCostoId });
   const folio = c.folio ? ` N° ${c.folio}` : '';

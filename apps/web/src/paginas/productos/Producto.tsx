@@ -1,9 +1,11 @@
 import { FormEvent, KeyboardEvent, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
-import { formatearPesos, IMPUESTOS_ADICIONALES, parsearMonto, TIPOS_PRODUCTO, UNIDADES } from '@erpia/dominio';
+import { tasaEn, formatearPesos, parsearMonto, TIPOS_PRODUCTO, UNIDADES } from '@erpia/dominio';
+import { textoTasa, useImpuestos, useTasaIva } from '../../impuestos';
 import { api, erroresDeCampos, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
+import { hoy } from '../compras/tipos';
 import { Aviso, Campo } from '../../componentes/Campos';
 import CamposPropios from '../../componentes/CamposPropios';
 import { SelectorProducto } from '../../componentes/SelectorProducto';
@@ -65,6 +67,8 @@ function EnlaceReceta({ producto, verRecetas, editarRecetas }: { producto: Produ
 
 function Formulario({ producto }: { producto?: ProductoDetalle }) {
   const { puede, yo } = useAuth();
+  const impuestos = useImpuestos();
+  const tasaIva = useTasaIva();
   const qc = useQueryClient();
   const navegar = useNavigate();
   const esRestaurante = yo?.empresa.rubro === 'restaurante';
@@ -192,7 +196,7 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
                 <strong className="valor-fijo">{formatearPesos(producto.costoPromedio)}</strong>
                 {producto.costoPromedio > 0 && producto.precio > 0 && (
                   <small className="campo-ayuda">
-                    Margen bruto: {Math.round((1 - producto.costoPromedio / (producto.exento ? producto.precio : producto.precio / 1.19)) * 100)} %
+                    Margen bruto: {Math.round((1 - producto.costoPromedio / (producto.exento ? producto.precio : (producto.precio * 100) / (100 + tasaIva))) * 100)} %
                   </small>
                 )}
               </div>
@@ -277,10 +281,10 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
 
         <div className="rejilla-2">
           <div className="campo">
-            <label htmlFor="ila">Impuesto adicional (ILA)</label>
+            <label htmlFor="ila">Impuesto adicional</label>
             <select id="ila" value={f.codigoImpuestoAdicional} onChange={(e) => cambiar({ codigoImpuestoAdicional: e.target.value })}>
               <option value="">No aplica</option>
-              {IMPUESTOS_ADICIONALES.map((i) => <option key={i.codigo} value={i.codigo}>{i.nombre} ({i.tasa} %)</option>)}
+              {impuestos.adicionales.filter((i) => (i.activo && i.tratamiento !== 'no_suma') || String(i.codigo) === f.codigoImpuestoAdicional).map((i) => <option key={i.codigo} value={i.codigo}>{i.nombre} ({textoTasa(tasaEn(i.tasas, hoy()))})</option>)}
             </select>
           </div>
           <SelectorProducto etiqueta="Envase retornable" valor={envase} alCambiar={setEnvase} tipos={['simple']} excluirId={producto?.id} deshabilitado={!editable} />

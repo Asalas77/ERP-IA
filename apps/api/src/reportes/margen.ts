@@ -146,8 +146,8 @@ export async function lineasVendidas(q: Q, desde: string, hasta: string, f: Filt
   }
 
   /* ------------------------------------------------------------ devoluciones */
-  const devoluciones = await q<{ id: string; venta_id: string; tipo_documento: string; con_documento: boolean; fecha: string }>(
-    `SELECT d.id, d.venta_id, v.tipo_documento, ${FECHA_CL('d.creada_en')}::text AS fecha,
+  const devoluciones = await q<{ id: string; venta_id: string; tipo_documento: string; con_documento: boolean; fecha: string; iva: string }>(
+    `SELECT d.id, d.venta_id, v.tipo_documento, tasa_impuesto('iva', ${FECHA_CL('v.creada_en')}) AS iva, ${FECHA_CL('d.creada_en')}::text AS fecha,
             EXISTS (SELECT 1 FROM documentos doc WHERE doc.venta_id = v.id) AS con_documento
        FROM devoluciones d JOIN ventas v ON v.id = d.venta_id
       WHERE v.tipo_documento IN ('boleta', 'factura') AND ${FECHA_CL('d.creada_en')} BETWEEN $1::date AND $2::date
@@ -175,7 +175,7 @@ export async function lineasVendidas(q: Q, desde: string, hasta: string, f: Filt
       const ls = (lineasDe.get(d.id) ?? []).map((l) => ({ ...l, productoId: l.producto_id, packDe: l.pack_de, conStock: l.tipo !== 'servicio' }));
       // Mismo cálculo que el asiento de la devolución: con documento tributario, la nota de crédito usa precios netos.
       const modo = d.con_documento ? 'factura' : (d.tipo_documento as 'boleta' | 'factura');
-      const totales = calcularTotales(ls.map(lineaGuardada), modo);
+      const totales = calcularTotales(ls.map(lineaGuardada), modo, Number(d.iva));
       const afectas = ls.map((l, i) => ({ l, peso: totales.lineas[i].total })).filter((x) => !x.l.exento);
       const netos = prorratear(totales.neto, afectas.map((x) => x.peso));
       const netoDe = new Map(afectas.map((x, i) => [x.l, netos[i]]));

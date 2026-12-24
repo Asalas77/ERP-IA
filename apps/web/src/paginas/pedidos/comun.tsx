@@ -56,7 +56,7 @@ export function Totales({ totales: t }: { totales: Omit<TTotales, 'descuento'> &
       {!!t.descuento && <><dt>Descuentos</dt><dd>-{formatearPesos(t.descuento)}</dd></>}
       <dt>Neto</dt><dd>{formatearPesos(t.neto)}</dd>
       {t.exento > 0 && <><dt>Exento</dt><dd>{formatearPesos(t.exento)}</dd></>}
-      <dt>IVA (19 %)</dt><dd>{formatearPesos(t.iva)}</dd>
+      <dt>IVA</dt><dd>{formatearPesos(t.iva)}</dd>
       <dt><strong>Total</strong></dt><dd><strong>{formatearPesos(t.total)}</strong></dd>
     </dl>
   );

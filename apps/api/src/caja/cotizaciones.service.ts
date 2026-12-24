@@ -4,6 +4,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { LineaPreparada, LineaSchema, prepararLineas, PreciosCotizados, siguiente, totalesDe, validarCliente } from './lineas';
+import { tasaIva } from '../impuestos/parametros';
 
 export const CotizacionSchema = z.object({
   /** La sucursal sale de la caja donde se cotiza. */
@@ -59,7 +60,7 @@ export async function crearCotizacion(
   q: Q, s: Sesion, d: { sucursalId: string; clienteId?: string | null; tipoDocumento: 'boleta' | 'factura'; validaDias: number; nota?: string; lineas: LineaPreparada[] },
 ): Promise<{ id: string; numero: number; total: number }> {
   const { lineas } = d;
-  const totales = totalesDe(lineas, d.tipoDocumento);
+  const totales = totalesDe(lineas, d.tipoDocumento, await tasaIva(q));
   const numero = await siguiente(q, s.tenantId, 'cotizacion');
   const [c] = await q<{ id: string }>(
     `INSERT INTO cotizaciones (tenant_id, numero, sucursal_id, vendedor_id, cliente_id, tipo_documento, valida_hasta, descuento, neto, exento, iva, total, nota)

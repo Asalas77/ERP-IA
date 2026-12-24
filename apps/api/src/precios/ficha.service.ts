@@ -8,6 +8,7 @@ import { Sesion } from '../comun/decoradores';
 import { aProductoPrecio, costosDeHoy, costoYMargen, PrecioSchema, ProductoPrecio } from './comun';
 import { categoriasConSuperiores, completarListas, FilaLista } from './contexto';
 import { promocionesDelProducto } from './promociones.service';
+import { tasaIva } from '../impuestos/parametros';
 
 export const TramosSchema = z.object({
   /** Todos los precios por cantidad del producto: reemplazan a los que tenía. */
@@ -42,7 +43,8 @@ export class FichaPreciosService {
     const filas = await q<FilaLista>(`SELECT id, nombre, ajuste_porcentaje, redondeo FROM listas_precios WHERE activa ORDER BY lower(nombre)`);
     const listas = await completarListas(q, filas, [p.id], async () => superiores);
     const costo = veCostos(s) ? (await costosDeHoy(q, [p.id])).get(p.id)! : null;
-    const conMargen = (precio: number) => (costo === null ? {} : { margenPct: costoYMargen({ precio, exento: p.exento }, costo).margenPct });
+    const iva = await tasaIva(q);
+    const conMargen = (precio: number) => (costo === null ? {} : { margenPct: costoYMargen({ precio, exento: p.exento }, costo, iva).margenPct });
     return {
       precio: p.precio,
       ...conMargen(p.precio),

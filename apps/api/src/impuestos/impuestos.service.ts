@@ -9,7 +9,7 @@ import { ApiSiiCliente, ErrorApiSii } from '../facturacion/api-sii.cliente';
 import { FacturacionService } from '../facturacion/facturacion.service';
 import { TrabajosService } from '../trabajos/trabajos.service';
 import { TrabajosWorker } from '../trabajos/trabajos.worker';
-import { comprasDelPeriodo, entradaF29, PERIODO, ventasDelPeriodo } from './datos';
+import { comprasDelPeriodo, entradaF29, manualDe, ManualF29, PERIODO, ventasDelPeriodo } from './datos';
 import { calcularF29, EntradaF29, LineaF29, montoDe, periodoAnterior } from './f29';
 import { Libro, libroCompras, libroCsv, libroVentas, TipoLibro } from './libros';
 
@@ -26,6 +26,9 @@ export const PresentarSchema = z.object({
 });
 export const PagarSchema = z.object({ fecha: Fecha, monto: z.number().int().min(0).max(1e13), cuentaTesoreriaId: z.string().uuid() });
 export const RemanenteSchema = z.object({ monto: z.number().int().min(0).max(1e13).nullable() });
+const Monto = z.number().int().min(0).max(1e13).nullable();
+/** IVA anticipado que no sale de los documentos: el remanente que se traía y la devolución que se pidió al SII. */
+export const AnticipoF29Schema = z.object({ remanente: Monto, devolucion: Monto });
 export const ConfiguracionSchema = z.object({
   regimenTributario: z.enum(['pro_pyme_general', 'pro_pyme_transparente', 'semi_integrado']),
   tasaPpm: z.number().min(0).max(100).refine((n) => Math.round(n * 1000) === n * 1000, 'La tasa admite hasta 3 decimales'),
@@ -250,7 +253,7 @@ export class ImpuestosService implements OnApplicationBootstrap {
       if (!guardada.documentos) return { documentos: [] };
       // Una declaración presentada tiene sus líneas congeladas: si su detalle cabía entero, es ese.
       if (d.estado !== 'borrador' && (guardada.cantidad ?? 0) <= guardada.documentos.length) return { documentos: guardada.documentos };
-      const r = calcularF29(await this.entrada(q, s.tenantId, periodo, null));
+      const r = calcularF29(await this.entrada(q, s.tenantId, periodo, manualDe(undefined)));
       return { documentos: r.lineas.find((l) => l.codigo === codigo)?.documentos ?? [] };
     });
   }
@@ -269,8 +272,17 @@ export class ImpuestosService implements OnApplicationBootstrap {
   remanente(s: Sesion, periodo: string, d: z.infer<typeof RemanenteSchema>) {
     this.validarPeriodo(periodo);
     return this.db.tx(s.tenantId, async (q) => {
-      const r = await this.calcularEn(q, s.tenantId, periodo, s.usuarioId, { manual: d.monto });
+      const r = await this.calcularEn(q, s.tenantId, periodo, s.usuarioId, { manual: { remanente: d.monto } });
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'declaracion', entidadId: r.id, accion: 'remanente_manual', cambios: { periodo, monto: d.monto }, ip: s.ip });
+      return r;
+    });
+  }
+
+  anticipo(s: Sesion, periodo: string, d: z.infer<typeof AnticipoF29Schema>) {
+    this.validarPeriodo(periodo);
+    return this.db.tx(s.tenantId, async (q) => {
+      const r = await this.calcularEn(q, s.tenantId, periodo, s.usuarioId, { manual: { anticipoRemanente: d.remanente, anticipoDevolucion: d.devolucion || null } });
+      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'declaracion', entidadId: r.id, accion: 'anticipo_manual', cambios: { periodo, ...d }, ip: s.ip });
       return r;
     });
   }
@@ -328,8 +340,7 @@ export class ImpuestosService implements OnApplicationBootstrap {
       if (borrador) throw new ConflictException(`Ya hay un borrador del F29 de ${mesTexto(periodo)}: corrígelo y preséntalo`);
       const vigente = await this.vigenteEn(q, periodo);
       if (!vigente) throw new ConflictException(`Solo se rectifica un F29 presentado, y el de ${mesTexto(periodo)} no lo está`);
-      const manual = vigente.lineas.find((l) => l.codigo === 504 && l.origen.tipo === 'manual');
-      const r = await this.calcularEn(q, s.tenantId, periodo, s.usuarioId, { manual: manual ? manual.monto : undefined, rectificaId: vigente.id });
+      const r = await this.calcularEn(q, s.tenantId, periodo, s.usuarioId, { manual: manualDe(vigente.lineas), rectificaId: vigente.id });
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'declaracion', entidadId: r.id, accion: 'rectificar', cambios: { periodo, rectifica: vigente.id }, ip: s.ip });
       return r;
     });
@@ -396,16 +407,16 @@ export class ImpuestosService implements OnApplicationBootstrap {
     return d;
   }
 
-  /** Datos del período para el cálculo. `manual`: remanente ingresado a mano (null si no hay). */
-  private entrada(q: Q, tenantId: string, periodo: string, manual: number | null): Promise<EntradaF29> {
+  /** Datos del período para el cálculo. */
+  private entrada(q: Q, tenantId: string, periodo: string, manual: ManualF29): Promise<EntradaF29> {
     return entradaF29(q, tenantId, periodo, manual);
   }
 
   /**
-   * Crea o recalcula el borrador del período. Un F29 presentado no se recalcula (409): se rectifica. El remanente
-   * ingresado a mano se mantiene al recalcular, salvo que `manual` lo cambie (null lo quita).
+   * Crea o recalcula el borrador del período. Un F29 presentado no se recalcula (409): se rectifica. Lo ingresado a
+   * mano se mantiene al recalcular, salvo que `manual` lo cambie (null lo quita).
    */
-  private async calcularEn(q: Q, tenantId: string, periodo: string, usuarioId: string | null, o: { manual?: number | null; rectificaId?: string }) {
+  private async calcularEn(q: Q, tenantId: string, periodo: string, usuarioId: string | null, o: { manual?: Partial<ManualF29>; rectificaId?: string }) {
     const [borrador] = await q<{ id: string; lineas: LineaF29[] }>(
       `SELECT id, lineas FROM declaraciones WHERE formulario = 'F29' AND periodo = $1 AND estado = 'borrador' FOR UPDATE`,
       [periodo],
@@ -413,8 +424,7 @@ export class ImpuestosService implements OnApplicationBootstrap {
     if (!borrador && !o.rectificaId && (await this.vigenteEn(q, periodo))) {
       throw new ConflictException(`El F29 de ${mesTexto(periodo)} ya está presentado: para corregirlo, rectifícalo`);
     }
-    const previa = borrador?.lineas.find((l) => l.codigo === 504 && l.origen.tipo === 'manual');
-    const manual = o.manual !== undefined ? o.manual : previa ? previa.monto : null;
+    const manual = { ...manualDe(borrador?.lineas), ...o.manual };
     const r = calcularF29(await this.entrada(q, tenantId, periodo, manual));
     const lineas = JSON.stringify(paraGuardar(r.lineas));
     const advertencias = JSON.stringify(r.advertencias);

@@ -74,8 +74,8 @@ const item = (l: LineaDocumento) => ({
 });
 
 /** Detalle con precios netos ya descontados (facturas y notas de crédito de facturas). */
-function detalleNeto(lineas: LineaDocumento[]) {
-  const t = calcularTotales(lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: l.precioUnitario, ...descuentoDe(l), exento: l.exento })), 'factura');
+function detalleNeto(lineas: LineaDocumento[], tasaIva: number) {
+  const t = calcularTotales(lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: l.precioUnitario, ...descuentoDe(l), exento: l.exento })), 'factura', tasaIva);
   return lineas.map((l, i) => ({ ...item(l), precioUnitario: precioUnitarioNeto(t.lineas[i].neto, l.cantidad) }));
 }
 
@@ -92,6 +92,8 @@ const referenciasDte = (referencias: ReferenciaDocumento[] = []) =>
   referencias.length ? { referencias: referencias.map((r) => ({ tipoDocRef: String(r.tipo), folioRef: r.folio, fechaRef: r.fecha })) } : {};
 
 export function cuerpoVenta(v: {
+  /** Tasa de IVA (%) de la fecha de la venta. */
+  tasaIva: number;
   id: string;
   numero: number;
   tipo: 33 | 34 | 39 | 41;
@@ -109,7 +111,7 @@ export function cuerpoVenta(v: {
   return {
     idDoc: { tipoDte: v.tipo, ...(v.fechaEmision ? { fechaEmision: v.fechaEmision } : {}), ...(boleta ? { indServicio: 3 } : pago) },
     ...(v.receptor ? { receptor: receptorDte(v.receptor) } : {}),
-    detalle: boleta ? detalleBruto(v.lineas) : detalleNeto(v.lineas),
+    detalle: boleta ? detalleBruto(v.lineas) : detalleNeto(v.lineas, v.tasaIva),
     ...referenciasDte(v.referencias),
     origen: { sistema: 'erp-ia', ventaId: v.id, numero: v.numero },
   };
@@ -133,6 +135,8 @@ export interface Transporte {
  * cobrará. La de traslado interno (indicador 5) va a nombre de la misma empresa y sin precios, con el motivo.
  */
 export function cuerpoGuia(g: {
+  /** Tasa de IVA (%) de la fecha de la venta. */
+  tasaIva: number;
   id: string;
   numero: number;
   tipo: 'venta' | 'traslado';
@@ -150,7 +154,7 @@ export function cuerpoGuia(g: {
   return {
     idDoc: { tipoDte: 52, fechaEmision: g.fecha, indTraslado: interna ? 5 : 1 },
     receptor: receptorDte(g.receptor),
-    detalle: interna ? g.lineas.map(item) : detalleNeto(g.lineas),
+    detalle: interna ? g.lineas.map(item) : detalleNeto(g.lineas, g.tasaIva),
     traslado: {
       ...g.transporte,
       ...(g.origen ? { origen: g.origen } : {}),
@@ -167,6 +171,8 @@ export function cuerpoGuia(g: {
  * Una nota de crédito siempre lleva precios netos, aunque el documento original sea una boleta.
  */
 export function cuerpoNotaCredito(d: {
+  /** Tasa de IVA (%) de la fecha de la venta. */
+  tasaIva: number;
   devolucionId: string;
   lineas: LineaDocumento[];
   receptor: Receptor;
@@ -177,7 +183,7 @@ export function cuerpoNotaCredito(d: {
   return {
     idDoc: { tipoDte: 61 },
     receptor: receptorDte(d.receptor),
-    detalle: detalleNeto(d.lineas),
+    detalle: detalleNeto(d.lineas, d.tasaIva),
     referencias: [
       {
         tipoDocRef: String(d.referencia.tipoDte),

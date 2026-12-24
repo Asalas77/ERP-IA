@@ -21,6 +21,7 @@ export const CLAVES_DETERMINACION = [
   { clave: 'iva.credito', grupo: 'Impuestos', descripcion: 'IVA de las compras con derecho a crédito' },
   // Hito C7.2: por defecto, la misma cuenta del IVA crédito fiscal; se puede separar en la determinación.
   { clave: 'iva.credito_importacion', grupo: 'Impuestos', descripcion: 'IVA pagado en la DIN de las importaciones (crédito fiscal, línea 535 del F29)' },
+  { clave: 'iva.anticipado', grupo: 'Impuestos', descripcion: 'IVA anticipado en compras de harina, carne y faenamiento (se descuenta en el F29)' },
   { clave: 'iva.retenido', grupo: 'Impuestos', descripcion: 'IVA retenido en facturas de compra (46)' },
   { clave: 'iva.no_recuperable', grupo: 'Impuestos', descripcion: 'IVA de compras sin derecho a crédito (boletas, gastos rechazados)' },
   { clave: 'retencion_honorarios', grupo: 'Impuestos', descripcion: 'Retención de las boletas de honorarios' },
@@ -176,6 +177,7 @@ const PLAN: CuentaPlan[] = [
   { codigo: '1.1.03', nombre: 'Impuestos por recuperar' },
   { codigo: '1.1.03.001', nombre: 'IVA crédito fiscal', claves: ['iva.credito', 'iva.credito_importacion'] },
   { codigo: '1.1.03.002', nombre: 'PPM por recuperar', claves: ['ppm'] },
+  { codigo: '1.1.03.003', nombre: 'IVA anticipado por cambio de sujeto', claves: ['iva.anticipado'] },
   { codigo: '1.1.04', nombre: 'Inventarios' },
   { codigo: '1.1.04.001', nombre: 'Inventario de mercaderías', claves: ['inventario'] },
   { codigo: '1.1.04.002', nombre: 'Inventario de insumos', rubros: ['restaurante'] },

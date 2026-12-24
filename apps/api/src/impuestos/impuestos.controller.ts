@@ -2,11 +2,12 @@ import { Consulta, Cuerpo } from '../comun/documentacion';
 import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Get, HttpCode, Param, Post, Put, Query, StreamableFile } from '@nestjs/common';
 import { z } from 'zod';
-import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
+import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
 import {
-  ConfiguracionSchema, GenerarLibroSchema, ImpuestosService, LibroConsultaSchema, PagarSchema, Periodo, PresentarSchema, RemanenteSchema, TipoLibroSchema,
+  AnticipoF29Schema, ConfiguracionSchema, GenerarLibroSchema, ImpuestosService, LibroConsultaSchema, PagarSchema, Periodo, PresentarSchema, RemanenteSchema, TipoLibroSchema,
   UtmSchema,
 } from './impuestos.service';
+import { CodigoImpuestoSchema, ImpuestoAdicionalSchema, ParametrosTributariosService, QuitarTasaSchema, TasaSchema } from './parametros.service';
 import { ImportarHonorariosSchema, ImportarRcvSchema, PeriodoConsultaSchema, RcvService, TipoRcvSchema } from './rcv.service';
 
 const Codigo = z.coerce.number().int().min(1).max(9999);
@@ -17,6 +18,7 @@ export class ImpuestosController {
   constructor(
     private readonly impuestos: ImpuestosService,
     private readonly rcv: RcvService,
+    private readonly parametros: ParametrosTributariosService,
   ) {}
 
   /* ------------------------------------------------------------ libros */
@@ -76,6 +78,13 @@ export class ImpuestosController {
   }
 
   @Requiere('impuestos.gestionar')
+  @Put('f29/:periodo/anticipo')
+  @Cuerpo(AnticipoF29Schema)
+  anticipo(@SesionActual() s: Sesion, @Param('periodo') periodo: string, @Body() cuerpo: unknown) {
+    return this.impuestos.anticipo(s, Periodo.parse(periodo), AnticipoF29Schema.parse(cuerpo));
+  }
+
+  @Requiere('impuestos.gestionar')
   @HttpCode(200)
   @Post('f29/:periodo/presentar')
   @Cuerpo(PresentarSchema)
@@ -110,6 +119,35 @@ export class ImpuestosController {
   @Cuerpo(ConfiguracionSchema)
   guardarConfiguracion(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
     return this.impuestos.guardarConfiguracion(s, ConfiguracionSchema.parse(cuerpo));
+  }
+
+  /** Tasas e impuestos adicionales con su vigencia. Los usan la caja, las compras y el catálogo, así que basta la sesión. */
+  @SoloSesion()
+  @Get('parametros')
+  parametrosTributarios(@SesionActual() s: Sesion) {
+    return this.parametros.obtener(s);
+  }
+
+  @Requiere('impuestos.gestionar')
+  @Put('tasas')
+  @Cuerpo(TasaSchema)
+  guardarTasa(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.parametros.guardarTasa(s, TasaSchema.parse(cuerpo));
+  }
+
+  @Requiere('impuestos.gestionar')
+  @HttpCode(200)
+  @Post('tasas/quitar')
+  @Cuerpo(QuitarTasaSchema)
+  quitarTasa(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.parametros.quitarTasa(s, QuitarTasaSchema.parse(cuerpo));
+  }
+
+  @Requiere('impuestos.gestionar')
+  @Put('adicionales/:codigo')
+  @Cuerpo(ImpuestoAdicionalSchema)
+  guardarAdicional(@SesionActual() s: Sesion, @Param('codigo') codigo: string, @Body() cuerpo: unknown) {
+    return this.parametros.guardarAdicional(s, CodigoImpuestoSchema.parse(codigo), ImpuestoAdicionalSchema.parse(cuerpo));
   }
 
   @Requiere('impuestos.ver')

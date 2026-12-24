@@ -110,7 +110,7 @@ export async function crearApiSiiFalsa(
     const fecha = n.fechaEmision ?? hoy();
     const r: RecibidoFalso = {
       id: randomUUID(), empresa: n.empresa, tipoDte, folio: n.folio, rutEmisor: n.rutEmisor, razonSocialEmisor: n.razonSocialEmisor, fechaEmision: fecha,
-      montoNeto: tipoDte === 34 ? 0 : neto, montoExento: tipoDte === 34 ? neto + exento : exento, iva, montoTotal: neto + exento + iva + (n.otrosImpuestos ?? []).reduce((a, i) => a + i.monto, 0),
+      montoNeto: tipoDte === 34 ? 0 : neto, montoExento: tipoDte === 34 ? neto + exento : exento, iva, montoTotal: neto + exento + iva + (n.otrosImpuestos ?? []).filter((i) => i.codigo !== 15).reduce((a, i) => a + i.monto, 0),
       otrosImpuestos: n.otrosImpuestos?.length ? n.otrosImpuestos : null,
       estadoComercial: 'pendiente', plazoReclamoHasta: masDias(hoy(), n.diasPlazo ?? 8), acuseReciboMercaderias: false, glosa: null, lineas: n.lineas, referencia: n.referencia,
     };

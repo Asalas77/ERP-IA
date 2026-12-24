@@ -12,6 +12,7 @@ import { precioNeto, redondear2 } from '../produccion/calculo';
 import { Alcance, costosDeHoy, exigirListaActiva, patronesDe, PRECIO_MAXIMO, productosDelAlcance, SIN_TILDES, SQL_ALCANCE } from './comun';
 import { completarListas, FilaLista } from './contexto';
 import { resultadosPromocion } from './resultados';
+import { tasaIva } from '../impuestos/parametros';
 
 const Fecha = z
   .string()
@@ -298,6 +299,7 @@ export class PromocionesService {
 
       // Sin fechas, horario ni sucursal: se muestra lo que hará cuando corra.
       const momento = momentoEnChile();
+      const iva = await tasaIva(q);
       const promocion: Promocion = {
         ...d, id: '', nombre: '', alcance: 'todo', sucursalIds: [], listaId: null, desde: momento.fecha, hasta: null, dias: [], horaDesde: null, horaHasta: null,
       };
@@ -323,7 +325,7 @@ export class PromocionesService {
             : `${p.nombre} a ${formatearPesos(total)}${POR_UNIDAD_DE[p.unidad] ?? ''} (antes ${formatearPesos(antes)})`;
         const costo = costos?.get(p.id) ?? 0;
         if (!costo) sinCosto++;
-        const neto = precioNeto(total, p.exento) / cantidad;
+        const neto = precioNeto(total, p.exento, iva) / cantidad;
         if (costo > 0 && neto < costo) {
           bajoCosto.push({
             id: p.id, sku: p.sku, nombre: p.nombre, precio: r.precioUnitario, precioPromocion: Math.round(total / cantidad), netoPorUnidad: redondear2(neto), costo: redondear2(costo),

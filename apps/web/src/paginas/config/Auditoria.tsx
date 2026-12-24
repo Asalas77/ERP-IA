@@ -14,10 +14,12 @@ const ACCIONES: Record<string, string> = {
   adjuntar: 'Adjuntó un archivo a',
   quitar_adjunto: 'Eliminó un archivo de',
   cerrar_sesiones: 'Cerró todas sus sesiones',
+  tasa_guardada: 'Guardó una tasa de',
+  tasa_quitada: 'Quitó una tasa de',
 };
 const ENTIDADES: Record<string, string> = {
   empresa: 'la empresa', usuario: 'un usuario', rol: 'un rol', sucursal: 'una sucursal', caja: 'una caja',
-  compra: 'una compra', orden_compra: 'una orden de compra', proveedor: 'un proveedor', cliente: 'un cliente', pedido: 'un pedido', asiento: 'un asiento', activo: 'un activo fijo', campo_propio: 'un campo propio',
+  compra: 'una compra', orden_compra: 'una orden de compra', proveedor: 'un proveedor', cliente: 'un cliente', pedido: 'un pedido', asiento: 'un asiento', activo: 'un activo fijo', campo_propio: 'un campo propio', impuesto: 'un impuesto',
 };
 
 function descripcion(e: EntradaAuditoria): string {

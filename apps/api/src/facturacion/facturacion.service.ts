@@ -12,6 +12,7 @@ import {
 } from './mapeo';
 import { MONEDAS_EXPORTACION } from '../exportacion/tablas-aduana';
 import { cifrar, descifrar } from './secretos';
+import { tasaIva } from '../impuestos/parametros';
 
 export const DatosTributariosSchema = z.object({
   direccion: z.string().trim().min(3).max(70),
@@ -468,7 +469,7 @@ export class FacturacionService {
       const lineas = await this.lineasVenta(q, doc.venta_id);
       const receptor = v.cliente_id ? await this.receptor(q, v.cliente_id) : null;
       const vencimiento = v.condicion === 'credito' ? fechaIso(v.vencimiento) : null;
-      const base = { id: v.id, numero: Number(v.numero), tipo: doc.tipo_dte, lineas, receptor, fechaEmision: v.fecha as string };
+      const base = { id: v.id, numero: Number(v.numero), tipo: doc.tipo_dte, lineas, receptor, fechaEmision: v.fecha as string, tasaIva: await tasaIva(q, v.fecha) };
       if (v.canal !== 'empresa') return cuerpoVenta({ ...base, vencimiento });
       // Hito M3: si no vence más tarde que su fecha, va como contado.
       return cuerpoVenta({
@@ -483,7 +484,9 @@ export class FacturacionService {
       `SELECT linea, cantidad, descuento_promocion FROM devolucion_lineas WHERE devolucion_id = $1 ORDER BY linea`,
       [dev.id],
     );
+    const [{ fecha }] = await q<{ fecha: string }>(`SELECT (creada_en AT TIME ZONE 'America/Santiago')::date::text AS fecha FROM ventas WHERE id = $1`, [dev.venta_id]);
     return cuerpoNotaCredito({
+      tasaIva: await tasaIva(q, fecha),
       devolucionId: dev.id,
       lineas: devueltas.map((d) => ({ ...vendidas[d.linea - 1], series: undefined, cantidad: Number(d.cantidad), descuentoMonto: Number(d.descuento_promocion) })),
       receptor: await this.receptor(q, dev.cliente_id),
@@ -506,6 +509,7 @@ export class FacturacionService {
     );
     const t = await this.tenantEn(q, doc.tenant_id);
     return cuerpoGuia({
+      tasaIva: await tasaIva(q, d.fecha),
       id: d.id, numero: Number(d.numero), tipo: d.tipo, fecha: d.fecha, lineas: lineas.map(aLinea),
       receptor: d.cliente_id
         ? await this.receptor(q, d.cliente_id)

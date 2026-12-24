@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { tasaRetencion } from '../src/compras/compras.service';
+import { tasaRetencion } from './tributarios';
 import { hoyEnChile } from '../src/comun/fechas';
 import { calcularF29, EntradaF29, montoDe } from '../src/impuestos/f29';
 import { CODIGOS_POR_VALIDAR } from '../src/impuestos/f29-codigos';
@@ -86,9 +86,9 @@ describe('impuestos: funciones puras', () => {
       id: randomUUID(), tipo: sinDocumento ? ('venta' as const) : ('documento' as const), tipoDte, folio: 1, neto, exento, iva, total: neto + exento + iva, sinDocumento,
       documentoId: null, ventaId: null,
     });
-    const c = (tipo: string, neto: number, iva: number, extra: Partial<{ exento: number; ivaNoRecuperable: number; retencion: number }> = {}) => ({
+    const c = (tipo: string, neto: number, iva: number, extra: Partial<{ exento: number; ivaNoRecuperable: number; retencion: number; ivaAnticipado: number }> = {}) => ({
       id: randomUUID(), tipo, tipoDte: null, folio: 1, neto, exento: extra.exento ?? 0, iva, ivaNoRecuperable: extra.ivaNoRecuperable ?? 0,
-      retencion: extra.retencion ?? 0, total: neto + iva + (extra.exento ?? 0), activoFijo: false,
+      retencion: extra.retencion ?? 0, total: neto + iva + (extra.exento ?? 0), activoFijo: false, ivaAnticipado: extra.ivaAnticipado ?? 0,
     });
     const e: EntradaF29 = {
       periodo: '2026-11', tasaPpm: 0.25, rubro: 'botilleria', facturasConIla: { cantidad: 2, neto: 60000 },
@@ -99,6 +99,7 @@ describe('impuestos: funciones puras', () => {
         { ...c('factura', 526, 100), activoFijo: true },
       ],
       remanente: { anterior: { periodo: '2026-10', monto77: 10000 }, utmActual: 66660, utmAnterior: 66000, manual: null },
+      anticipo: { monto573: 0, remanenteManual: null, devolucion: null },
     };
     const r = calcularF29(e);
     const esperado: Record<number, number> = {

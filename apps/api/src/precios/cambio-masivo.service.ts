@@ -9,6 +9,7 @@ import { productosIntegracion } from '../integracion/formas';
 import { OutboxService } from '../integracion/outbox.service';
 import { precioNeto } from '../produccion/calculo';
 import { AjusteSchema, costosDeHoy, costoYMargen, PRECIO_MAXIMO, productosDelAlcance, RedondeoSchema } from './comun';
+import { tasaIva } from '../impuestos/parametros';
 
 export const CambioMasivoSchema = z
   .object({
@@ -49,8 +50,9 @@ export class CambioMasivoService {
         return { aplicado: true, total: cambian.length };
       }
 
+      const iva = await tasaIva(q);
       const costos = veCostos(s) ? await costosDeHoy(q, cambian.map((p) => p.id)) : null;
-      const bajoCosto = (p: (typeof cambian)[number]) => precioNeto(p.precioNuevo, p.exento) < (costos?.get(p.id) ?? 0);
+      const bajoCosto = (p: (typeof cambian)[number]) => precioNeto(p.precioNuevo, p.exento, iva) < (costos?.get(p.id) ?? 0);
       const perdidas = cambian.filter(bajoCosto);
       return {
         aplicado: false,
@@ -61,7 +63,7 @@ export class CambioMasivoService {
         // Primero los que quedarían bajo el costo: son los que hay que mirar.
         datos: [...perdidas, ...cambian.filter((p) => !bajoCosto(p))].slice(0, MAX_DETALLE).map((p) => ({
           id: p.id, sku: p.sku, nombre: p.nombre, precio: p.precio, precioNuevo: p.precioNuevo,
-          ...(costos ? costoYMargen({ precio: p.precioNuevo, exento: p.exento }, costos.get(p.id)!) : {}),
+          ...(costos ? costoYMargen({ precio: p.precioNuevo, exento: p.exento }, costos.get(p.id)!, iva) : {}),
         })),
       };
     });

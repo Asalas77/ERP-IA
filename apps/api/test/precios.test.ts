@@ -372,7 +372,7 @@ describe('precios', () => {
         }),
         contexto,
       );
-      const total = calcularTotales(lineas.map((l, i) => ({ cantidad: l.cantidad, precioUnitario: precios[i].precioUnitario, descuentoMonto: precios[i].descuentoPromocion }))).total;
+      const total = calcularTotales(lineas.map((l, i) => ({ cantidad: l.cantidad, precioUnitario: precios[i].precioUnitario, descuentoMonto: precios[i].descuentoPromocion })), 'boleta', 19).total;
       const venta = await vender(lineas, total, { clienteId });
       expect(venta.lineas.map((l: any) => [l.precioUnitario, l.descuentoPromocion, l.promocion?.nombre ?? null])).toEqual(
         precios.map((x) => [x.precioUnitario, x.descuentoPromocion, x.promocion?.nombre ?? null]),
@@ -459,7 +459,7 @@ describe('precios', () => {
       const dev = await devolver(b.id, [{ linea: 1, cantidad: 1 }]);
       const r = await resultados(promo.id);
       const vino = r.productos.find((x: any) => x.nombre === 'Vino');
-      expect(vino).toMatchObject({ unidades: 5, neto: b.totales.neto - netoDesdeBruto(dev.total), descuento: 11_900 - 1983, costo: 10_000 });
+      expect(vino).toMatchObject({ unidades: 5, neto: b.totales.neto - netoDesdeBruto(dev.total, 19), descuento: 11_900 - 1983, costo: 10_000 });
       expect(r).toMatchObject({ ventas: 2, unidades: 8, costo: 11_500 });
       expect(r.margen).toBe(r.neto - r.costo);
       // Sin reingresar al stock, el costo no se recupera: la pérdida es de la promoción.

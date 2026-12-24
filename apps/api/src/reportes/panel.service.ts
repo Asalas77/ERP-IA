@@ -10,7 +10,7 @@ import { ComprasService, SALDOS_SQL } from '../compras/compras.service';
 import { EstadosService } from '../contabilidad/estados.service';
 import { asegurarPlan } from '../contabilidad/plan';
 import { FacturacionService } from '../facturacion/facturacion.service';
-import { entradaF29 } from '../impuestos/datos';
+import { entradaF29, manualDe } from '../impuestos/datos';
 import { calcularF29, LineaF29, montoDe, periodoAnterior } from '../impuestos/f29';
 import { alertasInventario } from '../inventario/alertas';
 import { alertasPedidos } from '../pedidos/alertas';
@@ -213,14 +213,13 @@ export class PanelService {
   iva(s: Sesion, hoy: string) {
     const periodo = hoy.slice(0, 7);
     return this.db.tx(s.tenantId, async (q) => {
-      // El remanente ingresado a mano en el borrador del mes, si lo hay, gana como en la propuesta.
+      // Lo ingresado a mano en el borrador del mes, si lo hay, gana como en la propuesta.
       const [borrador] = await q<{ lineas: LineaF29[] }>(`SELECT lineas FROM declaraciones WHERE formulario = 'F29' AND periodo = $1 AND estado = 'borrador'`, [periodo]);
-      const manual = borrador?.lineas.find((l) => l.codigo === 504 && l.origen.tipo === 'manual');
-      const r = calcularF29(await entradaF29(q, s.tenantId, periodo, manual ? manual.monto : null));
+      const r = calcularF29(await entradaF29(q, s.tenantId, periodo, manualDe(borrador?.lineas)));
       const remanenteAnterior = montoDe(r.lineas, 504);
       return {
         periodo, debito: montoDe(r.lineas, 538), credito: montoDe(r.lineas, 537) - remanenteAnterior, remanenteAnterior,
-        ivaEstimado: montoDe(r.lineas, 89), remanente: montoDe(r.lineas, 77), advertencias: r.advertencias,
+        ivaEstimado: montoDe(r.lineas, 89) - montoDe(r.lineas, 598), remanente: montoDe(r.lineas, 77), advertencias: r.advertencias,
       };
     });
   }

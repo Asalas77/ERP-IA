@@ -70,8 +70,8 @@ describe('producción: cálculo (hito C8.2)', () => {
   });
 
   it('precio neto y margen', () => {
-    expect(precioNeto(11_900, false)).toBe(10_000);
-    expect(precioNeto(5_000, true)).toBe(5_000);
+    expect(precioNeto(11_900, false, 19)).toBe(10_000);
+    expect(precioNeto(5_000, true, 19)).toBe(5_000);
     expect(margen(10_000, 3_500)).toEqual({ margen: 6_500, margenPct: 65 });
     expect(margen(0, 100)).toEqual({ margen: -100, margenPct: null });
   });

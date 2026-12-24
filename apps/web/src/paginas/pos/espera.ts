@@ -1,4 +1,4 @@
-import { calcularTotales } from '@erpia/dominio';
+import { totalConIva } from '@erpia/dominio';
 import type { Producto } from '../../tipos';
 import type { CotizacionEnVenta, LineaCarrito, OpcionElegida, VentaEnEspera } from './tipos';
 
@@ -65,9 +65,9 @@ const esCotizacion = (c: unknown): c is CotizacionEnVenta =>
   Object.values(c.precios).every((p) => esObjeto(p) && esNumero(p.precio, 0) && (p.promocion === null || esTexto(p.promocion)));
 
 const totalDeGondola = (lineas: LineaCarrito[]) =>
-  calcularTotales(
+  totalConIva(
     lineas.map((l) => ({
       cantidad: l.cantidad, descuentoPorcentaje: l.descuentoPorcentaje,
       precioUnitario: l.producto.precio + (l.modificadores ?? []).reduce((t, o) => t + o.precioExtra, 0),
     })),
-  ).total;
+  );

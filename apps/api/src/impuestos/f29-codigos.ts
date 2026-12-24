@@ -56,6 +56,16 @@ export const CODIGOS_F29 = {
   // Confirmado: 77 remanente de crédito para el período siguiente.
   remanenteSiguiente: { codigo: 77, glosa: 'Remanente de crédito para el período siguiente', seccion: 'determinacion', validacion: 'confirmado' },
 
+  /* ------------------------------------------------------------------ anticipo de cambio de sujeto */
+  // Códigos y reglas del formulario 29 vigente y de su suplemento de instrucciones (SII, recuadro «Anticipo de cambio de
+  // sujeto»): 543 = 556 + 557 − 558; 598 = el menor entre 543 y 89; 573 = lo que sobra. Debe validarlo un contador.
+  anticipoPeriodo: { codigo: 556, glosa: 'IVA anticipado del período (harina, carne, faenamiento)', seccion: 'determinacion', validacion: 'validar_contador' },
+  anticipoRemanenteAnterior: { codigo: 557, glosa: 'Remanente de anticipo del mes anterior', seccion: 'determinacion', validacion: 'validar_contador' },
+  anticipoDevolucion: { codigo: 558, glosa: 'Devolución de anticipo solicitada (resta)', seccion: 'determinacion', validacion: 'validar_contador' },
+  anticipoTotal: { codigo: 543, glosa: 'Total de anticipo', seccion: 'determinacion', validacion: 'validar_contador' },
+  anticipoImputado: { codigo: 598, glosa: 'Anticipo que se descuenta del IVA (resta)', seccion: 'determinacion', validacion: 'validar_contador' },
+  anticipoRemanente: { codigo: 573, glosa: 'Remanente de anticipo para el período siguiente', seccion: 'determinacion', validacion: 'validar_contador' },
+
   /* ------------------------------------------------------------------ PPM */
   // Confirmado: 563 base imponible (ingresos brutos del giro).
   basePpm: { codigo: 563, glosa: 'Base imponible: ingresos brutos del giro', seccion: 'ppm', validacion: 'confirmado' },

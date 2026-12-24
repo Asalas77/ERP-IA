@@ -106,8 +106,10 @@ export interface Compra {
   iva: number;
   ivaNoRecuperable: number;
   otrosImpuestos: number;
-  /** Parte de los otros impuestos que es ILA: va al costo de las bebidas. */
-  impuestoBebidas: number;
+  /** Parte de los otros impuestos que va al costo de los productos (como el de las bebidas). */
+  impuestoCosto: number;
+  /** Parte que es anticipo de IVA: se descuenta en el F29. */
+  ivaAnticipado: number;
   retencion: number;
   total: number;
   saldo?: number;
@@ -211,8 +213,9 @@ export interface OrdenDetalle extends Orden {
   aprobadaEn: string | null;
   /** La aprobó la regla por monto de la empresa, no una persona. */
   aprobadaPorRegla: boolean;
-  /** Impuesto a las bebidas (ILA) que traerá la factura; se suma al costo al recibir. */
-  impuestoBebidas: number;
+  /** Impuestos adicionales que traerá la factura: los que se suman al costo al recibir y el anticipo de IVA. */
+  impuestoCosto: number;
+  ivaAnticipado: number;
   /** Control del presupuesto (C8.1); null sin presupuesto vigente o con control «ninguno». */
   presupuesto?: PresupuestoOrden | null;
   /** Quién aprobó el exceso, cuándo y por qué. */

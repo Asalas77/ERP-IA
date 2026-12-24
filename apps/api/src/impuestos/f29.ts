@@ -57,6 +57,8 @@ export interface CompraF29 {
   ivaNoRecuperable: number;
   retencion: number;
   total: number;
+  /** Anticipo de IVA que trae la factura (harina, carne, faenamiento). */
+  ivaAnticipado: number;
   /** Factura mayoritariamente de activo fijo (ver CompraDoc en datos.ts). */
   activoFijo: boolean;
 }
@@ -88,6 +90,8 @@ export interface EntradaF29 {
     /** Remanente ingresado a mano: gana sobre el calculado. */
     manual: number | null;
   };
+  /** Anticipo de IVA: remanente del mes anterior (su código 573) y lo que se ingresa a mano (null si no hay). */
+  anticipo: { monto573: number; remanenteManual: number | null; devolucion: number | null };
 }
 
 export interface ResultadoF29 {
@@ -201,6 +205,32 @@ export function calcularF29(e: EntradaF29): ResultadoF29 {
   const l89 = linea(C.ivaDeterminado, Math.max(0, total538 - total537), { origen: { tipo: 'calculo', detalle: 'máx(0, 538 − 537)' } });
   const l77 = linea(C.remanenteSiguiente, Math.max(0, total537 - total538), { origen: { tipo: 'calculo', detalle: 'máx(0, 537 − 538)' } });
 
+  /* ---------------------------------------------------------------- anticipo de IVA (aparece solo si lo hay) */
+  const conAnticipo = e.compras.filter((c) => c.ivaAnticipado > 0);
+  const a = e.anticipo;
+  const anticipos: LineaF29[] = [];
+  let imputado = 0;
+  if (conAnticipo.length || a.monto573 > 0 || a.remanenteManual !== null || a.devolucion !== null) {
+    const l556 = deDocumentos(C.anticipoPeriodo, conAnticipo.map((c) => docCompra(c, c.tipo === 'nota_credito' ? -c.ivaAnticipado : c.ivaAnticipado)), 'Facturas aceptadas, menos notas de crédito');
+    const conUtm = r.utmActual && r.utmAnterior;
+    const l557 =
+      a.remanenteManual !== null
+        ? linea(C.anticipoRemanenteAnterior, a.remanenteManual, { origen: { tipo: 'manual', detalle: 'Ingresado a mano' } })
+        : linea(C.anticipoRemanenteAnterior, conUtm ? Math.round((a.monto573 * r.utmActual!) / r.utmAnterior!) : a.monto573, {
+            origen: { tipo: 'calculo', detalle: a.monto573 ? `Código 573 del mes anterior (${pesos(a.monto573)})${conUtm ? ' reajustado por la UTM' : ', sin reajuste'}` : 'Sin remanente del mes anterior en ERP-IA' },
+          });
+    if (a.remanenteManual === null && a.monto573 > 0 && !conUtm) advertencias.push('El remanente de IVA anticipado no se reajustó: falta la UTM de este mes o del anterior. Ingrésala en la configuración tributaria');
+    const l558 = linea(C.anticipoDevolucion, a.devolucion ?? 0, {
+      origen: a.devolucion === null ? { tipo: 'calculo', detalle: 'Sin devolución solicitada' } : { tipo: 'manual', detalle: 'Ingresada a mano' },
+    });
+    const l543 = linea(C.anticipoTotal, Math.max(0, l556.monto + l557.monto - l558.monto), { origen: { tipo: 'calculo', detalle: '556 + 557 − 558' } });
+    imputado = Math.min(l543.monto, l89.monto);
+    const l598 = linea(C.anticipoImputado, imputado, { origen: { tipo: 'calculo', detalle: 'El menor entre 543 y 89' } });
+    const l573 = linea(C.anticipoRemanente, l543.monto - imputado, { origen: { tipo: 'calculo', detalle: '543 − 598' } });
+    anticipos.push(l556, l557, l558, l543, l598, l573);
+    advertencias.push('El IVA anticipado (códigos 556 a 598) debe validarlo tu contador antes de presentar');
+  }
+
   /* ---------------------------------------------------------------- PPM */
   const signo = (v: VentaF29) => (v.tipoDte === 61 ? -1 : 1);
   const l563 = linea(C.basePpm, suma(e.ventas, (v) => signo(v) * (v.neto + v.exento)), {
@@ -218,7 +248,7 @@ export function calcularF29(e: EntradaF29): ResultadoF29 {
   const l48 = linea(C.impuestoUnico, 0, { origen: { tipo: 'calculo', detalle: 'Llega desde RRHH (hito C6)' } });
 
   /* ---------------------------------------------------------------- total */
-  const l91 = linea(C.totalAPagar, l89.monto + l62.monto + l151.monto + l39.monto + l48.monto, { origen: { tipo: 'calculo', detalle: '89 + 62 + 151 + 39 + 48' } });
+  const l91 = linea(C.totalAPagar, l89.monto - imputado + l62.monto + l151.monto + l39.monto + l48.monto, { origen: { tipo: 'calculo', detalle: `89${anticipos.length ? ' − 598' : ''} + 62 + 151 + 39 + 48` } });
 
   /* ---------------------------------------------------------------- advertencias */
   if (sinDoc.length) {
@@ -243,7 +273,7 @@ export function calcularF29(e: EntradaF29): ResultadoF29 {
   }
 
   return {
-    lineas: [l502, l111, l513, l509, ...(l20 ? [l20] : []), l538, l520, l525, l528, l532, ...(l535 ? [l535] : []), l504, l537, lNoRec, l89, l77, l563, l115, l62, l151, l39, l48, l91],
+    lineas: [l502, l111, l513, l509, ...(l20 ? [l20] : []), l538, l520, l525, l528, l532, ...(l535 ? [l535] : []), l504, l537, lNoRec, l89, l77, ...anticipos, l563, l115, l62, l151, l39, l48, l91],
     advertencias,
   };
 }

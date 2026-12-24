@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { leerDetalleDte } from '../src/compras/dte-xml';
-import { tasaRetencion, totalesCompra } from '../src/compras/compras.service';
+import { totalesCompra } from '../src/compras/compras.service';
+import { tasaRetencion, TRIBUTARIOS } from './tributarios';
 import { crearApiSiiFalsa, xmlRecibido } from './api-sii-falsa';
 import { Contexto, crearContexto, invitar, registrarEmpresa } from './harness';
 
@@ -42,17 +43,17 @@ describe('compras y proveedores (hito C1)', () => {
   });
 
   it('calcula los totales de cada tipo de documento', () => {
-    expect(totalesCompra('factura', '2026-12-01', [{ cantidad: 2, costoUnitario: 1000, exento: false }, { cantidad: 1, costoUnitario: 500, exento: true }])).toMatchObject({
+    expect(totalesCompra('factura', '2026-12-01', [{ cantidad: 2, costoUnitario: 1000, exento: false }, { cantidad: 1, costoUnitario: 500, exento: true }], TRIBUTARIOS)).toMatchObject({
       neto: 2000, exento: 500, iva: 380, total: 2880, retencion: 0,
     });
     // Boleta: el IVA va incluido y no da crédito fiscal.
-    expect(totalesCompra('boleta', '2026-12-01', [{ cantidad: 1, costoUnitario: 11900, exento: false }])).toMatchObject({ neto: 10000, iva: 1900, ivaNoRecuperable: 1900, total: 11900 });
+    expect(totalesCompra('boleta', '2026-12-01', [{ cantidad: 1, costoUnitario: 11900, exento: false }], TRIBUTARIOS)).toMatchObject({ neto: 10000, iva: 1900, ivaNoRecuperable: 1900, total: 11900 });
     // Honorarios 2026: retención de 15,25 % sobre el bruto.
     expect(tasaRetencion('2026-05-01')).toBe(15.25);
     expect(tasaRetencion('2027-01-15')).toBe(16);
-    expect(totalesCompra('boleta_honorarios', '2026-12-01', [{ cantidad: 1, costoUnitario: 100000, exento: false }])).toMatchObject({ exento: 100000, retencion: 15250, total: 100000 });
+    expect(totalesCompra('boleta_honorarios', '2026-12-01', [{ cantidad: 1, costoUnitario: 100000, exento: false }], TRIBUTARIOS)).toMatchObject({ exento: 100000, retencion: 15250, total: 100000 });
     // Factura de compra (46): el comprador retiene el IVA completo.
-    expect(totalesCompra('factura_compra', '2026-12-01', [{ cantidad: 10, costoUnitario: 1000, exento: false }])).toMatchObject({ iva: 1900, retencion: 1900 });
+    expect(totalesCompra('factura_compra', '2026-12-01', [{ cantidad: 10, costoUnitario: 1000, exento: false }], TRIBUTARIOS)).toMatchObject({ iva: 1900, retencion: 1900 });
   });
 
   it('lee el detalle del XML del SII sin aceptar DTD ni entidades externas', () => {

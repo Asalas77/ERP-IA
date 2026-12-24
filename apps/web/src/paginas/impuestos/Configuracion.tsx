@@ -6,6 +6,7 @@ import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
 import { hoy, MESES } from '../contabilidad/tipos';
 import { aEntero } from '../tesoreria/comun';
+import { TarjetasImpuestos } from './ConfigImpuestos';
 import { FormSocios, TablaIpc, TablaTratamientos } from './ConfigRenta';
 import { REGIMENES, type ConfiguracionTributaria, type RegimenTributario, type Utm } from './tipos';
 
@@ -15,7 +16,7 @@ const aDecimal = (t: string) => {
   return Number.isFinite(n) ? n : NaN;
 };
 
-/** Régimen tributario, tasa de PPM, UTM por mes (remanente del F29) y, para la renta anual, IPC, socios y tratamiento de cuentas. */
+/** Régimen tributario, tasa de PPM, tasas de impuestos, UTM por mes (remanente del F29) y, para la renta anual, IPC, socios y tratamiento de cuentas. */
 export default function Configuracion() {
   const { puede } = useAuth();
   const gestionar = puede('impuestos.gestionar');
@@ -23,9 +24,10 @@ export default function Configuracion() {
     <div className="pagina">
       <header className="pagina-encabezado">
         <h1>Configuración tributaria</h1>
-        <p className="tenue">Datos que usa ERP-IA para calcular el F29 y la renta anual. Si no estás seguro, confírmalos con tu contador.</p>
+        <p className="tenue">Datos que usa ERP-IA para calcular los impuestos de tus documentos, el F29 y la renta anual. Si no estás seguro, confírmalos con tu contador.</p>
       </header>
       <FormRegimen gestionar={gestionar} />
+      <TarjetasImpuestos gestionar={gestionar} />
       <TablaUtm gestionar={gestionar} />
       <h2 className="subtitulo">Renta anual</h2>
       <TablaIpc gestionar={gestionar} />

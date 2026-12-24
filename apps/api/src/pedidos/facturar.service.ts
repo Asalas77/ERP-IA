@@ -14,6 +14,7 @@ import { descontarVenta } from '../produccion/consumo-venta';
 import { cerrarCompletos, Fecha, LineasParciales, MAX_LINEAS_DTE } from './comun';
 import { bloquearGuias, lineasPedidas, sumarAlPedido } from './despachos.service';
 import { fechaDeFactura, impedimentoDelMes } from './plazos';
+import { tasaIva } from '../impuestos/parametros';
 
 const Pago = {
   /** Por defecto, la del pedido. Un pedido al contado no se factura a crédito: no se revisó su límite. */
@@ -170,6 +171,7 @@ export class FacturarService {
     const totales = calcularTotales(
       f.lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: l.precio_unitario, descuentoPorcentaje: l.descuento_porcentaje, exento: l.exento })),
       'factura',
+      await tasaIva(q, f.fecha),
     );
     if (!(totales.total > 0)) throw new BadRequestException('La factura no tiene monto');
     const numero = await siguiente(q, s.tenantId, 'venta');

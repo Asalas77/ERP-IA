@@ -40,10 +40,10 @@ const MAX_PRODUCTOS = 200;
  */
 const SQL_VENDIDO = `
   WITH v AS (
-    SELECT v.id, v.neto, v.tipo_documento <> 'boleta' OR EXISTS (SELECT 1 FROM documentos x WHERE x.venta_id = v.id) AS devuelve_neto
+    SELECT v.id, v.neto, tasa_impuesto('iva', (v.creada_en AT TIME ZONE 'America/Santiago')::date) AS iva, v.tipo_documento <> 'boleta' OR EXISTS (SELECT 1 FROM documentos x WHERE x.venta_id = v.id) AS devuelve_neto
       FROM ventas v WHERE v.estado = 'pagada' AND v.id IN (SELECT venta_id FROM venta_lineas WHERE promocion_id = $1)
   ), l AS (
-    SELECT l.venta_id, l.linea, l.producto_id, l.cantidad, l.exento, l.promocion_id IS NOT DISTINCT FROM $1 AS suya, v.devuelve_neto,
+    SELECT l.venta_id, l.linea, l.producto_id, l.cantidad, l.exento, l.promocion_id IS NOT DISTINCT FROM $1 AS suya, v.devuelve_neto, v.iva,
            COALESCE(l.despacho_id, l.venta_id) AS documento, COALESCE(l.despacho_linea, l.linea) AS documento_linea,
            COALESCE(p.pack_de, p.id) AS base_id, COALESCE(p.pack_cantidad, 1) AS por_pack,
            CASE WHEN l.exento THEN l.total ELSE v.neto * l.total / NULLIF(sum(l.total) FILTER (WHERE NOT l.exento) OVER (PARTITION BY l.venta_id), 0) END AS neto,
@@ -54,7 +54,7 @@ const SQL_VENDIDO = `
     SELECT l.venta_id, l.producto_id, l.suya, l.base_id, l.por_pack, -dl.cantidad AS cantidad, d.id AS documento, l.linea AS documento_linea,
            -- Con nota de crédito, la línea devuelta ya se guardó neta; sin ella, con IVA (caja/devoluciones.service.ts).
            -CASE WHEN l.exento OR l.devuelve_neto THEN dl.total
-                 ELSE round(sum(dl.total) FILTER (WHERE NOT l.exento) OVER (PARTITION BY d.id) / 1.19) * dl.total
+                 ELSE round(sum(dl.total) FILTER (WHERE NOT l.exento) OVER (PARTITION BY d.id) * 100 / (100 + l.iva)) * dl.total
                       / NULLIF(sum(dl.total) FILTER (WHERE NOT l.exento) OVER (PARTITION BY d.id), 0) END AS neto,
            -CASE WHEN dl.descuento_promocion > 0 THEN dl.descuento_promocion ELSE l.descuento * dl.cantidad / l.cantidad END AS descuento
       FROM devoluciones d JOIN devolucion_lineas dl ON dl.devolucion_id = d.id JOIN l ON l.venta_id = d.venta_id AND l.linea = dl.linea

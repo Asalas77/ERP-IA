@@ -168,7 +168,7 @@ export function separarVariacion(o: { costoEstandarUnitario: number; cantidadPla
 /* ------------------------------------------------------------------ precio y margen */
 
 /** Precio neto (sin IVA) de un precio con IVA, como lo calcula la boleta. */
-export const precioNeto = (precio: number, exento: boolean) => (exento ? precio : netoDesdeBruto(precio));
+export const precioNeto = (precio: number, exento: boolean, tasaIva: number) => (exento ? precio : netoDesdeBruto(precio, tasaIva));
 
 /** Margen por unidad (precio neto − costo, con 2 decimales) y su porcentaje sobre el precio neto. */
 export function margen(neto: number, costo: number): { margen: number; margenPct: number | null } {

@@ -6,6 +6,7 @@ import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { sumarDias } from '../comun/fechas';
 import { anularContabilizacion, contabilizar } from '../contabilidad/automaticos';
+import { parametrosTributarios } from '../impuestos/parametros';
 import { CandidatosCalce, DocumentoCalce, MovimientoCalce, normalizarGlosa, proponer, Propuesta, redondearConfianza, TipoDocumentoCalce } from './calce';
 import { bancoPorDefecto, cuentaTesoreria } from './cuentas';
 
@@ -249,6 +250,7 @@ async function candidatosDe(q: Q, cuentaId: string, desde: string, hasta: string
     documentos,
     tarjetas: tarjetas.map((t) => ({ fecha: t.fecha, debito: Number(t.debito), credito: Number(t.credito) })),
     deudores: [...deudores.values()],
+    iva: (await parametrosTributarios(q)).iva,
     reglas: reglas.map((r) => ({ id: r.id, patron: r.patron, cuentaId: r.cuenta_id, veces: Number(r.veces) })),
   };
 }

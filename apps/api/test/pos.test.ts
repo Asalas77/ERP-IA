@@ -70,7 +70,7 @@ describe('POS: turnos y ventas', () => {
         const cantidad = p.pesable ? Math.round((0.1 + azar() * 1.5) * 1000) / 1000 : 1 + Math.floor(azar() * 4);
         return { p, cantidad };
       });
-      const { total } = calcularTotales(lineas.map(({ p, cantidad }) => ({ cantidad, precioUnitario: p.precio })));
+      const { total } = calcularTotales(lineas.map(({ p, cantidad }) => ({ cantidad, precioUnitario: p.precio })), 'boleta', 19);
       const pagos: { medio: MedioPago; monto: number; recibido?: number }[] = [];
       const forma = Math.floor(azar() * 4);
       let tarjeta = 0;

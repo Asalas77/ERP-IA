@@ -130,7 +130,7 @@ describe('renta anual: corrección monetaria y registros', () => {
 
 describe('renta anual: determinación completa', () => {
   const entrada = (o: Partial<EntradaRenta> = {}): EntradaRenta => ({
-    anio: 2026, regimen: 'pro_pyme_general', tasa: 25, ipc: IPC, resultadoTributario: 1_000_000,
+    anio: 2026, regimen: 'pro_pyme_general', tasa: 25, tasaIva: 19, ipc: IPC, resultadoTributario: 1_000_000,
     tratamientos: [
       { cuentaId: 'm', codigo: '6.1.03.004', nombre: 'Multas e intereses fiscales', saldo: 50_000, tratamiento: 'agregado' },
       { cuentaId: 'x', codigo: '4.2.01.001', nombre: 'Otros ingresos', saldo: -30_000, tratamiento: 'deduccion' },

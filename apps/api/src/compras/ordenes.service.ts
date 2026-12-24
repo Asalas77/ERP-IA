@@ -1,16 +1,17 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { impuestoBebidas, normalizarRut, tasaImpuestoAdicional } from '@erpia/dominio';
+import { impuestosAdicionales, normalizarRut, tasaAdicional } from '@erpia/dominio';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
-import { fechaIso } from '../comun/fechas';
+import { fechaIso, hoyEnChile } from '../comun/fechas';
 import { siguiente } from '../caja/lineas';
 import { contabilizar } from '../contabilidad/automaticos';
 import { tienePermiso } from '../permisos/catalogo';
 import { evaluarOrden, MOTIVO_EXCESO, PresupuestoOrden, textoExceso } from '../presupuestos/control-ordenes';
 import { LotesEntradaSchema } from '../stock/lotes';
 import { bloquearProductos, registrarMovimiento } from '../stock/movimientos';
+import { parametrosTributarios } from '../impuestos/parametros';
 import { actualizarEstadoOrden } from './compras.service';
 
 export const OrdenSchema = z.object({
@@ -225,8 +226,8 @@ export class OrdenesService {
   }
 
   /**
-   * Recibe mercadería contra la orden: entra al stock con el costo de la orden (o el indicado) y avanza su estado. A las
-   * bebidas se les suma el impuesto adicional que traerá la factura, porque es parte de su costo.
+   * Recibe mercadería contra la orden: entra al stock con el costo de la orden (o el indicado) y avanza su estado. Se le
+   * suma el impuesto adicional que traerá la factura si no se recupera (como el de las bebidas), porque es parte del costo.
    */
   recibir(s: Sesion, id: string, d: z.infer<typeof RecepcionSchema>) {
     return this.db.tx(s.tenantId, async (q) => {
@@ -248,6 +249,7 @@ export class OrdenesService {
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
         [s.tenantId, numero, id, o.proveedor_id, o.sucursal_id, d.documento ?? null, d.nota ?? null, s.usuarioId],
       );
+      const parametros = await parametrosTributarios(q);
       let i = 0;
       // Productos bloqueados en orden de id antes de mover el stock: evita deadlocks con otras operaciones simultáneas.
       await bloquearProductos(q, d.lineas.map((l) => l.productoId));
@@ -255,7 +257,7 @@ export class OrdenesService {
         const oc = porProducto.get(l.productoId);
         if (!oc) throw new BadRequestException('Se recibió un producto que no está en la orden: agrégalo en otra orden o como ingreso de stock');
         const neto = l.costoUnitario ?? Number(oc.costo_unitario);
-        const impuesto = extranjero ? 0 : Math.round(neto * tasaImpuestoAdicional(oc.codigo_impuesto) * 100) / 10_000;
+        const impuesto = extranjero ? 0 : Math.round(neto * tasaAdicional(parametros, oc.codigo_impuesto, 'costo', hoyEnChile()) * 100) / 10_000;
         const costo = neto + impuesto;
         await registrarMovimiento(q, {
           tenantId: s.tenantId, productoId: l.productoId, sucursalId: o.sucursal_id, tipo: 'ingreso', cantidad: l.cantidad, costoUnitario: costo,
@@ -319,6 +321,9 @@ export class OrdenesService {
     const documentos = await q(`SELECT id, tipo, folio, total, estado FROM compras WHERE orden_compra_id = $1 ORDER BY fecha_emision`, [id]);
     // Hito C8.1: por aprobar, el control se recalcula; en los demás estados, el que se calculó al crearla o aprobarla.
     const presupuesto = o.estado === 'por_aprobar' ? await this.evaluarExistente(q, o) : ((o.presupuesto_control as PresupuestoOrden | null) ?? null);
+    const adicionales = o.extranjero
+      ? { costo: 0, anticipo: 0 }
+      : impuestosAdicionales(await parametrosTributarios(q), lineas.map((l) => ({ neto: Math.round(Number(l.cantidad) * Number(l.costo_unitario)), codigo: l.codigo_impuesto })), hoyEnChile());
     return {
       ...aOrden(o),
       aprobadaPor: o.aprobada_por_nombre as string | null,
@@ -326,8 +331,9 @@ export class OrdenesService {
       aprobadaPorRegla: o.aprobada_por_regla as boolean,
       excesoAprobado: o.exceso_aprobado_por ? { por: o.exceso_aprobado_por_nombre as string, en: new Date(o.exceso_aprobado_en).toISOString(), motivo: o.exceso_motivo as string } : null,
       presupuesto,
-      /** ILA que traerá la factura según los productos: se suma al costo al recibir. */
-      impuestoBebidas: o.extranjero ? 0 : impuestoBebidas(lineas.map((l) => ({ neto: Math.round(Number(l.cantidad) * Number(l.costo_unitario)), codigo: l.codigo_impuesto }))),
+      /** Impuestos adicionales que traerá la factura según los productos: los que se suman al costo al recibir y el anticipo de IVA. */
+      impuestoCosto: adicionales.costo,
+      ivaAnticipado: adicionales.anticipo,
       lineas: lineas.map((l) => ({
         linea: Number(l.linea), productoId: l.producto_id as string, descripcion: l.descripcion as string, sku: l.sku as string, unidad: l.unidad as string,
         cantidad: Number(l.cantidad), costoUnitario: Number(l.costo_unitario), recibida: Number(l.recibida),

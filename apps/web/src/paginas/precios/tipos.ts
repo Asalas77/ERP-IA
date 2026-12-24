@@ -125,7 +125,7 @@ export const textoRedondeo = (r: number) => (r === 1 ? 'Al peso' : `A los $${r} 
 export const textoAjuste = (pct: number) => (pct ? `${Math.abs(pct).toLocaleString('es-CL')} % ${pct < 0 ? 'menos' : 'más'}` : 'igual que en góndola');
 
 /** ¿El precio con IVA, sin su IVA, queda por debajo de lo que costó? Con costo desconocido no se afirma nada. */
-export const bajoElCosto = (precio: number, exento: boolean, costo: number | null | undefined) => !!costo && (exento ? precio : netoDesdeBruto(precio)) < costo;
+export const bajoElCosto = (precio: number, exento: boolean, costo: number | null | undefined, tasaIva: number) => !!costo && (exento ? precio : netoDesdeBruto(precio, tasaIva)) < costo;
 
 export const ESTADOS_PROMOCION: Record<EstadoPromocion, { texto: string; tono: string }> = {
   vigente: { texto: 'Vigente', tono: 'exito' },

@@ -6,7 +6,8 @@ interface LineaGuardada {
 }
 
 /**
- * Pago del F29: Debe IVA débito por el total de débitos (538) / Haber IVA crédito por los créditos usados (538 − 89);
+ * Pago del F29: Debe IVA débito por el total de débitos (538) / Haber IVA crédito por los créditos usados (538 − 89) y
+ * el IVA anticipado que se imputó (598);
  * Debe retención de honorarios (151), IVA retenido (39) y PPM por recuperar (62); Haber el banco de la cuenta de
  * tesorería por lo pagado. Si lo pagado difiere del total del formulario (91), la diferencia (multas, intereses o
  * reajustes) va a multas e intereses fiscales.
@@ -28,6 +29,7 @@ export async function dePagoF29(ctx: Contexto, id: string): Promise<Borrador | n
   const p = ctx.partida();
   await p.debe('iva.debito', m(538));
   await p.haber('iva.credito', m(538) - m(89));
+  await p.haber('iva.anticipado', m(598));
   await p.debe('retencion_honorarios', m(151));
   await p.debe('iva.retenido', m(39));
   await p.debe('ppm', m(62));

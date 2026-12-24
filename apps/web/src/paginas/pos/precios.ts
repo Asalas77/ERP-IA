@@ -24,6 +24,8 @@ export interface DatosPrecios {
   extras: Map<string, number>;
   cotizacion: CotizacionEnVenta | null;
   documento: ModoDocumento;
+  /** Tasa de IVA (%) de hoy. */
+  tasaIva: number;
 }
 
 export interface LineaMostrada extends LineaPreciada {
@@ -66,6 +68,7 @@ export function preciarCarrito(lineas: LineaCarrito[], d: DatosPrecios, modo: Mo
       exento: datos[i].producto.exento,
     })),
     d.documento,
+    d.tasaIva,
   );
   const detalle = precios.map((p, i): LineaMostrada => {
     const { producto, extras, cotizado } = datos[i];

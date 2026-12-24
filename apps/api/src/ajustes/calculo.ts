@@ -15,6 +15,7 @@ import { AVISO_TRANSPARENTE, calcularImpuestosDiferidos, Diferencia, SaldoBalanc
 import { calcularIngresosDiferidos, Reconocimiento } from './ingresos-diferidos';
 import { BaseVacaciones, calcularVacaciones, elegirBase, TrabajadorVacaciones } from './vacaciones';
 import { calcularVnr, ProductoVnr, ProductoVnrCalculado } from './vnr';
+import { tasaIva } from '../impuestos/parametros';
 
 /**
  * Datos y cálculo de los ajustes IFRS de un mes. Las fórmulas son funciones puras (un archivo por tipo); aquí se leen
@@ -205,7 +206,7 @@ async function vnr(c: ContextoAjuste, o: OpcionesTipo): Promise<AjusteCalculado>
     sinRotacion: !f.vendio && !!f.primero && f.primero <= desdeRotacion,
     manual: f.manual_monto === null ? null : { monto: Number(f.manual_monto), motivo: f.manual_motivo ?? '' },
   }));
-  const r = calcularVnr(productos, params.gastoVentaPct);
+  const r = calcularVnr(productos, params.gastoVentaPct, await tasaIva(c.q, c.fecha));
   const saldoActual = o.saldoCero ? 0 : await c.saldoIfrs('estimacion_vnr', true);
   const ajuste = r.objetivo - saldoActual;
   const sinRotacion = r.productos.filter((p) => p.sinRotacion && !p.manual).length;

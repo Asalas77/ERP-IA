@@ -68,7 +68,7 @@ describe('ILA de las compras', () => {
       ],
       [{ codigo: 24, tasa: 31.5, monto: 11340 }, { codigo: 271, tasa: 18, monto: 1080 }],
     );
-    expect(c).toMatchObject({ neto: 47000, iva: 8930, otrosImpuestos: 12420, impuestoBebidas: 12420, total: 68350 });
+    expect(c).toMatchObject({ neto: 47000, iva: 8930, otrosImpuestos: 12420, impuestoCosto: 12420, total: 68350 });
     expect(c.lineas.map((l: any) => l.impuesto)).toEqual([0, 11340, 1080]);
     expect((await post(`/compras/${c.id}/aceptar`)).estado).toBe(200);
     expect(await costo(vaso)).toBe(500);
@@ -90,7 +90,7 @@ describe('ILA de las compras', () => {
       [{ nombre: 'VASOS', codigo: 'VASOS', cantidad: 10, precio: 500 }, { nombre: 'PISCO', codigo: 'PISCO', cantidad: 12, precio: 3000 }],
       [{ codigo: 24, tasa: 31.5, monto: 11340 }, { codigo: 19, tasa: 12, monto: 600 }],
     );
-    expect(c).toMatchObject({ otrosImpuestos: 11940, impuestoBebidas: 11340 });
+    expect(c).toMatchObject({ otrosImpuestos: 11940, impuestoCosto: 11340 });
     expect(c.lineas.map((l: any) => l.impuesto)).toEqual([0, 11340]);
     expect((await post(`/compras/${c.id}/aceptar`)).estado).toBe(200);
     expect(await costo(vaso)).toBe(antes);
@@ -99,21 +99,21 @@ describe('ILA de las compras', () => {
 
   it('un documento sin otros impuestos entra igual que siempre', async () => {
     const c = await recibir(503, [{ nombre: 'VASOS', codigo: 'VASOS', cantidad: 1, precio: 500 }], []);
-    expect(c).toMatchObject({ otrosImpuestos: 0, impuestoBebidas: 0, total: 595 });
+    expect(c).toMatchObject({ otrosImpuestos: 0, impuestoCosto: 0, total: 595 });
   });
 
   it('una factura a mano suma el impuesto al total, lo conserva al clasificarla y se rechaza en una boleta', async () => {
     const [prov] = await get('/proveedores?buscar=Licores');
     const base = {
-      proveedorId: prov.id, fechaEmision: '2026-12-10', sucursalId, impuestoBebidas: 1890,
+      proveedorId: prov.id, fechaEmision: '2026-12-10', sucursalId, impuestoCosto: 1890,
       lineas: [{ descripcion: 'Pisco', productoId: pisco, cantidad: 2, costoUnitario: 3000 }, { descripcion: 'Despacho', categoriaGastoId: gasto, cantidad: 1, costoUnitario: 1000 }],
     };
     expect((await post('/compras', { ...base, tipo: 'boleta', folio: 9 })).estado).toBe(400);
     const c = await post('/compras', { ...base, tipo: 'factura', folio: 600 });
-    expect(c.cuerpo).toMatchObject({ neto: 7000, iva: 1330, impuestoBebidas: 1890, total: 10220 });
+    expect(c.cuerpo).toMatchObject({ neto: 7000, iva: 1330, impuestoCosto: 1890, total: 10220 });
     expect(c.cuerpo.lineas.map((l: any) => l.impuesto)).toEqual([1890, 0]);
     const p = await ctx.http('PATCH', `/compras/${c.cuerpo.id}`, { token: t, cuerpo: { lineas: base.lineas } });
-    expect(p.cuerpo).toMatchObject({ impuestoBebidas: 1890, total: 10220 });
+    expect(p.cuerpo).toMatchObject({ impuestoCosto: 1890, total: 10220 });
     const r = await post(`/compras/${c.cuerpo.id}/aceptar`);
     expect(r.cuerpo).toMatchObject({ estado: 'aceptada', saldo: 10220 });
     expect(await costo(pisco)).toBe(3945);
@@ -122,7 +122,7 @@ describe('ILA de las compras', () => {
   it('la recepción de una orden entra al costo con impuesto, la factura la salda exacta y la próxima orden sugiere el neto', async () => {
     const [prov] = await get('/proveedores?buscar=Licores');
     const oc = await post('/ordenes-compra', { proveedorId: prov.id, sucursalId, lineas: [{ productoId: pisco, cantidad: 10, costoUnitario: 3000 }] });
-    expect(oc.cuerpo).toMatchObject({ neto: 30000, impuestoBebidas: 9450 });
+    expect(oc.cuerpo).toMatchObject({ neto: 30000, impuestoCosto: 9450 });
     if (oc.cuerpo.estado === 'por_aprobar') await post(`/ordenes-compra/${oc.cuerpo.id}/aprobar`);
     expect((await post(`/ordenes-compra/${oc.cuerpo.id}/recepciones`, { lineas: [{ productoId: pisco, cantidad: 10 }] })).estado).toBe(200);
     expect(await costo(pisco)).toBe(3945);

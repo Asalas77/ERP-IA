@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Moneda } from '@erpia/dominio';
+import { tasaEn, Moneda } from '@erpia/dominio';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { siguiente } from '../caja/lineas';
@@ -16,6 +16,7 @@ import { bloquearProductos, registrarMovimiento } from '../stock/movimientos';
 import { cuentaOBanco } from '../tesoreria/cuentas';
 import { calcularDin, CriterioProrrateo, CRITERIOS, LineaAProrratear, prorratearImportacion } from './prorrateo';
 import { desvincularCompra, vincularCompra } from './vinculos';
+import { parametrosTributarios, tasaIva } from '../impuestos/parametros';
 
 const Fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa el formato AAAA-MM-DD');
 const MontoOrigen = z.number().min(0).max(1e12);
@@ -31,7 +32,7 @@ const DinSchema = z.object({
   seguro: MontoOrigen.optional(),
   /** Derechos ad valorem: 6 % por defecto, 0 % con tratado de libre comercio. */
   derechosPorcentaje: z.number().min(0).max(100).optional(),
-  /** Si no se indican, se calculan: derechos = CIF en pesos × %; IVA = 19 % de (CIF en pesos + derechos). */
+  /** Si no se indican, se calculan: derechos = CIF en pesos × %; IVA = su tasa sobre (CIF en pesos + derechos). */
   derechos: Pesos.optional(),
   iva: Pesos.optional(),
   otrosImpuestos: Pesos.optional(),
@@ -143,7 +144,9 @@ export class ImportacionesService {
       if (moneda === 'CLP') throw new BadRequestException('Indica la moneda de la importación (USD, EUR o UF): el proveedor está en pesos');
       await this.validarSucursal(q, d.sucursalId);
       const numero = await siguiente(q, s.tenantId, 'importacion');
-      const din = this.armarDin({ fob: 0, flete: 0, seguro: 0, tipoCambio: null, derechosPorcentaje: 6, derechos: 0, iva: 0, otrosImpuestos: 0, numero: null, fecha: null }, d.din);
+      const tributarios = await parametrosTributarios(q);
+      const hoy = d.din?.fechaAceptacion ?? hoyEnChile();
+      const din = this.armarDin({ fob: 0, flete: 0, seguro: 0, tipoCambio: null, derechosPorcentaje: tasaEn(tributarios.derechosAduana, hoy), derechos: 0, iva: 0, otrosImpuestos: 0, numero: null, fecha: null }, d.din, tasaEn(tributarios.iva, hoy));
       const [im] = await q<{ id: string }>(
         `INSERT INTO importaciones (tenant_id, numero, proveedor_id, moneda, referencia, sucursal_id, criterio, din_numero, din_fecha, din_tipo_cambio,
                                     fob, flete, seguro, cif, cif_pesos, derechos_porcentaje, derechos, iva, otros_impuestos, creada_por)
@@ -173,6 +176,7 @@ export class ImportacionesService {
           derechos: Number(im.derechos), iva: Number(im.iva), otrosImpuestos: Number(im.otros_impuestos), numero: im.din_numero, fecha: fechaIso(im.din_fecha),
         },
         d.din,
+        await tasaIva(q, d.din?.fechaAceptacion ?? fechaIso(im.din_fecha) ?? hoyEnChile()),
       );
       await q(
         `UPDATE importaciones SET referencia = COALESCE($2, referencia), sucursal_id = COALESCE($3::uuid, sucursal_id), criterio = COALESCE($4, criterio),
@@ -324,16 +328,17 @@ export class ImportacionesService {
   private armarDin(
     a: { fob: number; flete: number; seguro: number; tipoCambio: number | null; derechosPorcentaje: number; derechos: number; iva: number; otrosImpuestos: number; numero: string | null; fecha: string | null },
     d: z.infer<typeof DinSchema> | undefined,
+    tasaIva: number,
   ) {
     const fob = d?.fob ?? a.fob;
     const flete = d?.flete ?? a.flete;
     const seguro = d?.seguro ?? a.seguro;
     const tipoCambio = d?.tipoCambio === undefined ? a.tipoCambio : d.tipoCambio;
     const derechosPorcentaje = d?.derechosPorcentaje ?? a.derechosPorcentaje;
-    const calculado = calcularDin({ fob, flete, seguro, tipoCambio, derechosPorcentaje });
+    const calculado = calcularDin({ fob, flete, seguro, tipoCambio, derechosPorcentaje, tasaIva });
     const recalcular = Boolean(d) && ['fob', 'flete', 'seguro', 'tipoCambio', 'derechosPorcentaje'].some((k) => d![k as keyof typeof d] !== undefined);
     const derechos = d?.derechos ?? (recalcular ? calculado.derechos : a.derechos);
-    const iva = d?.iva ?? (recalcular || d?.derechos !== undefined ? Math.round((calculado.cifPesos + derechos) * 0.19) : a.iva);
+    const iva = d?.iva ?? (recalcular || d?.derechos !== undefined ? Math.round(((calculado.cifPesos + derechos) * tasaIva) / 100) : a.iva);
     return {
       numero: d?.numero === undefined ? a.numero : d.numero || null,
       fecha: d?.fechaAceptacion === undefined ? a.fecha : d.fechaAceptacion,

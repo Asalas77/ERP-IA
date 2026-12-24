@@ -1932,7 +1932,7 @@
                           },
                           "costoPromedio": {
                             "type": "number",
-                            "description": "Costo promedio ponderado unitario, sin IVA"
+                            "description": "Costo promedio ponderado unitario, sin IVA; en las bebidas incluye el impuesto adicional (ILA) pagado al proveedor"
                           }
                         },
                         "required": [

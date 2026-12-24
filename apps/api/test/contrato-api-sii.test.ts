@@ -62,7 +62,7 @@ describe.skipIf(!disponible)('contrato con el código real de API_SII', () => {
 
   const vender = async (lineas: [string, number, number?][], extra: Record<string, unknown> = {}) => {
     const modo = extra.tipoDocumento === 'factura' ? 'factura' : 'boleta';
-    const { total } = calcularTotales(lineas.map(([n, cantidad, pct]) => ({ cantidad, precioUnitario: p[n].precio, descuentoPorcentaje: pct, exento: p[n].exento })), modo);
+    const { total } = calcularTotales(lineas.map(([n, cantidad, pct]) => ({ cantidad, precioUnitario: p[n].precio, descuentoPorcentaje: pct, exento: p[n].exento })), modo, 19);
     const r = await ctx.http('POST', '/ventas', {
       token: t,
       cuerpo: {
@@ -126,11 +126,11 @@ describe.skipIf(!disponible)('contrato de la venta a empresas con el código rea
     { descripcion: 'Bebida cola 1,5 L', sku: 'B-1', unidad: 'UN', cantidad: 24, precioUnitario: 1990, descuentoPorcentaje: 7.5, exento: false },
     { descripcion: 'Libro de cuentos', sku: 'L-1', unidad: 'UN', cantidad: 2, precioUnitario: 7990, descuentoPorcentaje: 0, exento: true },
   ];
-  const totalDe = (modo: 'boleta' | 'factura', ls: { cantidad: number; precioUnitario: number; descuentoPorcentaje: number; descuentoMonto?: number; exento: boolean }[]) => calcularTotales(ls, modo).total;
+  const totalDe = (modo: 'boleta' | 'factura', ls: { cantidad: number; precioUnitario: number; descuentoPorcentaje: number; descuentoMonto?: number; exento: boolean }[]) => calcularTotales(ls, modo, 19).total;
   const destino = { direccion: 'Bodega 12', comuna: 'Maipú', ciudad: null };
   const origen = { direccion: 'Calle 1', comuna: 'Ñuñoa' };
   const guia = (tipo: 'venta' | 'traslado', transporte: unknown) =>
-    cuerpoGuia({
+    cuerpoGuia({ tasaIva: 19,
       id: randomUUID(), numero: 1, tipo, fecha: hoyEnChile(), lineas, receptor, origen, destino, transporte: TransporteSchema.parse(transporte) as Transporte,
       ...(tipo === 'venta' ? { referencias: [{ tipo: 801 as const, folio: 'OC-55', fecha: hoyEnChile() }] } : {}),
     });
@@ -169,7 +169,7 @@ describe.skipIf(!disponible)('contrato de la venta a empresas con el código rea
   });
 
   it('factura a crédito de varias guías, fechada el mes anterior', () => {
-    const cuerpo = cuerpoVenta({
+    const cuerpo = cuerpoVenta({ tasaIva: 19,
       id: randomUUID(), numero: 9, tipo: 33, lineas, receptor, fechaEmision: '2026-11-30', vencimiento: '2026-12-30',
       referencias: [{ tipo: 52, folio: 11, fecha: '2026-11-03' }, { tipo: 52, folio: 12, fecha: '2026-11-18' }, { tipo: 801, folio: 'OC-55', fecha: '2026-11-02' }],
     });
@@ -179,7 +179,7 @@ describe.skipIf(!disponible)('contrato de la venta a empresas con el código rea
 
   it('boleta con descuento en pesos', () => {
     const conDescuento = [{ ...lineas[1], descuentoPorcentaje: 0, descuentoMonto: 1990 }, lineas[2]];
-    expect(revisar(cuerpoVenta({ id: randomUUID(), numero: 10, tipo: 39, lineas: conDescuento, receptor: null })).mntTotal).toBe(totalDe('boleta', conDescuento));
+    expect(revisar(cuerpoVenta({ tasaIva: 19, id: randomUUID(), numero: 10, tipo: 39, lineas: conDescuento, receptor: null })).mntTotal).toBe(totalDe('boleta', conDescuento));
   });
 });
 
