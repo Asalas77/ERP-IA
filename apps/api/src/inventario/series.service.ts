@@ -14,7 +14,7 @@ export const ListarSeriesSchema = z.object({
   buscar: z.string().trim().max(60).optional(),
   productoId: z.string().uuid().optional(),
   sucursalId: z.string().uuid().optional(),
-  estado: z.enum(['disponible', 'vendida', 'baja', 'en_camino']).optional(),
+  estado: z.enum(['disponible', 'vendida', 'baja', 'en_camino', 'entregada']).optional(),
   limite: z.coerce.number().int().min(1).max(200).default(50),
   desde: z.coerce.number().int().min(0).default(0),
 });
@@ -80,8 +80,8 @@ export class SeriesService {
       const [fila] = await q<Record<string, any>>(`${SERIE_SQL} WHERE x.id = $1`, [id]);
       if (!fila) throw new NotFoundException('El número de serie no existe');
       const historia = await q<Record<string, any>>(
-        `SELECT m.id, m.tipo, m.motivo, m.creado_en, su.nombre AS sucursal, u.nombre AS usuario, v.numero AS venta
-           FROM movimientos_serie m JOIN sucursales su ON su.id = m.sucursal_id LEFT JOIN usuarios u ON u.id = m.usuario_id LEFT JOIN ventas v ON v.id = m.venta_id
+        `SELECT m.id, m.tipo, m.motivo, m.creado_en, su.nombre AS sucursal, u.nombre AS usuario, v.numero AS venta, d.numero AS despacho
+           FROM movimientos_serie m JOIN sucursales su ON su.id = m.sucursal_id LEFT JOIN usuarios u ON u.id = m.usuario_id LEFT JOIN ventas v ON v.id = m.venta_id LEFT JOIN despachos d ON d.id = m.despacho_id
           WHERE m.serie_id = $1 ORDER BY m.id DESC`,
         [id],
       );
@@ -89,7 +89,7 @@ export class SeriesService {
         ...aRespuesta(fila),
         historia: historia.map((m) => ({
           id: String(m.id), tipo: m.tipo as string, motivo: m.motivo as string | null, fecha: m.creado_en as Date, sucursal: m.sucursal as string, usuario: m.usuario as string | null,
-          ventaNumero: m.venta === null ? null : Number(m.venta),
+          ventaNumero: m.venta === null ? null : Number(m.venta), guiaNumero: m.despacho === null ? null : Number(m.despacho),
         })),
       };
     });
@@ -138,6 +138,7 @@ export class SeriesService {
       if (!x) throw new NotFoundException('El número de serie no existe');
       if (x.estado === 'vendida') throw new ConflictException('Ese número está vendido: vuelve al registrar su devolución');
       if (x.estado === 'en_camino') throw new ConflictException('Ese número va en camino: recibe o anula su traslado');
+      if (x.estado === 'entregada') throw new ConflictException('Ese número se entregó con una guía por facturar: anula la guía si volvió');
       if (d.sucursalId && x.estado === 'baja') throw new ConflictException('Ese número está dado de baja: recupéralo antes de moverlo');
       if ((d.estado ?? x.estado) === x.estado && (d.sucursalId ?? x.sucursal_id) === x.sucursal_id) return { ok: true };
       if (d.sucursalId) await this.exigirSucursal(q, d.sucursalId);
@@ -194,21 +195,25 @@ export class SeriesService {
 }
 
 const SERIE_SQL = `
-  SELECT x.*, p.nombre AS producto, p.sku, su.nombre AS sucursal, v.numero AS venta, c.id AS cliente_id, c.razon_social AS cliente
+  SELECT x.*, p.nombre AS producto, p.sku, su.nombre AS sucursal, v.numero AS venta, d.numero AS despacho, d.fecha AS despacho_fecha, c.id AS cliente_id, c.razon_social AS cliente
     FROM series x JOIN productos p ON p.id = x.producto_id JOIN sucursales su ON su.id = x.sucursal_id
-         LEFT JOIN ventas v ON v.id = x.venta_id LEFT JOIN clientes c ON c.id = v.cliente_id`;
+         LEFT JOIN ventas v ON v.id = x.venta_id LEFT JOIN despachos d ON d.id = x.despacho_id
+         LEFT JOIN clientes c ON c.id = COALESCE(v.cliente_id, d.cliente_id)`;
 
 function aRespuesta(x: Record<string, any>) {
   const hasta = fechaIso(x.garantia_hasta);
+  const cliente = x.cliente_id ? { id: x.cliente_id as string, razonSocial: x.cliente as string } : null;
   return {
     id: x.id as string,
     numero: x.numero as string,
-    estado: x.estado as 'disponible' | 'vendida' | 'baja' | 'en_camino',
+    estado: x.estado as 'disponible' | 'vendida' | 'baja' | 'en_camino' | 'entregada',
     producto: { id: x.producto_id as string, nombre: x.producto as string, sku: x.sku as string },
     sucursal: { id: x.sucursal_id as string, nombre: x.sucursal as string },
     venta: x.venta_id
-      ? { id: x.venta_id as string, numero: Number(x.venta), fecha: fechaIso(x.vendida_el), cliente: x.cliente_id ? { id: x.cliente_id as string, razonSocial: x.cliente as string } : null }
+      ? { id: x.venta_id as string, numero: Number(x.venta), fecha: fechaIso(x.vendida_el), cliente }
       : null,
+    /** La guía con que se entregó, mientras no se factura. */
+    guia: x.despacho_id ? { id: x.despacho_id as string, numero: Number(x.despacho), fecha: fechaIso(x.despacho_fecha), cliente } : null,
     garantia: hasta ? { hasta, vigente: hasta >= hoyEnChile() } : null,
   };
 }

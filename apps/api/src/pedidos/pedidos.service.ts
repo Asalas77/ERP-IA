@@ -356,7 +356,9 @@ export class PedidosService {
     );
     if (!p) throw new NotFoundException('El pedido no existe');
     const lineas = await q<Record<string, any>>(
-      `SELECT l.*, pr.sku, pr.unidad, lp.nombre AS lista FROM pedido_lineas l JOIN productos pr ON pr.id = l.producto_id LEFT JOIN listas_precios lp ON lp.id = l.lista_precio_id
+      `SELECT l.*, pr.sku, pr.unidad, lp.nombre AS lista,
+              (SELECT COALESCE(pr.pack_cantidad, 1) FROM productos b WHERE b.id = COALESCE(pr.pack_de, pr.id) AND b.control_series) AS series_por_unidad
+         FROM pedido_lineas l JOIN productos pr ON pr.id = l.producto_id LEFT JOIN listas_precios lp ON lp.id = l.lista_precio_id
         WHERE l.pedido_id = $1 ORDER BY l.linea`,
       [id],
     );
@@ -396,6 +398,8 @@ export class PedidosService {
       lineas: lineas.map((l, i) => ({
         linea: Number(l.linea), productoId: l.producto_id as string, sku: l.sku as string, unidad: l.unidad as string, descripcion: l.descripcion as string,
         cantidad: Number(l.cantidad), despachada: Number(l.despachada), facturada: Number(l.facturada), pendiente: pendientes[i].pendiente,
+        /** Números de serie que se entregan por cada unidad; 0 si no los lleva. */
+        seriesPorUnidad: Number(l.series_por_unidad ?? 0),
         precioBase: numeroONulo(l.precio_base), precioUnitario: Number(l.precio_unitario),
         lista: l.lista_precio_id ? { id: l.lista_precio_id as string, nombre: l.lista as string } : null,
         promocion: l.promocion_id ? { id: l.promocion_id as string, nombre: (l.promocion_nombre ?? '') as string } : null,

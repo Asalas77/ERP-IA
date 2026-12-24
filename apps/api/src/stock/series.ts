@@ -6,7 +6,7 @@ import { Q } from '../comun/db.service';
 export const NumeroSerieSchema = z.string().trim().toUpperCase().regex(NUMERO_SERIE, 'Un número de serie tiene hasta 60 caracteres, sin espacios ni comas');
 export const SeriesSchema = z.array(NumeroSerieSchema).max(1000);
 
-export type TipoMovimientoSerie = 'ingreso' | 'venta' | 'devolucion' | 'baja' | 'alta' | 'traslado';
+export type TipoMovimientoSerie = 'ingreso' | 'venta' | 'devolucion' | 'baja' | 'alta' | 'traslado' | 'entrega';
 
 interface LineaConSeries {
   linea: number;
@@ -20,19 +20,19 @@ interface FilaSerie {
   id: string;
   producto_id: string;
   numero: string;
-  estado: 'disponible' | 'vendida' | 'baja' | 'en_camino';
+  estado: 'disponible' | 'vendida' | 'baja' | 'en_camino' | 'entregada';
 }
 
-const ESTADO = { disponible: 'está disponible', vendida: 'ya se vendió', baja: 'está dada de baja', en_camino: 'va en camino entre sucursales' };
+const ESTADO = { disponible: 'está disponible', vendida: 'ya se vendió', baja: 'está dada de baja', en_camino: 'va en camino entre sucursales', entregada: 'ya se entregó con una guía por facturar' };
 
 export async function anotarHistoria(
   q: Q, tenantId: string, serieIds: string[],
-  m: { tipo: TipoMovimientoSerie; sucursalId: string; usuarioId: string; ventaId?: string; devolucionId?: string; motivo?: string },
+  m: { tipo: TipoMovimientoSerie; sucursalId: string; usuarioId: string; ventaId?: string; devolucionId?: string; despachoId?: string; motivo?: string },
 ) {
   await q(
-    `INSERT INTO movimientos_serie (tenant_id, serie_id, tipo, sucursal_id, venta_id, devolucion_id, motivo, usuario_id)
-     SELECT $1, x, $3, $4, $5, $6, $7, $8 FROM unnest($2::uuid[]) AS x`,
-    [tenantId, serieIds, m.tipo, m.sucursalId, m.ventaId ?? null, m.devolucionId ?? null, m.motivo ?? null, m.usuarioId],
+    `INSERT INTO movimientos_serie (tenant_id, serie_id, tipo, sucursal_id, venta_id, devolucion_id, motivo, usuario_id, despacho_id)
+     SELECT $1, x, $3, $4, $5, $6, $7, $8, $9 FROM unnest($2::uuid[]) AS x`,
+    [tenantId, serieIds, m.tipo, m.sucursalId, m.ventaId ?? null, m.devolucionId ?? null, m.motivo ?? null, m.usuarioId, m.despachoId ?? null],
   );
 }
 
@@ -47,15 +47,13 @@ export async function productosConSeries(q: Q, productoIds: string[]) {
 }
 
 /**
- * Marca como vendidos los números de cada línea y hace correr su garantía. Un número que no estaba ingresado se crea aquí:
- * la mercadería pudo entrar sin rotular. Con `estricto`, lo que no calza (faltan números, o uno ya se vendió) rechaza la
- * venta; sin él, se marca lo que se puede y entrega `false` para que alguien lo revise.
+ * Bloquea los números de cada línea que va a salir. Un número que no estaba ingresado se crea aquí: la mercadería pudo
+ * entrar sin rotular. Con `estricto`, lo que no calza (faltan números, o uno ya se vendió) se rechaza; sin él, entrega lo
+ * que se puede marcar y `calza` en falso para que alguien lo revise.
  */
-export async function venderSeries(
-  q: Q,
-  c: { tenantId: string; sucursalId: string; ventaId: string; usuarioId: string; fecha: string; estricto: boolean; permitirMenos?: boolean },
-  lineas: LineaConSeries[],
-): Promise<boolean> {
+async function tomarSeries(
+  q: Q, c: { tenantId: string; sucursalId: string; estricto: boolean; permitirMenos?: boolean }, lineas: LineaConSeries[],
+) {
   const productos = await productosConSeries(q, lineas.map((l) => l.productoId));
   let calza = true;
   const falla = (error: Error) => {
@@ -77,14 +75,14 @@ export async function venderSeries(
     for (const numero of l.series) {
       const clave = `${p.baseId}:${numero}`;
       if (vistas.has(clave)) {
-        falla(new BadRequestException(`La serie ${numero} está repetida en la venta`));
+        falla(new BadRequestException(`La serie ${numero} está repetida`));
         continue;
       }
       vistas.add(clave);
       pedidas.push({ linea: l.linea, productoId: p.baseId, numero, garantiaMeses: p.garantiaMeses, descripcion: l.descripcion });
     }
   }
-  if (!pedidas.length) return calza;
+  if (!pedidas.length) return { calza, listas: [] };
   // En un orden fijo: dos ventas a la vez con los mismos números se esperan en vez de trabarse.
   pedidas.sort((a, b) => a.productoId.localeCompare(b.productoId) || (a.numero < b.numero ? -1 : 1));
   const claves = JSON.stringify(pedidas.map((x) => ({ p: x.productoId, n: x.numero })));
@@ -106,6 +104,16 @@ export async function venderSeries(
     falla(new ConflictException(`La serie ${x.numero} de ${x.descripcion} ${ESTADO[s.estado]}`));
     return [];
   });
+  return { calza, listas };
+}
+
+/** Marca como vendidos los números de cada línea y hace correr su garantía. Entrega si todo calzó (ver `tomarSeries`). */
+export async function venderSeries(
+  q: Q,
+  c: { tenantId: string; sucursalId: string; ventaId: string; usuarioId: string; fecha: string; estricto: boolean; permitirMenos?: boolean },
+  lineas: LineaConSeries[],
+): Promise<boolean> {
+  const { calza, listas } = await tomarSeries(q, c, lineas);
   if (!listas.length) return calza;
   await q(
     `UPDATE series s SET estado = 'vendida', sucursal_id = $2, venta_id = $3, venta_linea = x.linea, vendida_el = $4::date,
@@ -117,12 +125,60 @@ export async function venderSeries(
   return calza;
 }
 
+/** Los números salen con una guía de despacho: no se pueden vender de nuevo, y la factura de la guía los da por vendidos. */
+export async function entregarSeries(
+  q: Q, c: { tenantId: string; sucursalId: string; despachoId: string; usuarioId: string; motivo: string; permitirMenos: boolean }, lineas: LineaConSeries[],
+) {
+  const { listas } = await tomarSeries(q, { ...c, estricto: true }, lineas);
+  if (!listas.length) return;
+  await q(
+    `UPDATE series s SET estado = 'entregada', sucursal_id = $2, despacho_id = $3, despacho_linea = x.linea FROM jsonb_to_recordset($1::jsonb) AS x(id uuid, linea int) WHERE s.id = x.id`,
+    [JSON.stringify(listas.map((x) => ({ id: x.id, linea: x.linea }))), c.sucursalId, c.despachoId],
+  );
+  await anotarHistoria(q, c.tenantId, listas.map((x) => x.id), { tipo: 'entrega', sucursalId: c.sucursalId, usuarioId: c.usuarioId, despachoId: c.despachoId, motivo: c.motivo });
+}
+
+/** La factura de unas guías da por vendidos sus números. La garantía corre desde que el cliente recibió, no desde la factura. */
+export async function facturarEntregadas(
+  q: Q, c: { tenantId: string; sucursalId: string; ventaId: string; usuarioId: string; fecha: string },
+) {
+  const filas = await q<{ id: string }>(
+    `WITH x AS (
+       SELECT s.id, vl.linea, (d.fecha + make_interval(months => p.garantia_meses))::date AS garantia
+         FROM venta_lineas vl JOIN series s ON s.despacho_id = vl.despacho_id AND s.despacho_linea = vl.despacho_linea
+              JOIN despachos d ON d.id = vl.despacho_id JOIN productos p ON p.id = s.producto_id
+        WHERE vl.venta_id = $1 ORDER BY s.producto_id, s.numero FOR UPDATE OF s
+     )
+     UPDATE series s SET estado = 'vendida', despacho_id = NULL, despacho_linea = NULL, venta_id = $1, venta_linea = x.linea, vendida_el = $2::date, garantia_hasta = x.garantia
+       FROM x WHERE s.id = x.id RETURNING s.id`,
+    [c.ventaId, c.fecha],
+  );
+  if (filas.length) await anotarHistoria(q, c.tenantId, filas.map((x) => x.id), { tipo: 'venta', sucursalId: c.sucursalId, usuarioId: c.usuarioId, ventaId: c.ventaId });
+}
+
+/** Una guía que se anula devuelve sus números. */
+export async function recuperarEntregadas(q: Q, c: { tenantId: string; sucursalId: string; despachoId: string; usuarioId: string; motivo: string }) {
+  const filas = await q<{ id: string }>(
+    `UPDATE series SET estado = 'disponible', despacho_id = NULL, despacho_linea = NULL WHERE despacho_id = $1 RETURNING id`, [c.despachoId],
+  );
+  if (filas.length) await anotarHistoria(q, c.tenantId, filas.map((x) => x.id), { tipo: 'devolucion', sucursalId: c.sucursalId, usuarioId: c.usuarioId, despachoId: c.despachoId, motivo: c.motivo });
+}
+
 /** Falta decir qué números salen: la pantalla los pide con estos datos y repite la petición. */
 export interface SeriesPorIndicar {
   productoId: string;
   nombre: string;
   minimo: number;
   maximo: number;
+}
+/** En la venta a empresas se pide un número por unidad, salvo que se elija anotarlos después. */
+export async function exigirSeriesDeLineas(q: Q, lineas: { productoId: string; descripcion: string; cantidad: number; series: string[] }[]) {
+  const productos = await productosConSeries(q, lineas.map((l) => l.productoId));
+  exigirSeries(lineas.flatMap((l) => {
+    const p = productos.get(l.productoId);
+    const pide = p ? seriesPorLinea(l.cantidad, p.packCantidad) : 0;
+    return l.series.length < pide ? [{ productoId: l.productoId, nombre: l.descripcion, minimo: pide, maximo: pide }] : [];
+  }));
 }
 export function exigirSeries(faltan: SeriesPorIndicar[]) {
   if (!faltan.length) return;
@@ -194,6 +250,7 @@ export async function compararConteo(
     if (!encontrados.has(f.numero)) r.noEncontradas.push({ id: f.id, numero: f.numero });
     else if (f.estado === 'vendida') throw new ConflictException(`La serie ${f.numero} de ${c.nombre} ya se vendió: si volvió, registra primero su devolución`);
     else if (f.estado === 'en_camino') throw new ConflictException(`La serie ${f.numero} de ${c.nombre} va en camino entre sucursales: recibe primero su traslado`);
+    else if (f.estado === 'entregada') throw new ConflictException(`La serie ${f.numero} de ${c.nombre} ya se entregó con una guía: si volvió, anula primero la guía`);
     else if (f.estado === 'baja') r.recuperadas.push({ id: f.id, numero: f.numero });
     else if (f.sucursal_id !== c.sucursalId) r.deOtraSucursal.push({ id: f.id, numero: f.numero, sucursal: f.sucursal });
   }

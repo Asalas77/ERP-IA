@@ -188,20 +188,23 @@ export const aCampo = (n: number) => String(n).replace('.', ',');
 export interface Serie {
   id: string;
   numero: string;
-  estado: 'disponible' | 'vendida' | 'baja' | 'en_camino';
+  estado: 'disponible' | 'vendida' | 'baja' | 'en_camino' | 'entregada';
   producto: { id: string; nombre: string; sku: string };
   sucursal: { id: string; nombre: string };
   venta: { id: string; numero: number; fecha: string; cliente: { id: string; razonSocial: string } | null } | null;
+  /** La guía con que se entregó, mientras no se factura. */
+  guia: { id: string; numero: number; fecha: string; cliente: { id: string; razonSocial: string } | null } | null;
   garantia: { hasta: string; vigente: boolean } | null;
 }
 
 export interface SerieDetalle extends Serie {
-  historia: { id: string; tipo: string; motivo: string | null; fecha: string; sucursal: string; usuario: string | null; ventaNumero: number | null }[];
+  historia: { id: string; tipo: string; motivo: string | null; fecha: string; sucursal: string; usuario: string | null; ventaNumero: number | null; guiaNumero: number | null }[];
 }
 
 export const ESTADO_SERIE: Record<Serie['estado'], { texto: string; tono: string; detalle: string }> = {
   disponible: { texto: 'Disponible', tono: 'exito', detalle: 'En stock' },
   vendida: { texto: 'Vendida', tono: 'neutra', detalle: 'Vendida' },
+  entregada: { texto: 'Entregada', tono: 'neutra', detalle: 'Entregada, por facturar' },
   en_camino: { texto: 'En camino', tono: 'practica', detalle: 'En un traslado' },
   baja: { texto: 'De baja', tono: 'peligro', detalle: 'Fuera de uso' },
 };

@@ -387,6 +387,70 @@ describe('venta a empresas con facturación electrónica', () => {
     expect((await e.ok('GET', '/pedidos?buscar=Otra')).datos).toMatchObject([{ id: b.id, estado: 'cerrado' }]);
   });
 
+  describe('números de serie', () => {
+    let taladro: string;
+    let duo: string;
+    const estado = async (numero: string) => (await e.ok('GET', `/inventario/series?buscar=${numero}`)).datos[0];
+    const ultimo = () => falsa.documentos.at(-1)!.cuerpo;
+    beforeAll(async () => {
+      taladro = await e.producto('Taladro', 50_000, 20_000, { controlSeries: true, garantiaMeses: 6 });
+      duo = await e.producto('Dúo de taladros', 90_000, null, { tipo: 'pack', packDe: taladro, packCantidad: 2 });
+      await e.ok('POST', '/inventario/series', { productoId: taladro, sucursalId: e.sucursalId, numeros: ['P-1', 'P-2', 'P-3', 'P-4'] });
+    });
+
+    it('la guía los pide y los lleva; quedan entregados y la factura los da por vendidos, con la garantía desde la entrega', async () => {
+      const p = await e.confirmado(clienteId, [[cerveza, 1], [taladro, 3]]);
+      expect(p.lineas.map((l: any) => l.seriesPorUnidad)).toEqual([0, 1]);
+      const antes = await e.stock(taladro);
+      const cuerpo = (series: string[]) => ({ ...e.cuerpoDespacho([]), lineas: [{ linea: 1, cantidad: 1 }, { linea: 2, cantidad: 2, series }] });
+      expect(await e.llamar('POST', `/pedidos/${p.id}/despachar`, cuerpo(['P-1']))).toMatchObject({ estado: 409, cuerpo: { codigo: 'faltan_series', productos: [{ productoId: taladro, minimo: 2 }] } });
+      expect((await e.llamar('POST', `/pedidos/${p.id}/despachar`, cuerpo(['P-1', 'P-2', 'P-3']))).estado).toBe(400);
+      expect((await e.llamar('POST', `/pedidos/${p.id}/despachar`, { ...cuerpo(['P-1', 'P-2']), lineas: [{ linea: 1, cantidad: 1, series: ['P-1'] }] })).estado).toBe(400);
+      expect(await e.stock(taladro)).toBe(antes);
+      expect((await estado('P-1')).estado).toBe('disponible');
+
+      const g = await e.ok('POST', `/pedidos/${p.id}/despachar`, cuerpo(['P-1', 'p-2']));
+      expect(g.lineas.map((l: any) => l.series)).toEqual([[], ['P-1', 'P-2']]);
+      expect(ultimo().detalle[1].descripcion).toBe('N° de serie: P-1, P-2');
+      expect(await estado('P-1')).toMatchObject({ estado: 'entregada', venta: null, garantia: null, guia: { numero: g.numero, cliente: { id: clienteId } } });
+      // No se entrega dos veces, ni se da de baja, ni aparece en un conteo.
+      const otra = await e.confirmado(clienteId, [[taladro, 1]]);
+      expect((await e.llamar('POST', `/pedidos/${otra.id}/facturar`, { id: randomUUID(), lineas: [{ linea: 1, cantidad: 1, series: ['P-1'] }] })).cuerpo.mensaje).toContain('ya se entregó');
+      expect((await e.llamar('PATCH', `/inventario/series/${(await estado('P-1')).id}`, { estado: 'baja', motivo: 'Robado' })).estado).toBe(409);
+      expect((await e.llamar('POST', '/stock/movimientos', { productoId: taladro, sucursalId: e.sucursalId, tipo: 'conteo', cantidad: 1, series: ['P-1'] })).cuerpo.mensaje).toContain('ya se entregó');
+
+      const f = await e.facturar([g.id]);
+      expect(f.lineas.map((l: any) => [l.series, l.seriesVendidas, l.seriesPorAnotar])).toEqual([[[], [], 0], [['P-1', 'P-2'], ['P-1', 'P-2'], 0]]);
+      expect(ultimo().detalle[1].descripcion).toBe('N° de serie: P-1, P-2');
+      const [{ hasta }] = await e.sql(`SELECT ($1::date + interval '6 months')::date::text AS hasta`, [g.fecha]);
+      const x = await estado('P-1');
+      expect(x).toMatchObject({ estado: 'vendida', guia: null, venta: { id: f.id }, garantia: { hasta, vigente: true } });
+      expect((await e.ok('GET', `/inventario/series/${x.id}`)).historia.map((h: any) => [h.tipo, h.guiaNumero])).toEqual([['venta', null], ['entrega', g.numero], ['ingreso', null]]);
+    });
+
+    it('anular la guía los devuelve al stock', async () => {
+      const p = await e.confirmado(clienteId, [[taladro, 1]]);
+      const g = await e.ok('POST', `/pedidos/${p.id}/despachar`, { ...e.cuerpoDespacho([]), lineas: [{ linea: 1, cantidad: 1, series: ['P-3'] }] });
+      await e.ok('POST', `/despachos/${g.id}/anular`, { motivo: 'No lo recibieron' });
+      expect(await estado('P-3')).toMatchObject({ estado: 'disponible', guia: null });
+    });
+
+    it('la factura directa los pide, también en un pack; o se anotan después', async () => {
+      const p = await e.confirmado(clienteId, [[duo, 2], [taladro, 1]]);
+      expect(p.lineas.map((l: any) => l.seriesPorUnidad)).toEqual([2, 1]);
+      const facturar = (lineas: object[], extra = {}) => e.llamar('POST', `/pedidos/${p.id}/facturar`, { id: randomUUID(), lineas, ...extra });
+      expect((await facturar([{ linea: 1, cantidad: 1, series: ['P-3'] }])).cuerpo).toMatchObject({ codigo: 'faltan_series', productos: [{ minimo: 2 }] });
+      const f = await facturar([{ linea: 1, cantidad: 1, series: ['P-3', 'P-4'] }]);
+      expect(f.estado, JSON.stringify(f.cuerpo)).toBeLessThan(300);
+      expect(f.cuerpo.lineas[0]).toMatchObject({ series: ['P-3', 'P-4'], seriesPorAnotar: 0 });
+      expect(ultimo().detalle[0].descripcion).toBe('N° de serie: P-3, P-4');
+      const despues = await facturar([{ linea: 1, cantidad: 1, series: ['P-9'] }, { linea: 2, cantidad: 1 }], { seriesDespues: true });
+      expect(despues.cuerpo.lineas.map((l: any) => l.seriesPorAnotar)).toEqual([1, 1]);
+      await e.ok('POST', `/inventario/series/ventas/${despues.cuerpo.id}`, { linea: 1, series: ['P-10'] });
+      expect((await e.ok('GET', `/ventas/${despues.cuerpo.id}`)).lineas[0]).toMatchObject({ series: ['P-9', 'P-10'], seriesPorAnotar: 0 });
+    });
+  });
+
   it('guía de un traslado entre sucursales: tipo 5, sin mover stock ni asiento, y bloquea deshacer el traslado', async () => {
     const norte = await e.ok('POST', '/sucursales', { nombre: 'Norte' });
     const { id: visicooler } = await e.ok('POST', '/productos', { nombre: 'Visicooler', precio: 200_000, controlSeries: true });

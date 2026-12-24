@@ -95,7 +95,7 @@ export default function Despacho() {
             <tbody>
               {d.lineas.map((l) => (
                 <tr key={l.linea}>
-                  <td>{l.descripcion}{venta && l.exento ? ' (exento)' : ''}<div className="tenue chico">{l.sku}</div></td>
+                  <td>{l.descripcion}{venta && l.exento ? ' (exento)' : ''}<div className="tenue chico">{l.sku}</div>{l.series.length > 0 && <div className="tenue chico">N° de serie: {l.series.join(', ')}</div>}</td>
                   <td className="numero">{cantidad(l.cantidad, l.unidad)}</td>
                   {venta && (
                     <>

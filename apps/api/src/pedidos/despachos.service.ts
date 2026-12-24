@@ -12,7 +12,8 @@ import { FacturacionService } from '../facturacion/facturacion.service';
 import type { Transporte } from '../facturacion/mapeo';
 import { descontarVenta } from '../produccion/consumo-venta';
 import { redondear3, registrarMovimientos } from '../stock/movimientos';
-import { aDocumentoBreve, LineasParciales, MAX_LINEAS_DTE, Motivo, numeroONulo, textoOpcional } from './comun';
+import { entregarSeries, exigirSeriesDeLineas, recuperarEntregadas } from '../stock/series';
+import { aDocumentoBreve, LineasParciales, MAX_LINEAS_DTE, Motivo, numeroONulo, SeriesDespues, textoOpcional } from './comun';
 import { impedimentoDelMes, plazoFactura } from './plazos';
 import { DestinoSchema, TransporteSchema } from './transporte';
 import { tasaIva } from '../impuestos/parametros';
@@ -22,6 +23,7 @@ import { parametros } from '../parametros/parametros';
 export const DespachoSchema = z.object({
   id: z.string().uuid(),
   lineas: LineasParciales,
+  seriesDespues: SeriesDespues,
   destino: DestinoSchema,
   /** Obligatorio con facturación electrónica. */
   transporte: TransporteSchema.optional(),
@@ -78,6 +80,8 @@ export class DespachosService {
       if (electronica && !d.transporte) throw new BadRequestException(PEDIR_TRANSPORTE);
 
       const lineas = await lineasPedidas(q, pedidoId, d.lineas);
+      const conSeries = lineas.map((l, i) => ({ linea: i + 1, productoId: l.producto_id as string, descripcion: l.descripcion as string, cantidad: l.pedida, series: l.series }));
+      if (!d.seriesDespues) await exigirSeriesDeLineas(q, conSeries);
       const totales = calcularTotales(
         lineas.map((l) => ({ cantidad: l.pedida, precioUnitario: Number(l.precio_unitario), descuentoPorcentaje: Number(l.descuento_porcentaje), exento: l.exento })),
         'factura',
@@ -93,9 +97,12 @@ export class DespachosService {
         id: d.id, tipo: 'venta', sucursalId: p.sucursal_id, clienteId: p.cliente_id, pedidoId, trasladoId: null, destino: d.destino, transporte: d.transporte, nota: d.nota, totales,
         lineas: lineas.map((l, i) => ({
           producto_id: l.producto_id, descripcion: l.descripcion, cantidad: l.pedida, precio: Number(l.precio_unitario), pct: Number(l.descuento_porcentaje),
-          descuento: totales.lineas[i].descuento, total: totales.lineas[i].total, exento: l.exento, pedido_linea: Number(l.linea),
+          descuento: totales.lineas[i].descuento, total: totales.lineas[i].total, exento: l.exento, pedido_linea: Number(l.linea), series: l.series,
         })),
       });
+      await entregarSeries(
+        q, { tenantId: s.tenantId, sucursalId: p.sucursal_id, despachoId: d.id, usuarioId: s.usuarioId, motivo: `Pedido N° ${p.numero}`, permitirMenos: d.seriesDespues }, conSeries,
+      );
       await descontarVenta(
         q,
         { tenantId: s.tenantId, sucursalId: p.sucursal_id, origen: { tipo: 'despacho', id: d.id }, motivo: `Guía ${numero}`, usuarioId: s.usuarioId },
@@ -125,7 +132,9 @@ export class DespachosService {
       const [su] = await q<{ nombre: string; direccion: string | null; comuna: string | null }>(`SELECT nombre, direccion, comuna FROM sucursales WHERE id = $1`, [t.destino_id]);
       if (!su.direccion || !su.comuna) throw new BadRequestException(`La sucursal ${su.nombre} no tiene dirección y comuna: complétalas en Configuración › Sucursales`);
       const lineas = await q<Record<string, any>>(
-        `SELECT l.producto_id, pr.nombre, l.cantidad, pr.exento FROM traslado_lineas l JOIN productos pr ON pr.id = l.producto_id WHERE l.traslado_id = $1 ORDER BY l.linea`,
+        `SELECT l.producto_id, pr.nombre, l.cantidad, pr.exento,
+                ARRAY(SELECT x.numero FROM traslado_series ts JOIN series x ON x.id = ts.serie_id WHERE ts.traslado_id = $1 AND x.producto_id = l.producto_id ORDER BY x.numero) AS series
+           FROM traslado_lineas l JOIN productos pr ON pr.id = l.producto_id WHERE l.traslado_id = $1 ORDER BY l.linea`,
         [t.id],
       );
       if (electronica) exigirMaximo(lineas.length);
@@ -133,7 +142,7 @@ export class DespachosService {
         id: d.id, tipo: 'traslado', sucursalId: t.origen_id, clienteId: null, pedidoId: null, trasladoId: t.id, transporte: d.transporte, nota: d.nota,
         destino: { direccion: su.direccion.slice(0, 70), comuna: su.comuna.slice(0, 20), ciudad: null }, totales: { neto: 0, exento: 0, iva: 0, total: 0 },
         lineas: lineas.map((l) => ({
-          producto_id: l.producto_id, descripcion: l.nombre, cantidad: Number(l.cantidad), precio: 0, pct: 0, descuento: 0, total: 0, exento: l.exento, pedido_linea: null,
+          producto_id: l.producto_id, descripcion: l.nombre, cantidad: Number(l.cantidad), precio: 0, pct: 0, descuento: 0, total: 0, exento: l.exento, pedido_linea: null, series: l.series,
         })),
       });
       await this.auditar(q, s, d.id, 'emitir', { numero, traslado: Number(t.numero) });
@@ -169,6 +178,7 @@ export class DespachosService {
           motivo: `Anulación de la guía ${g.numero}`, usuarioId: s.usuarioId, origen, devuelveDe: origen, fraccionable: true,
           ...(m.producto_venta_id ? { productoVenta: { id: m.producto_venta_id, linea: Number(m.venta_linea) } } : {}),
         })));
+        await recuperarEntregadas(q, { tenantId: s.tenantId, sucursalId: g.sucursal_id, despachoId: id, usuarioId: s.usuarioId, motivo: `Anulación de la guía N° ${g.numero}` });
         const lineas = await q<{ pedido_linea: number; cantidad: string }>(`SELECT pedido_linea, cantidad FROM despacho_lineas WHERE despacho_id = $1`, [id]);
         await sumarAlPedido(q, g.pedido_id, lineas.map((l) => ({ linea: Number(l.pedido_linea), despachada: -Number(l.cantidad), facturada: 0 })));
         await q(`UPDATE pedidos SET estado = 'confirmado', cerrado_en = NULL, cerrado_por = NULL, motivo_cierre = NULL WHERE id = $1 AND estado = 'cerrado'`, [g.pedido_id]);
@@ -307,7 +317,7 @@ export class DespachosService {
     d: {
       id: string; tipo: 'venta' | 'traslado'; sucursalId: string; clienteId: string | null; pedidoId: string | null; trasladoId: string | null;
       destino: z.infer<typeof DestinoSchema>; transporte?: Transporte; nota: string | null; totales: { neto: number; exento: number; iva: number; total: number };
-      lineas: { producto_id: string; descripcion: string; cantidad: number; precio: number; pct: number; descuento: number; total: number; exento: boolean; pedido_linea: number | null }[];
+      lineas: { producto_id: string; descripcion: string; cantidad: number; precio: number; pct: number; descuento: number; total: number; exento: boolean; pedido_linea: number | null; series: string[] }[];
     },
   ): Promise<number> {
     const numero = await siguiente(q, s.tenantId, 'despacho');
@@ -321,10 +331,10 @@ export class DespachosService {
       ],
     );
     await q(
-      `INSERT INTO despacho_lineas (tenant_id, despacho_id, linea, producto_id, descripcion, cantidad, precio_unitario, descuento_porcentaje, descuento, total, exento, pedido_linea)
-       SELECT $1, $2, x.linea, x.producto_id, x.descripcion, x.cantidad, x.precio, x.pct, x.descuento, x.total, x.exento, x.pedido_linea
+      `INSERT INTO despacho_lineas (tenant_id, despacho_id, linea, producto_id, descripcion, cantidad, precio_unitario, descuento_porcentaje, descuento, total, exento, pedido_linea, series)
+       SELECT $1, $2, x.linea, x.producto_id, x.descripcion, x.cantidad, x.precio, x.pct, x.descuento, x.total, x.exento, x.pedido_linea, ARRAY(SELECT jsonb_array_elements_text(x.series))
          FROM jsonb_to_recordset($3::jsonb) AS x(linea int, producto_id uuid, descripcion text, cantidad numeric, precio bigint, pct numeric, descuento bigint, total bigint,
-                                                 exento boolean, pedido_linea int)`,
+                                                 exento boolean, pedido_linea int, series jsonb)`,
       [s.tenantId, d.id, JSON.stringify(d.lineas.map((l, i) => ({ ...l, linea: i + 1 })))],
     );
     return numero;
@@ -364,7 +374,7 @@ export class DespachosService {
       anulacion: d.anulado_en ? { en: d.anulado_en as Date, por: d.anulado_por_nombre as string | null, motivo: d.motivo_anulacion as string } : null,
       lineas: lineas.map((l) => ({
         linea: Number(l.linea), productoId: l.producto_id as string, sku: l.sku as string, unidad: l.unidad as string, descripcion: l.descripcion as string, cantidad: Number(l.cantidad),
-        precioUnitario: Number(l.precio_unitario), descuentoPorcentaje: Number(l.descuento_porcentaje), total: Number(l.total), exento: l.exento as boolean,
+        precioUnitario: Number(l.precio_unitario), descuentoPorcentaje: Number(l.descuento_porcentaje), total: Number(l.total), exento: l.exento as boolean, series: l.series as string[],
       })),
       totales: { neto: Number(d.neto), exento: Number(d.exento), iva: Number(d.iva), total: Number(d.total) },
     };
@@ -394,19 +404,19 @@ function exigirMaximo(lineas: number) {
 }
 
 /** Las líneas de un pedido que se van a entregar, revisando que no pasen de lo que falta. `pedida` es la cantidad de ahora. */
-export async function lineasPedidas(q: Q, pedidoId: string, pedidas: z.infer<typeof LineasParciales>): Promise<(Record<string, any> & { pedida: number })[]> {
+export async function lineasPedidas(q: Q, pedidoId: string, pedidas: z.infer<typeof LineasParciales>): Promise<(Record<string, any> & { pedida: number; series: string[] })[]> {
   const filas = new Map(
     (
       await q<Record<string, any>>(`SELECT l.*, pr.tipo, pr.unidad FROM pedido_lineas l JOIN productos pr ON pr.id = l.producto_id WHERE l.pedido_id = $1`, [pedidoId])
     ).map((l) => [Number(l.linea), l]),
   );
-  return pedidas.map(({ linea, cantidad }) => {
+  return pedidas.map(({ linea, cantidad, series }) => {
     const l = filas.get(linea);
     if (!l) throw new BadRequestException(`El pedido no tiene una línea ${linea}`);
     if (!unidadAdmiteDecimales(l.unidad) && !Number.isInteger(cantidad)) throw new BadRequestException(`${l.descripcion} se entrega por unidades: la cantidad debe ser entera`);
     const pendiente = redondear3(Number(l.cantidad) - Number(l.despachada));
     if (cantidad > pendiente) throw new ConflictException(`De ${l.descripcion} ${pendiente > 0 ? `solo faltan ${pendiente} por entregar` : 'ya se entregó todo'}`);
-    return { ...l, pedida: cantidad };
+    return { ...l, pedida: cantidad, series };
   });
 }
 

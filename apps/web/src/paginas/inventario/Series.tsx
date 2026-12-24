@@ -93,7 +93,7 @@ export default function Series() {
                     <td><Link to={`/inventario/series/${x.id}`}>{x.numero}</Link></td>
                     <td>{x.producto.nombre}<div className="tenue chico">{x.producto.sku}</div></td>
                     <td><span className={`insignia ${ESTADO_SERIE[x.estado].tono}`}>{ESTADO_SERIE[x.estado].texto}</span><div className="tenue chico">{x.sucursal.nombre}</div></td>
-                    <td>{x.venta ? <>N° {x.venta.numero} · {fechaDia(x.venta.fecha)}<div className="tenue chico">{x.venta.cliente?.razonSocial ?? 'Sin cliente'}</div></> : <span className="tenue">—</span>}</td>
+                    <td>{x.venta ? <>N° {x.venta.numero} · {fechaDia(x.venta.fecha)}<div className="tenue chico">{x.venta.cliente?.razonSocial ?? 'Sin cliente'}</div></> : x.guia ? <>Guía N° {x.guia.numero} · {fechaDia(x.guia.fecha)}<div className="tenue chico">{x.guia.cliente?.razonSocial}</div></> : <span className="tenue">—</span>}</td>
                     <td><Garantia serie={x} /></td>
                   </tr>
                 ))}
@@ -188,7 +188,7 @@ function AnotarEnVenta({ inicial, alCerrar }: { inicial: string; alCerrar(): voi
   );
 }
 
-const MOVIMIENTO: Record<string, string> = { ingreso: 'Ingreso', venta: 'Venta', devolucion: 'Devolución', baja: 'Baja', alta: 'Recuperada', traslado: 'Traslado' };
+const MOVIMIENTO: Record<string, string> = { ingreso: 'Ingreso', venta: 'Venta', devolucion: 'Devolución', baja: 'Baja', alta: 'Recuperada', traslado: 'Traslado', entrega: 'Entrega' };
 
 /** Un número de serie, con su garantía y todo lo que le ha pasado. */
 export function DetalleSerie() {
@@ -236,19 +236,20 @@ export function DetalleSerie() {
       <section className="tarjeta cifras cifras-2">
         <div>
           <span className="tenue chico">Garantía</span>
-          <strong>{x.garantia ? (x.garantia.vigente ? 'Vigente' : 'Vencida') : x.venta ? 'Sin garantía indicada' : 'Empieza al vender'}</strong>
+          <strong>{x.garantia ? (x.garantia.vigente ? 'Vigente' : 'Vencida') : x.venta ? 'Sin garantía indicada' : x.guia ? 'Se calcula al facturar' : 'Empieza al vender'}</strong>
           {x.garantia && <span className="tenue chico">{x.garantia.vigente ? 'Hasta el' : 'Venció el'} {fechaDia(x.garantia.hasta)}</span>}
         </div>
         <div>
           <span className="tenue chico">{ESTADO_SERIE[x.estado].texto} · {x.sucursal.nombre}</span>
-          <strong>{x.venta ? `Venta N° ${x.venta.numero}` : ESTADO_SERIE[x.estado].detalle}</strong>
+          <strong>{x.venta ? `Venta N° ${x.venta.numero}` : x.guia ? `Guía N° ${x.guia.numero}` : ESTADO_SERIE[x.estado].detalle}</strong>
           {x.venta && <span className="tenue chico">{fechaDia(x.venta.fecha)} · {x.venta.cliente?.razonSocial ?? 'Sin cliente'}</span>}
+          {x.guia && <span className="tenue chico">Entregada el {fechaDia(x.guia.fecha)} · {x.guia.cliente?.razonSocial} · por facturar</span>}
         </div>
       </section>
       {puede('servicio.gestionar') && x.estado === 'vendida' && (
         <div className="acciones-linea"><Link className="boton secundario" to={`/servicio?serieId=${x.id}&estado=`}>Ver sus órdenes de servicio</Link></div>
       )}
-      {puede('stock.ajustar') && x.estado !== 'vendida' && x.estado !== 'en_camino' && (
+      {puede('stock.ajustar') && x.estado !== 'vendida' && x.estado !== 'en_camino' && x.estado !== 'entregada' && (
         <div className="acciones-linea">
           {x.estado === 'disponible' && otras.length > 0 && <button className="boton secundario" onClick={() => setMoviendo(true)}>Cambiar de sucursal</button>}
           {x.estado === 'disponible' ? <button className="boton secundario" onClick={() => cambiarEstado('baja')}>Dar de baja</button> : <button className="boton secundario" onClick={() => cambiarEstado('disponible')}>Recuperar</button>}
@@ -263,7 +264,7 @@ export function DetalleSerie() {
               {x.historia.map((m) => (
                 <tr key={m.id}>
                   <td>{fechaHora(m.fecha)}</td>
-                  <td>{MOVIMIENTO[m.tipo] ?? m.tipo}{m.ventaNumero !== null && ` · venta N° ${m.ventaNumero}`}{m.motivo && <div className="tenue chico">{m.motivo}</div>}</td>
+                  <td>{MOVIMIENTO[m.tipo] ?? m.tipo}{m.ventaNumero !== null && ` · venta N° ${m.ventaNumero}`}{m.guiaNumero !== null && ` · guía N° ${m.guiaNumero}`}{m.motivo && <div className="tenue chico">{m.motivo}</div>}</td>
                   <td>{m.sucursal}</td>
                   <td>{m.usuario}</td>
                 </tr>

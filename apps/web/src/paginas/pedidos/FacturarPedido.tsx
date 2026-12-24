@@ -4,24 +4,28 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { hoy } from '../compras/tipos';
 import Modal from '../pos/Modal';
 import CantidadesPedido, { leerCantidades, todoLoPendiente } from './CantidadesPedido';
+import SeriesPedido, { agregarSeries, SIN_SERIES } from './SeriesPedido';
 import type { FacturaEmpresa, PedidoDetalle } from './tipos';
 
 /** Factura directamente lo que falta entregar, sin guía: la mercadería sale con la factura. */
 export default function FacturarPedido({ pedido: p, alGuardar, alCerrar }: { pedido: PedidoDetalle; alGuardar(v: FacturaEmpresa): void; alCerrar(): void }) {
   const [id] = useState(() => crypto.randomUUID());
   const [cantidades, setCantidades] = useState(() => todoLoPendiente(p.lineas));
+  const [series, setSeries] = useState(SIN_SERIES);
   const [vencimiento, setVencimiento] = useState('');
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
 
   const enviar = async (e: FormEvent) => {
     e.preventDefault();
-    const lineas = leerCantidades(p.lineas, cantidades);
+    const elegidas = leerCantidades(p.lineas, cantidades);
+    if (typeof elegidas === 'string') return setError(elegidas);
+    const lineas = agregarSeries(p.lineas, cantidades, elegidas, series);
     if (typeof lineas === 'string') return setError(lineas);
     setError('');
     setOcupado(true);
     try {
-      alGuardar((await api.post<FacturaEmpresa>(`/pedidos/${p.id}/facturar`, { id, lineas, vencimiento: vencimiento || undefined })).data);
+      alGuardar((await api.post<FacturaEmpresa>(`/pedidos/${p.id}/facturar`, { id, lineas, seriesDespues: series.despues, vencimiento: vencimiento || undefined })).data);
     } catch (err) {
       setError(mensajeError(err));
       setOcupado(false);
@@ -33,6 +37,7 @@ export default function FacturarPedido({ pedido: p, alGuardar, alCerrar }: { ped
       <form className="formulario" onSubmit={enviar}>
         <p className="tenue">La mercadería sale del stock con la factura, con fecha de hoy. Si va a viajar antes de facturarse, usa Despachar.</p>
         <CantidadesPedido lineas={p.lineas} valor={cantidades} alCambiar={setCantidades} />
+        <SeriesPedido lineas={p.lineas} cantidades={cantidades} valor={series} alCambiar={setSeries} documento="la factura" />
         {p.condicion === 'credito' ? (
           <Campo etiqueta="Vencimiento (opcional)" type="date" min={hoy()} valor={vencimiento} alCambiar={setVencimiento} ayuda="En blanco, según los días de crédito del cliente." />
         ) : (

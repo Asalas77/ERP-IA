@@ -11,7 +11,8 @@ import { contabilizar } from '../contabilidad/automaticos';
 import { FacturacionService } from '../facturacion/facturacion.service';
 import { tipoDte } from '../facturacion/mapeo';
 import { descontarVenta } from '../produccion/consumo-venta';
-import { cerrarCompletos, Fecha, LineasParciales, MAX_LINEAS_DTE } from './comun';
+import { exigirSeriesDeLineas, facturarEntregadas, venderSeries } from '../stock/series';
+import { cerrarCompletos, Fecha, LineasParciales, MAX_LINEAS_DTE, SeriesDespues } from './comun';
 import { bloquearGuias, lineasPedidas, sumarAlPedido } from './despachos.service';
 import { fechaDeFactura, impedimentoDelMes } from './plazos';
 import { tasaIva } from '../impuestos/parametros';
@@ -24,7 +25,7 @@ const Pago = {
   vencimiento: Fecha.optional(),
 };
 /** `id` es un UUID generado por la pantalla: si la factura se reenvía, no se duplica. */
-export const FacturarPedidoSchema = z.object({ id: z.string().uuid(), lineas: LineasParciales, ...Pago });
+export const FacturarPedidoSchema = z.object({ id: z.string().uuid(), lineas: LineasParciales, seriesDespues: SeriesDespues, ...Pago });
 export const FacturarGuiasSchema = z.object({
   id: z.string().uuid(),
   despachoIds: z.array(z.string().uuid()).min(1, 'Elige al menos una guía').max(200).transform((ids) => [...new Set(ids)]),
@@ -54,6 +55,8 @@ interface LineaFactura {
   pedido_linea: number;
   despacho_id: string | null;
   despacho_linea: number | null;
+  /** Los números de serie entregados. */
+  series: string[];
 }
 
 /**
@@ -110,8 +113,9 @@ export class FacturarService {
       );
       const factura = await this.registrar(q, s, d, {
         fecha, hoy, clienteId: g.cliente_id, sucursalId: g.sucursal_id, pedidoIds: guias.map((x) => x.pedido_id),
-        lineas: lineas.map((l) => ({ ...aLinea(l), cantidad: Number(l.cantidad), pedido_linea: Number(l.pedido_linea), despacho_id: l.despacho_id, despacho_linea: Number(l.linea) })),
+        lineas: lineas.map((l) => ({ ...aLinea(l), cantidad: Number(l.cantidad), pedido_linea: Number(l.pedido_linea), despacho_id: l.despacho_id, despacho_linea: Number(l.linea), series: l.series })),
       });
+      await facturarEntregadas(q, { tenantId: s.tenantId, sucursalId: g.sucursal_id, ventaId: d.id, usuarioId: s.usuarioId, fecha });
       await q(`UPDATE despachos SET estado = 'facturado', venta_id = $2 WHERE id = ANY($1::uuid[])`, [d.despachoIds, d.id]);
       return this.terminar(q, s, d.id, factura, lineas.map((l) => ({ pedidoId: l.pedido_id, linea: Number(l.pedido_linea), despachada: 0, facturada: Number(l.cantidad) })), {
         guias: guias.map((x) => Number(x.numero)), fecha, ...(d.fueraDePlazo && fecha === hoy ? { fueraDePlazo: true } : {}),
@@ -129,11 +133,16 @@ export class FacturarService {
       if (await this.repetida(q, d.id)) return null;
       if (p.estado !== 'confirmado') throw new ConflictException(`El pedido N° ${p.numero} no está confirmado: no se puede facturar`);
       const lineas = await lineasPedidas(q, pedidoId, d.lineas);
+      const conSeries = lineas.map((l, i) => ({ linea: i + 1, productoId: l.producto_id as string, descripcion: l.descripcion as string, cantidad: l.pedida, series: l.series }));
+      if (!d.seriesDespues) await exigirSeriesDeLineas(q, conSeries);
       const hoy = hoyEnChile();
       const factura = await this.registrar(q, s, d, {
         fecha: hoy, hoy, clienteId: p.cliente_id, sucursalId: p.sucursal_id, pedidoIds: [pedidoId],
-        lineas: lineas.map((l) => ({ ...aLinea(l), cantidad: l.pedida, pedido_linea: Number(l.linea), despacho_id: null, despacho_linea: null })),
+        lineas: lineas.map((l) => ({ ...aLinea(l), cantidad: l.pedida, pedido_linea: Number(l.linea), despacho_id: null, despacho_linea: null, series: l.series })),
       });
+      await venderSeries(
+        q, { tenantId: s.tenantId, sucursalId: p.sucursal_id, ventaId: d.id, usuarioId: s.usuarioId, fecha: hoy, estricto: true, permitirMenos: d.seriesDespues }, conSeries,
+      );
       await descontarVenta(
         q,
         { tenantId: s.tenantId, sucursalId: p.sucursal_id, origen: { tipo: 'venta', id: d.id }, motivo: `Venta ${factura.numero}`, usuarioId: s.usuarioId },
@@ -189,12 +198,12 @@ export class FacturarService {
     );
     await q(
       `INSERT INTO venta_lineas (tenant_id, venta_id, linea, producto_id, descripcion, cantidad, precio_unitario, descuento_porcentaje, descuento, total, exento, precio_base,
-                                 lista_precio_id, promocion_id, promocion_nombre, pedido_id, pedido_linea, despacho_id, despacho_linea)
+                                 lista_precio_id, promocion_id, promocion_nombre, pedido_id, pedido_linea, despacho_id, despacho_linea, series)
        SELECT $1, $2, x.linea, x.producto_id, x.descripcion, x.cantidad, x.precio_unitario, x.descuento_porcentaje, x.descuento, x.total, x.exento, x.precio_base,
-              x.lista_precio_id, x.promocion_id, x.promocion_nombre, x.pedido_id, x.pedido_linea, x.despacho_id, x.despacho_linea
+              x.lista_precio_id, x.promocion_id, x.promocion_nombre, x.pedido_id, x.pedido_linea, x.despacho_id, x.despacho_linea, ARRAY(SELECT jsonb_array_elements_text(x.series))
          FROM jsonb_to_recordset($3::jsonb)
            AS x(linea int, producto_id uuid, descripcion text, cantidad numeric, precio_unitario bigint, descuento_porcentaje numeric, descuento bigint, total bigint, exento boolean,
-                precio_base bigint, lista_precio_id uuid, promocion_id uuid, promocion_nombre text, pedido_id uuid, pedido_linea int, despacho_id uuid, despacho_linea int)`,
+                precio_base bigint, lista_precio_id uuid, promocion_id uuid, promocion_nombre text, pedido_id uuid, pedido_linea int, despacho_id uuid, despacho_linea int, series jsonb)`,
       [s.tenantId, d.id, JSON.stringify(f.lineas.map((l, i) => ({ ...l, linea: i + 1, descuento: totales.lineas[i].descuento, total: totales.lineas[i].total })))],
     );
     return { numero, total: totales.total, tipoDte: tipoDte('factura', f.lineas) };

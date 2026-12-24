@@ -504,11 +504,8 @@ export class FacturacionService {
       [doc.despacho_id],
     );
     const lineas = await q<Record<string, any>>(
-      `SELECT l.*, p.sku, p.unidad,
-              -- Los números de serie que viajan en el traslado de la guía.
-              ARRAY(SELECT x.numero FROM traslado_series ts JOIN series x ON x.id = ts.serie_id WHERE ts.traslado_id = $2 AND x.producto_id = l.producto_id ORDER BY x.numero) AS series
-         FROM despacho_lineas l JOIN productos p ON p.id = l.producto_id WHERE l.despacho_id = $1 ORDER BY l.linea`,
-      [d.id, d.traslado_id],
+      `SELECT l.*, p.sku, p.unidad FROM despacho_lineas l JOIN productos p ON p.id = l.producto_id WHERE l.despacho_id = $1 ORDER BY l.linea`,
+      [d.id],
     );
     const t = await this.tenantEn(q, doc.tenant_id);
     return cuerpoGuia({

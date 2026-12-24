@@ -67,6 +67,8 @@ export interface LineaPedido extends PrecioLinea {
   despachada: number;
   facturada: number;
   pendiente: number;
+  /** Números de serie por cada unidad; 0 si el producto no los lleva. */
+  seriesPorUnidad: number;
   descuentoPorcentaje: number;
   descuento: number;
   total: number;
@@ -130,7 +132,7 @@ export interface DespachoDetalle extends DespachoResumen {
   factura: { numero: number; folio: number | null; documentoId: string | null } | null;
   emision: { en: string; por: string };
   anulacion: { en: string; por: string | null; motivo: string } | null;
-  lineas: { linea: number; productoId: string; sku: string; unidad: Unidad; descripcion: string; cantidad: number; precioUnitario: number; descuentoPorcentaje: number; total: number; exento: boolean }[];
+  lineas: { linea: number; productoId: string; sku: string; unidad: Unidad; descripcion: string; cantidad: number; precioUnitario: number; descuentoPorcentaje: number; total: number; exento: boolean; series: string[] }[];
   totales: Omit<Totales, 'descuento'>;
 }
 

@@ -9,7 +9,7 @@ import type { DocumentoBreve, PrecioLinea, Totales as TTotales } from './tipos';
 
 /** Todo lo que cambia al vender, despachar o facturar a una empresa. */
 export async function refrescarVenta(qc: QueryClient) {
-  const claves = ['pedidos', 'pedido', 'despachos', 'despacho', 'por-facturar', 'libro-guias', 'documentos', 'cobranza', 'clientes', 'productos', 'producto', 'lotes', 'cotizacion', 'cotizaciones'];
+  const claves = ['pedidos', 'pedido', 'despachos', 'despacho', 'por-facturar', 'libro-guias', 'documentos', 'cobranza', 'clientes', 'productos', 'producto', 'lotes', 'cotizacion', 'cotizaciones', 'series'];
   await Promise.all(claves.map((clave) => qc.invalidateQueries({ queryKey: [clave] })));
 }
 

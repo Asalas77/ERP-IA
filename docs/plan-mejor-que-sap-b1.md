@@ -78,7 +78,10 @@ Tres criterios:
   - **Traslados y mermas** (desde el 2026-12-23, migración 037): al enviar un traslado se indica qué números viajan. En camino no se venden; al recibir pasan a la otra sucursal, y los que no llegaron quedan de baja. Una merma o un ajuste que resta también pide sus números y los da de baja. Si hay mercadería sin número, solo se exigen los que ella no explica.
   - **Conteo** (desde el 2026-12-24): se escanean los números encontrados y la cantidad se suma sola. Antes de guardar se confirma cuáles quedarán de baja por no aparecer y cuáles figuraban en otra sucursal; los nuevos se agregan y los dados de baja se recuperan. Un número vendido o en camino detiene el conteo. Si no se escanea ninguno, solo se ajusta la cantidad.
   - La guía de despacho electrónica de un traslado lleva los números que viajan (desde el 2026-12-24).
-  - **Límites:** la factura de un pedido no los pide: se anotan después con «Anotar en una venta», y el documento ya emitido no los lleva.
+  - **Venta a empresas** (desde el 2026-12-24, migración 041): al despachar o facturar un pedido se pide un número por unidad.
+    - Los que salen con una guía quedan «entregados»: no se venden de nuevo, y la factura de la guía los da por vendidos. Su garantía corre desde la fecha de la guía. Anular la guía los devuelve.
+    - Se puede elegir anotarlos después, con «Anotar en una venta» cuando ya esté la factura. En ese caso los documentos salen sin ellos y la garantía corre desde la factura.
+  - **Límites:** las facturas de exportación no piden números.
 - **Servicio técnico: hecho el 2026-12-23** (migración 036, permiso nuevo `servicio.gestionar`). Órdenes para recibir, reparar y entregar equipos.
   - **Al recibir:** el número de serie trae el producto, el cliente y su garantía, si se vendió aquí. También se reciben equipos de otra parte.
   - **Repuestos y mano de obra:** cada línea la paga el cliente o la cubre la garantía. Los repuestos usan su precio de venta; la mano de obra (un producto de tipo servicio) lleva el que se escriba.

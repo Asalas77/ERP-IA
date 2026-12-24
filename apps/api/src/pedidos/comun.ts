@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SeriesSchema } from '../stock/series';
 import type { Q } from '../comun/db.service';
 import { redondear3 } from '../stock/movimientos';
 
@@ -17,10 +18,18 @@ export const Motivo = z.string().trim().min(3, 'Indica el motivo').max(300);
 
 /** Lo que se pide de cada línea de un pedido, al despachar o al facturar. */
 export const LineasParciales = z
-  .array(z.object({ linea: z.number().int().positive(), cantidad: Cantidad }))
+  .array(z.object({
+    linea: z.number().int().positive(),
+    cantidad: Cantidad,
+    /** Los números de serie que se entregan, si el producto los lleva. */
+    series: SeriesSchema.default([]),
+  }))
   .min(1, 'Indica al menos un producto')
   .max(300)
   .refine((ls) => new Set(ls.map((l) => l.linea)).size === ls.length, 'Hay una línea repetida');
+
+/** Entrega sin todos los números de serie: se anotan después en la venta, y el documento no los lleva. */
+export const SeriesDespues = z.boolean().default(false);
 
 /** El SII admite hasta 60 líneas en una factura o en una guía de despacho. */
 export const MAX_LINEAS_DTE = 60;
