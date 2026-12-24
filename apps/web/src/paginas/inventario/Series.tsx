@@ -188,7 +188,7 @@ function AnotarEnVenta({ inicial, alCerrar }: { inicial: string; alCerrar(): voi
   );
 }
 
-const MOVIMIENTO: Record<string, string> = { ingreso: 'Ingreso', venta: 'Venta', devolucion: 'Devolución', baja: 'Baja', alta: 'Recuperada', traslado: 'Cambio de sucursal' };
+const MOVIMIENTO: Record<string, string> = { ingreso: 'Ingreso', venta: 'Venta', devolucion: 'Devolución', baja: 'Baja', alta: 'Recuperada', traslado: 'Traslado' };
 
 /** Un número de serie, con su garantía y todo lo que le ha pasado. */
 export function DetalleSerie() {
@@ -219,7 +219,7 @@ export function DetalleSerie() {
     const baja = estado === 'baja';
     const motivo = await preguntar({
       titulo: baja ? `¿Dar de baja la serie ${x.numero}?` : `¿Recuperar la serie ${x.numero}?`, etiqueta: 'Motivo', valor: '', accion: baja ? 'Dar de baja' : 'Recuperar', peligro: baja,
-      detalle: baja ? 'No se podrá vender con este número. El stock no cambia: regístralo aparte como merma.' : 'Se podrá vender otra vez. El stock no cambia.',
+      detalle: baja ? 'No se podrá vender con este número. El stock no cambia: si el equipo se perdió, regístralo mejor como merma en la ficha del producto, que hace las dos cosas.' : 'Se podrá vender otra vez. El stock no cambia.',
     });
     if (motivo) await cambiar({ estado, motivo });
   };
@@ -248,7 +248,7 @@ export function DetalleSerie() {
       {puede('servicio.gestionar') && x.estado === 'vendida' && (
         <div className="acciones-linea"><Link className="boton secundario" to={`/servicio?serieId=${x.id}&estado=`}>Ver sus órdenes de servicio</Link></div>
       )}
-      {puede('stock.ajustar') && x.estado !== 'vendida' && (
+      {puede('stock.ajustar') && x.estado !== 'vendida' && x.estado !== 'en_camino' && (
         <div className="acciones-linea">
           {x.estado === 'disponible' && otras.length > 0 && <button className="boton secundario" onClick={() => setMoviendo(true)}>Cambiar de sucursal</button>}
           {x.estado === 'disponible' ? <button className="boton secundario" onClick={() => cambiarEstado('baja')}>Dar de baja</button> : <button className="boton secundario" onClick={() => cambiarEstado('disponible')}>Recuperar</button>}
@@ -283,7 +283,7 @@ export function DetalleSerie() {
               void cambiar({ sucursalId: String(datos.get('sucursal')), motivo: String(datos.get('motivo')) });
             }}
           >
-            <p className="tenue">Solo cambia dónde figura este número. El stock se mueve con un traslado.</p>
+            <p className="tenue">Solo cambia dónde figura este número. Si también se mueve el equipo, haz un traslado: lleva el stock y el número.</p>
             <div className="campo">
               <label htmlFor="serie-sucursal">Sucursal</label>
               <select id="serie-sucursal" name="sucursal">{otras.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}</select>

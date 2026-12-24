@@ -1,7 +1,7 @@
 import { type FormEvent, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams } from 'react-router';
-import { formatearPesos } from '@erpia/dominio';
+import { enlaceWhatsapp, formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import Adjuntos from '../../componentes/Adjuntos';
@@ -44,7 +44,7 @@ function Nueva() {
 
 function Existente({ id }: { id: string }) {
   const qc = useQueryClient();
-  const { puede } = useAuth();
+  const { puede, yo } = useAuth();
   const { confirmar, preguntar } = useConfirmar();
   const consulta = useQuery({ queryKey: ['servicio', 'orden', id], queryFn: async () => (await api.get<OrdenDetalle>(`/servicio/ordenes/${id}`)).data });
   const [dialogo, setDialogo] = useState<null | 'editar' | 'cobrar' | 'entregar'>(null);
@@ -56,6 +56,13 @@ function Existente({ id }: { id: string }) {
 
   const abierta = o.estado !== 'entregada' && o.estado !== 'anulada';
   const estado = ESTADOS_SERVICIO[o.estado];
+  const avisar =
+    o.estado === 'lista'
+      ? enlaceWhatsapp(
+          o.telefono,
+          `Hola, ${o.contacto}. Tu equipo (${o.equipo}, orden N° ${o.numero}) está listo para retirar en ${[yo?.empresa.razonSocial, o.sucursal.direccion ?? o.sucursal.nombre].filter(Boolean).join(', ')}.${o.total > 0 && o.cobro !== 'cobrada' ? ` Total a pagar: ${formatearPesos(o.total)}.` : ''}`,
+        )
+      : null;
   const poner = (nueva: OrdenDetalle) => {
     qc.setQueryData(['servicio', 'orden', id], nueva);
     for (const clave of [['servicio', 'lista'], ['cotizaciones'], ['cotizacion'], ['productos'], ['producto']]) void qc.invalidateQueries({ queryKey: clave });
@@ -94,6 +101,7 @@ function Existente({ id }: { id: string }) {
         <div className="acciones-linea">
           {abierta && o.cobro !== 'cobrada' && <button className="boton fantasma" disabled={ocupado} onClick={anular}>Anular</button>}
           <button className="boton secundario" onClick={() => window.print()}>Imprimir</button>
+          {avisar && <a className="boton secundario" href={avisar} target="_blank" rel="noreferrer" title="Abre WhatsApp con el mensaje escrito, para que lo revises y lo envíes">Avisar por WhatsApp</a>}
           {abierta && o.cobro === 'por_enviar' && <button className="boton primario" disabled={ocupado || sinGuardar} onClick={() => setDialogo('cobrar')}>Enviar a la caja</button>}
           {abierta && (o.cobro === 'cobrada' || o.cobro === 'sin_cobro') && <button className={`boton ${o.estado === 'lista' ? 'primario' : 'secundario'}`} disabled={ocupado || sinGuardar} onClick={() => setDialogo('entregar')}>Entregar equipo</button>}
         </div>

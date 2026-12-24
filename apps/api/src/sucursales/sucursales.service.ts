@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService } from '../comun/db.service';
@@ -108,6 +108,14 @@ export class SucursalesService {
     return this.db.tx(s.tenantId, async (q) => {
       const [antes] = await q<FilaSucursal>(`SELECT * FROM sucursales WHERE id = $1 FOR UPDATE`, [id]);
       if (!antes) throw new NotFoundException('La sucursal no existe');
+      if (datos.activa === false && antes.activa) {
+        const camino = await q<{ numero: string }>(`SELECT numero FROM traslados WHERE destino_id = $1 AND estado = 'en_transito' ORDER BY numero`, [id]);
+        if (camino.length) {
+          throw new ConflictException(
+            `Va mercadería en camino a ${antes.nombre} (${camino.length === 1 ? `traslado N° ${camino[0].numero}` : `${camino.length} traslados, desde el N° ${camino[0].numero}`}): recíbela o anula el traslado antes de desactivarla`,
+          );
+        }
+      }
       const { listaPrecioId, ...propios } = datos;
       const lista = await cambioDeLista(q, s, antes.lista_precio_id, listaPrecioId);
       const { sql, valores } = setParcial({

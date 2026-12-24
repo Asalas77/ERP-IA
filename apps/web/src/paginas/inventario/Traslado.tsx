@@ -10,7 +10,7 @@ import { cantidad, fechaDia, fechaHora } from '../../formato';
 import GuiaTraslado from '../pedidos/GuiaTraslado';
 import EditorTraslado from './EditorTraslado';
 import RecepcionTraslado from './RecepcionTraslado';
-import { ESTADOS_TRASLADO, type LoteCantidad, type TrasladoDetalle } from './tipos';
+import { ESTADOS_TRASLADO, type LineaTraslado, type LoteCantidad, type TrasladoDetalle } from './tipos';
 
 /** Un traslado: armarlo, enviarlo, recibirlo contando lo que llegó, anularlo e imprimirlo. */
 export default function Traslado() {
@@ -49,7 +49,7 @@ function Existente({ id }: { id: string }) {
 
   const mostrar = async (nuevo: TrasladoDetalle) => {
     qc.setQueryData(['traslado', id], nuevo);
-    for (const clave of [['traslados'], ['producto'], ['productos'], ['alertas-stock'], ['lotes']]) await qc.invalidateQueries({ queryKey: clave });
+    for (const clave of [['traslados'], ['series'], ['producto'], ['productos'], ['alertas-stock'], ['lotes']]) await qc.invalidateQueries({ queryKey: clave });
   };
   const anular = async () => {
     const titulo = `¿Anular el traslado N° ${t.numero}?`;
@@ -106,6 +106,18 @@ function Existente({ id }: { id: string }) {
 
 const textoLotes = (lotes: LoteCantidad[]) => lotes.map((l) => `${l.codigo}${l.vencimiento ? ` (vence ${fechaDia(l.vencimiento)})` : ''}: ${l.cantidad.toLocaleString('es-CL')}`);
 
+/** Los números que viajaron, y los que no llegaron. */
+function SeriesLinea({ linea: l }: { linea: LineaTraslado }) {
+  if (!l.series.length) return null;
+  const faltan = l.series.filter((x) => x.llego === false).map((x) => x.numero);
+  return (
+    <div className="tenue chico">
+      Series: {l.series.map((x) => x.numero).join(', ')}
+      {faltan.length > 0 && <div className="texto-peligro">No llegó: {faltan.join(', ')}</div>}
+    </div>
+  );
+}
+
 function Detalle({ traslado: t }: { traslado: TrasladoDetalle }) {
   const { puede } = useAuth();
   const recibido = t.estado === 'recibido';
@@ -121,7 +133,7 @@ function Detalle({ traslado: t }: { traslado: TrasladoDetalle }) {
           <tbody>
             {t.lineas.map((l) => (
               <tr key={l.linea}>
-                <td><Link to={`/productos/${l.producto.id}`}>{l.producto.nombre}</Link><div className="tenue chico">{l.producto.sku}</div></td>
+                <td><Link to={`/productos/${l.producto.id}`}>{l.producto.nombre}</Link><div className="tenue chico">{l.producto.sku}</div><SeriesLinea linea={l} /></td>
                 <td className="numero">{cantidad(l.cantidad, l.producto.unidad)}</td>
                 {recibido && (
                   <td className="numero">
@@ -158,7 +170,7 @@ function Hoja({ traslado: t }: { traslado: TrasladoDetalle }) {
           {t.lineas.map((l) => (
             <tr key={l.linea}>
               <td>{l.producto.sku}</td>
-              <td>{l.producto.nombre}</td>
+              <td>{l.producto.nombre}{l.series.length > 0 && <div className="chico">Series: {l.series.map((x) => x.numero).join(', ')}</div>}</td>
               <td>{textoLotes(l.lotes).map((x) => <div key={x}>{x}</div>)}</td>
               <td className="numero">{cantidad(l.cantidad, l.producto.unidad)}</td>
               <td className="numero">{l.recibida === null ? '' : cantidad(l.recibida, l.producto.unidad)}</td>

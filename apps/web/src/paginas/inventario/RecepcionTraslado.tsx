@@ -12,6 +12,8 @@ export default function RecepcionTraslado({ traslado: t, alRecibir }: { traslado
   const { confirmar } = useConfirmar();
   const [llego, setLlego] = useState<Record<number, string>>({});
   const [motivos, setMotivos] = useState<Record<number, string>>({});
+  /** Números de serie que no llegaron, por línea. */
+  const [perdidas, setPerdidas] = useState<Record<number, string[]>>({});
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
 
@@ -25,11 +27,17 @@ export default function RecepcionTraslado({ traslado: t, alRecibir }: { traslado
   const faltaDe = (l: LineaTraslado) => Math.round(Math.max(0, l.cantidad - (recibidaDe(l) ?? 0)) * 1000) / 1000;
   const incompletas = t.lineas.filter((l) => faltaDe(l) > 0);
 
+  /** Si lo que falta pudo ir sin número, no hace falta indicarlos todos. */
+  const seriesPorIndicar = (l: LineaTraslado) => Math.max(0, faltaDe(l) - (l.cantidad - l.series.length));
+  const perdidasDe = (l: LineaTraslado) => (faltaDe(l) > 0 ? (perdidas[l.linea] ?? []) : []);
+
   const recibir = async () => {
     const mala = t.lineas.find(problemaDe);
     if (mala) return setError(`Revisa lo que llegó de ${mala.producto.nombre}`);
     const sinMotivo = incompletas.find((l) => !motivos[l.linea]?.trim());
     if (sinMotivo) return setError(`Faltan ${cantidad(faltaDe(sinMotivo), sinMotivo.producto.unidad)} de ${sinMotivo.producto.nombre}: indica qué pasó`);
+    const sinSerie = incompletas.find((l) => l.series.length > 0 && (perdidasDe(l).length < seriesPorIndicar(l) || perdidasDe(l).length > faltaDe(l)));
+    if (sinSerie) return setError(`Marca los números de serie de ${sinSerie.producto.nombre} que no llegaron (${cantidad(faltaDe(sinSerie), sinSerie.producto.unidad)})`);
     if (
       incompletas.length &&
       !(await confirmar({
@@ -41,7 +49,7 @@ export default function RecepcionTraslado({ traslado: t, alRecibir }: { traslado
     setOcupado(true);
     try {
       const { data } = await api.post<TrasladoDetalle>(`/inventario/traslados/${t.id}/recibir`, {
-        lineas: t.lineas.map((l) => ({ linea: l.linea, recibida: recibidaDe(l), ...(faltaDe(l) > 0 ? { motivoDiferencia: motivos[l.linea].trim() } : {}) })),
+        lineas: t.lineas.map((l) => ({ linea: l.linea, recibida: recibidaDe(l), ...(faltaDe(l) > 0 ? { motivoDiferencia: motivos[l.linea].trim(), seriesFaltantes: perdidasDe(l) } : {}) })),
       });
       await alRecibir(data);
     } catch (e) {
@@ -91,6 +99,21 @@ export default function RecepcionTraslado({ traslado: t, alRecibir }: { traslado
                       <div className="falta-traslado">
                         <span className="texto-peligro">{cantidad(falta, l.producto.unidad)}</span>
                         <input aria-label={`Qué pasó con lo que falta de ${l.producto.nombre}`} placeholder="Qué pasó: roto, perdido…" maxLength={200} value={motivos[l.linea] ?? ''} onChange={(e) => setMotivos({ ...motivos, [l.linea]: e.target.value })} />
+                        {l.series.length > 0 && (
+                          <fieldset className="series-perdidas">
+                            <legend className="chico tenue">Cuáles no llegaron</legend>
+                            {l.series.map(({ numero }) => (
+                              <label key={numero} className="chico">
+                                <input
+                                  type="checkbox"
+                                  checked={perdidasDe(l).includes(numero)}
+                                  onChange={(e) => setPerdidas((x) => ({ ...x, [l.linea]: e.target.checked ? [...perdidasDe(l), numero] : perdidasDe(l).filter((n) => n !== numero) }))}
+                                />
+                                {numero}
+                              </label>
+                            ))}
+                          </fieldset>
+                        )}
                       </div>
                     )}
                   </td>

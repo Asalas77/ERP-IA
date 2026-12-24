@@ -190,4 +190,76 @@ describe('números de serie y garantía', () => {
     expect((await vender([{ p: taladro, n: 1, series: ['B-1'] }])).estado).toBe(201);
     expect((falsa.documentos.at(-1)!.cuerpo as any).detalle[0]).toMatchObject({ nombre: 'Taladro', descripcion: 'N° de serie: B-1' });
   });
+
+  describe('traslados y mermas', () => {
+    let sierra: string;
+    const estados = async (...ns: string[]) => Promise.all(ns.map(async (n) => { const x = await serie(n); return [x.estado, x.sucursal.id === e.a ? 'a' : 'b']; }));
+    const enviar = async (cantidad: number, cuerpo: object = {}) => {
+      const { id } = await ok('POST', '/inventario/traslados', { origenId: e.a, destinoId: e.b, lineas: [{ productoId: sierra, cantidad }] });
+      return { id: id as string, r: await http('POST', `/inventario/traslados/${id}/enviar`, cuerpo) };
+    };
+    const lleva = (...numeros: string[]) => ({ series: [{ productoId: sierra, numeros }] });
+    beforeAll(async () => {
+      ({ id: sierra } = await ok('POST', '/productos', { nombre: 'Sierra', precio: 30_000, controlSeries: true }));
+      precio[sierra] = 30_000;
+      await ok('POST', '/stock/movimientos', { productoId: sierra, sucursalId: e.a, tipo: 'ingreso', cantidad: 7, costoUnitario: 50 });
+      // Siete en stock y seis con número: una puede salir sin él.
+      await ok('POST', '/inventario/series', { productoId: sierra, sucursalId: e.a, numeros: ['S-1', 'S-2', 'S-3', 'S-4', 'S-5', 'S-6'] });
+    });
+
+    it('al enviar pide los números que no se explican por mercadería sin número, y en camino no se venden', async () => {
+      const { id, r } = await enviar(3);
+      expect(r.estado).toBe(409);
+      expect(r.cuerpo).toMatchObject({ codigo: 'faltan_series', productos: [{ productoId: sierra, nombre: 'Sierra', minimo: 2, maximo: 3 }] });
+      const intentar = (cuerpo: object) => http('POST', `/inventario/traslados/${id}/enviar`, cuerpo);
+      expect((await intentar(lleva('S-1', 'NO-HAY'))).cuerpo.mensaje).toContain('no está ingresada');
+      expect((await intentar(lleva('S-1', 'S-1'))).estado).toBe(400);
+      expect((await intentar(lleva('S-1', 'S-2', 'S-3', 'S-4'))).estado).toBe(400);
+      expect((await intentar({ series: [{ productoId: tornillo, numeros: ['S-1'] }] })).estado).toBe(400);
+      expect(await estados('S-1')).toEqual([['disponible', 'a']]);
+
+      const enviado = await intentar(lleva('S-1', 's-2'));
+      expect(enviado.estado, JSON.stringify(enviado.cuerpo)).toBeLessThan(300);
+      expect(enviado.cuerpo.lineas[0].series).toEqual([{ numero: 'S-1', llego: null }, { numero: 'S-2', llego: null }]);
+      expect(await estados('S-1', 'S-2')).toEqual([['en_camino', 'a'], ['en_camino', 'a']]);
+      expect((await vender([{ p: sierra, n: 1, series: ['S-1'] }])).cuerpo.mensaje).toContain('en camino');
+      expect((await http('PATCH', `/inventario/series/${(await serie('S-1')).id}`, { estado: 'baja', motivo: 'Robado' })).estado).toBe(409);
+      // No se cierra una sucursal que espera mercadería.
+      expect((await http('PATCH', `/sucursales/${e.b}`, { activa: false })).cuerpo.mensaje).toContain('en camino');
+
+      const recibir = (linea: object) => http('POST', `/inventario/traslados/${id}/recibir`, { lineas: [{ linea: 1, motivoDiferencia: 'Se cayó', ...linea }] });
+      // Faltan dos y solo una iba sin número: hay que decir cuál de las otras no llegó.
+      expect((await recibir({ recibida: 1 })).cuerpo.mensaje).toContain('qué número de serie no llegó');
+      expect((await recibir({ recibida: 1, seriesFaltantes: ['S-3'] })).estado).toBe(400);
+      expect((await recibir({ recibida: 3, seriesFaltantes: ['S-1'] })).estado).toBe(400);
+      const llego = await recibir({ recibida: 1, seriesFaltantes: ['S-2'] });
+      expect(llego.estado, JSON.stringify(llego.cuerpo)).toBeLessThan(300);
+      expect(llego.cuerpo.lineas[0].series).toEqual([{ numero: 'S-1', llego: true }, { numero: 'S-2', llego: false }]);
+      expect(await estados('S-1', 'S-2')).toEqual([['disponible', 'b'], ['baja', 'b']]);
+      const resumen = await ok('GET', `/inventario/series/resumen?productoId=${sierra}`);
+      expect(resumen.map((x: any) => x.sinNumero)).toEqual([0, 0]);
+    });
+
+    it('anular un traslado en camino devuelve sus números al origen', async () => {
+      const { id, r } = await enviar(1, lleva('S-3'));
+      expect(r.estado, JSON.stringify(r.cuerpo)).toBeLessThan(300);
+      await ok('POST', `/inventario/traslados/${id}/anular`, { motivo: 'Se suspendió' });
+      expect(await estados('S-3')).toEqual([['disponible', 'a']]);
+      expect((await ok('GET', `/inventario/series/${(await serie('S-3')).id}`)).historia.map((h: any) => h.tipo)).toEqual(['traslado', 'traslado', 'ingreso']);
+    });
+
+    it('una merma o un ajuste que resta da de baja sus números', async () => {
+      const mover = (cuerpo: object) => http('POST', '/stock/movimientos', { productoId: sierra, sucursalId: e.a, motivo: 'Se rompió', ...cuerpo });
+      expect((await mover({ tipo: 'merma', cantidad: 1 })).cuerpo).toMatchObject({ codigo: 'faltan_series' });
+      expect((await mover({ tipo: 'merma', cantidad: 1, series: ['S-1'] })).cuerpo.mensaje).toContain('otra sucursal');
+      expect((await mover({ tipo: 'ajuste', cantidad: 1, series: ['S-4'] })).estado).toBe(400);
+      expect((await mover({ tipo: 'merma', cantidad: 1, series: ['S-4'] })).estado).toBe(201);
+      expect((await mover({ tipo: 'ajuste', cantidad: -1, series: ['S-5'] })).estado).toBe(201);
+      expect(await estados('S-4', 'S-5')).toEqual([['baja', 'a'], ['baja', 'a']]);
+      // El conteo no sabe cuál falta: queda a la vista en la ficha.
+      expect((await mover({ tipo: 'conteo', cantidad: 1 })).estado).toBe(201);
+      expect((await ok('GET', `/inventario/series/resumen?productoId=${sierra}`))[0].sinNumero).toBe(-1);
+      expect((await http('POST', '/stock/movimientos', { productoId: tornillo, sucursalId: e.a, motivo: 'Se perdió', tipo: 'merma', cantidad: 1, series: ['S-6'] })).estado).toBe(400);
+    });
+  });
 });

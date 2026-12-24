@@ -14,7 +14,7 @@ export const ListarSeriesSchema = z.object({
   buscar: z.string().trim().max(60).optional(),
   productoId: z.string().uuid().optional(),
   sucursalId: z.string().uuid().optional(),
-  estado: z.enum(['disponible', 'vendida', 'baja']).optional(),
+  estado: z.enum(['disponible', 'vendida', 'baja', 'en_camino']).optional(),
   limite: z.coerce.number().int().min(1).max(200).default(50),
   desde: z.coerce.number().int().min(0).default(0),
 });
@@ -137,6 +137,7 @@ export class SeriesService {
       const [x] = await q<{ estado: string; sucursal_id: string; numero: string }>(`SELECT estado, sucursal_id, numero FROM series WHERE id = $1 FOR UPDATE`, [id]);
       if (!x) throw new NotFoundException('El número de serie no existe');
       if (x.estado === 'vendida') throw new ConflictException('Ese número está vendido: vuelve al registrar su devolución');
+      if (x.estado === 'en_camino') throw new ConflictException('Ese número va en camino: recibe o anula su traslado');
       if (d.sucursalId && x.estado === 'baja') throw new ConflictException('Ese número está dado de baja: recupéralo antes de moverlo');
       if ((d.estado ?? x.estado) === x.estado && (d.sucursalId ?? x.sucursal_id) === x.sucursal_id) return { ok: true };
       if (d.sucursalId) await this.exigirSucursal(q, d.sucursalId);
@@ -202,7 +203,7 @@ function aRespuesta(x: Record<string, any>) {
   return {
     id: x.id as string,
     numero: x.numero as string,
-    estado: x.estado as 'disponible' | 'vendida' | 'baja',
+    estado: x.estado as 'disponible' | 'vendida' | 'baja' | 'en_camino',
     producto: { id: x.producto_id as string, nombre: x.producto as string, sku: x.sku as string },
     sucursal: { id: x.sucursal_id as string, nombre: x.sucursal as string },
     venta: x.venta_id

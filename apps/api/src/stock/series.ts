@@ -20,8 +20,10 @@ interface FilaSerie {
   id: string;
   producto_id: string;
   numero: string;
-  estado: 'disponible' | 'vendida' | 'baja';
+  estado: 'disponible' | 'vendida' | 'baja' | 'en_camino';
 }
+
+const ESTADO = { disponible: 'está disponible', vendida: 'ya se vendió', baja: 'está dada de baja', en_camino: 'va en camino entre sucursales' };
 
 export async function anotarHistoria(
   q: Q, tenantId: string, serieIds: string[],
@@ -101,7 +103,7 @@ export async function venderSeries(
   const listas = pedidas.flatMap((x) => {
     const s = porClave.get(`${x.productoId}:${x.numero}`)!;
     if (s.estado === 'disponible') return [{ ...x, id: s.id }];
-    falla(new ConflictException(`La serie ${x.numero} de ${x.descripcion} ${s.estado === 'vendida' ? 'ya se vendió' : 'está dada de baja'}`));
+    falla(new ConflictException(`La serie ${x.numero} de ${x.descripcion} ${ESTADO[s.estado]}`));
     return [];
   });
   if (!listas.length) return calza;
@@ -113,6 +115,54 @@ export async function venderSeries(
   );
   await anotarHistoria(q, c.tenantId, listas.map((x) => x.id), { tipo: 'venta', sucursalId: c.sucursalId, usuarioId: c.usuarioId, ventaId: c.ventaId });
   return calza;
+}
+
+/** Falta decir qué números salen: la pantalla los pide con estos datos y repite la petición. */
+export interface SeriesPorIndicar {
+  productoId: string;
+  nombre: string;
+  minimo: number;
+  maximo: number;
+}
+export function exigirSeries(faltan: SeriesPorIndicar[]) {
+  if (!faltan.length) return;
+  const [f] = faltan;
+  throw new ConflictException({
+    message: `Indica ${f.minimo === 1 ? 'el número de serie que sale' : `los ${f.minimo} números de serie que salen`} de ${f.nombre}${faltan.length > 1 ? ` y de ${faltan.length - 1} más` : ''}`,
+    codigo: 'faltan_series', productos: faltan,
+  });
+}
+
+/**
+ * Los números disponibles de una sucursal que salen sin venderse (merma, ajuste o traslado). Puede haber mercadería sin
+ * número: solo se exigen los que no se explican por ella. Los productos ya deben estar bloqueados y el stock, sin descontar.
+ */
+export async function seriesQueSalen(
+  q: Q, c: { productoId: string; nombre: string; sucursalId: string; cantidad: number; numeros: string[] },
+): Promise<{ ids: string[]; falta: SeriesPorIndicar | null }> {
+  const numeros = [...new Set(c.numeros)].sort();
+  if (numeros.length !== c.numeros.length) throw new BadRequestException(`Hay números repetidos de ${c.nombre}`);
+  const [{ stock, disponibles }] = await q<{ stock: string; disponibles: number }>(
+    `SELECT COALESCE((SELECT cantidad FROM stock WHERE producto_id = $1 AND sucursal_id = $2), 0) AS stock,
+            (SELECT count(*)::int FROM series WHERE producto_id = $1 AND sucursal_id = $2 AND estado = 'disponible') AS disponibles`,
+    [c.productoId, c.sucursalId],
+  );
+  const sinNumero = Math.max(0, Math.max(0, Number(stock)) - disponibles);
+  const minimo = Math.min(disponibles, Math.max(0, c.cantidad - sinNumero));
+  if (numeros.length > c.cantidad) throw new BadRequestException(`De ${c.nombre} salen ${c.cantidad} y se indicaron ${numeros.length} números`);
+  if (numeros.length) {
+    const filas = await q<FilaSerie & { sucursal_id: string }>(
+      `SELECT id, producto_id, numero, estado, sucursal_id FROM series WHERE producto_id = $1 AND numero = ANY($2::text[]) ORDER BY producto_id, numero FOR UPDATE`, [c.productoId, numeros],
+    );
+    for (const n of numeros) {
+      const s = filas.find((f) => f.numero === n);
+      if (!s) throw new BadRequestException(`La serie ${n} de ${c.nombre} no está ingresada: anótala en la ficha del producto`);
+      if (s.estado !== 'disponible') throw new ConflictException(`La serie ${n} de ${c.nombre} ${ESTADO[s.estado]}`);
+      if (s.sucursal_id !== c.sucursalId) throw new ConflictException(`La serie ${n} de ${c.nombre} figura en otra sucursal`);
+    }
+    if (numeros.length >= minimo) return { ids: filas.map((f) => f.id), falta: null };
+  }
+  return { ids: [], falta: minimo ? { productoId: c.productoId, nombre: c.nombre, minimo, maximo: Math.min(c.cantidad, disponibles) } : null };
 }
 
 /** Los números que siguen vendidos en una venta (sin los devueltos), por línea. */

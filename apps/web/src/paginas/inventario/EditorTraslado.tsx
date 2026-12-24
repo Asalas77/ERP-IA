@@ -8,6 +8,7 @@ import { useConfirmar } from '../../componentes/Confirmar';
 import { cantidad } from '../../formato';
 import type { Sucursal } from '../../tipos';
 import BuscadorCodigos from './BuscadorCodigos';
+import PedirSeries, { type SeriesPorIndicar } from './PedirSeries';
 import { aCampo, datosError, type ProductoCorto, type TrasladoDetalle } from './tipos';
 
 interface Linea {
@@ -22,6 +23,8 @@ interface Faltante {
   pedida: number;
   stock: number;
 }
+
+type SeriesElegidas = { productoId: string; numeros: string[] }[];
 
 /** Arma un traslado nuevo o cambia un borrador, y lo envía. */
 export default function EditorTraslado({ traslado }: { traslado?: TrasladoDetalle }) {
@@ -42,6 +45,7 @@ export default function EditorTraslado({ traslado }: { traslado?: TrasladoDetall
   const [cambiado, setCambiado] = useState(!traslado);
   const [error, setError] = useState(heredado);
   const [ocupado, setOcupado] = useState(false);
+  const [pedir, setPedir] = useState<{ productos: SeriesPorIndicar[]; responder(series: SeriesElegidas | null): void } | null>(null);
   const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
   const activas = sucursales.data?.filter((s) => s.activa || s.id === origenId || s.id === destinoId) ?? [];
   const nombreOrigen = sucursales.data?.find((s) => s.id === origenId)?.nombre ?? 'el origen';
@@ -76,13 +80,23 @@ export default function EditorTraslado({ traslado }: { traslado?: TrasladoDetall
     setCambiado(false);
     setError(mensaje);
   };
-  /** Envía; si en el origen no alcanza el stock, muestra qué falta y pregunta antes de dejarlo negativo. */
-  const despachar = async (id: string) => {
+  /**
+   * Envía. Si en el origen no alcanza el stock, muestra qué falta y pregunta antes de dejarlo negativo; si van productos con
+   * número de serie, pide cuáles.
+   */
+  const despachar = async (id: string, cuerpo: { permitirNegativo?: boolean; series?: SeriesElegidas } = {}): Promise<TrasladoDetalle> => {
     const ruta = `/inventario/traslados/${id}/enviar`;
     try {
-      return (await api.post<TrasladoDetalle>(ruta, {})).data;
+      return (await api.post<TrasladoDetalle>(ruta, cuerpo)).data;
     } catch (e) {
-      const datos = datosError<{ faltantes: Faltante[] }>(e);
+      const datos = datosError<{ faltantes: Faltante[]; productos: SeriesPorIndicar[] }>(e);
+      if (datos?.codigo === 'faltan_series' && datos.productos && !cuerpo.series) {
+        const productos = datos.productos;
+        const series = await new Promise<SeriesElegidas | null>((responder) => setPedir({ productos, responder }));
+        setPedir(null);
+        if (!series) throw e;
+        return despachar(id, { ...cuerpo, series });
+      }
       if (datos?.codigo !== 'sin_stock' || !datos.faltantes) throw e;
       const seguir = await confirmar({
         titulo: '¿Enviar aunque falte stock?', accion: 'Enviar de todas formas', peligro: true,
@@ -95,7 +109,7 @@ export default function EditorTraslado({ traslado }: { traslado?: TrasladoDetall
         ),
       });
       if (!seguir) throw e;
-      return (await api.post<TrasladoDetalle>(ruta, { permitirNegativo: true })).data;
+      return despachar(id, { ...cuerpo, permitirNegativo: true });
     }
   };
   const ejecutar = async (enviar: boolean) => {
@@ -122,6 +136,7 @@ export default function EditorTraslado({ traslado }: { traslado?: TrasladoDetall
 
   return (
     <>
+      {pedir && <PedirSeries productos={pedir.productos} alElegir={pedir.responder} alCerrar={() => pedir.responder(null)} />}
       <section className="tarjeta">
         <div className="rejilla-2">
           <div className="campo">

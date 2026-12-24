@@ -7,6 +7,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { cantidad, fechaHora } from '../../formato';
 import type { Movimiento, ProductoDetalle } from '../../tipos';
 import { aEntradas, EditorLotes, errorLotes, type LoteEscrito } from '../inventario/EditorLotes';
+import EntradaSeries from '../inventario/EntradaSeries';
 import { NOMBRE_MOVIMIENTO } from '../inventario/tipos';
 
 const TIPOS = [
@@ -66,12 +67,16 @@ function FormMovimiento({ producto }: { producto: ProductoDetalle }) {
   const [costo, setCosto] = useState('');
   const [motivo, setMotivo] = useState('');
   const [lotes, setLotes] = useState<LoteEscrito[]>([]);
+  const [series, setSeries] = useState<string[]>([]);
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [mensaje, setMensaje] = useState<{ tipo: 'exito' | 'error'; texto: string } | null>(null);
   const esPack = producto.tipo === 'pack';
   const conLotes = tipo === 'ingreso' && !!producto.controlLotes;
   // Los lotes de un pack van en unidades del producto base.
   const enUnidades = Math.round((parsearCantidad(cantidadTexto) ?? 0) * (esPack ? (producto.packCantidad ?? 1) : 1) * 1000) / 1000;
+  /** Lo que se rompe, se pierde o se resta sale con su número, y queda de baja. */
+  const salen = tipo === 'merma' ? enUnidades : tipo === 'ajuste' ? -enUnidades : 0;
+  const conSeries = !!producto.controlSeries && salen > 0;
   const tipos = esPack ? TIPOS.filter((t) => t.valor !== 'conteo') : TIPOS;
 
   const registrar = async (e: FormEvent) => {
@@ -93,11 +98,13 @@ function FormMovimiento({ producto }: { producto: ProductoDetalle }) {
         ...(tipo === 'ingreso' && costo ? { costoUnitario: parsearNumero(costo) ?? undefined } : {}),
         ...(motivo.trim() ? { motivo: motivo.trim() } : {}),
         ...(conLotes && lotes.length ? { lotes: aEntradas(lotes) } : {}),
+        ...(conSeries && series.length ? { series } : {}),
       });
       setCantidadTexto('');
       setCosto('');
       setMotivo('');
       setLotes([]);
+      setSeries([]);
       setMensaje({ tipo: 'exito', texto: data.sinCambios ? 'El conteo coincide con el sistema: no hubo cambios' : 'Movimiento registrado' });
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['producto', producto.id] }),
@@ -105,6 +112,7 @@ function FormMovimiento({ producto }: { producto: ProductoDetalle }) {
         qc.invalidateQueries({ queryKey: ['productos'] }),
         qc.invalidateQueries({ queryKey: ['alertas-stock'] }),
         qc.invalidateQueries({ queryKey: ['lotes'] }),
+        qc.invalidateQueries({ queryKey: ['series'] }),
       ]);
     } catch (err) {
       setErrores(erroresDeCampos(err));
@@ -146,6 +154,7 @@ function FormMovimiento({ producto }: { producto: ProductoDetalle }) {
         )}
       </div>
       {conLotes && <EditorLotes lotes={lotes} alCambiar={setLotes} total={enUnidades} unidad={esPack ? 'UN' : producto.unidad} de={producto.nombre} />}
+      {conSeries && <EntradaSeries id="series-mov" etiqueta="Números de serie que salen" maximo={salen} valor={series} alCambiar={setSeries} />}
       {tipo !== 'ingreso' && (
         <Campo etiqueta="Motivo" maxLength={200} required={tipo !== 'conteo'} valor={motivo} alCambiar={setMotivo} error={errores.motivo} placeholder={tipo === 'merma' ? 'Producto vencido' : tipo === 'conteo' ? 'Toma de inventario' : 'Corrección de un error de ingreso'} />
       )}

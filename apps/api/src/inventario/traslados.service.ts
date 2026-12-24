@@ -11,6 +11,7 @@ import { contabilizar } from '../contabilidad/automaticos';
 import { comprometidoDe } from '../pedidos/comprometido';
 import { cifra, Lote, ParteLote } from '../stock/lotes';
 import { bloquearProductos, LoteMovimiento, redondear3, registrarMovimiento } from '../stock/movimientos';
+import { anotarHistoria, exigirSeries, NumeroSerieSchema, productosConSeries, seriesQueSalen, SeriesPorIndicar, SeriesSchema } from '../stock/series';
 import { DIAS_HISTORIA, ExistenciaSucursal, sugerirTraslado } from './calculo';
 import { EN_TRANSITO } from './en-transito';
 import { salidasRecientes } from './vencimientos';
@@ -26,6 +27,8 @@ const BorradorSchema = z.object({ origenId: z.string().uuid(), destinoId: z.stri
 
 /** Enviar aunque el stock del origen no alcance: queda negativo, como en cualquier venta. */
 const permitirNegativo = z.boolean().default(false);
+/** Los números de serie que viajan, de los productos que los llevan. Si faltan, el envío responde `faltan_series` con lo que hay que indicar. */
+const seriesEnviadas = z.array(z.object({ productoId: z.string().uuid(), numeros: SeriesSchema })).max(300).default([]);
 
 export const TrasladoSchema = BorradorSchema.extend({
   /** Lo elige el cliente para que repetir la petición no cree otro traslado. */
@@ -33,9 +36,10 @@ export const TrasladoSchema = BorradorSchema.extend({
   /** Despachar de inmediato, sin dejarlo en borrador. */
   enviar: z.boolean().default(false),
   permitirNegativo,
+  series: seriesEnviadas,
 });
 export const EditarTrasladoSchema = parcial(BorradorSchema);
-export const EnviarTrasladoSchema = z.object({ permitirNegativo });
+export const EnviarTrasladoSchema = z.object({ permitirNegativo, series: seriesEnviadas });
 export const RecibirTrasladoSchema = z.object({
   lineas: z
     .array(
@@ -43,6 +47,8 @@ export const RecibirTrasladoSchema = z.object({
         linea: z.number().int().positive(), recibida: z.number().min(0).max(1e9).transform(redondear3),
         /** Qué pasó con lo que falta. Obligatorio si llegó menos de lo enviado. */
         motivoDiferencia: z.string().trim().max(200).nullish(),
+        /** Qué números de serie no llegaron, si faltó algo de un producto que los lleva: quedan de baja. */
+        seriesFaltantes: z.array(NumeroSerieSchema).max(1000).default([]),
       }),
     )
     .min(1)
@@ -126,7 +132,7 @@ export class TrasladosService {
       ]);
       await this.guardarLineas(q, s, id, d.lineas);
       await this.auditar(q, s, id, 'crear', { numero, origenId: d.origenId, destinoId: d.destinoId, productos: d.lineas.length });
-      if (d.enviar) await this.despachar(q, s, id, d.permitirNegativo);
+      if (d.enviar) await this.despachar(q, s, id, d);
       return this.detalle(q, s, id);
     });
   }
@@ -150,7 +156,7 @@ export class TrasladosService {
 
   enviar(s: Sesion, id: string, d: z.infer<typeof EnviarTrasladoSchema>) {
     return this.db.tx(s.tenantId, async (q) => {
-      await this.despachar(q, s, id, d.permitirNegativo);
+      await this.despachar(q, s, id, d);
       return this.detalle(q, s, id);
     });
   }
@@ -165,14 +171,15 @@ export class TrasladosService {
         throw new BadRequestException('Indica cuánto llegó de cada producto del traslado');
       }
       const recepcion = lineas.map((l) => {
-        const { recibida, motivoDiferencia } = llego.get(l.linea)!;
+        const { recibida, motivoDiferencia, seriesFaltantes } = llego.get(l.linea)!;
         exigirEntero(l.nombre, l.unidad, recibida);
         const falta = redondear3(l.cantidad - recibida);
         if (falta < 0) throw new BadRequestException(`De ${l.nombre} se enviaron ${cifra(l.cantidad)}: no se pueden recibir ${cifra(recibida)}. Lo que llegó de más ingrésalo como un ajuste`);
         if (falta > 0 && !motivoDiferencia) throw new BadRequestException(`Faltan ${cifra(falta)} de ${l.nombre}: indica qué pasó`);
-        return { ...l, recibida, falta, motivo: falta > 0 ? motivoDiferencia! : null };
+        return { ...l, recibida, falta, seriesFaltantes, motivo: falta > 0 ? motivoDiferencia! : null };
       });
       await bloquearProductos(q, lineas.map((l) => l.productoId));
+      await this.recibirSeries(q, s, t, recepcion);
       const lotes = await this.lotesEnviados(q, id);
       const origen = { tipo: 'traslado', id };
       for (const l of recepcion) {
@@ -221,6 +228,8 @@ export class TrasladosService {
             fraccionable: true,
           });
         }
+        const viajan = [...(await this.seriesEnviadas(q, id)).values()].flat().map((x) => x.id);
+        await this.dejarSeries(q, s, viajan, { estado: 'disponible', tipo: 'traslado', sucursalId: t.origen_id, motivo: `Anulación del traslado N° ${t.numero}` });
       }
       await q(`UPDATE traslados SET estado = 'anulado', anulado_por = $2, anulado_en = now(), motivo_anulacion = $3 WHERE id = $1`, [id, s.usuarioId, d.motivo || null]);
       await this.auditar(q, s, id, 'anular', { numero: Number(t.numero), estadoAnterior: t.estado, motivo: d.motivo || null });
@@ -324,7 +333,7 @@ export class TrasladosService {
   }
 
   /** Saca la mercadería del origen y deja el traslado en camino, con el costo promedio de este momento en cada línea. */
-  private async despachar(q: Q, s: Sesion, id: string, permitirNegativo: boolean) {
+  private async despachar(q: Q, s: Sesion, id: string, { permitirNegativo, series }: z.infer<typeof EnviarTrasladoSchema>) {
     const t = await this.bloquear(q, id, 'enviar', ['borrador']);
     const lineas = await this.lineas(q, id);
     // Entre que se armó y ahora pudo cambiar una sucursal o un producto.
@@ -345,6 +354,7 @@ export class TrasladosService {
         });
       }
     }
+    await this.enviarSeries(q, s, t, lineas, series);
     const costos = [];
     for (const l of lineas) {
       const m = await registrarMovimiento(q, {
@@ -359,6 +369,62 @@ export class TrasladosService {
     );
     await q(`UPDATE traslados SET estado = 'en_transito', enviado_por = $2, enviado_en = now() WHERE id = $1`, [id, s.usuarioId]);
     await this.auditar(q, s, id, 'enviar', { numero: Number(t.numero), productos: lineas.length, ...(permitirNegativo ? { permitirNegativo } : {}) });
+  }
+
+  /** Pone en camino los números que viajan. Va antes de descontar el stock: con él se sabe cuántas unidades no tienen número. */
+  private async enviarSeries(q: Q, s: Sesion, t: FilaTraslado, lineas: { productoId: string; nombre: string; cantidad: number }[], series: z.infer<typeof seriesEnviadas>) {
+    const conSeries = await productosConSeries(q, lineas.map((l) => l.productoId));
+    const ajena = series.find((x) => x.numeros.length && !conSeries.has(x.productoId));
+    if (ajena) throw new BadRequestException('Hay números de serie de un producto que no los lleva o que no va en el traslado');
+    const faltan: SeriesPorIndicar[] = [];
+    const viajan: string[] = [];
+    // En el mismo orden en que una venta bloquea los números, para no trabarse con ella.
+    for (const l of lineas.filter((x) => conSeries.has(x.productoId)).sort((a, b) => a.productoId.localeCompare(b.productoId))) {
+      const { ids, falta } = await seriesQueSalen(q, {
+        productoId: l.productoId, nombre: l.nombre, sucursalId: t.origen_id, cantidad: l.cantidad, numeros: series.filter((x) => x.productoId === l.productoId).flatMap((x) => x.numeros),
+      });
+      viajan.push(...ids);
+      if (falta) faltan.push(falta);
+    }
+    exigirSeries(faltan);
+    if (!viajan.length) return;
+    await q(`INSERT INTO traslado_series (tenant_id, traslado_id, serie_id) SELECT $1, $2, x FROM unnest($3::uuid[]) AS x`, [s.tenantId, t.id, viajan]);
+    await this.dejarSeries(q, s, viajan, { estado: 'en_camino', tipo: 'traslado', sucursalId: t.origen_id, motivo: `Sale en el traslado N° ${t.numero} a ${t.destino}` });
+  }
+
+  /** Los números que llegaron quedan en el destino; los que no, de baja. Si no todo iba con número, puede que lo que falta tampoco lo tuviera. */
+  private async recibirSeries(q: Q, s: Sesion, t: FilaTraslado, lineas: { productoId: string; nombre: string; cantidad: number; falta: number; motivo: string | null; seriesFaltantes: string[] }[]) {
+    const enviadas = await this.seriesEnviadas(q, t.id);
+    for (const l of lineas) {
+      const suyas = enviadas.get(l.productoId) ?? [];
+      const perdidas = new Set(l.seriesFaltantes);
+      const ajena = l.seriesFaltantes.find((n) => !suyas.some((x) => x.numero === n));
+      if (ajena) throw new BadRequestException(`La serie ${ajena} de ${l.nombre} no viene en este traslado`);
+      if (!suyas.length) continue;
+      const minimo = Math.max(0, l.falta - (l.cantidad - suyas.length));
+      if (perdidas.size < minimo) throw new BadRequestException(`Indica ${minimo === 1 ? 'qué número de serie no llegó' : `qué ${minimo} números de serie no llegaron`} de ${l.nombre}`);
+      if (perdidas.size > l.falta) throw new BadRequestException(`De ${l.nombre} faltan ${cifra(l.falta)} y se indicaron ${perdidas.size} números`);
+      const [llegaron, faltaron] = [suyas.filter((x) => !perdidas.has(x.numero)), suyas.filter((x) => perdidas.has(x.numero))].map((xs) => xs.map((x) => x.id));
+      await this.dejarSeries(q, s, llegaron, { estado: 'disponible', tipo: 'traslado', sucursalId: t.destino_id, motivo: `Llega en el traslado N° ${t.numero} desde ${t.origen}` });
+      await this.dejarSeries(q, s, faltaron, { estado: 'baja', tipo: 'baja', sucursalId: t.destino_id, motivo: `No llegó en el traslado N° ${t.numero}: ${l.motivo}`.slice(0, 200) });
+      await q(`UPDATE traslado_series SET llego = NOT serie_id = ANY($2::uuid[]) WHERE traslado_id = $1 AND serie_id = ANY($3::uuid[])`, [t.id, faltaron, suyas.map((x) => x.id)]);
+    }
+  }
+
+  private async dejarSeries(q: Q, s: Sesion, ids: string[], d: { estado: 'disponible' | 'baja' | 'en_camino'; tipo: 'traslado' | 'baja'; sucursalId: string; motivo: string }) {
+    if (!ids.length) return;
+    await q(`UPDATE series SET estado = $2, sucursal_id = $3 WHERE id = ANY($1::uuid[])`, [ids, d.estado, d.sucursalId]);
+    await anotarHistoria(q, s.tenantId, ids, { tipo: d.tipo, sucursalId: d.sucursalId, usuarioId: s.usuarioId, motivo: d.motivo });
+  }
+
+  /** Los números que viajaron, por producto. */
+  private async seriesEnviadas(q: Q, id: string) {
+    const filas = await q<{ id: string; producto_id: string; numero: string; llego: boolean | null }>(
+      `SELECT s.id, s.producto_id, s.numero, ts.llego FROM traslado_series ts JOIN series s ON s.id = ts.serie_id WHERE ts.traslado_id = $1 ORDER BY s.producto_id, s.numero`, [id],
+    );
+    const mapa = new Map<string, { id: string; numero: string; llego: boolean | null }[]>();
+    for (const { producto_id, ...x } of filas) mapa.set(producto_id, [...(mapa.get(producto_id) ?? []), x]);
+    return mapa;
   }
 
   /** Con qué lotes salió cada producto, del que vence antes al que vence después. */
@@ -390,6 +456,7 @@ export class TrasladosService {
       [id, t.origen_id],
     );
     const lotes = await this.lotesEnviados(q, id);
+    const series = await this.seriesEnviadas(q, id);
     const enviado = t.enviado_en !== null;
     const costos = veCostos(s) && enviado;
     return {
@@ -406,6 +473,7 @@ export class TrasladosService {
         linea: Number(l.linea), producto: { id: l.producto_id as string, sku: l.sku as string, nombre: l.nombre as string, unidad: l.unidad as string },
         cantidad: Number(l.cantidad), recibida: l.recibida === null ? null : Number(l.recibida), motivoDiferencia: l.motivo_diferencia as string | null,
         costoUnitario: costos ? Number(l.costo_unitario) : null, stockOrigen: Number(l.stock_origen ?? 0), lotes: lotes.get(l.producto_id) ?? [],
+        series: (series.get(l.producto_id) ?? []).map(({ numero, llego }) => ({ numero, llego })),
       })),
     };
   }

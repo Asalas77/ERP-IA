@@ -1,12 +1,13 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
-import { DbService } from '../comun/db.service';
+import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { contabilizar } from '../contabilidad/automaticos';
 import { EN_TRANSITO } from '../inventario/en-transito';
 import { LotesMovimientoSchema } from './lotes';
-import { redondear3, registrarMovimiento } from './movimientos';
+import { bloquearProductos, redondear3, registrarMovimiento } from './movimientos';
+import { anotarHistoria, exigirSeries, productosConSeries, seriesQueSalen, SeriesSchema } from './series';
 
 export const MovimientoSchema = z
   .object({
@@ -19,6 +20,8 @@ export const MovimientoSchema = z
     motivo: z.string().trim().max(200).optional(),
     /** Lotes que entran o salen, en unidades del producto (hito M2). Lo que no se indique entra sin lote o sale en el orden de siempre. */
     lotes: LotesMovimientoSchema.optional(),
+    /** Números de serie que salen y quedan de baja, en una merma o un ajuste que resta. */
+    series: SeriesSchema.optional(),
   })
   .superRefine((d, ctx) => {
     const error = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
@@ -27,6 +30,7 @@ export const MovimientoSchema = z
     if (d.tipo === 'conteo' && d.cantidad < 0) error('cantidad', 'Lo contado no puede ser negativo');
     if ((d.tipo === 'ajuste' || d.tipo === 'merma') && !d.motivo) error('motivo', 'Indica el motivo');
     if (d.costoUnitario !== undefined && d.tipo !== 'ingreso') error('costoUnitario', 'El costo solo se indica en un ingreso');
+    if (d.series?.length && d.tipo !== 'merma' && !(d.tipo === 'ajuste' && d.cantidad < 0)) error('series', 'Los números de serie solo se indican en una merma o un ajuste que resta');
     if (d.lotes?.length && d.tipo === 'conteo') error('lotes', 'El conteo no lleva lotes: se cuenta el total del producto');
   });
 
@@ -57,20 +61,39 @@ export class StockService {
         motivo = motivo ?? 'Toma de inventario';
         if (cantidad === 0) return { sinCambios: true, saldo: d.cantidad };
       }
+      // Un conteo solo dice cuántos hay: qué números faltan se ve después en la ficha del producto.
+      const bajas = cantidad < 0 && d.tipo !== 'conteo' ? await this.seriesDeBaja(q, d.productoId, d.sucursalId, -cantidad, d.series ?? []) : [];
       const { id: movimientoId, costoUnitario: _costo, ...r } = await registrarMovimiento(q, {
         tenantId: s.tenantId, productoId: d.productoId, sucursalId: d.sucursalId, tipo, cantidad,
         costoUnitario: d.costoUnitario, motivo, usuarioId: s.usuarioId, lotes: d.lotes,
         // Una receta puede dejar media unidad en un lote: al dar de baja ese lote se acepta la fracción.
         fraccionable: d.tipo === 'merma' && !!d.lotes?.length,
       });
+      if (bajas.length) {
+        await q(`UPDATE series SET estado = 'baja' WHERE id = ANY($1::uuid[])`, [bajas]);
+        await anotarHistoria(q, s.tenantId, bajas, { tipo: 'baja', sucursalId: d.sucursalId, usuarioId: s.usuarioId, motivo: motivo ?? undefined });
+      }
       // Merma, ajuste, conteo o ingreso sin compra: su asiento contra mermas o ajustes de inventario.
       await contabilizar(q, s.tenantId, { tipo: 'movimiento_stock', id: movimientoId }, s.usuarioId);
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'stock', entidadId: r.productoId, accion: d.tipo,
-        cambios: { sucursalId: d.sucursalId, cantidad: r.cantidad, saldo: r.saldo, motivo, ...(r.lotes.length ? { lotes: r.lotes } : {}) }, ip: s.ip,
+        cambios: { sucursalId: d.sucursalId, cantidad: r.cantidad, saldo: r.saldo, motivo, ...(r.lotes.length ? { lotes: r.lotes } : {}), ...(bajas.length ? { series: d.series } : {}) }, ip: s.ip,
       });
       return { sinCambios: false, ...r };
     });
+  }
+
+  private async seriesDeBaja(q: Q, productoId: string, sucursalId: string, cantidad: number, numeros: string[]): Promise<string[]> {
+    const p = (await productosConSeries(q, [productoId])).get(productoId);
+    if (!p) {
+      if (numeros.length) throw new BadRequestException('El producto no lleva números de serie');
+      return [];
+    }
+    await bloquearProductos(q, [p.baseId]);
+    const [{ nombre }] = await q<{ nombre: string }>(`SELECT nombre FROM productos WHERE id = $1`, [p.baseId]);
+    const { ids, falta } = await seriesQueSalen(q, { productoId: p.baseId, nombre, sucursalId, cantidad: cantidad * (p.packCantidad ?? 1), numeros });
+    if (falta) exigirSeries([falta]);
+    return ids;
   }
 
   async kardex(s: Sesion, productoId: string, filtro: z.infer<typeof KardexSchema>) {

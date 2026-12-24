@@ -50,6 +50,8 @@ export interface LineaTraslado {
   costoUnitario: number | null;
   stockOrigen: number;
   lotes: LoteCantidad[];
+  /** Los números de serie que viajan; `llego` es null hasta recibirlo. */
+  series: { numero: string; llego: boolean | null }[];
 }
 
 interface Lugar extends Corto {
@@ -186,7 +188,7 @@ export const aCampo = (n: number) => String(n).replace('.', ',');
 export interface Serie {
   id: string;
   numero: string;
-  estado: 'disponible' | 'vendida' | 'baja';
+  estado: 'disponible' | 'vendida' | 'baja' | 'en_camino';
   producto: { id: string; nombre: string; sku: string };
   sucursal: { id: string; nombre: string };
   venta: { id: string; numero: number; fecha: string; cliente: { id: string; razonSocial: string } | null } | null;
@@ -200,5 +202,6 @@ export interface SerieDetalle extends Serie {
 export const ESTADO_SERIE: Record<Serie['estado'], { texto: string; tono: string; detalle: string }> = {
   disponible: { texto: 'Disponible', tono: 'exito', detalle: 'En stock' },
   vendida: { texto: 'Vendida', tono: 'neutra', detalle: 'Vendida' },
+  en_camino: { texto: 'En camino', tono: 'practica', detalle: 'En un traslado' },
   baja: { texto: 'De baja', tono: 'peligro', detalle: 'Fuera de uso' },
 };
