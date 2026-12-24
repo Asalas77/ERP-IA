@@ -64,9 +64,11 @@ function receptorDte(r: Receptor) {
 const descuentoDe = (l: LineaDocumento) =>
   l.descuentoMonto ? { descuentoMonto: l.descuentoMonto } : l.descuentoPorcentaje > 0 ? { descuentoPorcentaje: l.descuentoPorcentaje } : {};
 
+const descripcionSeries = (series: string[] | undefined) => (series?.length ? { descripcion: `N° de serie: ${series.join(', ')}`.slice(0, 1000) } : {});
+
 const item = (l: LineaDocumento) => ({
   nombre: l.descripcion.slice(0, 80),
-  ...(l.series?.length ? { descripcion: `N° de serie: ${l.series.join(', ')}`.slice(0, 1000) } : {}),
+  ...descripcionSeries(l.series),
   codigoItem: l.sku.slice(0, 35),
   unidad: l.unidad.slice(0, 4),
   cantidad: l.cantidad,
@@ -258,7 +260,7 @@ export function cuerpoExportacion(v: {
   numero: number;
   glosaMoneda: string;
   tipoCambio: number;
-  lineas: { descripcion: string; sku: string; unidad: string; cantidad: number; precioUnitarioOrigen: number }[];
+  lineas: { descripcion: string; sku: string; unidad: string; cantidad: number; precioUnitarioOrigen: number; series?: string[] }[];
   receptor: { razonSocial: string; direccion: string | null; ciudad: string | null; email: string | null; pais: number; identificadorFiscal: string | null };
   aduana: AduanaVenta;
 }) {
@@ -274,6 +276,7 @@ export function cuerpoExportacion(v: {
     },
     detalle: v.lineas.map((l) => ({
       nombre: l.descripcion.slice(0, 80),
+      ...descripcionSeries(l.series),
       codigoItem: l.sku.slice(0, 35),
       unidad: l.unidad.slice(0, 4),
       cantidad: l.cantidad,

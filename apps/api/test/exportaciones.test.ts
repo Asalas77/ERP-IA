@@ -153,4 +153,33 @@ describe('exportaciones (hito C7.2)', () => {
     await ok('POST', `/exportaciones/${e.id}/anular`, { motivo: 'El cliente canceló' });
     expect(await enLotes()).toEqual({ A: 3, B: 4 });
   });
+
+  it('pide los números de serie, los lleva en el documento y al anular los devuelve; o se anotan después', async () => {
+    const { id: bomba } = await ok('POST', '/productos', { nombre: 'Bomba de vino', precio: 500_000, controlSeries: true, garantiaMeses: 12 });
+    await ok('POST', '/stock/movimientos', { sucursalId, productoId: bomba, tipo: 'ingreso', cantidad: 4, costoUnitario: 200_000 });
+    await ok('POST', '/inventario/series', { productoId: bomba, sucursalId, numeros: ['X-1', 'X-2', 'X-3'] });
+    const linea = (cantidad: number, series?: string[]) => ({ lineas: [{ productoId: bomba, cantidad, precioUnitario: 600, series }] });
+    const estado = async (n: string) => (await ok('GET', `/inventario/series?buscar=${n}`)).datos[0]?.estado;
+
+    expect(await exportar(linea(2, ['X-1']))).toMatchObject({ estado: 409, cuerpo: { codigo: 'faltan_series', productos: [{ productoId: bomba, minimo: 2 }] } });
+    expect((await exportar(linea(1.5, ['X-1', 'X-2']))).estado).toBe(400);
+    expect(await estado('X-1')).toBe('disponible');
+
+    const r = await exportar(linea(2, ['X-1', 'x-2']));
+    expect(r.estado, JSON.stringify(r.cuerpo)).toBe(201);
+    expect(r.cuerpo.lineas[0]).toMatchObject({ series: ['X-1', 'X-2'], seriesPorAnotar: 0 });
+    expect(falsa.documentos.at(-1)!.cuerpo.detalle[0].descripcion).toBe('N° de serie: X-1, X-2');
+    expect(await estado('X-1')).toBe('vendida');
+    expect((await exportar(linea(1, ['X-1']))).estado).toBe(409);
+
+    falsa.fallarProximas(1);
+    const anulable = (await exportar(linea(1, ['X-3']))).cuerpo;
+    await ok('POST', `/exportaciones/${anulable.id}/anular`, { motivo: 'El cliente canceló' });
+    expect(await estado('X-3')).toBe('disponible');
+
+    const despues = await exportar({ ...linea(1), seriesDespues: true });
+    expect(despues.cuerpo.lineas[0]).toMatchObject({ series: [], seriesPorAnotar: 1 });
+    await ok('POST', `/inventario/series/ventas/${despues.cuerpo.id}`, { linea: 1, series: ['X-3'] });
+    expect((await ok('GET', `/exportaciones/${despues.cuerpo.id}`)).lineas[0]).toMatchObject({ series: ['X-3'], seriesPorAnotar: 0 });
+  });
 });

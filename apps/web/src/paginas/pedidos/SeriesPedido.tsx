@@ -4,6 +4,8 @@ import EntradaSeries from '../inventario/EntradaSeries';
 import type { Cantidades } from './CantidadesPedido';
 import type { LineaPedido } from './tipos';
 
+type LineaConSeries = Pick<LineaPedido, 'linea' | 'descripcion' | 'pendiente' | 'seriesPorUnidad'>;
+
 export interface SeriesEscritas {
   /** Números por línea del pedido. */
   numeros: Record<number, string[]>;
@@ -12,10 +14,10 @@ export interface SeriesEscritas {
 }
 export const SIN_SERIES: SeriesEscritas = { numeros: {}, despues: false };
 
-const pide = (l: LineaPedido, cantidades: Cantidades) => Math.round((parsearCantidad(cantidades[l.linea] ?? '') ?? 0) * l.seriesPorUnidad);
+const pide = (l: LineaConSeries, cantidades: Cantidades) => Math.round((parsearCantidad(cantidades[l.linea] ?? '') ?? 0) * l.seriesPorUnidad);
 
 /** Suma los números a lo que se va a enviar, o dice cuáles faltan. */
-export function agregarSeries(lineas: LineaPedido[], cantidades: Cantidades, elegidas: { linea: number; cantidad: number }[], s: SeriesEscritas) {
+export function agregarSeries(lineas: LineaConSeries[], cantidades: Cantidades, elegidas: { linea: number; cantidad: number }[], s: SeriesEscritas) {
   for (const { linea } of elegidas) {
     const l = lineas.find((x) => x.linea === linea)!;
     const [van, piden] = [s.numeros[linea]?.length ?? 0, pide(l, cantidades)];
@@ -27,7 +29,7 @@ export function agregarSeries(lineas: LineaPedido[], cantidades: Cantidades, ele
 
 /** Los números de serie de lo que sale, para los productos que los llevan. */
 export default function SeriesPedido({ lineas, cantidades, valor, alCambiar, documento }: {
-  lineas: LineaPedido[];
+  lineas: LineaConSeries[];
   cantidades: Cantidades;
   valor: SeriesEscritas;
   alCambiar(s: SeriesEscritas): void;

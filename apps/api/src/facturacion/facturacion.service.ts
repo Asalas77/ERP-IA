@@ -459,7 +459,7 @@ export class FacturacionService {
       );
       return cuerpoExportacion({
         id: v.id, numero: Number(v.numero), glosaMoneda: MONEDAS_EXPORTACION[v.moneda as 'USD' | 'EUR'].glosa, tipoCambio: Number(v.tipo_cambio),
-        lineas: lineas.map((l) => ({ descripcion: l.descripcion, sku: l.sku, unidad: l.unidad, cantidad: Number(l.cantidad), precioUnitarioOrigen: Number(l.precio_unitario_origen) })),
+        lineas: lineas.map((l) => ({ descripcion: l.descripcion, sku: l.sku, unidad: l.unidad, cantidad: Number(l.cantidad), precioUnitarioOrigen: Number(l.precio_unitario_origen), series: l.series })),
         receptor: { razonSocial: c.razon_social, direccion: c.direccion, ciudad: c.ciudad, email: c.email, pais: Number(c.pais), identificadorFiscal: c.identificador_fiscal },
         aduana: v.aduana as AduanaVenta,
       });

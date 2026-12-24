@@ -188,7 +188,7 @@ describe.skipIf(!disponible)('contrato de la factura de exportación (110) con e
     const { emitirDocumentoSchema } = await importar(pathToFileURL(path.join(DIST, 'documentos', 'documentos.dto.js')).href);
     const cuerpo = cuerpoExportacion({
       id: randomUUID(), numero: 1, glosaMoneda: 'DOLAR USA', tipoCambio: 950.25,
-      lineas: [{ descripcion: 'Vino tinto reserva', sku: 'VT-1', unidad: 'UN', cantidad: 120, precioUnitarioOrigen: 8.75 }],
+      lineas: [{ descripcion: 'Vino tinto reserva', sku: 'VT-1', unidad: 'UN', cantidad: 120, precioUnitarioOrigen: 8.75, series: ['N-1', 'N-2'] }],
       receptor: { razonSocial: 'Wine Imports LLC', direccion: '100 Main St', ciudad: 'Miami', email: 'compras@example.com', pais: 225, identificadorFiscal: '12-3456789' },
       aduana: {
         modalidad: 1, clausula: 5, totalClausula: 1050, via: 1, puertoEmbarque: 906, puertoDesembarque: 141, paisDestino: 225, formaPago: 1,

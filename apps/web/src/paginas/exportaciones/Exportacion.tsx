@@ -97,7 +97,12 @@ export default function Exportacion() {
           <tbody>
             {x.lineas.map((l) => (
               <tr key={l.linea}>
-                <td><Link to={`/productos/${l.productoId}`}>{l.descripcion}</Link></td>
+                <td><Link to={`/productos/${l.productoId}`}>{l.descripcion}</Link>
+                  {l.series.length > 0 && <div className="tenue chico">N° de serie: {l.series.join(', ')}</div>}
+                  {l.seriesPorAnotar > 0 && (
+                    <div className="chico">{l.seriesPorAnotar === 1 ? 'Falta 1 número de serie' : `Faltan ${l.seriesPorAnotar} números de serie`}{puede('ventas.crear') && <> · <Link to={`/inventario/series?venta=${x.numero}`}>Anotar</Link></>}</div>
+                  )}
+                </td>
                 <td className="numero">{l.cantidad.toLocaleString('es-CL')}</td>
                 <td className="numero">{formatearMoneda(l.precioUnitario, x.moneda)}</td>
                 <td className="numero">{formatearMoneda(l.totalOrigen, x.moneda)}<div className="tenue chico">{formatearPesos(l.total)}</div></td>

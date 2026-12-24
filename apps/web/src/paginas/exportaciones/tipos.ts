@@ -76,7 +76,7 @@ export interface ExportacionResumen {
 export interface ExportacionDetalle extends ExportacionResumen {
   sucursal: { id: string; nombre: string };
   cliente: ExportacionResumen['cliente'] & { identificadorFiscal: string | null; direccion: string | null };
-  lineas: { linea: number; productoId: string; descripcion: string; cantidad: number; precioUnitario: number; totalOrigen: number; total: number }[];
+  lineas: { linea: number; productoId: string; descripcion: string; cantidad: number; precioUnitario: number; totalOrigen: number; total: number; series: string[]; seriesPorAnotar: number }[];
   aduana: AduanaRespuesta;
   /** Saldo pendiente a su valor registrado en pesos (con los ajustes mensuales). */
   saldoRegistrado: number;

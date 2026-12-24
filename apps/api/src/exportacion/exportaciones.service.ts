@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { aPesos, redondearMoneda } from '@erpia/dominio';
+import { aPesos, redondearMoneda, seriesPorLinea, unidadAdmiteDecimales } from '@erpia/dominio';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { siguiente } from '../caja/lineas';
@@ -13,7 +13,7 @@ import { FacturacionService } from '../facturacion/facturacion.service';
 import { AduanaVenta } from '../facturacion/mapeo';
 import { valoresVentas } from '../monedas/saldos';
 import { tipoCambioDe } from '../monedas/tipos-cambio';
-import { liberarSeries } from '../stock/series';
+import { exigirSeriesDeLineas, liberarSeries, productosConSeries, SeriesSchema, seriesDeVenta, venderSeries } from '../stock/series';
 import { bloquearProductos, registrarMovimiento } from '../stock/movimientos';
 import { existeEnAduana, nombreAduana, TablaAduana, UNIDAD_KILOGRAMO } from './tablas';
 
@@ -65,10 +65,14 @@ export const ExportacionSchema = z.object({
         cantidad: z.number().positive().max(1e9),
         /** En la moneda de la venta (hasta 4 decimales). */
         precioUnitario: z.number().min(0).max(1e10),
+        /** Los números de serie que se exportan, si el producto los lleva. */
+        series: SeriesSchema.default([]),
       }),
     )
     .min(1)
     .max(300),
+  /** Emite sin todos los números de serie: se anotan después en la venta, y el documento no los lleva. */
+  seriesDespues: z.boolean().default(false),
   aduana: AduanaSchema,
   nota: z.string().trim().max(300).optional(),
 });
@@ -116,14 +120,17 @@ export class ExportacionesService {
 
       const ids = [...new Set(d.lineas.map((l) => l.productoId))];
       const productos = new Map(
-        (await q<{ id: string; nombre: string; tipo: string; activo: boolean }>(`SELECT id, nombre, tipo, activo FROM productos WHERE id = ANY($1::uuid[])`, [ids])).map((p) => [p.id, p]),
+        (await q<{ id: string; nombre: string; tipo: string; unidad: string; activo: boolean }>(`SELECT id, nombre, tipo, unidad, activo FROM productos WHERE id = ANY($1::uuid[])`, [ids])).map((p) => [p.id, p]),
       );
       for (const l of d.lineas) {
         const p = productos.get(l.productoId);
         if (!p) throw new BadRequestException('Uno de los productos no existe');
         if (!p.activo) throw new BadRequestException(`${p.nombre} está inactivo`);
         if (p.tipo === 'servicio') throw new BadRequestException(`${p.nombre} es un servicio: la exportación de servicios aún no está disponible`);
+        if (!unidadAdmiteDecimales(p.unidad) && !Number.isInteger(l.cantidad)) throw new BadRequestException(`${p.nombre} se vende por unidades: la cantidad debe ser entera`);
       }
+      const conSeries = d.lineas.map((l, i) => ({ linea: i + 1, productoId: l.productoId, descripcion: productos.get(l.productoId)!.nombre, cantidad: l.cantidad, series: l.series }));
+      if (!d.seriesDespues) await exigirSeriesDeLineas(q, conSeries);
 
       const hoy = hoyEnChile();
       const tipoCambio = await tipoCambioDe(q, d.moneda, hoy, d.tipoCambio);
@@ -145,19 +152,23 @@ export class ExportacionesService {
       );
       await q(
         `INSERT INTO venta_lineas (tenant_id, venta_id, linea, producto_id, descripcion, cantidad, precio_unitario, descuento_porcentaje, descuento, total, exento,
-                                   precio_unitario_origen, total_origen)
-         SELECT $1, $2, x.linea, x.producto_id, x.descripcion, x.cantidad, x.precio, 0, 0, x.total, true, x.precio_origen, x.total_origen
+                                   precio_unitario_origen, total_origen, series)
+         SELECT $1, $2, x.linea, x.producto_id, x.descripcion, x.cantidad, x.precio, 0, 0, x.total, true, x.precio_origen, x.total_origen,
+                ARRAY(SELECT jsonb_array_elements_text(x.series))
            FROM jsonb_to_recordset($3::jsonb)
-             AS x(linea int, producto_id uuid, descripcion text, cantidad numeric, precio bigint, total bigint, precio_origen numeric, total_origen numeric)`,
+             AS x(linea int, producto_id uuid, descripcion text, cantidad numeric, precio bigint, total bigint, precio_origen numeric, total_origen numeric, series jsonb)`,
         [
           s.tenantId, id,
           JSON.stringify(
             d.lineas.map((l, i) => ({
               linea: i + 1, producto_id: l.productoId, descripcion: (l.descripcion ?? productos.get(l.productoId)!.nombre).slice(0, 80), cantidad: l.cantidad,
-              precio: Math.round(l.precioUnitario * tipoCambio), total: pesosLineas[i], precio_origen: l.precioUnitario, total_origen: origen[i],
+              precio: Math.round(l.precioUnitario * tipoCambio), total: pesosLineas[i], precio_origen: l.precioUnitario, total_origen: origen[i], series: l.series,
             })),
           ),
         ],
+      );
+      await venderSeries(
+        q, { tenantId: s.tenantId, sucursalId: d.sucursalId, ventaId: id, usuarioId: s.usuarioId, fecha: hoy, estricto: true, permitirMenos: d.seriesDespues }, conSeries,
       );
       // Productos bloqueados en orden de id antes de mover el stock: evita deadlocks con otras operaciones simultáneas.
       await bloquearProductos(q, d.lineas.map((l) => l.productoId));
@@ -274,6 +285,8 @@ export class ExportacionesService {
       [id],
     );
     const anulada = v.estado === 'anulada';
+    const conSeries = await productosConSeries(q, anulada ? [] : lineas.map((l) => l.producto_id));
+    const vendidas = conSeries.size ? await seriesDeVenta(q, id) : new Map<number, { numero: string }[]>();
     const valor = anulada ? null : (await valoresVentas(q, [id], hoyEnChile())).get(id);
     const a = (v.aduana ?? {}) as AduanaVenta;
     const pais = num(v.pais);
@@ -303,6 +316,11 @@ export class ExportacionesService {
       lineas: lineas.map((l) => ({
         linea: Number(l.linea), productoId: l.producto_id as string, descripcion: l.descripcion as string, cantidad: Number(l.cantidad),
         precioUnitario: Number(l.precio_unitario_origen), totalOrigen: Number(l.total_origen), total: Number(l.total),
+        /** Números de serie exportados y cuántos faltan por anotar. */
+        series: l.series as string[],
+        seriesPorAnotar: conSeries.has(l.producto_id)
+          ? Math.max(0, seriesPorLinea(Number(l.cantidad), conSeries.get(l.producto_id)!.packCantidad) - (vendidas.get(Number(l.linea))?.length ?? 0))
+          : 0,
       })),
       aduana: {
         modalidad: fila('modalidades', a.modalidad), clausula: fila('clausulas', a.clausula), totalClausula: Number(a.totalClausula ?? 0), via: fila('vias', a.via),

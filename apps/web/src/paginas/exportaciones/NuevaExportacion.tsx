@@ -12,16 +12,18 @@ import { aPesos, formatearMoneda, leerDecimalMoneda } from '../../formato';
 import type { Cliente, Sucursal } from '../../tipos';
 import { hoy } from '../compras/tipos';
 import { CampoTipoCambio } from '../monedas/comun';
+import SeriesPedido, { agregarSeries } from '../pedidos/SeriesPedido';
 import Modal from '../pos/Modal';
 import { useTablasAduana, type CondicionExportacion, type ExportacionDetalle, type FilaTabla, type MonedaExportacion } from './tipos';
 
 interface Linea {
-  producto: { id: string; nombre: string | null } | null;
+  producto: { id: string; nombre: string | null; controlSeries?: boolean } | null;
   descripcion: string;
   cantidad: string;
   precio: string;
+  series: string[];
 }
-const lineaVacia = (): Linea => ({ producto: null, descripcion: '', cantidad: '1', precio: '' });
+const lineaVacia = (): Linea => ({ producto: null, descripcion: '', cantidad: '1', precio: '', series: [] });
 
 /** Datos de Aduana: '' significa «el valor por defecto» (de la tabla o del resto del formulario). */
 interface FormAduana {
@@ -68,6 +70,7 @@ export default function NuevaExportacion() {
   const [tipoCambio, setTipoCambio] = useState(NaN);
   const [sucursalId, setSucursalId] = useState('');
   const [lineas, setLineas] = useState<Linea[]>([lineaVacia()]);
+  const [seriesDespues, setSeriesDespues] = useState(false);
   const [condicion, setCondicion] = useState<CondicionExportacion>('credito');
   const [vencimiento, setVencimiento] = useState('');
   const [aduana, setAduana] = useState<FormAduana>(ADUANA_VACIA);
@@ -86,12 +89,19 @@ export default function NuevaExportacion() {
   const porDefecto = t?.porDefecto;
   const monedas = t?.monedas ?? [{ codigo: 'USD' as const, nombre: 'DOLAR USA' }, { codigo: 'EUR' as const, nombre: 'EURO' }];
 
+  // Las líneas del formulario, como las espera la entrada de números de serie.
+  const lineasSeries = lineas.map((l, i) => ({ linea: i + 1, descripcion: l.producto?.nombre ?? '', pendiente: 1, seriesPorUnidad: l.producto?.controlSeries ? 1 : 0 }));
+  const cantidades = Object.fromEntries(lineas.map((l, i) => [i + 1, l.cantidad]));
+  const series = { numeros: Object.fromEntries(lineas.map((l, i) => [i + 1, l.series])), despues: seriesDespues };
+
   const enviar = async (e: FormEvent) => {
     e.preventDefault();
     if (!cliente) return setError('Elige el cliente extranjero');
     if (!(tipoCambio > 0)) return setError('Indica el tipo de cambio');
     if (lineas.some((l) => !l.producto)) return setError('Elige el producto de cada línea');
     if (lineas.some((l) => !(Number(l.cantidad) > 0) || !(leerDecimalMoneda(l.precio) > 0))) return setError('Revisa las cantidades y los precios de las líneas');
+    const conSeries = agregarSeries(lineasSeries, cantidades, lineas.map((l, i) => ({ linea: i + 1, cantidad: Number(l.cantidad) })), series);
+    if (typeof conSeries === 'string') return setError(conSeries);
     if (!aduana.puertoEmbarque || !aduana.puertoDesembarque) {
       setVerAduana(true);
       return setError('Indica los puertos de embarque y desembarque en «Datos de Aduana»');
@@ -112,7 +122,8 @@ export default function NuevaExportacion() {
         tipoCambio,
         condicion,
         vencimiento: condicion === 'credito' && vencimiento ? vencimiento : undefined,
-        lineas: lineas.map((l) => ({ productoId: l.producto!.id, descripcion: l.descripcion.trim() || undefined, cantidad: Number(l.cantidad), precioUnitario: leerDecimalMoneda(l.precio) })),
+        lineas: lineas.map((l) => ({ productoId: l.producto!.id, descripcion: l.descripcion.trim() || undefined, cantidad: Number(l.cantidad), precioUnitario: leerDecimalMoneda(l.precio), series: l.series })),
+        seriesDespues,
         aduana: {
           modalidad: entero(aduana.modalidad),
           clausula: entero(aduana.clausula),
@@ -136,6 +147,7 @@ export default function NuevaExportacion() {
       await qc.invalidateQueries({ queryKey: ['exportaciones'] });
       await qc.invalidateQueries({ queryKey: ['cobranza'] });
       await qc.invalidateQueries({ queryKey: ['documentos'] });
+      await qc.invalidateQueries({ queryKey: ['series'] });
       navegar(`/exportaciones/${data.id}`);
     } catch (err) {
       setError(mensajeError(err));
@@ -192,7 +204,7 @@ export default function NuevaExportacion() {
             const precio = leerDecimalMoneda(l.precio);
             return (
               <div key={i} className="linea-compra">
-                <SelectorProducto etiqueta="Producto" valor={l.producto} alCambiar={(producto) => cambiar(i, { producto })} tipos={['simple', 'pesable']} />
+                <SelectorProducto etiqueta="Producto" valor={l.producto} alCambiar={(producto) => cambiar(i, { producto, series: [] })} tipos={['simple', 'pesable']} />
                 <Campo etiqueta="Descripción (opcional)" valor={l.descripcion} alCambiar={(descripcion) => cambiar(i, { descripcion })} maxLength={200} placeholder={l.producto?.nombre ?? ''} />
                 <Campo etiqueta="Cantidad" type="number" min={0.001} step="any" valor={l.cantidad} alCambiar={(cantidad) => cambiar(i, { cantidad })} required />
                 <Campo
@@ -210,6 +222,10 @@ export default function NuevaExportacion() {
             );
           })}
           <button type="button" className="boton secundario chico" onClick={() => setLineas([...lineas, lineaVacia()])}><IconoMas tam={14} /> Agregar línea</button>
+          <SeriesPedido
+            lineas={lineasSeries} cantidades={cantidades} valor={series} documento="la factura"
+            alCambiar={(x) => { setSeriesDespues(x.despues); setLineas(lineas.map((l, i) => ({ ...l, series: x.numeros[i + 1] ?? [] }))); }}
+          />
           <dl className="totales">
             <dt><strong>Total (exento)</strong></dt><dd><strong>{formatearMoneda(totalOrigen, moneda)}</strong></dd>
             <dt>Equivalente en pesos</dt><dd>{totalPesos === null ? <span className="tenue">Falta el tipo de cambio</span> : formatearPesos(totalPesos)}</dd>
