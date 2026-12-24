@@ -22,6 +22,7 @@ const SIN_DTE = `NULL::int AS dte, NULL::int AS folio, NULL::text AS estado_sii,
 /** Cada tipo, con el permiso para verlo y sus datos. Una fila por id, con las mismas columnas en todos. */
 const TIPOS = {
   traslado: { permiso: 'stock.trasladar', sql: `SELECT x.id, x.numero, NULL AS clase, x.estado, ${DIA('x.creado_en')} AS fecha, NULL::bigint AS monto, ${SIN_DTE} FROM traslados x` },
+  orden_servicio: { permiso: 'servicio.gestionar', sql: `SELECT x.id, x.numero, NULL AS clase, x.estado, ${DIA('x.creada_en')} AS fecha, NULL::bigint AS monto, ${SIN_DTE} FROM ordenes_servicio x` },
   cotizacion: { permiso: 'ventas.crear', sql: `SELECT x.id, x.numero, NULL AS clase, x.estado, ${DIA('x.creada_en')} AS fecha, x.total AS monto, ${SIN_DTE} FROM cotizaciones x` },
   pedido: { permiso: 'pedidos.ver', sql: `SELECT x.id, x.numero, NULL AS clase, x.estado, ${DIA('x.creado_en')} AS fecha, x.total AS monto, ${SIN_DTE} FROM pedidos x` },
   despacho: {
@@ -51,6 +52,7 @@ type Tipo = keyof typeof TIPOS;
 /** Los vínculos: de qué documento sale cada uno. */
 const VINCULOS: { de: Tipo; a: Tipo; tabla: string; colDe: string; colA: string }[] = [
   { de: 'traslado', a: 'despacho', tabla: 'despachos', colDe: 'traslado_id', colA: 'id' },
+  { de: 'orden_servicio', a: 'cotizacion', tabla: 'ordenes_servicio', colDe: 'id', colA: 'cotizacion_id' },
   { de: 'cotizacion', a: 'pedido', tabla: 'pedidos', colDe: 'cotizacion_id', colA: 'id' },
   { de: 'cotizacion', a: 'venta', tabla: 'ventas', colDe: 'cotizacion_id', colA: 'id' },
   { de: 'pedido', a: 'despacho', tabla: 'despachos', colDe: 'pedido_id', colA: 'id' },

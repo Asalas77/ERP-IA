@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
-import { LineaSchema, prepararLineas, PreciosCotizados, siguiente, totalesDe, validarCliente } from './lineas';
+import { LineaPreparada, LineaSchema, prepararLineas, PreciosCotizados, siguiente, totalesDe, validarCliente } from './lineas';
 
 export const CotizacionSchema = z.object({
   /** La sucursal sale de la caja donde se cotiza. */
@@ -54,6 +54,44 @@ export async function preciosCotizados(q: Q, id: string): Promise<PreciosCotizad
   );
 }
 
+/** Guarda una cotización con sus líneas ya preparadas. La usan el mesón y el servicio técnico. */
+export async function crearCotizacion(
+  q: Q, s: Sesion, d: { sucursalId: string; clienteId?: string | null; tipoDocumento: 'boleta' | 'factura'; validaDias: number; nota?: string; lineas: LineaPreparada[] },
+): Promise<{ id: string; numero: number; total: number }> {
+  const { lineas } = d;
+  const totales = totalesDe(lineas, d.tipoDocumento);
+  const numero = await siguiente(q, s.tenantId, 'cotizacion');
+  const [c] = await q<{ id: string }>(
+    `INSERT INTO cotizaciones (tenant_id, numero, sucursal_id, vendedor_id, cliente_id, tipo_documento, valida_hasta, descuento, neto, exento, iva, total, nota)
+     VALUES ($1,$2,$3,$4,$5,$6,(now() AT TIME ZONE 'America/Santiago')::date + $7::int,$8,$9,$10,$11,$12,$13) RETURNING id`,
+    [
+      s.tenantId, numero, d.sucursalId, s.usuarioId, d.clienteId ?? null, d.tipoDocumento, d.validaDias,
+      totales.descuento, totales.neto, totales.exento, totales.iva, totales.total, d.nota ?? null,
+    ],
+  );
+  await q(
+    `INSERT INTO cotizacion_lineas (tenant_id, cotizacion_id, linea, producto_id, descripcion, cantidad, precio_unitario, descuento_porcentaje, descuento, total, exento,
+                                    precio_base, lista_precio_id, promocion_id, promocion_nombre)
+     SELECT $1, $2, x.linea, x.producto_id, x.descripcion, x.cantidad, x.precio, x.pct, x.descuento, x.total, x.exento,
+            x.precio_base, x.lista_id, x.promocion_id, x.promocion_nombre
+       FROM jsonb_to_recordset($3::jsonb)
+         AS x(linea int, producto_id uuid, descripcion text, cantidad numeric, precio bigint, pct numeric, descuento bigint, total bigint, exento boolean,
+              precio_base bigint, lista_id uuid, promocion_id uuid, promocion_nombre text)`,
+    [
+      s.tenantId,
+      c.id,
+      JSON.stringify(
+        lineas.map((l, i) => ({
+          linea: i + 1, producto_id: l.productoId, descripcion: l.descripcion, cantidad: l.cantidad, precio: l.precio,
+          pct: l.descuentoPorcentaje, descuento: totales.lineas[i].descuento, total: totales.lineas[i].total, exento: l.producto.exento,
+          precio_base: l.precioBase, lista_id: l.listaId, promocion_id: l.promocion?.id ?? null, promocion_nombre: l.promocion?.nombre ?? null,
+        })),
+      ),
+    ],
+  );
+  return { id: c.id, numero, total: totales.total };
+}
+
 @Injectable()
 export class CotizacionesService {
   constructor(
@@ -71,38 +109,9 @@ export class CotizacionesService {
         sucursalId: caja.sucursal_id, clienteId: d.clienteId, modo: 'unitario',
       });
       await validarCliente(q, d.tipoDocumento, d.clienteId);
-      const totales = totalesDe(lineas, d.tipoDocumento);
-      const numero = await siguiente(q, s.tenantId, 'cotizacion');
-      const [c] = await q<{ id: string }>(
-        `INSERT INTO cotizaciones (tenant_id, numero, sucursal_id, vendedor_id, cliente_id, tipo_documento, valida_hasta, descuento, neto, exento, iva, total, nota)
-         VALUES ($1,$2,$3,$4,$5,$6,(now() AT TIME ZONE 'America/Santiago')::date + $7::int,$8,$9,$10,$11,$12,$13) RETURNING id`,
-        [
-          s.tenantId, numero, caja.sucursal_id, s.usuarioId, d.clienteId ?? null, d.tipoDocumento, d.validaDias,
-          totales.descuento, totales.neto, totales.exento, totales.iva, totales.total, d.nota ?? null,
-        ],
-      );
-      await q(
-        `INSERT INTO cotizacion_lineas (tenant_id, cotizacion_id, linea, producto_id, descripcion, cantidad, precio_unitario, descuento_porcentaje, descuento, total, exento,
-                                        precio_base, lista_precio_id, promocion_id, promocion_nombre)
-         SELECT $1, $2, x.linea, x.producto_id, x.descripcion, x.cantidad, x.precio, x.pct, x.descuento, x.total, x.exento,
-                x.precio_base, x.lista_id, x.promocion_id, x.promocion_nombre
-           FROM jsonb_to_recordset($3::jsonb)
-             AS x(linea int, producto_id uuid, descripcion text, cantidad numeric, precio bigint, pct numeric, descuento bigint, total bigint, exento boolean,
-                  precio_base bigint, lista_id uuid, promocion_id uuid, promocion_nombre text)`,
-        [
-          s.tenantId,
-          c.id,
-          JSON.stringify(
-            lineas.map((l, i) => ({
-              linea: i + 1, producto_id: l.productoId, descripcion: l.descripcion, cantidad: l.cantidad, precio: l.precio,
-              pct: l.descuentoPorcentaje, descuento: totales.lineas[i].descuento, total: totales.lineas[i].total, exento: l.producto.exento,
-              precio_base: l.precioBase, lista_id: l.listaId, promocion_id: l.promocion?.id ?? null, promocion_nombre: l.promocion?.nombre ?? null,
-            })),
-          ),
-        ],
-      );
+      const c = await crearCotizacion(q, s, { ...d, sucursalId: caja.sucursal_id, lineas });
       await this.auditoria.registrar(q, {
-        tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'cotizacion', entidadId: c.id, accion: 'crear', cambios: { numero, total: totales.total }, ip: s.ip,
+        tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'cotizacion', entidadId: c.id, accion: 'crear', cambios: { numero: c.numero, total: c.total }, ip: s.ip,
       });
       return this.obtenerEn(q, c.id);
     });

@@ -18,6 +18,7 @@ import './estilos-bodega.css';
 import './estilos-pedidos.css';
 import './estilos-medida.css';
 import './estilos-asistente.css';
+import './estilos-servicio.css';
 import './estilos-navegacion.css';
 import { ProveedorAuth } from './auth';
 import App from './App';

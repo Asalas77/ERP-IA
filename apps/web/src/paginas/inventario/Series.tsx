@@ -245,6 +245,9 @@ export function DetalleSerie() {
           {x.venta && <span className="tenue chico">{fechaDia(x.venta.fecha)} · {x.venta.cliente?.razonSocial ?? 'Sin cliente'}</span>}
         </div>
       </section>
+      {puede('servicio.gestionar') && x.estado === 'vendida' && (
+        <div className="acciones-linea"><Link className="boton secundario" to={`/servicio?serieId=${x.id}&estado=`}>Ver sus órdenes de servicio</Link></div>
+      )}
       {puede('stock.ajustar') && x.estado !== 'vendida' && (
         <div className="acciones-linea">
           {x.estado === 'disponible' && otras.length > 0 && <button className="boton secundario" onClick={() => setMoviendo(true)}>Cambiar de sucursal</button>}

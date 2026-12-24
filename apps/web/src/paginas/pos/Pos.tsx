@@ -622,7 +622,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         </div>
         {yo?.empresa.ambienteSii === 'certificacion' && <span className="insignia practica">Modo práctica</span>}
         <div className="espaciador" />
-        {esMeson && <button className="boton fantasma chico" disabled={corte} onClick={() => setDialogo('cotizaciones')}>Vender cotización</button>}
+        {!esRestaurante && <button className="boton fantasma chico" disabled={corte} onClick={() => setDialogo('cotizaciones')}>Vender cotización</button>}
         {esRestaurante && <Link to="/cocina" target="_blank" className="boton fantasma chico">Pantalla de cocina</Link>}
         <button className="boton fantasma chico" disabled={corte} onClick={() => setDialogo('devolucion')}>Devolución</button>
         <button className="boton fantasma chico" disabled={corte} onClick={() => setDialogo('movimiento')}>Ingreso / retiro</button>

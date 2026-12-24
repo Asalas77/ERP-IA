@@ -18,7 +18,7 @@ interface Adjunto {
 /** Con qué permiso se agregan y quitan archivos en cada registro: los mismos que revisa la API. */
 const EDITAR = {
   compra: 'compras.editar', orden_compra: 'compras.editar', proveedor: 'compras.editar', cliente: 'clientes.editar',
-  pedido: 'pedidos.crear', asiento: 'contabilidad.asientos', activo: 'activos.gestionar',
+  pedido: 'pedidos.crear', orden_servicio: 'servicio.gestionar', asiento: 'contabilidad.asientos', activo: 'activos.gestionar',
 };
 const ACEPTA = '.pdf,.jpg,.jpeg,.png,.webp,.xlsx,.docx,.xml,.csv,.txt';
 const MAX_BYTES = 10 * 1024 * 1024;

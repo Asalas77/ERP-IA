@@ -1,0 +1,81 @@
+/* Servicio técnico: la orden y su hoja impresa. */
+.pila-orden {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.titulo-con-accion {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.datos-orden {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 14px 24px;
+  margin: 12px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.datos-orden dt {
+  color: var(--tenue);
+  font-size: 13px;
+}
+
+.datos-orden dd {
+  margin: 2px 0 0;
+}
+
+.con-saltos {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.campo-titulo {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.campo-corto {
+  width: 110px;
+}
+
+.historia-orden {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hoja-servicio {
+  display: none;
+}
+
+.hoja-servicio p {
+  margin: 0 0 6px;
+}
+
+.hoja-firmas {
+  display: flex;
+  justify-content: space-between;
+  gap: 48px;
+  margin-top: 64px;
+}
+
+.hoja-firmas span {
+  flex: 1;
+  padding-top: 6px;
+  border-top: 1px solid var(--texto);
+  text-align: center;
+}
+
+@media print {
+  .hoja-servicio {
+    display: flex;
+  }
+}

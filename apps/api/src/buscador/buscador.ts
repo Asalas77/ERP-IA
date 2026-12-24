@@ -12,7 +12,7 @@ import { Permiso, tienePermiso } from '../permisos/catalogo';
 
 export const BuscarSchema = z.object({ texto: z.string().trim().min(2, 'Escribe al menos 2 caracteres').max(60) });
 
-type Tipo = 'producto' | 'cliente' | 'proveedor' | 'documento' | 'pedido' | 'guia' | 'cotizacion' | 'compra' | 'orden_compra' | 'traslado';
+type Tipo = 'producto' | 'cliente' | 'proveedor' | 'documento' | 'pedido' | 'guia' | 'cotizacion' | 'compra' | 'orden_compra' | 'traslado' | 'orden_servicio';
 
 const COLUMNAS = { id: 'uuid', numero: 'bigint', dte: 'int', nombre: 'text', detalle: 'text', monto: 'bigint', fecha: 'date' } as const;
 /** Las columnas de una fuente, siempre las mismas y con su tipo, para poder unirlas; las que no indica van nulas. */
@@ -71,6 +71,12 @@ const FUENTES: { tipo: Tipo; permiso?: Permiso; porNumero?: boolean; sql: string
             FROM b, cotizaciones q LEFT JOIN clientes c ON c.id = q.cliente_id WHERE q.numero = b.numero`,
   },
   {
+    // También por el número de serie del equipo.
+    tipo: 'orden_servicio', permiso: 'servicio.gestionar',
+    sql: `${elegir('orden_servicio', { id: 'o.id', numero: 'o.numero', nombre: 'o.contacto', detalle: 'o.equipo', fecha: DIA('o.creada_en') })}
+            FROM b, ordenes_servicio o WHERE o.numero = b.numero OR lower(o.numero_serie) = b.exacto ORDER BY o.creada_en DESC LIMIT 5`,
+  },
+  {
     tipo: 'compra', permiso: 'compras.ver', porNumero: true,
     sql: `${elegir('compra', { id: 'c.id', numero: 'c.folio', dte: 'c.tipo_dte', nombre: 'p.razon_social', monto: 'c.total', fecha: 'c.fecha_emision' })}
             FROM b, compras c JOIN proveedores p ON p.id = c.proveedor_id WHERE c.folio = b.numero ORDER BY c.fecha_emision DESC LIMIT 5`,
@@ -97,7 +103,8 @@ const PALABRAS: [RegExp, Tipo[], number[]?][] = [
   [/^pedidos?$/, ['pedido']],
   [/^cotizacion(es)?$/, ['cotizacion']],
   [/^compras?$/, ['compra']],
-  [/^(orden|ordenes|oc)$/, ['orden_compra', 'pedido']],
+  [/^(orden|ordenes|oc)$/, ['orden_compra', 'pedido', 'orden_servicio']],
+  [/^(os|servicio|servicios|reparacion|reparaciones)$/, ['orden_servicio']],
   [/^traslados?$/, ['traslado']],
 ];
 

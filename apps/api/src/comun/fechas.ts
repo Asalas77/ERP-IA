@@ -1,5 +1,5 @@
 /** Fecha de hoy en Chile como AAAA-MM-DD (el servidor puede estar en otra zona horaria). */
-export const hoyEnChile = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
+export const hoyEnChile = (momento: Date = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(momento);
 
 /** AAAA-MM-DD de una columna date o timestamptz (PGlite entrega las date como medianoche UTC). */
 export const fechaIso = (f: Date | string | null): string | null =>

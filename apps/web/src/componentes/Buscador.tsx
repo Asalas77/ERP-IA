@@ -12,7 +12,7 @@ import { IconoLupa } from './Iconos';
 import { useMenu } from './menu';
 import { RECIENTES, useListaPersistente } from './persistente';
 
-type Tipo = 'producto' | 'cliente' | 'proveedor' | 'pedido' | 'documento' | 'guia' | 'cotizacion' | 'compra' | 'orden_compra' | 'traslado';
+type Tipo = 'producto' | 'cliente' | 'proveedor' | 'pedido' | 'documento' | 'guia' | 'cotizacion' | 'compra' | 'orden_compra' | 'traslado' | 'orden_servicio';
 
 interface Resultado {
   tipo: Tipo;
@@ -45,6 +45,7 @@ const TIPOS: Record<Tipo, { grupo: string; texto(r: Resultado): string; a?(id: s
   documento: { grupo: 'Documentos emitidos', texto: (r) => nombreDocumento(r.dte!, r.numero) },
   guia: { grupo: 'Despachos', texto: conNumero('Despacho'), a: (id) => `/despachos/${id}` },
   cotizacion: { grupo: 'Cotizaciones', texto: conNumero('Cotización'), a: (id) => `/cotizaciones/${id}` },
+  orden_servicio: { grupo: 'Servicio técnico', texto: conNumero('Orden de servicio'), a: (id) => `/servicio/${id}` },
   compra: { grupo: 'Compras', texto: (r) => nombreDocumento(r.dte!, r.numero), a: (id) => `/compras/${id}` },
   orden_compra: { grupo: 'Órdenes de compra', texto: conNumero('Orden de compra'), a: (id) => `/ordenes-compra/${id}` },
   traslado: { grupo: 'Traslados', texto: conNumero('Traslado'), a: (id) => `/inventario/traslados/${id}` },

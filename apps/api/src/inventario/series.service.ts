@@ -35,9 +35,11 @@ export const CambiarSerieSchema = z
   .refine((d) => (d.estado === undefined) !== (d.sucursalId === undefined), { message: 'Indica un solo cambio: el estado o la sucursal' });
 export const AnotarSeriesVentaSchema = z.object({ linea: z.number().int().min(1), series: z.array(NumeroSerieSchema).min(1, 'Indica al menos un número').max(1000) });
 
-/** Quien vende responde por una garantía en el mostrador; quien maneja el stock, por los números en bodega. */
+/** Quien vende o repara responde por una garantía en el mostrador; quien maneja el stock, por los números en bodega. */
 const exigirAcceso = (s: Sesion) => {
-  if (!tienePermiso(s, 'ventas.crear') && !tienePermiso(s, 'stock.ajustar')) throw new ForbiddenException('No tienes permiso para esto (ventas.crear o stock.ajustar)');
+  if (!(['ventas.crear', 'stock.ajustar', 'servicio.gestionar'] as const).some((p) => tienePermiso(s, p))) {
+    throw new ForbiddenException('No tienes permiso para esto (ventas.crear, stock.ajustar o servicio.gestionar)');
+  }
 };
 
 @Injectable()

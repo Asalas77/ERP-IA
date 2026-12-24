@@ -64,6 +64,7 @@ export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
       { a: '/pos', texto: 'Punto de venta', icono: <IconoCarro />, permiso: 'ventas.crear', palabras: 'pos caja vender cobrar boleta turno' },
       { a: '/cocina', texto: 'Pantalla de cocina', icono: <IconoPlato />, permiso: 'ventas.crear', rubros: ['restaurante'], palabras: 'comandas platos' },
       { a: '/cotizaciones', texto: 'Cotizaciones', icono: <IconoEtiqueta />, permiso: 'ventas.crear', exacto: false, rubros: ['ferreteria', 'minimarket', 'botilleria'], palabras: 'presupuesto para cliente' },
+      { a: '/servicio', texto: 'Servicio técnico', icono: <IconoTuerca />, permiso: 'servicio.gestionar', exacto: false, rubros: ['ferreteria', 'minimarket'], palabras: 'reparacion taller garantia equipo postventa' },
       { a: '/documentos', texto: 'Documentos', icono: <IconoHistorial />, permiso: 'documentos.leer', palabras: 'boletas facturas notas de credito sii pdf folio' },
       { a: '/ventas-sin-conexion', texto: 'Ventas sin conexión', icono: <IconoHistorial />, permiso: 'reportes.ver', palabras: 'offline internet corte caja revisar diferencia' },
       { a: '/exportaciones', texto: 'Exportaciones', icono: <IconoSubir />, permiso: 'documentos.leer', exacto: false, palabras: 'factura exportacion aduana dus' },

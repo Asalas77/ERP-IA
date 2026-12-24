@@ -15,6 +15,7 @@ const ENTIDADES = {
   cliente: { tabla: 'clientes', ver: ['clientes.editar', 'cobranza.ver', 'credito.autorizar'], editar: ['clientes.editar'] },
   pedido: { tabla: 'pedidos', ver: ['pedidos.ver'], editar: ['pedidos.crear'] },
   asiento: { tabla: 'asientos', ver: ['contabilidad.ver'], editar: ['contabilidad.asientos'] },
+  orden_servicio: { tabla: 'ordenes_servicio', ver: ['servicio.gestionar'], editar: ['servicio.gestionar'] },
   activo: { tabla: 'activos', ver: ['contabilidad.ver'], editar: ['activos.gestionar'] },
 } as const satisfies Record<string, { tabla: string; ver: Permiso[]; editar: Permiso[] }>;
 type Entidad = keyof typeof ENTIDADES;

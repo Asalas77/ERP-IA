@@ -10,7 +10,7 @@ import { ESTADOS_ORDEN, nombreCompra } from '../paginas/compras/tipos';
 import Modal from '../paginas/pos/Modal';
 import { Aviso } from './Campos';
 
-type Tipo = 'traslado' | 'cotizacion' | 'pedido' | 'despacho' | 'venta' | 'devolucion' | 'cobro' | 'importacion' | 'orden_compra' | 'recepcion' | 'compra' | 'pago';
+type Tipo = 'traslado' | 'orden_servicio' | 'cotizacion' | 'pedido' | 'despacho' | 'venta' | 'devolucion' | 'cobro' | 'importacion' | 'orden_compra' | 'recepcion' | 'compra' | 'pago';
 
 interface Relacionado {
   tipo: Tipo;
@@ -34,6 +34,7 @@ const esNota = (d: Relacionado) => d.tipo === 'devolucion' || d.clase === 'nota_
 /** Las etapas, en el orden en que ocurren. Una cadena es de ventas o de compras, nunca de ambas. */
 const ETAPAS: { titulo: string; es(d: Relacionado): boolean }[] = [
   { titulo: 'Traslado', es: (d) => d.tipo === 'traslado' },
+  { titulo: 'Servicio técnico', es: (d) => d.tipo === 'orden_servicio' },
   { titulo: 'Cotización', es: (d) => d.tipo === 'cotizacion' },
   { titulo: 'Pedido', es: (d) => d.tipo === 'pedido' },
   { titulo: 'Despacho', es: (d) => d.tipo === 'despacho' },
@@ -49,6 +50,7 @@ const ETAPAS: { titulo: string; es(d: Relacionado): boolean }[] = [
 
 const RUTAS: Partial<Record<Tipo, { a(id: string): string; permiso: string }>> = {
   traslado: { a: (id) => `/inventario/traslados/${id}`, permiso: 'stock.trasladar' },
+  orden_servicio: { a: (id) => `/servicio/${id}`, permiso: 'servicio.gestionar' },
   cotizacion: { a: (id) => `/cotizaciones/${id}`, permiso: 'ventas.crear' },
   pedido: { a: (id) => `/pedidos/${id}`, permiso: 'pedidos.ver' },
   despacho: { a: (id) => `/despachos/${id}`, permiso: 'pedidos.ver' },
@@ -61,6 +63,7 @@ const RUTAS: Partial<Record<Tipo, { a(id: string): string; permiso: string }>> =
 const ESTADOS: Record<string, [texto: string, tono: 'exito' | 'neutra' | 'practica' | 'peligro']> = {
   borrador: ['Borrador', 'neutra'], confirmado: ['Confirmado', 'exito'], cerrado: ['Cerrado', 'neutra'], anulado: ['Anulado', 'neutra'], anulada: ['Anulada', 'neutra'],
   pedida: ['Con pedido', 'exito'], vendida: ['Vendida', 'exito'], en_transito: ['En tránsito', 'practica'], recibido: ['Recibido', 'exito'],
+  recibida: ['Recibida', 'practica'], por_aprobar: ['Espera aprobación', 'practica'], en_reparacion: ['En reparación', 'practica'], lista: ['Lista', 'exito'], entregada: ['Entregada', 'neutra'],
   facturado: ['Facturado', 'exito'], pendiente: ['Por cobrar', 'practica'], pagada: ['Pagada', 'exito'], castigada: ['Castigada', 'peligro'], cedida: ['Cedida', 'neutra'],
   por_revisar: ['Por revisar', 'practica'], aceptada: ['Aceptada', 'exito'], reclamada: ['Reclamada', 'peligro'], abierta: ['Abierta', 'practica'], costeada: ['Costeada', 'exito'],
 };
@@ -73,7 +76,7 @@ function nombre(d: Relacionado): string {
     case 'despacho': return d.dte ? nombreDocumento(d.dte.tipo, d.dte.folio).replace('Guía de despacho', 'Guía') : `Despacho${n}`;
     case 'compra': return nombreCompra(d.clase!, d.numero);
     case 'orden_compra': return `Orden${n}`;
-    default: return `${{ traslado: 'Traslado', cotizacion: 'Cotización', pedido: 'Pedido', cobro: 'Cobro', importacion: 'Importación', recepcion: 'Recepción', pago: 'Pago' }[d.tipo]}${n}`;
+    default: return `${{ traslado: 'Traslado', orden_servicio: 'Orden de servicio', cotizacion: 'Cotización', pedido: 'Pedido', cobro: 'Cobro', importacion: 'Importación', recepcion: 'Recepción', pago: 'Pago' }[d.tipo]}${n}`;
   }
 }
 

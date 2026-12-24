@@ -122,6 +122,8 @@ const Promociones = lazy(() => import('./paginas/precios/Promociones'));
 const Promocion = lazy(() => import('./paginas/precios/Promocion'));
 const Traslados = lazy(() => import('./paginas/inventario/Traslados'));
 const Traslado = lazy(() => import('./paginas/inventario/Traslado'));
+const OrdenesServicio = lazy(() => import('./paginas/servicio/Ordenes'));
+const OrdenServicio = lazy(() => import('./paginas/servicio/Orden'));
 const Series = lazy(() => import('./paginas/inventario/Series'));
 const DetalleSerie = lazy(async () => ({ default: (await import('./paginas/inventario/Series')).DetalleSerie }));
 const Vencimientos = lazy(() => import('./paginas/inventario/Vencimientos'));
@@ -178,6 +180,9 @@ const PAGINAS: Pagina[] = [
   ['inventario/traslados', Traslados, 'stock.trasladar'],
   ['inventario/traslados/:id', Traslado, 'stock.trasladar'],
   ['inventario/vencimientos', Vencimientos, 'stock.ajustar'],
+  ['servicio', OrdenesServicio, 'servicio.gestionar'],
+  ['servicio/nueva', OrdenServicio, 'servicio.gestionar'],
+  ['servicio/:id', OrdenServicio, 'servicio.gestionar'],
   ['inventario/series', Series, 'ventas.crear', 'stock.ajustar'],
   ['inventario/series/:id', DetalleSerie, 'ventas.crear', 'stock.ajustar'],
   ['inventario/lotes/:id', Lote, 'stock.ajustar'],

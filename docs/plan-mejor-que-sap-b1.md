@@ -76,7 +76,13 @@ Tres criterios:
   - **Sin conexión:** la venta entra igual; si un número no calza, queda por revisar y se anota el correcto.
   - **«Series y garantías»** (Inventario): a quién se le vendió cada número, si su garantía sigue vigente y toda su historia.
   - **Límites:** el número no mueve stock. Las mermas y los traslados no piden números: la ficha del producto muestra cuántos sobran o faltan en cada sucursal, y se corrigen a mano. La factura de un pedido no los pide: se anotan después con «Anotar en una venta», y el documento ya emitido no los lleva.
-- Servicio técnico: órdenes de reparación, con o sin garantía, sobre estos números.
+- **Servicio técnico: hecho el 2026-12-23** (migración 036, permiso nuevo `servicio.gestionar`). Órdenes para recibir, reparar y entregar equipos.
+  - **Al recibir:** el número de serie trae el producto, el cliente y su garantía, si se vendió aquí. También se reciben equipos de otra parte.
+  - **Repuestos y mano de obra:** cada línea la paga el cliente o la cubre la garantía. Los repuestos usan su precio de venta; la mano de obra (un producto de tipo servicio) lleva el que se escriba.
+  - **Cobro:** «Enviar a la caja» deja una cotización con los precios ofrecidos, que se vende con su boleta o factura. No se entrega un equipo con algo por cobrar.
+  - **Garantía:** lo cubierto sale del stock al entregar, como merma con el número de la orden, y con su asiento.
+  - Hoja para imprimir al recibir y al entregar, fotos adjuntas, responsable, fecha comprometida y aviso de atrasadas en la lista.
+  - **Límites:** el costo de las garantías va a la cuenta de mermas, no a una propia. Un equipo con número de serie no se cambia por otro dentro de la orden: se hace con una devolución y una venta. No avisa al cliente cuando está listo, ni hay contratos de mantención.
 - Con tu autorización: RRHH (remuneraciones), CRMV, INVENTARIO e Identidad.
 
 ## 6. Fuentes y límites de la comparación
