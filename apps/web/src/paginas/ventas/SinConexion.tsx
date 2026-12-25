@@ -44,6 +44,7 @@ const explicar = (v: VentaSinConexion, motivo: string): string => {
       demora: 'Tardó más de un día en subir.',
       turno_cerrado: 'Llegó con el turno ya cerrado: se corrigieron su cuadre y su contabilidad.',
       periodo_cerrado: 'El mes contable de la venta ya estaba cerrado: su asiento quedó con la fecha en que llegó.',
+      modificadores: 'Una opción del plato ya no se ofrece, o faltaba elegir una obligatoria.',
       series: 'Un número de serie no calza: faltaba, ya se había vendido o está dado de baja. Anota el correcto.',
       repetida_distinta: `Llegó dos veces con datos distintos (la segunda, por ${enSistema}). Vale la primera.`,
     }[motivo] ?? motivo

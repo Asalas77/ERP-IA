@@ -1,9 +1,10 @@
 import { createPortal } from 'react-dom';
-import { fechaHora } from '../../formato';
+import { fechaHora, textoPedido } from '../../formato';
 
 export interface ComandaImprimible {
   estacion: 'cocina' | 'bar';
   pedido: number;
+  pedidoSerie?: string | null;
   creadaEn: string;
   lineas: { descripcion: string; cantidad: number; modificadores: string[]; nota: string | null }[];
 }
@@ -17,7 +18,7 @@ export default function ImpresionComandas({ comandas }: { comandas: ComandaImpri
       {comandas.map((c, i) => (
         <div key={i} className="comprobante comanda">
           <strong className="centro">{NOMBRE_ESTACION[c.estacion]}</strong>
-          <div className="centro pedido">Pedido {c.pedido}</div>
+          <div className="centro pedido">Pedido {textoPedido(c.pedido, c.pedidoSerie)}</div>
           <div className="centro">{fechaHora(c.creadaEn)}</div>
           <hr />
           {c.lineas.map((l, j) => (

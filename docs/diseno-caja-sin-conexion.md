@@ -1,6 +1,6 @@
 # Caja que vende sin conexión: diseño y estado
 
-**Estado:** diseño aprobado el 2026-12-23. **Etapa 1 hecha ese día** (migración 034, solo ERP-IA); cómo quedó, en la sección 10. Las etapas 2 y 3 no están programadas: la 2 necesita autorización para cambiar API_SII y la respuesta del contador de la sección 3.
+**Estado:** diseño aprobado el 2026-12-23. **Etapa 1 hecha ese día** (migración 034, solo ERP-IA); cómo quedó, en la sección 10. **Etapa 3 hecha el 2026-12-25** (migración 047, solo ERP-IA); sección 11. La etapa 2 no está programada: necesita autorización para cambiar API_SII y la respuesta del contador de la sección 3.
 
 ## 1. Resumen
 
@@ -115,7 +115,7 @@ El turno debe estar abierto antes del corte. El stock que se ve es el último co
 
 ## 10. Cómo quedó la etapa 1
 
-**Activarla.** En Configuración, Sucursales y cajas, con «Permitir vender sin conexión» en cada caja. No se ofrece a una empresa que ya emite boletas ni a una caja de restaurante, y se apaga sola al conectar la facturación. El equipo se prepara al abrir el punto de venta con esa caja, con conexión y el turno abierto. En producción exige HTTPS: sin él, el navegador no guarda la app.
+**Activarla.** En Configuración, Sucursales y cajas, con «Permitir vender sin conexión» en cada caja. No se ofrece a una empresa que ya emite boletas, y se apaga sola al conectar la facturación. El equipo se prepara al abrir el punto de venta con esa caja, con conexión y el turno abierto. En producción exige HTTPS: sin él, el navegador no guarda la app.
 
 **En el equipo** (`apps/web/src/sin-conexion/`):
 - `almacen.ts`: IndexedDB con las copias y las ventas por subir. Las copias son por empresa y persona, y se borran al cerrar sesión; las ventas no.
@@ -136,3 +136,27 @@ El turno debe estar abierto antes del corte. El stock que se ve es el último co
 - No hay forma de descartar una venta detenida: queda en el equipo hasta que se pueda registrar.
 
 **Límites.** Una persona que cierra su sesión durante el corte no puede volver a entrar hasta que termine. El almacenamiento permanente lo decide el navegador, y puede negarlo. No se ha probado con la impresora, un lector de códigos ni un corte real en un local.
+
+## 11. Cómo quedó la etapa 3 (restaurante)
+
+**Qué se puede hacer en un corte.** Tomar pedidos con sus opciones, extras y notas, cobrar la propina, dar un número de pedido e imprimir las comandas de cocina y bar.
+
+**Números.** El servidor lleva la cuenta de pedidos de la sucursal y sin él no se puede seguir. Cada caja usa entonces su propia cuenta, que parte de 1 cada día, con una letra delante: A1, A2. La letra se asigna sola al activar la venta sin conexión, es única en la sucursal y no cambia. El comprobante, la comanda y la pantalla de cocina muestran lo mismo.
+
+**Comandas.** La pantalla de cocina no recibe pedidos durante el corte: hace falta una impresora en la caja. La venta guarda si sus comandas se imprimieron:
+
+| Al subir la venta | En la pantalla de cocina |
+|---|---|
+| Se imprimieron | Quedan despachadas: la cocina ya las tuvo en papel |
+| No se imprimieron | Aparecen pendientes, para que ningún pedido se pierda |
+
+La franja avisa cuántos pedidos no se han impreso y permite imprimirlos o reimprimirlos desde «Ver».
+
+**Si el pedido alcanzó a entrar en línea** y solo se perdió la respuesta, ya tenía otro número. Al subir toma el que se llevó el cliente, y sus comandas se dan por despachadas si se imprimieron.
+
+**Opciones que cambiaron.** Vale lo que se cobró. Si una opción ya no se ofrece, o faltaba una obligatoria, la venta queda por revisar.
+
+**Límites.**
+- El navegador no dice si el papel salió de verdad: imprimir se da por hecho al cerrar su ventana.
+- Si la pantalla de cocina sigue conectada por otra red mientras la caja está cortada, puede mostrar un pedido que también se imprimió, hasta que la caja lo suba.
+- La cuenta diaria vive en el equipo. Si la misma caja se usa en dos equipos, o se borran los datos del navegador, un número puede repetirse en el día.

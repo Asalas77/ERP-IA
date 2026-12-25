@@ -48,7 +48,7 @@ export interface VentaEnEspera {
 }
 
 export interface EstadoCaja {
-  caja: { id: string; nombre: string; modoPos: string; activa: boolean; sinConexion: boolean; sucursal: { id: string; nombre: string } };
+  caja: { id: string; nombre: string; modoPos: string; activa: boolean; sinConexion: boolean; seriePedido?: string | null; sucursal: { id: string; nombre: string } };
   configuracion: {
     topeDescuento: number; formatoBalanza: 'peso' | 'precio';
     /** Los envases se cobran como garantía; y la caja los recibe de vuelta (también si quedaron de antes). */
@@ -86,6 +86,8 @@ export interface VentaRegistrada {
   /** Garantías de envases: cobradas con la venta, fuera de la boleta. */
   garantias?: { descripcion: string; cantidad: number; precio: number; total: number }[];
   pedido: number | null;
+  /** La letra de la caja, si el pedido se tomó sin conexión. */
+  pedidoSerie?: string | null;
   comandas: { estacion: 'cocina' | 'bar'; lineas: { descripcion: string; cantidad: number; modificadores: string[]; nota: string | null }[] }[];
   totalCobrado: number;
   pagos: { medio: MedioPago; monto: number; recibido: number | null; vuelto: number | null }[];

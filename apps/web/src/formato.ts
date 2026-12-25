@@ -11,6 +11,9 @@ import {
 } from '@erpia/dominio';
 import type { ModoPos, Rubro } from './tipos';
 
+/** El número que se llama en el mostrador; con la letra de la caja si se tomó sin conexión («A12»). */
+export const textoPedido = (pedido: number, serie?: string | null) => `${serie ?? ''}${pedido}`;
+
 export const RUBROS: { valor: Rubro; nombre: string; descripcion: string }[] = [
   { valor: 'minimarket', nombre: 'Minimarket', descripcion: 'Venta rápida con lector de códigos y productos por peso' },
   { valor: 'botilleria', nombre: 'Botillería', descripcion: 'Packs, envases retornables y aviso de mayoría de edad' },

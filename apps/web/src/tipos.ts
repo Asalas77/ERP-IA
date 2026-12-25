@@ -46,6 +46,8 @@ export interface Caja {
   activa: boolean;
   /** Sigue vendiendo si se corta internet. */
   sinConexion: boolean;
+  /** Restaurante: la letra de sus pedidos sin conexión. */
+  seriePedido: string | null;
 }
 
 export interface Sucursal {
@@ -301,6 +303,7 @@ export interface Cotizacion {
 export interface Comanda {
   id: string;
   pedido: number;
+  pedidoSerie: string | null;
   venta: number;
   estado: 'pendiente' | 'lista';
   creadaEn: string;

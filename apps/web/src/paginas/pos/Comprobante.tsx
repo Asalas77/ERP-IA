@@ -1,6 +1,6 @@
 import { createPortal } from 'react-dom';
 import { formatearPesos, MEDIOS_PAGO } from '@erpia/dominio';
-import { fechaHora } from '../../formato';
+import { fechaHora, textoPedido } from '../../formato';
 import type { VentaRegistrada } from './tipos';
 
 /**
@@ -15,7 +15,7 @@ export default function Comprobante({ venta, empresa }: { venta: VentaRegistrada
         <div className="centro">{venta.sucursal} · {venta.caja}</div>
         <div className="centro">{venta.referencia ? `Venta ${venta.referencia}` : `Venta N° ${venta.numero}`}</div>
         {venta.referencia && <div className="centro chico">Venta sin conexión</div>}
-        {venta.pedido !== null && <div className="centro total">Pedido {venta.pedido}</div>}
+        {venta.pedido !== null && <div className="centro total">Pedido {textoPedido(venta.pedido, venta.pedidoSerie)}</div>}
         <div className="centro">{fechaHora(venta.creadaEn)}</div>
         <hr />
         {venta.lineas.map((l, i) => (

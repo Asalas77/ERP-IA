@@ -170,16 +170,16 @@ export class RestauranteService {
   @Consulta(ComandasSchema)
   comandas(s: Sesion, sucursalId: string, estacion: 'cocina' | 'bar') {
     return this.db.tx(s.tenantId, async (q) => {
-      const filas = await q<{ id: string; pedido: number; lineas: unknown; estado: string; creada_en: Date; lista_en: Date | null; numero: string }>(
-        `(SELECT co.*, v.numero FROM comandas co JOIN ventas v ON v.id = co.venta_id
+      const filas = await q<{ id: string; pedido: number; pedido_serie: string | null; lineas: unknown; estado: string; creada_en: Date; lista_en: Date | null; numero: string }>(
+        `(SELECT co.*, v.numero, v.pedido_serie FROM comandas co JOIN ventas v ON v.id = co.venta_id
            WHERE co.sucursal_id = $1 AND co.estacion = $2 AND co.estado = 'pendiente' ORDER BY co.creada_en LIMIT 100)
          UNION ALL
-         (SELECT co.*, v.numero FROM comandas co JOIN ventas v ON v.id = co.venta_id
+         (SELECT co.*, v.numero, v.pedido_serie FROM comandas co JOIN ventas v ON v.id = co.venta_id
            WHERE co.sucursal_id = $1 AND co.estacion = $2 AND co.estado = 'lista' ORDER BY co.lista_en DESC LIMIT 10)`,
         [sucursalId, estacion],
       );
       return filas.map((c) => ({
-        id: c.id, pedido: c.pedido, venta: Number(c.numero), lineas: c.lineas, estado: c.estado, creadaEn: c.creada_en, listaEn: c.lista_en,
+        id: c.id, pedido: c.pedido, pedidoSerie: c.pedido_serie, venta: Number(c.numero), lineas: c.lineas, estado: c.estado, creadaEn: c.creada_en, listaEn: c.lista_en,
       }));
     });
   }

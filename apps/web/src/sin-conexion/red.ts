@@ -67,9 +67,15 @@ if (typeof window !== 'undefined') window.addEventListener('online', () => void 
  */
 export async function conCopia<T>(que: string, pedir: (timeout?: number) => Promise<T>, espera = ESPERA): Promise<T> {
   const sesion = sesionDelToken();
-  if (!equipoPreparado() || !sesion) return pedir();
+  if (!sesion) return pedir();
   // Cada persona ve sus propias copias: lo que trae el servidor depende de sus permisos.
   const clave = `${sesion.empresaId}:${sesion.usuarioId}:${que}`;
+  if (!equipoPreparado()) {
+    const datos = await pedir();
+    // El equipo pudo prepararse mientras el servidor contestaba: sin esto, esta lectura no quedaría guardada.
+    if (equipoPreparado()) void guardarCopia(clave, datos).catch(() => undefined);
+    return datos;
+  }
   if (corte) {
     const copia = await leerCopia<T>(clave);
     if (copia !== undefined) return copia;

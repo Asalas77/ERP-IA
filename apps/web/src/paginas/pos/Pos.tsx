@@ -2,14 +2,14 @@ import { FormEvent, type KeyboardEvent as EventoTeclado, useCallback, useEffect,
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AxiosError } from 'axios';
 import { Link } from 'react-router';
-import { formatearPesos, leerEtiquetaBalanza, parsearCantidad, unidadAdmiteDecimales } from '@erpia/dominio';
+import { formatearPesos, leerEtiquetaBalanza, momentoEnChile, parsearCantidad, unidadAdmiteDecimales } from '@erpia/dominio';
 import { useTasaIva } from '../../impuestos';
 import { abrirPdf, api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
-import { fechaDia, nombreDocumento, plural, cantidad as textoCantidad } from '../../formato';
+import { fechaDia, nombreDocumento, plural, textoPedido, cantidad as textoCantidad } from '../../formato';
 import type { Categoria, Cliente, Cotizacion, GrupoModificadores, Producto, Sucursal } from '../../tipos';
 import { equipoPreparado, olvidarCopias, prepararEquipo } from '../../sin-conexion/almacen';
-import { dejarPorSubir, estaPorSubir, referencia, useVentasPorSubir } from '../../sin-conexion/cola';
+import { comandasImpresas, dejarPorSubir, estaPorSubir, referencia, siguientePedido, useVentasPorSubir } from '../../sin-conexion/cola';
 import Franja from '../../sin-conexion/Franja';
 import { conCopia, ESPERA, esCorte, hayCorte, marcarCorte, useCorte } from '../../sin-conexion/red';
 import { AbrirTurno, CerrarTurno, MovimientoCaja } from './Caja';
@@ -93,7 +93,7 @@ export default function Pos() {
     if (!sinConexion) return void olvidarCopias();
     const nuevo = !equipoPreparado();
     void prepararEquipo().then(() => {
-      if (nuevo) void qc.invalidateQueries({ predicate: (q) => ['yo', 'sucursales', 'pos-caja', 'pos-catalogo', 'precios', 'categorias'].includes(String(q.queryKey[0])) });
+      if (nuevo) void qc.invalidateQueries({ predicate: (q) => ['yo', 'sucursales', 'pos-caja', 'pos-catalogo', 'precios', 'categorias', 'modificadores'].includes(String(q.queryKey[0])) });
     });
   }, [sinConexion, qc]);
 
@@ -175,8 +175,9 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
   const catalogo = useCatalogoPos(estado.caja.sucursal.id);
   const grupos = useQuery({
     queryKey: ['modificadores'],
-    queryFn: async () => (await api.get<GrupoModificadores[]>('/modificadores')).data,
+    queryFn: () => conCopia('modificadores', async (timeout) => (await api.get<GrupoModificadores[]>('/modificadores', { timeout })).data),
     enabled: esRestaurante,
+    networkMode: 'always',
   });
   const categorias = useQuery({
     queryKey: ['categorias'],
@@ -295,6 +296,8 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
       return;
     }
     if (esRestaurante && producto.gruposModificadores.length) {
+      // Sin los grupos no se sabe qué opciones son obligatorias ni cuánto cuestan.
+      if (!grupos.data) return avisar('Todavía no cargan las opciones de los platos: inténtalo de nuevo');
       setPendiente({ producto, cantidad, paso: 'modificadores' });
       return;
     }
@@ -469,7 +472,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
    * Guarda la venta en este equipo para subirla después. Va con lo que se cobró, y el servidor no lo recalcula: por eso
    * aquí se revisa lo que en línea revisaría él. Entrega por qué no se puede, o vacío si quedó guardada.
    */
-  const registrarSinConexion = async (pagos: PagoCarrito[]): Promise<string> => {
+  const registrarSinConexion = async (pagos: PagoCarrito[], propina: number): Promise<string> => {
     if (carrito.aCobrar !== totalACobrar) {
       setTotalACobrar(carrito.aCobrar);
       return `Los precios cambiaron: el total ahora es ${formatearPesos(carrito.aCobrar)}. Avísale al cliente y confirma de nuevo.`;
@@ -483,15 +486,26 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     const filas = lineas.map((l, i) => ({ l, p: carrito.lineas[i], producto: catalogo.porId.get(l.producto.id) ?? l.producto }));
     const vendidas = filas.filter((f) => !f.p.garantia);
     const garantias = filas.filter((f) => f.p.garantia).map(({ l, p, producto }) => ({ productoId: producto.id, descripcion: producto.nombre, cantidad: l.cantidad, precio: p.precioUnitario }));
+    const descripcion = (l: LineaCarrito, producto: Producto) =>
+      (l.modificadores?.length ? `${producto.nombre} (${l.modificadores.map((o) => o.nombre).join(', ')})` : producto.nombre).slice(0, 200);
+    // La cocina no ve este pedido en su pantalla: va con el número de esta caja y en papel.
+    const pedido = esRestaurante && estado.caja.seriePedido ? { serie: estado.caja.seriePedido, numero: siguientePedido(estado.caja.id, momentoEnChile(new Date(creadaEn)).fecha) } : null;
+    const comandas = !pedido ? [] : (['cocina', 'bar'] as const).flatMap((estacion) => {
+      const suyas = vendidas.filter(({ producto }) => categorias.data?.find((c) => c.id === producto.categoria?.id)?.estacion === estacion);
+      return suyas.length ? [{ estacion, lineas: suyas.map(({ l, producto }) => ({ descripcion: producto.nombre, cantidad: l.cantidad, modificadores: (l.modificadores ?? []).map((o) => o.nombre), nota: l.nota ?? null })) }] : [];
+    });
     try {
       await dejarPorSubir({
+        comandas: comandas.map((c) => ({ ...c, pedido: pedido!.numero, pedidoSerie: pedido!.serie, creadaEn })),
         id: ventaId, empresaId: yo!.empresa.id, caja: estado.caja.nombre,
         cuerpo: {
-          id: ventaId, cajaId: estado.caja.id, turnoId: turno.id, vendedorId: yo!.usuario.id, clienteId: cliente?.id ?? null, ocurridaEn: creadaEn, pagos, total: totales.total, garantias,
+          id: ventaId, cajaId: estado.caja.id, turnoId: turno.id, vendedorId: yo!.usuario.id, clienteId: cliente?.id ?? null, ocurridaEn: creadaEn, pagos, total: totales.total, garantias, propina, pedido, comandasImpresas: false,
           lineas: vendidas.map(({ l, p, producto }) => ({
-            productoId: producto.id, descripcion: producto.nombre, cantidad: l.cantidad, precio: p.precioUnitario, precioBase: p.precioBase,
+            productoId: producto.id, descripcion: descripcion(l, producto), cantidad: l.cantidad, precio: p.precioUnitario, precioBase: p.precioBase,
             descuentoPorcentaje: p.descuentoPorcentaje, descuentoPromocion: p.descuentoPromocion, exento: producto.exento, listaId: p.listaId,
             promocion: p.promocion && { id: p.promocion.id, nombre: p.promocion.nombre }, series: seriesDeLinea(l),
+            // El extra que se cobró es el de hoy, no el de cuando se armó la línea.
+            modificadores: (l.modificadores ?? []).map((o) => ({ ...o, precioExtra: datosPrecios.extras.get(o.id) ?? o.precioExtra })), nota: l.nota ?? null,
           })),
         },
       });
@@ -502,11 +516,11 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     setUltima({
       id: ventaId, documento: null, numero: 0, referencia: referencia(ventaId), creadaEn, caja: estado.caja.nombre, sucursal: estado.caja.sucursal.nombre, vendedor: yo!.usuario.nombre,
       lineas: vendidas.map(({ l, p, producto }) => ({
-        descripcion: producto.nombre, cantidad: l.cantidad, precioUnitario: p.precioUnitario, descuento: p.descuento, total: p.total, nota: null,
+        descripcion: descripcion(l, producto), cantidad: l.cantidad, precioUnitario: p.precioUnitario, descuento: p.descuento, total: p.total, nota: l.nota ?? null,
         promocion: p.promocion && { id: p.promocion.id, nombre: p.promocion.nombre }, series: seriesDeLinea(l),
       })),
       garantias: garantias.map((g) => ({ ...g, total: g.cantidad * g.precio })),
-      totales, redondeo: cobrado - carrito.aCobrar, propina: 0, pedido: null, comandas: [], totalCobrado: cobrado,
+      totales, redondeo: cobrado - carrito.aCobrar - propina, propina, pedido: pedido?.numero ?? null, pedidoSerie: pedido?.serie, comandas, totalCobrado: cobrado,
       pagos: pagos.map((p) => ({ medio: p.medio, monto: p.monto, recibido: p.medio === 'efectivo' ? (p.recibido ?? p.monto) : null, vuelto: p.medio === 'efectivo' ? (p.recibido ?? p.monto) - p.monto : null })),
     });
     limpiarCarrito();
@@ -522,7 +536,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     // Lo que esta caja puede vender aunque el servidor no conteste.
     const seGuarda = estado.caja.sinConexion && tipoDocumento === 'boleta' && !cotizacion && !aCredito;
     try {
-      if (seGuarda && hayCorte()) return setErrorCobro(await registrarSinConexion(pagos));
+      if (seGuarda && hayCorte()) return setErrorCobro(await registrarSinConexion(pagos, propina));
       const { data } = await api.post<VentaRegistrada>('/ventas', {
         id: ventaId,
         cajaId: estado.caja.id,
@@ -544,7 +558,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
       // No contestó: se sigue sin él. Si la venta alcanzó a llegar, al subirla el servidor la reconoce por su id.
       if (seGuarda && esCorte(err)) {
         marcarCorte();
-        return setErrorCobro(await registrarSinConexion(pagos));
+        return setErrorCobro(await registrarSinConexion(pagos, propina));
       }
       const respuesta = (err as AxiosError<{ codigo?: string; total: number }>).response;
       if (respuesta?.data?.codigo === 'total_cambio') {
@@ -933,7 +947,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
             {ultima.pedido !== null && (
               <div className="pedido-grande">
                 <span className="tenue">Pedido</span>
-                <strong>{ultima.pedido}</strong>
+                <strong>{textoPedido(ultima.pedido, ultima.pedidoSerie)}</strong>
               </div>
             )}
             {ultima.condicion === 'credito' ? (
@@ -957,6 +971,9 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
                 ? 'Venta sin conexión: sube sola al volver, y ahí recibe su número. El comprobante lleva este código.'
                 : 'Comprobante interno: la empresa todavía no emite documentos electrónicos.'}
             </p>
+            {ultima.referencia && ultima.comandas.length > 0 && (
+              <div className="aviso aviso-practica" role="status">La pantalla de cocina no recibe este pedido: imprime las comandas y entrégalas.</div>
+            )}
             <div className="acciones">
               {ultima.documento?.folio ? (
                 <button className="boton secundario" onClick={() => abrirPdf(ultima.documento!.id)}>Imprimir {ultima.documento.tipoDte === 33 ? 'factura' : 'boleta'}</button>
@@ -964,15 +981,26 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
                 <button className="boton secundario" onClick={() => window.print()}>Imprimir comprobante</button>
               )}
               {ultima.comandas.length > 0 && (
-                <button className="boton secundario" onClick={() => { setImprimirComandas(true); setTimeout(() => { window.print(); setImprimirComandas(false); }, 50); }}>
+                <button
+                  className={`boton ${ultima.referencia ? 'primario' : 'secundario'}`}
+                  autoFocus={!!ultima.referencia}
+                  onClick={() => {
+                    setImprimirComandas(true);
+                    setTimeout(() => {
+                      window.print();
+                      setImprimirComandas(false);
+                      if (ultima.referencia) void comandasImpresas(ultima.id);
+                    }, 50);
+                  }}
+                >
                   Imprimir comandas
                 </button>
               )}
-              <button className="boton primario" autoFocus onClick={() => { setDialogo(null); enfocar(); }}>Nueva venta</button>
+              <button className="boton primario" autoFocus={!(ultima.referencia && ultima.comandas.length)} onClick={() => { setDialogo(null); enfocar(); }}>Nueva venta</button>
             </div>
           </div>
           {imprimirComandas ? (
-            <ImpresionComandas comandas={ultima.comandas.map((c) => ({ ...c, pedido: ultima.pedido ?? ultima.numero, creadaEn: ultima.creadaEn }))} />
+            <ImpresionComandas comandas={ultima.comandas.map((c) => ({ ...c, pedido: ultima.pedido ?? ultima.numero, pedidoSerie: ultima.pedidoSerie, creadaEn: ultima.creadaEn }))} />
           ) : (
             <Comprobante venta={ultima} empresa={nombreEmpresa} />
           )}

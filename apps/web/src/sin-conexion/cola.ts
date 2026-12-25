@@ -1,8 +1,9 @@
 import { useSyncExternalStore } from 'react';
 import type { AxiosError } from 'axios';
 import { api, mensajeError, sesionDelToken } from '../api';
+import type { ComandaImprimible } from '../paginas/pos/ImpresionComandas';
 import type { PagoCarrito } from '../paginas/pos/tipos';
-import { borrarVenta, guardarVenta, leerVentas } from './almacen';
+import { borrarVenta, cambiarVenta, guardarVenta, leerVentas } from './almacen';
 import { alCambiarCorte, esCorte, hayCorte, marcarCorte } from './red';
 
 /** Una venta cobrada sin conexión, tal como se envía a `POST /ventas/sin-conexion`. */
@@ -16,11 +17,16 @@ export interface CuerpoSinConexion {
   lineas: {
     productoId: string; descripcion: string; cantidad: number; precio: number; precioBase: number; descuentoPorcentaje: number; descuentoPromocion: number; exento: boolean;
     listaId: string | null; promocion: { id: string; nombre: string } | null; series: string[];
+    modificadores: { id: string; nombre: string; precioExtra: number }[]; nota: string | null;
   }[];
-  /** Garantías de envases, fuera de la boleta; `total` no las incluye. */
+  /** Garantías de envases, fuera de la boleta; `total` no las incluye, y tampoco la propina. */
   garantias: { productoId: string; descripcion: string; cantidad: number; precio: number }[];
   pagos: PagoCarrito[];
   total: number;
+  propina: number;
+  /** Restaurante: el número que dio esta caja y si sus comandas ya salieron en papel. */
+  pedido: { serie: string; numero: number } | null;
+  comandasImpresas: boolean;
 }
 
 export interface VentaPorSubir {
@@ -28,6 +34,8 @@ export interface VentaPorSubir {
   empresaId: string;
   caja: string;
   cuerpo: CuerpoSinConexion;
+  /** Lo que tiene que llegar a la cocina en papel mientras no haya conexión. */
+  comandas?: ComandaImprimible[];
   /** El servidor la recibió y no pudo registrarla. No se reintenta sola, y no se borra. */
   error?: string;
 }
@@ -73,6 +81,27 @@ export async function dejarPorSubir(v: VentaPorSubir) {
   await recargar();
 }
 
+/** A la cocina no le ha llegado este pedido: ni en papel ni, porque no ha subido, a su pantalla. */
+export const faltaComanda = (v: VentaPorSubir) => Boolean(v.comandas?.length) && !v.cuerpo.comandasImpresas;
+
+/** Ya salieron en papel: al subir la venta no aparecerán como pendientes en la pantalla de cocina. */
+export async function comandasImpresas(id: string) {
+  await cambiarVenta<VentaPorSubir>(id, (v) => ({ ...v, cuerpo: { ...v.cuerpo, comandasImpresas: true } }));
+  await recargar();
+}
+
+/**
+ * El número siguiente de los pedidos de una caja, que parte de 1 cada día. Se toma antes de guardar la venta: si no se
+ * alcanza a guardar, ese número se salta, pero no se repite.
+ */
+export function siguientePedido(cajaId: string, fecha: string): number {
+  const clave = `erpia.pedidos.${cajaId}`;
+  const [dia, n] = (localStorage.getItem(clave) ?? '').split(':');
+  const numero = dia === fecha ? Number(n) + 1 : 1;
+  localStorage.setItem(clave, `${fecha}:${numero}`);
+  return numero;
+}
+
 export async function reintentar(id: string) {
   const v = ventas.find((x) => x.id === id);
   if (!v) return;
@@ -104,7 +133,7 @@ async function subirTodas(empresaId: string): Promise<number> {
         detenida = estado === 403 ? 'Tu usuario no puede vender en esta empresa: entra con otro para subirlas.' : mensajeError(e);
         break;
       }
-      await guardarVenta({ ...v, error: mensajeError(e) });
+      await cambiarVenta<VentaPorSubir>(v.id, (x) => ({ ...x, error: mensajeError(e) }));
     }
     await recargar();
   }

@@ -153,14 +153,15 @@ function FilaCaja({ caja, editable }: { caja: Caja; editable: boolean }) {
   const { yo } = useAuth();
   const { confirmar } = useConfirmar();
   const [error, setError] = useState('');
-  // Emitiendo boletas, sin conexión no hay folio que entregar; en restaurante, la comanda pasa por el servidor.
-  const puedeSinConexion = !yo?.empresa.facturacionActiva && caja.modoPos !== 'restaurante';
+  // Emitiendo boletas, sin conexión no hay folio que entregar.
+  const puedeSinConexion = !yo?.empresa.facturacionActiva;
   const cambiarSinConexion = async () => {
     if (caja.sinConexion) return actualizar({ sinConexion: false });
     const detalle = (
       <>
         Si se corta internet, esta caja sigue cobrando boletas con los precios que ya tiene y sube las ventas al volver. Mientras no suben, están solo en ese equipo: si se pierde o se
         borran los datos del navegador, se pierden. El turno se abre y se cierra con conexión. Cuando empieces a emitir boletas electrónicas, se desactiva solo.
+        {caja.modoPos === 'restaurante' && ' La pantalla de cocina no recibe pedidos durante el corte: esta caja los numera con su propia letra e imprime las comandas, así que necesita una impresora.'}
       </>
     );
     if (await confirmar({ titulo: `¿Vender sin conexión en ${caja.nombre}?`, detalle, accion: 'Activar' })) await actualizar({ sinConexion: true });
@@ -185,7 +186,7 @@ function FilaCaja({ caja, editable }: { caja: Caja; editable: boolean }) {
           </option>
         ))}
       </select>
-      {caja.sinConexion && <span className="insignia exito">Vende sin conexión</span>}
+      {caja.sinConexion && <span className="insignia exito">Vende sin conexión{caja.modoPos === 'restaurante' && caja.seriePedido ? ` · pedidos ${caja.seriePedido}1, ${caja.seriePedido}2…` : ''}</span>}
       {editable && (caja.sinConexion || puedeSinConexion) && (
         <button className="boton fantasma chico" onClick={cambiarSinConexion}>{caja.sinConexion ? 'Quitar venta sin conexión' : 'Permitir vender sin conexión'}</button>
       )}

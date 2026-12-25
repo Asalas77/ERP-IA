@@ -7,6 +7,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service';
 import { exposicionCliente, problemaDeCredito } from '../cobranza/credito';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
+import { crearComandas } from '../restaurante/comandas';
 import { contabilizar } from '../contabilidad/automaticos';
 import { FacturacionService } from '../facturacion/facturacion.service';
 import { tipoDte } from '../facturacion/mapeo';
@@ -15,7 +16,7 @@ import { productosConSeries, seriesDeVenta, venderSeries } from '../stock/series
 import { bloquearCotizacion, preciosCotizados } from './cotizaciones.service';
 import { cobrarGarantias, garantiasDeVenta, separarGarantias, totalGarantias } from './envases';
 import { guardarLineas, guardarPagos } from './guardar-venta';
-import { LineaPreparada, LineaSchema, prepararLineas, siguiente, totalesDe, validarCliente } from './lineas';
+import { LineaSchema, prepararLineas, siguiente, totalesDe, validarCliente } from './lineas';
 import { PagoSchema, pesos, redondeoAlContado, revisarPagos } from './pagos';
 import { tasaIva } from '../impuestos/parametros';
 
@@ -137,7 +138,12 @@ export class VentasService {
         lineas.map((l, i) => ({ linea: i + 1, productoId: l.productoId, tipo: l.producto.tipo, cantidad: l.cantidad, modificadores: l.opciones.map((o) => o.id) })),
       );
       await cobrarGarantias(q, { tenantId: s.tenantId, sucursalId: turno.sucursal_id, ventaId: d.id, turnoId: turno.id, usuarioId: s.usuarioId, numero }, garantias);
-      if (pedido !== null) await this.crearComandas(q, s.tenantId, d.id, turno.sucursal_id, pedido, lineas);
+      if (pedido !== null) {
+        await crearComandas(
+          q, { tenantId: s.tenantId, ventaId: d.id, sucursalId: turno.sucursal_id, pedido },
+          lineas.map((l) => ({ estacion: l.producto.estacion, descripcion: l.producto.nombre, cantidad: l.cantidad, modificadores: l.opciones.map((o) => o.nombre), nota: l.nota ?? null })),
+        );
+      }
       if (d.cotizacionId) await q(`UPDATE cotizaciones SET estado = 'vendida', venta_id = $2 WHERE id = $1`, [d.cotizacionId, d.id]);
       // La factura tiene su propio asiento; las boletas se contabilizan resumidas al cerrar el turno.
       if (d.tipoDocumento === 'factura') await contabilizar(q, s.tenantId, { tipo: 'venta', id: d.id }, s.usuarioId);
@@ -178,18 +184,6 @@ export class VentasService {
       });
     }
     return { saldo, vencimiento, estadoCobro: 'pendiente' as const };
-  }
-
-  /** Una comanda por estación con lo que se prepara allí (según la categoría de cada producto). */
-  private async crearComandas(q: Q, tenantId: string, ventaId: string, sucursalId: string, pedido: number, lineas: LineaPreparada[]) {
-    for (const estacion of ['cocina', 'bar'] as const) {
-      const deEstacion = lineas.filter((l) => l.producto.estacion === estacion);
-      if (!deEstacion.length) continue;
-      await q(`INSERT INTO comandas (tenant_id, venta_id, sucursal_id, estacion, pedido, lineas) VALUES ($1,$2,$3,$4,$5,$6)`, [
-        tenantId, ventaId, sucursalId, estacion, pedido,
-        JSON.stringify(deEstacion.map((l) => ({ descripcion: l.producto.nombre, cantidad: l.cantidad, modificadores: l.opciones.map((o) => o.nombre), nota: l.nota ?? null }))),
-      ]);
-    }
   }
 
   obtener(s: Sesion, id: string) {
@@ -255,6 +249,8 @@ export class VentasService {
       /** Garantías de envases: cobradas con la venta, fuera de su documento. */
       garantias: Number(v.garantias) ? await garantiasDeVenta(q, id) : [],
       pedido: v.pedido === null ? null : Number(v.pedido),
+      /** La letra de la caja, si el pedido se tomó sin conexión: va delante del número. */
+      pedidoSerie: v.pedido_serie as string | null,
       cotizacionId: v.cotizacion_id,
       comandas: comandas.map((c) => ({ estacion: c.estacion, lineas: c.lineas })),
       totalCobrado: Number(v.total) + Number(v.propina) + Number(v.garantias) + Number(v.redondeo),

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { api, mensajeError } from '../../api';
+import { textoPedido } from '../../formato';
 import type { Comanda, Sucursal } from '../../tipos';
 import ImpresionComandas from './ImpresionComandas';
 
@@ -78,7 +79,7 @@ export default function Cocina() {
           return (
             <article key={c.id} className={`comanda-tarjeta${espera >= 15 ? ' atrasada' : ''}`}>
               <header>
-                <strong>Pedido {c.pedido}</strong>
+                <strong>Pedido {textoPedido(c.pedido, c.pedidoSerie)}</strong>
                 <span className="chico">{espera ? `hace ${espera} min` : 'recién'}</span>
               </header>
               <ul>
@@ -102,10 +103,10 @@ export default function Cocina() {
       {listas.length > 0 && (
         <footer className="cocina-listas">
           <span className="tenue">Despachados:</span>
-          {listas.map((c) => <span key={c.id} className="insignia exito">{c.pedido}</span>)}
+          {listas.map((c) => <span key={c.id} className="insignia exito">{textoPedido(c.pedido, c.pedidoSerie)}</span>)}
         </footer>
       )}
-      {imprimir && <ImpresionComandas comandas={[{ estacion, pedido: imprimir.pedido, creadaEn: imprimir.creadaEn, lineas: imprimir.lineas }]} />}
+      {imprimir && <ImpresionComandas comandas={[{ estacion, pedido: imprimir.pedido, pedidoSerie: imprimir.pedidoSerie, creadaEn: imprimir.creadaEn, lineas: imprimir.lineas }]} />}
     </div>
   );
 }

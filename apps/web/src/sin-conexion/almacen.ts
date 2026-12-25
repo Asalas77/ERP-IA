@@ -45,6 +45,18 @@ export const guardarCopia = (clave: string, valor: unknown) => operar('copias', 
 export const leerCopia = <T>(clave: string) => operar<T | undefined>('copias', 'readonly', (t) => t.get(clave)).catch(() => undefined);
 
 export const guardarVenta = (venta: object) => operar('ventas', 'readwrite', (t) => t.put(venta)).then(() => undefined);
+/** Cambia una venta guardada, si sigue ahí: leer y escribir van juntos, para que otra pestaña no la reviva después de subirla. */
+export async function cambiarVenta<T>(id: string, cambio: (venta: T) => T) {
+  const db = await abrir();
+  await new Promise<void>((ok, mal) => {
+    const tx = db.transaction('ventas', 'readwrite', { durability: 'strict' });
+    const tabla = tx.objectStore('ventas');
+    const pedido = tabla.get(id);
+    pedido.onsuccess = () => pedido.result && tabla.put(cambio(pedido.result));
+    tx.oncomplete = () => ok();
+    tx.onabort = tx.onerror = () => mal(tx.error);
+  });
+}
 export const borrarVenta = (id: string) => operar('ventas', 'readwrite', (t) => t.delete(id));
 export const leerVentas = <T>() => operar<T[]>('ventas', 'readonly', (t) => t.getAll());
 

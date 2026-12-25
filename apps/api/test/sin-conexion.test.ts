@@ -3,7 +3,7 @@ import { calcularCobro } from '@erpia/dominio';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Contexto, crearContexto, invitar, registrarEmpresa } from './harness';
 
-/** Caja que vende sin conexión (docs/diseno-caja-sin-conexion.md, etapa 1): lo que pasa al subir las ventas. */
+/** Caja que vende sin conexión (docs/diseno-caja-sin-conexion.md, etapas 1 y 3): lo que pasa al subir las ventas. */
 describe('ventas sin conexión', () => {
   let ctx: Contexto;
   let t: string;
@@ -60,9 +60,8 @@ describe('ventas sin conexión', () => {
   }, 120_000);
   afterAll(() => ctx?.cerrar());
 
-  it('se activa por caja; no en una de restaurante', async () => {
+  it('se activa por caja, con permiso', async () => {
     expect((await ok('GET', `/cajas/${cajaId}/turno`)).caja.sinConexion).toBe(true);
-    expect((await http('PATCH', `/cajas/${cajaId}`, { modoPos: 'restaurante' })).estado).toBe(400);
     expect((await http('PATCH', `/cajas/${cajaId}`, { sinConexion: false }, cajero.tokens.accessToken)).estado).toBe(403);
   });
 

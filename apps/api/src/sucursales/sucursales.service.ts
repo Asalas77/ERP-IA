@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
-import { DbService } from '../comun/db.service';
+import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { crearCentrosDeSucursales } from '../contabilidad/plan';
 import { MODOS_POS } from '../empresas/rubros';
@@ -54,12 +54,13 @@ interface FilaCaja {
   modo_pos: string;
   activa: boolean;
   sin_conexion: boolean;
+  serie_pedido: string | null;
 }
 
 const aSucursal = (f: FilaSucursal) => ({
   id: f.id, nombre: f.nombre, direccion: f.direccion, comuna: f.comuna, codigoSii: f.codigo_sii, listaPrecioId: f.lista_precio_id, activa: f.activa,
 });
-const aCaja = (f: FilaCaja) => ({ id: f.id, sucursalId: f.sucursal_id, nombre: f.nombre, modoPos: f.modo_pos, activa: f.activa, sinConexion: f.sin_conexion });
+const aCaja = (f: FilaCaja) => ({ id: f.id, sucursalId: f.sucursal_id, nombre: f.nombre, modoPos: f.modo_pos, activa: f.activa, sinConexion: f.sin_conexion, seriePedido: f.serie_pedido });
 
 /** Construye un UPDATE solo con los campos presentes. Las columnas vienen del código, nunca del cliente. */
 function setParcial(columnas: Record<string, unknown>) {
@@ -147,12 +148,13 @@ export class SucursalesService {
     return this.db.tx(s.tenantId, async (q) => {
       const [antes] = await q<FilaCaja>(`SELECT * FROM cajas WHERE id = $1 FOR UPDATE`, [id]);
       if (!antes) throw new NotFoundException('La caja no existe');
+      let serie: string | undefined;
       if (datos.sinConexion ?? antes.sin_conexion) {
-        if ((datos.modoPos ?? antes.modo_pos) === 'restaurante') throw new BadRequestException('Una caja de restaurante todavía no puede vender sin conexión: las comandas pasan por el servidor');
         const [t] = await q<{ facturacion_activa: boolean }>(`SELECT facturacion_activa FROM tenants WHERE id = $1`, [s.tenantId]);
         if (t.facturacion_activa) throw new BadRequestException('Tu empresa emite boletas electrónicas y sin conexión todavía no se pueden entregar con folio');
+        if ((datos.modoPos ?? antes.modo_pos) === 'restaurante' && !antes.serie_pedido) serie = await this.serieLibre(q, antes.sucursal_id);
       }
-      const { sql, valores } = setParcial({ nombre: datos.nombre, modo_pos: datos.modoPos, activa: datos.activa, sin_conexion: datos.sinConexion });
+      const { sql, valores } = setParcial({ nombre: datos.nombre, modo_pos: datos.modoPos, activa: datos.activa, sin_conexion: datos.sinConexion, serie_pedido: serie });
       const [despues] = sql ? await q<FilaCaja>(`UPDATE cajas SET ${sql} WHERE id = $1 RETURNING *`, [id, ...valores]) : [antes];
       const cambios = this.auditoria.diferencias(aCaja(antes), datos);
       if (Object.keys(cambios).length) {
@@ -160,5 +162,15 @@ export class SucursalesService {
       }
       return aCaja(despues);
     });
+  }
+
+  /** La primera letra que no usa otra caja de la sucursal, para numerar sus pedidos sin conexión. */
+  private async serieLibre(q: Q, sucursalId: string): Promise<string> {
+    // De a una por sucursal: dos cajas que se activan a la vez no toman la misma.
+    await q(`SELECT 1 FROM sucursales WHERE id = $1 FOR UPDATE`, [sucursalId]);
+    const usadas = new Set((await q<{ serie_pedido: string }>(`SELECT serie_pedido FROM cajas WHERE sucursal_id = $1 AND serie_pedido IS NOT NULL`, [sucursalId])).map((c) => c.serie_pedido));
+    const libre = [...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'].find((x) => !usadas.has(x));
+    if (!libre) throw new BadRequestException('En esta sucursal ya hay 26 cajas de restaurante que venden sin conexión: no quedan letras para sus pedidos');
+    return libre;
   }
 }
