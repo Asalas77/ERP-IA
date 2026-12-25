@@ -79,7 +79,7 @@ describe('contabilidad (hito C2)', () => {
     const det = (await get('/contabilidad/determinacion')) as any[];
     const porDefecto = det.filter((f) => !f.referencia);
     expect(porDefecto.find((f) => f.clave === 'caja').cuenta.codigo).toBe('1.1.01.001');
-    expect(porDefecto.filter((f) => f.cuenta === null).map((f) => f.clave).sort()).toEqual(['garantias_envases']);
+    expect(porDefecto.filter((f) => f.cuenta === null).map((f) => f.clave).sort()).toEqual([]);
     const gastos = det.filter((f) => f.clave === 'gasto' && f.referencia);
     expect(gastos).toHaveLength(10);
     expect(gastos.every((f) => f.referencia.tipo === 'categoria_gasto' && f.cuenta)).toBe(true);
@@ -94,10 +94,7 @@ describe('contabilidad (hito C2)', () => {
     await ctx.http('POST', '/sucursales', { token: t, cuerpo: { nombre: 'Sucursal Norte' } });
     expect(((await get('/contabilidad/centros-costo')) as any[]).map((c) => c.codigo)).toEqual(['CC01', 'CC02']);
 
-    // Botillería: garantías; restaurante: inventario de insumos.
-    const boti = await registrarEmpresa(ctx, { razonSocial: 'Botillería SpA', rubro: 'botilleria' });
-    const detBoti = (await ctx.http('GET', '/contabilidad/determinacion', { token: boti.tokens.accessToken })).cuerpo as any[];
-    expect(detBoti.find((f) => f.clave === 'garantias_envases' && !f.referencia).cuenta).not.toBeNull();
+    // Restaurante: inventario de insumos.
     const resto = await registrarEmpresa(ctx, { razonSocial: 'Restaurante SpA', rubro: 'restaurante' });
     const detResto = (await ctx.http('GET', '/contabilidad/determinacion', { token: resto.tokens.accessToken })).cuerpo as any[];
     expect(detResto.find((f) => f.clave === 'inventario' && f.referencia?.nombre === 'Insumos').cuenta.nombre).toBe('Inventario de insumos');

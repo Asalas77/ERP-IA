@@ -166,7 +166,7 @@ async function documentosDe(q: Q, cuentaId: string, desde: string, hasta: string
     const retiros = await q<Record<string, any>>(
       `SELECT m.id::text AS id, (m.creado_en AT TIME ZONE 'America/Santiago')::date::text AS fecha, m.monto, m.motivo, c.nombre AS caja
          FROM movimientos_caja m JOIN turnos_caja t ON t.id = m.turno_id JOIN cajas c ON c.id = t.caja_id
-        WHERE m.tipo = 'retiro' AND m.devolucion_id IS NULL
+        WHERE m.tipo = 'retiro' AND m.devolucion_id IS NULL AND m.garantia_id IS NULL
           AND (m.creado_en AT TIME ZONE 'America/Santiago')::date BETWEEN $1 AND $2 AND ${SIN_CONCILIACION('movimiento_caja', 'm.id')}`,
       [desde, hasta],
     );
@@ -185,7 +185,7 @@ async function documentoPorId(q: Q, tipo: TipoDocumentoCalce, id: string): Promi
   if (tipo === 'movimiento_caja') {
     if (!/^\d+$/.test(id)) return null;
     const [r] = await q<Record<string, any>>(
-      `SELECT m.id::text AS id, m.tipo, m.devolucion_id, (m.creado_en AT TIME ZONE 'America/Santiago')::date::text AS fecha, m.monto, m.motivo, c.nombre AS caja
+      `SELECT m.id::text AS id, m.tipo, COALESCE(m.devolucion_id, m.garantia_id) AS devolucion_id, (m.creado_en AT TIME ZONE 'America/Santiago')::date::text AS fecha, m.monto, m.motivo, c.nombre AS caja
          FROM movimientos_caja m JOIN turnos_caja t ON t.id = m.turno_id JOIN cajas c ON c.id = t.caja_id WHERE m.id = $1::bigint`,
       [id],
     );

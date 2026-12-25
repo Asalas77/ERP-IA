@@ -98,6 +98,7 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
     controlSeries: producto?.tipo !== 'pack' && !!producto?.controlSeries,
     garantiaMeses: producto?.garantiaMeses ? String(producto.garantiaMeses) : '',
     activo: producto?.activo ?? true,
+    esEnvase: producto?.esEnvase ?? false,
   });
   const [envase, setEnvase] = useState(producto?.envase ?? null);
   const [base, setBase] = useState(producto?.productoBase ?? null);
@@ -139,6 +140,7 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
       codigoImpuestoAdicional: f.codigoImpuestoAdicional ? Number(f.codigoImpuestoAdicional) : null,
       esAlcohol: f.esAlcohol,
       envaseId: envase?.id ?? null,
+      esEnvase: admiteSeries && f.esEnvase,
       packDe: f.tipo === 'pack' ? (base?.id ?? null) : null,
       packCantidad: f.tipo === 'pack' && f.packCantidad ? Number(f.packCantidad.replace(',', '.')) : null,
       stockMinimo: f.stockMinimo ? Number(f.stockMinimo.replace(',', '.')) : 0,
@@ -314,6 +316,7 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
         )}
         <div className="casillas">
           <label className="casilla"><input type="checkbox" checked={f.esAlcohol} onChange={(e) => cambiar({ esAlcohol: e.target.checked })} /> Contiene alcohol: el POS pide verificar la mayoría de edad</label>
+          {admiteSeries && <label className="casilla"><input type="checkbox" checked={f.esEnvase} onChange={(e) => cambiar({ esEnvase: e.target.checked })} /> Es un envase retornable que el cliente devuelve</label>}
           <label className="casilla"><input type="checkbox" checked={f.exento} onChange={(e) => cambiar({ exento: e.target.checked })} /> Exento de IVA</label>
           {producto && <label className="casilla"><input type="checkbox" checked={f.activo} onChange={(e) => cambiar({ activo: e.target.checked })} /> Activo (se puede vender)</label>}
         </div>

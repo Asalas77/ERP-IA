@@ -140,6 +140,7 @@ export function CerrarTurno({ turnoId, alCerrar, alTerminar }: { turnoId: string
           </table>
           <p className="tenue chico">
             Efectivo esperado = fondo {formatearPesos(informe.fondoInicial)} + ventas en efectivo + ingresos {formatearPesos(informe.ingresos)} − retiros {formatearPesos(informe.retiros)}.
+            {informe.garantias > 0 && ` Lo cobrado incluye ${formatearPesos(informe.garantias)} de garantías de envases, que no son venta.`}
           </p>
           <div className="acciones">
             <button className="boton secundario" onClick={() => window.print()}>Imprimir</button>

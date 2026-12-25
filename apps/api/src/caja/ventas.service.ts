@@ -13,6 +13,7 @@ import { tipoDte } from '../facturacion/mapeo';
 import { descontarVenta } from '../produccion/consumo-venta';
 import { productosConSeries, seriesDeVenta, venderSeries } from '../stock/series';
 import { bloquearCotizacion, preciosCotizados } from './cotizaciones.service';
+import { cobrarGarantias, garantiasDeVenta, separarGarantias, totalGarantias } from './envases';
 import { guardarLineas, guardarPagos } from './guardar-venta';
 import { LineaPreparada, LineaSchema, prepararLineas, siguiente, totalesDe, validarCliente } from './lineas';
 import { PagoSchema, pesos, redondeoAlContado, revisarPagos } from './pagos';
@@ -36,7 +37,7 @@ export const VentaSchema = z.object({
   /** Con el permiso credito.autorizar: vender a crédito sobre el límite o a un cliente bloqueado. */
   autorizarSobreLimite: z.boolean().default(false),
   /**
-   * Total que vio quien vende, sin propina. Si al registrar da otro (cambió un precio o empezó o terminó una promoción),
+   * Total que vio quien vende, con las garantías de envases y sin propina. Si al registrar da otro (cambió un precio o empezó o terminó una promoción),
    * la venta se rechaza con 409 y `codigo: 'total_cambio'` para que el POS muestre el nuevo antes de cobrar.
    */
   totalMostrado: z.number().int().min(0).optional(),
@@ -72,19 +73,23 @@ export class VentasService {
 
       if (d.cotizacionId) await bloquearCotizacion(q, d.cotizacionId);
       const cotizados = d.cotizacionId ? await preciosCotizados(q, d.cotizacionId) : undefined;
-      const lineas = await prepararLineas(q, s, d.lineas, { sucursalId: turno.sucursal_id, clienteId: d.clienteId, cotizados, referencia: d.id });
+      const { productos, garantias } = await separarGarantias(q, s.tenantId, d.lineas);
+      if (!productos.length) throw new BadRequestException('Agrega también lo que se vende: la garantía de un envase se cobra con su producto');
+      if (garantias.length && d.condicion === 'credito') throw new BadRequestException('La garantía de los envases no se vende a crédito: cóbrala en una venta al contado');
+      const garantia = totalGarantias(garantias);
+      const lineas = await prepararLineas(q, s, productos, { sucursalId: turno.sucursal_id, clienteId: d.clienteId, cotizados, referencia: d.id });
       await validarCliente(q, d.tipoDocumento, d.clienteId);
       const totales = totalesDe(lineas, d.tipoDocumento, await tasaIva(q));
-      if (d.totalMostrado !== undefined && d.totalMostrado !== totales.total) {
+      if (d.totalMostrado !== undefined && d.totalMostrado !== totales.total + garantia) {
         throw new ConflictException({
-          message: `Los precios cambiaron mientras armabas la venta: ahora el total es ${pesos(totales.total)} (antes ${pesos(d.totalMostrado)})`,
-          codigo: 'total_cambio', total: totales.total,
+          message: `Los precios cambiaron mientras armabas la venta: ahora el total es ${pesos(totales.total + garantia)} (antes ${pesos(d.totalMostrado)})`,
+          codigo: 'total_cambio', total: totales.total + garantia,
         });
       }
       if (d.propina > totales.total) throw new BadRequestException('La propina no puede superar el total de la venta');
 
-      // Los pagos cubren el total más la propina; el redondeo del efectivo se aplica sobre esa suma.
-      const aCobrar = totales.total + d.propina;
+      // Los pagos cubren el total más la propina y las garantías de envases; el redondeo del efectivo se aplica sobre esa suma.
+      const aCobrar = totales.total + d.propina + garantia;
       revisarPagos(d.pagos);
       let redondeo = 0;
       let credito: { saldo: number; vencimiento: string; estadoCobro: 'pendiente' | 'pagada' } | null = null;
@@ -103,12 +108,12 @@ export class VentasService {
       await q(
         `INSERT INTO ventas (id, tenant_id, numero, sucursal_id, caja_id, turno_id, vendedor_id, tipo_documento, descuento, neto, exento, iva, total, redondeo,
                              cliente_id, propina, pedido, cotizacion_id, condicion, vencimiento, saldo, estado_cobro,
-                             impuesto_adicional, detalle_adicional)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)`,
+                             impuesto_adicional, detalle_adicional, garantias)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)`,
         [
           d.id, s.tenantId, numero, turno.sucursal_id, d.cajaId, turno.id, s.usuarioId, d.tipoDocumento, totales.descuento, totales.neto, totales.exento,
           totales.iva, totales.total, redondeo, d.clienteId ?? null, d.propina, pedido, d.cotizacionId ?? null, d.condicion, credito?.vencimiento ?? null,
-          credito?.saldo ?? 0, credito?.estadoCobro ?? null, totales.impuestoAdicional, JSON.stringify(totales.adicionales),
+          credito?.saldo ?? 0, credito?.estadoCobro ?? null, totales.impuestoAdicional, JSON.stringify(totales.adicionales), garantia,
         ],
       );
       await guardarLineas(
@@ -131,6 +136,7 @@ export class VentasService {
         { tenantId: s.tenantId, sucursalId: turno.sucursal_id, origen: { tipo: 'venta', id: d.id }, motivo: `Venta ${numero}`, usuarioId: s.usuarioId },
         lineas.map((l, i) => ({ linea: i + 1, productoId: l.productoId, tipo: l.producto.tipo, cantidad: l.cantidad, modificadores: l.opciones.map((o) => o.id) })),
       );
+      await cobrarGarantias(q, { tenantId: s.tenantId, sucursalId: turno.sucursal_id, ventaId: d.id, turnoId: turno.id, usuarioId: s.usuarioId, numero }, garantias);
       if (pedido !== null) await this.crearComandas(q, s.tenantId, d.id, turno.sucursal_id, pedido, lineas);
       if (d.cotizacionId) await q(`UPDATE cotizaciones SET estado = 'vendida', venta_id = $2 WHERE id = $1`, [d.cotizacionId, d.id]);
       // La factura tiene su propio asiento; las boletas se contabilizan resumidas al cerrar el turno.
@@ -246,10 +252,12 @@ export class VentasService {
       totales: { descuento: Number(v.descuento), neto: Number(v.neto), exento: Number(v.exento), iva: Number(v.iva), impuestoAdicional: Number(v.impuesto_adicional), total: Number(v.total) },
       redondeo: Number(v.redondeo),
       propina: Number(v.propina),
+      /** Garantías de envases: cobradas con la venta, fuera de su documento. */
+      garantias: Number(v.garantias) ? await garantiasDeVenta(q, id) : [],
       pedido: v.pedido === null ? null : Number(v.pedido),
       cotizacionId: v.cotizacion_id,
       comandas: comandas.map((c) => ({ estacion: c.estacion, lineas: c.lineas })),
-      totalCobrado: Number(v.total) + Number(v.propina) + Number(v.redondeo),
+      totalCobrado: Number(v.total) + Number(v.propina) + Number(v.garantias) + Number(v.redondeo),
       condicion: v.condicion as 'contado' | 'credito',
       vencimiento: fechaIso(v.vencimiento),
       saldo: Number(v.saldo),

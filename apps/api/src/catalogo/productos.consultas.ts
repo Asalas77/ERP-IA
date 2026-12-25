@@ -15,6 +15,7 @@ export interface FilaProducto {
   codigo_impuesto_adicional: number | null;
   es_alcohol: boolean;
   envase_id: string | null;
+  es_envase: boolean;
   pack_de: string | null;
   pack_cantidad: string | null;
   stock_minimo: string;

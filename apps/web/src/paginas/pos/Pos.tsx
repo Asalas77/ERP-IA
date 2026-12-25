@@ -18,6 +18,7 @@ import Cobro, { type CreditoCliente } from './Cobro';
 import Comprobante from './Comprobante';
 import { abrirCotizacion, BuscarCotizacion, GuardarCotizacion } from './Cotizaciones';
 import Devolucion from './Devolucion';
+import DevolverEnvases from './DevolverEnvases';
 import SeriesLinea, { seriesDeLinea, seriesQuePide } from './SeriesLinea';
 import ElegirModificadores from './ElegirModificadores';
 import { leerBorrador, leerEspera } from './espera';
@@ -163,7 +164,7 @@ export default function Pos() {
 }
 
 type Pendiente = { producto: Producto; cantidad: number; paso: 'alcohol' | 'envase' | 'modificadores' };
-type Dialogo = null | 'cobro' | 'cantidad' | 'descuento' | 'espera' | 'movimiento' | 'cerrar' | 'exito' | 'cliente' | 'devolucion' | 'cotizar' | 'cotizaciones' | 'cotizada' | 'cliente-venta';
+type Dialogo = null | 'cobro' | 'cantidad' | 'descuento' | 'espera' | 'movimiento' | 'cerrar' | 'exito' | 'cliente' | 'devolucion' | 'cotizar' | 'cotizaciones' | 'cotizada' | 'cliente-venta' | 'envases';
 
 function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alCambiarCaja(): void; alRefrescar(): void }) {
   const { yo, puede } = useAuth();
@@ -231,14 +232,14 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
   const tasaIva = useTasaIva();
   const datosPrecios = useMemo(
     () => ({
-      contexto: precios.contexto, productos: catalogo.porId, cotizacion, documento: tipoDocumento, tasaIva,
+      contexto: precios.contexto, productos: catalogo.porId, cotizacion, documento: tipoDocumento, tasaIva, garantiaEnvases: estado.configuracion.garantiaEnvases,
       extras: new Map((grupos.data ?? []).flatMap((g) => g.opciones.map((o) => [o.id, o.precioExtra] as const))),
     }),
-    [precios.contexto, catalogo.porId, cotizacion, tipoDocumento, tasaIva, grupos.data],
+    [precios.contexto, catalogo.porId, cotizacion, tipoDocumento, tasaIva, estado.configuracion.garantiaEnvases, grupos.data],
   );
   const carrito = useMemo(() => preciarCarrito(lineas, datosPrecios), [lineas, datosPrecios]);
   const { totales } = carrito;
-  const puedeCobrar = lineas.length > 0 && precios.listos;
+  const puedeCobrar = carrito.lineas.some((l) => !l.garantia) && precios.listos;
   // Resultados del buscador: se busca el término sin el prefijo de cantidad ("3*leche" busca "leche").
   const busqueda = separarCantidad(texto);
   const resultados = busqueda.termino.length >= 2 ? catalogo.buscar(busqueda.termino) : [];
@@ -382,7 +383,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
 
   /** La venta del carrito tal como se guarda en espera: con su cliente, documento y cotización. */
   const ventaActual = (): VentaEnEspera => ({
-    id: ventaId, creada: new Date().toISOString(), lineas, total: totales.total, tipoDocumento, cotizacion,
+    id: ventaId, creada: new Date().toISOString(), lineas, total: carrito.aCobrar, tipoDocumento, cotizacion,
     cliente: cliente && { id: cliente.id, razonSocial: cliente.razonSocial },
   });
 
@@ -431,8 +432,8 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
   };
 
   const cuerpoLineas = () =>
-    lineas.map((l) => ({
-      productoId: l.producto.id, cantidad: l.cantidad, descuentoPorcentaje: l.descuentoPorcentaje,
+    lineas.map((l, i) => ({
+      productoId: l.producto.id, cantidad: l.cantidad, descuentoPorcentaje: carrito.lineas[i].garantia ? 0 : l.descuentoPorcentaje,
       ...(l.modificadores?.length ? { modificadores: l.modificadores.map((o) => o.id) } : {}),
       ...(l.nota ? { nota: l.nota } : {}),
       ...(seriesQuePide(l) ? { series: seriesDeLinea(l) } : {}),
@@ -460,7 +461,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     const incompleta = actuales.find((l) => seriesDeLinea(l).length < seriesQuePide(l));
     if (incompleta) return setPidiendoSeries({ uid: incompleta.uid, cobrar: true });
     setErrorCobro('');
-    setTotalACobrar(totales.total);
+    setTotalACobrar(carrito.aCobrar);
     setDialogo('cobro');
   };
 
@@ -469,25 +470,28 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
    * aquí se revisa lo que en línea revisaría él. Entrega por qué no se puede, o vacío si quedó guardada.
    */
   const registrarSinConexion = async (pagos: PagoCarrito[]): Promise<string> => {
-    if (totales.total !== totalACobrar) {
-      setTotalACobrar(totales.total);
-      return `Los precios cambiaron: el total ahora es ${formatearPesos(totales.total)}. Avísale al cliente y confirma de nuevo.`;
+    if (carrito.aCobrar !== totalACobrar) {
+      setTotalACobrar(carrito.aCobrar);
+      return `Los precios cambiaron: el total ahora es ${formatearPesos(carrito.aCobrar)}. Avísale al cliente y confirma de nuevo.`;
     }
     const tope = estado.configuracion.topeDescuento;
     if (!puede('descuentos.sobre_tope') && carrito.lineas.some((l) => l.descuentoPorcentaje > tope)) {
       return `Hay un descuento sobre tu tope de ${tope} % y sin conexión nadie puede autorizarlo: bájalo o deja la venta en espera.`;
     }
     const creadaEn = precios.ahora().toISOString();
-    const productos = lineas.map((l) => catalogo.porId.get(l.producto.id) ?? l.producto);
+    // Las garantías de envases van aparte: no son líneas de la boleta.
+    const filas = lineas.map((l, i) => ({ l, p: carrito.lineas[i], producto: catalogo.porId.get(l.producto.id) ?? l.producto }));
+    const vendidas = filas.filter((f) => !f.p.garantia);
+    const garantias = filas.filter((f) => f.p.garantia).map(({ l, p, producto }) => ({ productoId: producto.id, descripcion: producto.nombre, cantidad: l.cantidad, precio: p.precioUnitario }));
     try {
       await dejarPorSubir({
         id: ventaId, empresaId: yo!.empresa.id, caja: estado.caja.nombre,
         cuerpo: {
-          id: ventaId, cajaId: estado.caja.id, turnoId: turno.id, vendedorId: yo!.usuario.id, clienteId: cliente?.id ?? null, ocurridaEn: creadaEn, pagos, total: totales.total,
-          lineas: carrito.lineas.map((p, i) => ({
-            productoId: productos[i].id, descripcion: productos[i].nombre, cantidad: lineas[i].cantidad, precio: p.precioUnitario, precioBase: p.precioBase,
-            descuentoPorcentaje: p.descuentoPorcentaje, descuentoPromocion: p.descuentoPromocion, exento: productos[i].exento, listaId: p.listaId,
-            promocion: p.promocion && { id: p.promocion.id, nombre: p.promocion.nombre }, series: seriesDeLinea(lineas[i]),
+          id: ventaId, cajaId: estado.caja.id, turnoId: turno.id, vendedorId: yo!.usuario.id, clienteId: cliente?.id ?? null, ocurridaEn: creadaEn, pagos, total: totales.total, garantias,
+          lineas: vendidas.map(({ l, p, producto }) => ({
+            productoId: producto.id, descripcion: producto.nombre, cantidad: l.cantidad, precio: p.precioUnitario, precioBase: p.precioBase,
+            descuentoPorcentaje: p.descuentoPorcentaje, descuentoPromocion: p.descuentoPromocion, exento: producto.exento, listaId: p.listaId,
+            promocion: p.promocion && { id: p.promocion.id, nombre: p.promocion.nombre }, series: seriesDeLinea(l),
           })),
         },
       });
@@ -497,11 +501,12 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     const cobrado = pagos.reduce((t, p) => t + p.monto, 0);
     setUltima({
       id: ventaId, documento: null, numero: 0, referencia: referencia(ventaId), creadaEn, caja: estado.caja.nombre, sucursal: estado.caja.sucursal.nombre, vendedor: yo!.usuario.nombre,
-      lineas: carrito.lineas.map((p, i) => ({
-        descripcion: productos[i].nombre, cantidad: lineas[i].cantidad, precioUnitario: p.precioUnitario, descuento: totales.lineas[i].descuento, total: p.total, nota: null,
-        promocion: p.promocion && { id: p.promocion.id, nombre: p.promocion.nombre }, series: seriesDeLinea(lineas[i]),
+      lineas: vendidas.map(({ l, p, producto }) => ({
+        descripcion: producto.nombre, cantidad: l.cantidad, precioUnitario: p.precioUnitario, descuento: p.descuento, total: p.total, nota: null,
+        promocion: p.promocion && { id: p.promocion.id, nombre: p.promocion.nombre }, series: seriesDeLinea(l),
       })),
-      totales, redondeo: cobrado - totales.total, propina: 0, pedido: null, comandas: [], totalCobrado: cobrado,
+      garantias: garantias.map((g) => ({ ...g, total: g.cantidad * g.precio })),
+      totales, redondeo: cobrado - carrito.aCobrar, propina: 0, pedido: null, comandas: [], totalCobrado: cobrado,
       pagos: pagos.map((p) => ({ medio: p.medio, monto: p.monto, recibido: p.medio === 'efectivo' ? (p.recibido ?? p.monto) : null, vuelto: p.medio === 'efectivo' ? (p.recibido ?? p.monto) - p.monto : null })),
     });
     limpiarCarrito();
@@ -627,6 +632,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         {!esRestaurante && <button className="boton fantasma chico" disabled={corte} onClick={() => setDialogo('cotizaciones')}>Vender cotización</button>}
         {esRestaurante && <Link to="/cocina" target="_blank" className="boton fantasma chico">Pantalla de cocina</Link>}
         <button className="boton fantasma chico" disabled={corte} onClick={() => setDialogo('devolucion')}>Devolución</button>
+        {estado.configuracion.recibeEnvases && <button className="boton fantasma chico" disabled={corte} onClick={() => setDialogo('envases')}>Recibir envases</button>}
         <button className="boton fantasma chico" disabled={corte} onClick={() => setDialogo('movimiento')}>Ingreso / retiro</button>
         {puede('caja.cerrar') && <button className="boton fantasma chico" disabled={corte} onClick={cerrarTurno}>Cerrar turno</button>}
         <button className="boton fantasma chico" onClick={alCambiarCaja}>Cambiar caja</button>
@@ -771,7 +777,8 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
             <div className="fila tenue"><span>Neto</span><span>{formatearPesos(totales.neto)}</span></div>
             <div className="fila tenue"><span>IVA</span><span>{formatearPesos(totales.iva)}</span></div>
             {!!totales.impuestoAdicional && <div className="fila tenue"><span>Impuesto adicional (ILA)</span><span>{formatearPesos(totales.impuestoAdicional)}</span></div>}
-            <div className="pos-total"><span>Total</span><strong>{formatearPesos(totales.total)}</strong></div>
+            {carrito.garantias > 0 && <div className="fila tenue"><span>Garantía de envases (fuera de la {tipoDocumento})</span><span>{formatearPesos(carrito.garantias)}</span></div>}
+            <div className="pos-total"><span>Total</span><strong>{formatearPesos(carrito.aCobrar)}</strong></div>
             {carrito.ahorro > 0 && <div className="pos-ahorro">Ahorras {formatearPesos(carrito.ahorro)}</div>}
             {!precios.listos && !precios.error && <div className="chico tenue" role="status">{cliente ? `Cargando los precios de ${cliente.razonSocial}…` : 'Cargando precios…'}</div>}
             <button className="boton primario pos-cobrar" disabled={!puedeCobrar} onClick={() => abrirCobro()}>
@@ -849,7 +856,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
                 meter(catalogo.porId.get(p.producto.envaseId!)!, Math.ceil(p.cantidad));
                 enfocar();
               }}>
-                No, cobrar envase ({formatearPesos(precioEnLista(catalogo.porId.get(pendiente.producto.envaseId!)!, precios.contexto))})
+                No, cobrar {estado.configuracion.garantiaEnvases ? 'garantía' : 'envase'} ({formatearPesos(estado.configuracion.garantiaEnvases ? catalogo.porId.get(pendiente.producto.envaseId!)!.precio : precioEnLista(catalogo.porId.get(pendiente.producto.envaseId!)!, precios.contexto))})
               </button>
               <button className="boton primario" onClick={() => { const p = pendiente; setPendiente(null); meter(p.producto, p.cantidad); enfocar(); }}>Sí, trae envase</button>
             </div>
@@ -909,7 +916,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
       {dialogo === 'cobro' && (
         <Cobro
           total={totalACobrar}
-          propinaSugerida={esRestaurante ? Math.round(totalACobrar / 10) : undefined}
+          propinaSugerida={esRestaurante ? Math.round(totales.total / 10) : undefined}
           enviando={enviando}
           sinConexion={corte}
           error={errorCobro}
@@ -941,7 +948,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
               </div>
             )}
             <p className="tenue chico">
-              Total {formatearPesos(ultima.totales.total)}{ultima.propina ? ` · propina ${formatearPesos(ultima.propina)}` : ''}{ultima.redondeo ? ` · redondeo ${formatearPesos(ultima.redondeo)}` : ''}.{' '}
+              Total {formatearPesos(ultima.totales.total)}{ultima.propina ? ` · propina ${formatearPesos(ultima.propina)}` : ''}{ultima.garantias?.length ? ` · garantía de envases ${formatearPesos(ultima.garantias.reduce((t, g) => t + g.total, 0))}` : ''}{ultima.redondeo ? ` · redondeo ${formatearPesos(ultima.redondeo)}` : ''}.{' '}
               {ultima.documento
                 ? ultima.documento.folio
                   ? `${nombreDocumento(ultima.documento.tipoDte, ultima.documento.folio)} emitida.`
@@ -1013,6 +1020,9 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
       {dialogo === 'cotizaciones' && <BuscarCotizacion alElegir={cargarCotizacion} alCerrar={() => { setDialogo(null); enfocar(); }} />}
       {dialogo === 'devolucion' && (
         <Devolucion cajaId={estado.caja.id} alCerrar={() => { setDialogo(null); enfocar(); }} alTerminar={() => { setDialogo(null); alRefrescar(); enfocar(); }} />
+      )}
+      {dialogo === 'envases' && (
+        <DevolverEnvases cajaId={estado.caja.id} envases={catalogo.productos.filter((p) => p.esEnvase)} alCerrar={() => { setDialogo(null); enfocar(); }} alTerminar={() => { setDialogo(null); alRefrescar(); enfocar(); }} />
       )}
       {dialogo === 'movimiento' && <MovimientoCaja turnoId={turno.id} alCerrar={() => setDialogo(null)} alTerminar={() => { setDialogo(null); avisar('Movimiento de caja registrado'); alRefrescar(); }} />}
       {dialogo === 'cerrar' && <CerrarTurno turnoId={turno.id} alCerrar={() => setDialogo(null)} alTerminar={() => { setDialogo(null); alRefrescar(); }} />}

@@ -158,6 +158,11 @@ async function enlacesDe(q: Q, asientos: Record<string, any>[]) {
   const consultas: [string, string, (f: Record<string, any>) => { ruta: string; texto: string }][] = [
     ['venta', `SELECT id::text AS id, numero FROM ventas WHERE id = ANY($1::uuid[])`, (f) => ({ ruta: '/documentos', texto: `Venta N° ${f.numero}` })],
     [
+      'garantia_devuelta',
+      `SELECT id::text AS id FROM garantias_envases WHERE id = ANY($1::uuid[])`,
+      () => ({ ruta: '/configuracion/empresa#envases', texto: 'Garantías de envases' }),
+    ],
+    [
       'devolucion',
       `SELECT d.id::text AS id, v.numero FROM devoluciones d JOIN ventas v ON v.id = d.venta_id WHERE d.id = ANY($1::uuid[])`,
       (f) => ({ ruta: '/documentos', texto: `Devolución de la venta N° ${f.numero}` }),

@@ -36,6 +36,7 @@ export default function Comprobante({ venta, empresa }: { venta: VentaRegistrada
         {!!venta.totales.impuestoAdicional && <div className="fila"><span>Impuesto adicional (ILA)</span><span>{formatearPesos(venta.totales.impuestoAdicional)}</span></div>}
         {venta.totales.exento > 0 && <div className="fila"><span>Exento</span><span>{formatearPesos(venta.totales.exento)}</span></div>}
         {venta.propina > 0 && <div className="fila"><span>Propina (voluntaria)</span><span>{formatearPesos(venta.propina)}</span></div>}
+        {venta.garantias?.map((g, i) => <div key={`g${i}`} className="fila"><span>Garantía: {g.cantidad} {g.descripcion}</span><span>{formatearPesos(g.total)}</span></div>)}
         {venta.redondeo !== 0 && <div className="fila"><span>Redondeo efectivo</span><span>{formatearPesos(venta.redondeo)}</span></div>}
         {venta.pagos.map((p, i) => (
           <div key={i} className="fila">
@@ -48,6 +49,7 @@ export default function Comprobante({ venta, empresa }: { venta: VentaRegistrada
         )}
         <hr />
         <div className="centro">Atendió: {venta.vendedor}</div>
+        {!!venta.garantias?.length && <div className="centro chico">La garantía se devuelve al traer los envases</div>}
         <div className="centro chico">Comprobante interno sin validez tributaria</div>
       </div>
     </div>,

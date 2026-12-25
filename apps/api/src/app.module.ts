@@ -13,6 +13,7 @@ import { StockService } from './stock/stock.service';
 import { CajaController } from './caja/caja.controller';
 import { CotizacionesService } from './caja/cotizaciones.service';
 import { DevolucionesService } from './caja/devoluciones.service';
+import { EnvasesService } from './caja/envases.service';
 import { ComprasController } from './compras/compras.controller';
 import { ContabilidadController } from './contabilidad/contabilidad.controller';
 import { ContabilidadService } from './contabilidad/contabilidad.service';
@@ -200,6 +201,7 @@ const areas = [precios, inventario, servicio, pedidos, reportesMedida, asistente
     OperacionesTesoreriaService,
     NominasService,
     DevolucionesService,
+    EnvasesService,
     CotizacionesService,
     RestauranteService,
     ProveedoresService,

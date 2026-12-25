@@ -41,5 +41,7 @@ export const ActualizarEmpresaSchema = z.object({
   /** Pesos netos que una persona sin compras.aprobar puede pedir en un día en órdenes de compra sin aprobación. 0: siempre esperan. */
   compraSinAprobacion: z.number().int().min(0).max(1_000_000_000).optional(),
   formatoBalanza: z.enum(['peso', 'precio']).optional(),
+  /** Cobra los envases retornables como garantía, fuera de la boleta y sin IVA. Solo si el SII lo permite a la empresa. */
+  garantiaEnvases: z.boolean().optional(),
 });
 export type ActualizarEmpresa = z.infer<typeof ActualizarEmpresaSchema>;

@@ -298,7 +298,7 @@ Cada brecha es trabajo en el repositorio de API_SII, no en ERP-IA.
 - El carrito va a la izquierda, los favoritos por categoría a la derecha y el total en grande.
 - **Etiquetas de balanza:** un EAN-13 que empieza con 2 trae el código del producto y el peso o el precio. El formato es configurable.
 - **Packs:** vender un six-pack descuenta 6 unidades del producto base.
-- **Envases:** al vender un retornable, el POS pregunta "¿trae envase?" y agrega o no el cobro del envase.
+- **Envases:** al vender un retornable, el POS pregunta "¿trae envase?" y agrega o no el cobro del envase. Se vende con IVA o, si la empresa puede, se cobra como garantía fuera de la boleta (desde el 2026-12-24).
 - **Alcohol:** aviso de verificar la mayoría de edad la primera vez en cada venta.
 - **Cobro:** botones de billetes ($1.000, $2.000, $5.000, $10.000 y $20.000), vuelto con redondeo, y débito o crédito con un toque.
 

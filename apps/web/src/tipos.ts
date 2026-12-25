@@ -16,6 +16,8 @@ export interface Empresa {
   retiroSinAutorizacion: number;
   devolucionSinAutorizacion: number;
   compraSinAprobacion: number;
+  /** Los envases retornables se cobran como garantía, fuera de la boleta y sin IVA. */
+  garantiaEnvases: boolean;
   facturacionActiva: boolean;
   creadoEn: string;
 }
@@ -123,6 +125,8 @@ export interface Producto {
   codigoImpuestoAdicional: number | null;
   esAlcohol: boolean;
   envaseId: string | null;
+  /** Es un envase retornable. */
+  esEnvase?: boolean;
   packDe: string | null;
   packCantidad: number | null;
   stockMinimo: number;

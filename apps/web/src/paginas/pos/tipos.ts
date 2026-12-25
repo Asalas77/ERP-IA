@@ -49,7 +49,11 @@ export interface VentaEnEspera {
 
 export interface EstadoCaja {
   caja: { id: string; nombre: string; modoPos: string; activa: boolean; sinConexion: boolean; sucursal: { id: string; nombre: string } };
-  configuracion: { topeDescuento: number; formatoBalanza: 'peso' | 'precio' };
+  configuracion: {
+    topeDescuento: number; formatoBalanza: 'peso' | 'precio';
+    /** Los envases se cobran como garantía; y la caja los recibe de vuelta (también si quedaron de antes). */
+    garantiaEnvases: boolean; recibeEnvases: boolean;
+  };
   turno: null | {
     id: string;
     abiertoEn: string;
@@ -79,6 +83,8 @@ export interface VentaRegistrada {
   totales: { descuento: number; neto: number; exento: number; iva: number; impuestoAdicional?: number; total: number };
   redondeo: number;
   propina: number;
+  /** Garantías de envases: cobradas con la venta, fuera de la boleta. */
+  garantias?: { descripcion: string; cantidad: number; precio: number; total: number }[];
   pedido: number | null;
   comandas: { estacion: 'cocina' | 'bar'; lineas: { descripcion: string; cantidad: number; modificadores: string[]; nota: string | null }[] }[];
   totalCobrado: number;
@@ -101,6 +107,7 @@ export interface InformeTurno {
   fondoInicial: number;
   ventas: { cantidad: number; total: number; redondeo: number };
   propinas: number;
+  garantias: number;
   ingresos: number;
   retiros: number;
   porMedio: { medio: MedioPago; esperado: number; declarado: number | null; diferencia: number | null }[];

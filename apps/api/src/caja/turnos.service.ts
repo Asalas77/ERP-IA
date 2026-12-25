@@ -6,6 +6,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { contabilizar } from '../contabilidad/automaticos';
+import { garantiasActivas, recibeEnvases } from './envases';
 import { tienePermiso } from '../permisos/catalogo';
 
 const Monto = z.number().int().min(0).max(1_000_000_000);
@@ -49,8 +50,8 @@ export async function calcularEsperado(q: Q, turno: Pick<FilaTurno, 'id' | 'fond
        FROM movimientos_caja WHERE turno_id = $1`,
     [turno.id],
   );
-  const [ventas] = await q<{ cantidad: number; total: string; redondeo: string; propinas: string }>(
-    `SELECT count(*)::int AS cantidad, COALESCE(sum(total), 0) AS total, COALESCE(sum(redondeo), 0) AS redondeo, COALESCE(sum(propina), 0) AS propinas
+  const [ventas] = await q<{ cantidad: number; total: string; redondeo: string; propinas: string; garantias: string }>(
+    `SELECT count(*)::int AS cantidad, COALESCE(sum(total), 0) AS total, COALESCE(sum(redondeo), 0) AS redondeo, COALESCE(sum(propina), 0) AS propinas, COALESCE(sum(garantias), 0) AS garantias
        FROM ventas WHERE turno_id = $1 AND estado = 'pagada'`,
     [turno.id],
   );
@@ -63,6 +64,8 @@ export async function calcularEsperado(q: Q, turno: Pick<FilaTurno, 'id' | 'fond
     ventas: { cantidad: ventas.cantidad, total: Number(ventas.total), redondeo: Number(ventas.redondeo) },
     /** Ya están en los pagos (y en el efectivo esperado), pero no en el total vendido: son del personal. */
     propinas: Number(ventas.propinas),
+    /** Garantías de envases cobradas: tampoco son venta, se le deben al cliente. */
+    garantias: Number(ventas.garantias),
   };
 }
 
@@ -107,7 +110,7 @@ export class TurnosService {
       }
       return {
         caja: { id: caja.id, nombre: caja.nombre, modoPos: caja.modo_pos, activa: caja.activa, sinConexion: caja.sin_conexion, sucursal: { id: caja.sucursal_id, nombre: caja.sucursal } },
-        configuracion: { topeDescuento: Number(empresa.tope_descuento), formatoBalanza: empresa.formato_balanza },
+        configuracion: { topeDescuento: Number(empresa.tope_descuento), formatoBalanza: empresa.formato_balanza, garantiaEnvases: await garantiasActivas(q, s.tenantId), recibeEnvases: await recibeEnvases(q, s.tenantId) },
         turno: resumen,
       };
     });
@@ -146,7 +149,7 @@ export class TurnosService {
             usado: async () => {
               const [r] = await q<{ total: string }>(
                 `SELECT COALESCE(sum(monto), 0) AS total FROM movimientos_caja
-                  WHERE turno_id = $1 AND usuario_id = $2 AND tipo = 'retiro' AND devolucion_id IS NULL AND autorizado_por IS NULL`,
+                  WHERE turno_id = $1 AND usuario_id = $2 AND tipo = 'retiro' AND devolucion_id IS NULL AND garantia_id IS NULL AND autorizado_por IS NULL`,
                 [turnoId, s.usuarioId],
               );
               return Number(r.total);
@@ -219,6 +222,7 @@ export class TurnosService {
       fondoInicial: Number(t.fondo_inicial),
       ventas: calculo.ventas,
       propinas: calculo.propinas,
+      garantias: calculo.garantias,
       ingresos: calculo.ingresos,
       retiros: calculo.retiros,
       porMedio: MEDIOS.map((m) => ({

@@ -40,6 +40,8 @@ export const ORIGENES = [
   'traslado', 'despacho',
   // Venta hecha sin conexión que subió con su turno ya cerrado (id = el de la venta).
   'venta_tardia',
+  // Garantía de envases devuelta al cliente.
+  'garantia_devuelta',
 ] as const;
 export type Origen = (typeof ORIGENES)[number];
 
@@ -152,9 +154,9 @@ export async function anularContabilizacion(q: Q, tenantId: string, hecho: Hecho
  */
 async function agregarVentas(ctx: Contexto, p: Partida, ventaIds: string[], centroCostoId: string | null, cliente: string | null, aCredito = 0) {
   const q = ctx.q;
-  const [t] = await q<{ neto: string; exento: string; iva: string; adicional: string; propina: string }>(
+  const [t] = await q<{ neto: string; exento: string; iva: string; adicional: string; propina: string; garantias: string }>(
     `SELECT COALESCE(sum(neto), 0) AS neto, COALESCE(sum(exento), 0) AS exento, COALESCE(sum(iva), 0) AS iva,
-            COALESCE(sum(impuesto_adicional), 0) AS adicional, COALESCE(sum(propina), 0) AS propina
+            COALESCE(sum(impuesto_adicional), 0) AS adicional, COALESCE(sum(propina), 0) AS propina, COALESCE(sum(garantias), 0) AS garantias
        FROM ventas WHERE id = ANY($1::uuid[])`,
     [ventaIds],
   );
@@ -168,7 +170,8 @@ async function agregarVentas(ctx: Contexto, p: Partida, ventaIds: string[], cent
   await p.haber('iva.debito', Number(t.iva));
   await p.haber('ila', Number(t.adicional));
   await p.haber('propinas', Number(t.propina));
-  const documento = Number(t.neto) + Number(t.exento) + Number(t.iva) + Number(t.adicional) + Number(t.propina);
+  await p.haber('garantias_envases', Number(t.garantias));
+  const documento = Number(t.neto) + Number(t.exento) + Number(t.iva) + Number(t.adicional) + Number(t.propina) + Number(t.garantias);
   if (cliente) {
     // La factura se carga al cliente y lo pagado al vender se abona; a crédito, el saldo queda en Clientes.
     await p.debe('clientes', documento, { auxiliarTipo: 'cliente', auxiliarId: cliente });
@@ -184,6 +187,49 @@ async function agregarVentas(ctx: Contexto, p: Partida, ventaIds: string[], cent
   if (redondeo > 0) await p.haber('sobrante_caja', redondeo, { centroCostoId });
   if (redondeo < 0) await p.debe('faltante_caja', -redondeo, { centroCostoId });
   await agregarCosto(ctx, p, 'venta', ventaIds, centroCostoId, 1);
+  if (Number(t.garantias)) {
+    const garantias = await q<{ id: string }>(`SELECT id FROM garantias_envases WHERE venta_id = ANY($1::uuid[])`, [ventaIds]);
+    await agregarEnvases(ctx, p, garantias.map((g) => g.id), centroCostoId, 1);
+  }
+}
+
+/** Los envases en garantía siguen siendo de la empresa: salen del inventario a «en poder de clientes», al costo, y vuelven (signo -1). */
+async function agregarEnvases(ctx: Contexto, p: Partida, garantiaIds: string[], centroCostoId: string | null, signo: 1 | -1) {
+  const filas = await ctx.q<{ categoria_id: string | null; costo: string }>(
+    `SELECT pr.categoria_id, sum(-m.cantidad * m.costo_unitario) AS costo FROM movimientos_stock m JOIN productos pr ON pr.id = m.producto_id
+      WHERE m.origen_tipo = 'garantia' AND m.origen_id = ANY($1::uuid[]) GROUP BY pr.categoria_id ORDER BY pr.categoria_id NULLS FIRST`,
+    [garantiaIds],
+  );
+  for (const f of filas) {
+    const costo = Math.round(Number(f.costo) * signo);
+    if (costo <= 0) continue;
+    const ref = { referenciaId: f.categoria_id, centroCostoId };
+    if (signo === 1) {
+      await p.debe('envases_clientes', costo);
+      await p.haber('inventario', costo, ref);
+    } else {
+      await p.debe('inventario', costo, ref);
+      await p.haber('envases_clientes', costo);
+    }
+  }
+}
+
+/** Garantía devuelta: Debe garantías de envases / Haber caja, y los envases vuelven al inventario. */
+async function deGarantiaDevuelta(ctx: Contexto, id: string): Promise<Borrador | null> {
+  const [g] = await ctx.q<{ total: string; sucursal_id: string; fecha: string }>(
+    `SELECT total, sucursal_id, ${FECHA_CL('creada_en')} AS fecha FROM garantias_envases WHERE id = $1 AND tipo = 'devolucion'`,
+    [id],
+  );
+  if (!g) return null;
+  const centroCostoId = await ctx.centroDeSucursal(g.sucursal_id);
+  const p = ctx.partida();
+  await p.debe('garantias_envases', Number(g.total));
+  await p.haber('caja', redondearEfectivo(Number(g.total)));
+  const redondeo = p.diferencia();
+  if (redondeo > 0) await p.haber('sobrante_caja', redondeo, { centroCostoId });
+  if (redondeo < 0) await p.debe('faltante_caja', -redondeo, { centroCostoId });
+  await agregarEnvases(ctx, p, [id], centroCostoId, -1);
+  return { fecha: g.fecha, glosa: 'Garantía de envases devuelta a un cliente', partida: p };
 }
 
 /** Ventas afectas netas repartidas entre las cuentas de las categorías, en proporción a lo vendido en cada una. */
@@ -339,10 +385,10 @@ async function deVentaTardia(ctx: Contexto, id: string): Promise<Borrador | null
 /** Retiro de efectivo: Debe efectivo en tránsito / Haber caja. Ingreso: al revés. */
 async function deMovimientoCaja(ctx: Contexto, id: string): Promise<Borrador | null> {
   const [m] = await ctx.q<{ tipo: string; monto: string; motivo: string; devolucion_id: string | null; fecha: string }>(
-    `SELECT m.tipo, m.monto, m.motivo, m.devolucion_id, ${FECHA_CL('m.creado_en')} AS fecha FROM movimientos_caja m WHERE m.id = $1::bigint`,
+    `SELECT m.tipo, m.monto, m.motivo, COALESCE(m.devolucion_id, m.garantia_id) AS devolucion_id, ${FECHA_CL('m.creado_en')} AS fecha FROM movimientos_caja m WHERE m.id = $1::bigint`,
     [id],
   );
-  // El efectivo devuelto en una devolución ya está en el asiento de la devolución.
+  // El efectivo de una devolución o de una garantía devuelta ya está en su asiento.
   if (!m || m.devolucion_id) return null;
   const p = ctx.partida();
   const monto = Number(m.monto);
@@ -644,6 +690,7 @@ const CONSTRUCTORES: Record<Origen, (ctx: Contexto, id: string) => Promise<Borra
   traslado: deTraslado,
   despacho: deDespacho,
   venta_tardia: deVentaTardia,
+  garantia_devuelta: deGarantiaDevuelta,
 };
 
 /* ------------------------------------------------------------------------------------------------ pendientes */
@@ -667,7 +714,9 @@ export const HECHOS_SQL = `
   UNION ALL
   SELECT 'venta_tardia', x.venta_id::text, x.fecha_contable FROM ventas_sin_conexion x WHERE x.cuadre_antes IS NOT NULL
   UNION ALL
-  SELECT 'movimiento_caja', m.id::text, ${FECHA_CL('m.creado_en')}::date FROM movimientos_caja m WHERE m.devolucion_id IS NULL
+  SELECT 'movimiento_caja', m.id::text, ${FECHA_CL('m.creado_en')}::date FROM movimientos_caja m WHERE m.devolucion_id IS NULL AND m.garantia_id IS NULL
+  UNION ALL
+  SELECT 'garantia_devuelta', g.id::text, ${FECHA_CL('g.creada_en')}::date FROM garantias_envases g WHERE g.tipo = 'devolucion'
   UNION ALL
   SELECT 'devolucion', d.id::text, ${FECHA_CL('d.creada_en')}::date FROM devoluciones d
   UNION ALL

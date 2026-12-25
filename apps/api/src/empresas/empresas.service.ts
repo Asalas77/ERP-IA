@@ -23,6 +23,7 @@ interface FilaEmpresa {
   devolucion_sin_autorizacion: string;
   compra_sin_aprobacion: string;
   formato_balanza: string;
+  garantia_envases: boolean;
   facturacion_activa: boolean;
   creado_en: Date;
 }
@@ -42,6 +43,7 @@ function aRespuesta(f: FilaEmpresa) {
     devolucionSinAutorizacion: Number(f.devolucion_sin_autorizacion),
     compraSinAprobacion: Number(f.compra_sin_aprobacion),
     formatoBalanza: f.formato_balanza,
+    garantiaEnvases: f.garantia_envases,
     facturacionActiva: f.facturacion_activa,
     creadoEn: f.creado_en,
   };
@@ -151,7 +153,8 @@ export class EmpresasService {
             formato_balanza = COALESCE($9, formato_balanza),
             retiro_sin_autorizacion = COALESCE($10, retiro_sin_autorizacion),
             devolucion_sin_autorizacion = COALESCE($11, devolucion_sin_autorizacion),
-            compra_sin_aprobacion = COALESCE($12, compra_sin_aprobacion)
+            compra_sin_aprobacion = COALESCE($12, compra_sin_aprobacion),
+            garantia_envases = COALESCE($13, garantia_envases)
           WHERE id = $1 RETURNING *`,
         [
           s.tenantId,
@@ -166,6 +169,7 @@ export class EmpresasService {
           datos.retiroSinAutorizacion ?? null,
           datos.devolucionSinAutorizacion ?? null,
           datos.compraSinAprobacion ?? null,
+          datos.garantiaEnvases ?? null,
         ],
       );
       const cambios = this.auditoria.diferencias(aRespuesta(antes), {
@@ -178,6 +182,7 @@ export class EmpresasService {
         devolucionSinAutorizacion: datos.devolucionSinAutorizacion,
         compraSinAprobacion: datos.compraSinAprobacion,
         formatoBalanza: datos.formatoBalanza,
+        garantiaEnvases: datos.garantiaEnvases,
       });
       if (Object.keys(cambios).length) {
         await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'empresa', entidadId: s.tenantId, accion: 'editar', cambios, ip: s.ip });

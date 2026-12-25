@@ -13,6 +13,7 @@ import { cargarContextoPrecios } from '../precios/contexto';
 import { descontarVenta } from '../produccion/consumo-venta';
 import { notificar } from '../reportes-medida/notificaciones.service';
 import { SeriesSchema, venderSeries } from '../stock/series';
+import { cobrarGarantias, garantiasActivas, totalGarantias } from './envases';
 import { guardarLineas, guardarPagos } from './guardar-venta';
 import { siguiente } from './lineas';
 import { PagoSchema, redondeoAlContado, revisarPagos } from './pagos';
@@ -51,7 +52,10 @@ export const VentaSinConexionSchema = z.object({
     )
     .min(1)
     .max(300),
+  /** Envases cobrados como garantía, fuera de la boleta. */
+  garantias: z.array(z.object({ productoId: z.string().uuid(), descripcion: z.string().trim().min(1).max(200), cantidad: z.number().int().positive().max(10_000), precio: Pesos })).max(50).default([]),
   pagos: z.array(PagoSchema).max(6),
+  /** El de la boleta: sin las garantías. */
   total: Pesos,
 });
 
@@ -131,21 +135,31 @@ export class SinConexionService {
     }
     const totales = this.totales(d, await tasaIva(q, hoyEnChile(ocurrida)));
     if (totales.total !== d.total) throw new BadRequestException(`El total de la venta no calza con sus líneas: suman $${totales.total.toLocaleString('es-CL')}`);
+    const envases = await this.productos(q, d.garantias.map((g) => g.productoId));
+    const activas = d.garantias.length > 0 && (await garantiasActivas(q, s.tenantId));
+    for (const g of d.garantias) {
+      const e = envases.get(g.productoId);
+      if (!e) throw new BadRequestException(`«${g.descripcion}» no existe en el catálogo`);
+      if (e.tipo !== 'simple') throw new BadRequestException(`«${g.descripcion}» no puede ser un envase`);
+      if (!activas || !e.es_envase) motivos.add('exencion_distinta');
+    }
+    const garantia = totalGarantias(d.garantias);
     revisarPagos(d.pagos);
-    const redondeo = redondeoAlContado(d.pagos, totales.total);
+    const redondeo = redondeoAlContado(d.pagos, totales.total + garantia);
 
     const [empresa] = await q<{ tope_descuento: string }>(`SELECT tope_descuento FROM tenants WHERE id = $1`, [s.tenantId]);
     const descuento = Math.max(...d.lineas.map((l) => l.descuentoPorcentaje));
     if (descuento > 0 && (!podia('descuentos.aplicar') || (descuento > Number(empresa.tope_descuento) && !podia('descuentos.sobre_tope')))) motivos.add('descuento');
     const [cliente] = d.clienteId ? await q<{ id: string }>(`SELECT id FROM clientes WHERE id = $1`, [d.clienteId]) : [];
-    const enServidor = await this.totalSegunServidor(q, d, productos, { sucursalId: turno.sucursal_id, clienteId: cliente?.id ?? null }, ocurrida);
+    const garantiaServidor = d.garantias.reduce((t, g) => t + g.cantidad * Number(envases.get(g.productoId)!.precio), 0);
+    const enServidor = garantiaServidor - garantia + await this.totalSegunServidor(q, d, productos, { sucursalId: turno.sucursal_id, clienteId: cliente?.id ?? null }, ocurrida);
     if (enServidor !== totales.total) motivos.add('precio_distinto');
 
     const numero = await siguiente(q, s.tenantId, 'venta');
     await q(
-      `INSERT INTO ventas (id, tenant_id, numero, sucursal_id, caja_id, turno_id, vendedor_id, cliente_id, tipo_documento, descuento, neto, exento, iva, total, redondeo, creada_en)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'boleta',$9,$10,$11,$12,$13,$14,$15)`,
-      [d.id, s.tenantId, numero, turno.sucursal_id, d.cajaId, turno.id, d.vendedorId, cliente?.id ?? null, totales.descuento, totales.neto, totales.exento, totales.iva, totales.total, redondeo, ocurrida],
+      `INSERT INTO ventas (id, tenant_id, numero, sucursal_id, caja_id, turno_id, vendedor_id, cliente_id, tipo_documento, descuento, neto, exento, iva, total, redondeo, creada_en, garantias)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'boleta',$9,$10,$11,$12,$13,$14,$15,$16)`,
+      [d.id, s.tenantId, numero, turno.sucursal_id, d.cajaId, turno.id, d.vendedorId, cliente?.id ?? null, totales.descuento, totales.neto, totales.exento, totales.iva, totales.total, redondeo, ocurrida, garantia],
     );
     // Una lista o promoción borrada durante el corte no impide registrar la venta: se conserva el nombre de la promoción.
     const existentes = await this.referencias(q, d);
@@ -167,6 +181,8 @@ export class SinConexionService {
       { tenantId: s.tenantId, sucursalId: turno.sucursal_id, origen: { tipo: 'venta', id: d.id }, motivo: `Venta ${numero}`, usuarioId: d.vendedorId },
       d.lineas.map((l, i) => ({ linea: i + 1, productoId: l.productoId, tipo: productos.get(l.productoId)!.tipo, cantidad: l.cantidad, modificadores: [] })),
     );
+
+    await cobrarGarantias(q, { tenantId: s.tenantId, sucursalId: turno.sucursal_id, ventaId: d.id, turnoId: turno.id, usuarioId: d.vendedorId, numero, fecha: ocurrida }, d.garantias);
 
     let cuadreAntes: Record<string, number> | null = null;
     let fechaContable: string | null = null;
@@ -230,8 +246,8 @@ export class SinConexionService {
   }
 
   private async productos(q: Q, ids: string[]) {
-    const filas = await q<{ id: string; tipo: string; unidad: string; categoria_id: string | null; precio: string; exento: boolean; activo: boolean }>(
-      `SELECT id, tipo, unidad, categoria_id, precio, exento, activo FROM productos WHERE id = ANY($1::uuid[])`,
+    const filas = await q<{ id: string; tipo: string; unidad: string; categoria_id: string | null; precio: string; exento: boolean; activo: boolean; es_envase: boolean }>(
+      `SELECT id, tipo, unidad, categoria_id, precio, exento, activo, es_envase FROM productos WHERE id = ANY($1::uuid[])`,
       [[...new Set(ids)]],
     );
     return new Map(filas.map((p) => [p.id, p]));

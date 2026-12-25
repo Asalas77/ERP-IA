@@ -98,6 +98,9 @@ Tres criterios:
   - **ILA de las ventas a otros comerciantes: hecho el 2026-12-24** (migración 044). En la ficha del cliente se marca «Compra para revender», y sus facturas, guías, pedidos y cotizaciones suman el impuesto de cada bebida.
     - El F29 lo declara por tipo de bebida y descuenta el ILA de las compras en proporción a esas ventas. El porcentaje y el remanente se pueden ingresar a mano, y los códigos del formulario se cambian en Impuestos › Configuración.
     - **Límites:** el documento electrónico lleva el impuesto en el total, no en cada línea, porque API_SII no lo admite. El ILA de las importaciones no entra al crédito. Lo debe validar el contador.
+- **Garantías de envases retornables: hecho el 2026-12-24** (migración 045). En Configuración › Empresa se elige si la caja vende el envase con IVA (como antes, y por defecto) o cobra una garantía fuera de la boleta.
+  - Con garantía, el botón «Recibir envases» de la caja devuelve el dinero sin buscar la venta, con el mismo límite sin autorización que las devoluciones. Se ve cuántos envases tienen los clientes y cuánto se les debe.
+  - **Límites:** el reglamento del IVA solo deja excluir la garantía a los fabricantes o con autorización del SII, así que debe confirmarlo el contador. No se cobra en pedidos, cotizaciones ni ventas a crédito, y el documento electrónico no la informa.
 - **Tasas e impuestos configurables, e IVA anticipado: hecho el 2026-12-24** (migración 039).
   - El IVA, la retención de honorarios, los derechos de aduana y los impuestos adicionales se cambian en Impuestos › Configuración, con la fecha desde la que rigen. Cada documento usa la tasa de su fecha.
   - En cada impuesto adicional se elige si va al costo, si se descuenta del IVA o si solo se informa, y se pueden agregar otros.

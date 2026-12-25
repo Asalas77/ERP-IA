@@ -30,6 +30,8 @@ const camposProducto = {
   codigoImpuestoAdicional: z.number().int().positive().nullish().transform((v) => v ?? null),
   esAlcohol: z.boolean().default(false),
   envaseId: z.string().uuid().nullish().transform((v) => v ?? null),
+  /** Es un envase retornable: vuelve al negocio y puede cobrarse como garantía. Se marca solo al elegirlo en otro producto. */
+  esEnvase: z.boolean().default(false),
   packDe: z.string().uuid().nullish().transform((v) => v ?? null),
   packCantidad: z.number().positive().max(10000).nullish().transform((v) => v ?? null),
   stockMinimo: Cantidad.default(0),
@@ -59,6 +61,7 @@ export const ActualizarProductoSchema = z.object({
   codigoImpuestoAdicional: z.number().int().positive().nullable().optional(),
   esAlcohol: z.boolean().optional(),
   envaseId: z.string().uuid().nullable().optional(),
+  esEnvase: z.boolean().optional(),
   packDe: z.string().uuid().nullable().optional(),
   packCantidad: z.number().positive().max(10000).nullable().optional(),
   stockMinimo: Cantidad.optional(),
@@ -83,7 +86,7 @@ export const ListarProductosSchema = z.object({
   desde: z.coerce.number().int().min(0).default(0),
 });
 
-type DatosValidables = Pick<FilaProducto, 'tipo' | 'unidad' | 'pack_de' | 'pack_cantidad' | 'envase_id' | 'control_lotes' | 'control_series'> & { id?: string };
+type DatosValidables = Pick<FilaProducto, 'tipo' | 'unidad' | 'pack_de' | 'pack_cantidad' | 'envase_id' | 'es_envase' | 'control_lotes' | 'control_series'> & { id?: string };
 
 /** El costo solo lo ve quien administra productos, stock o reportes. */
 export const veCostos = (s: Sesion) =>
@@ -119,6 +122,7 @@ export class ProductosService {
       codigoImpuestoAdicional: f.codigo_impuesto_adicional,
       esAlcohol: f.es_alcohol,
       envaseId: f.envase_id,
+      esEnvase: Boolean(f.es_envase),
       packDe: f.pack_de,
       packCantidad: f.pack_cantidad === null ? null : Number(f.pack_cantidad),
       stockMinimo: Number(f.stock_minimo),
@@ -229,7 +233,7 @@ export class ProductosService {
     return this.db.tx(s.tenantId, async (q) => {
       await this.validarReglas(q, {
         tipo: d.tipo, unidad: d.unidad, pack_de: d.packDe, pack_cantidad: d.packCantidad === null ? null : String(d.packCantidad), envase_id: d.envaseId,
-        control_lotes: d.controlLotes, control_series: d.controlSeries,
+        es_envase: d.esEnvase, control_lotes: d.controlLotes, control_series: d.controlSeries,
       });
       await this.validarCategoria(q, d.categoriaId);
       await this.validarImpuesto(q, d.codigoImpuestoAdicional);
@@ -239,14 +243,15 @@ export class ProductosService {
       const [fila] = await q<{ id: string }>(
         `INSERT INTO productos (tenant_id, sku, nombre, descripcion, categoria_id, tipo, unidad, precio, costo_promedio, exento,
                                 codigo_impuesto_adicional, es_alcohol, envase_id, pack_de, pack_cantidad, stock_minimo, ubicacion,
-                                control_lotes, dias_aviso_vencimiento, vida_util_dias, control_series, garantia_meses)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING id`,
+                                control_lotes, dias_aviso_vencimiento, vida_util_dias, control_series, garantia_meses, es_envase)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING id`,
         [
           s.tenantId, sku, d.nombre, d.descripcion, d.categoriaId, d.tipo, d.unidad, d.precio, d.costo ?? 0, d.exento,
           d.codigoImpuestoAdicional, d.esAlcohol, d.envaseId, d.packDe, d.packCantidad, d.tipo === 'servicio' ? 0 : d.stockMinimo, d.ubicacion,
-          d.controlLotes, d.diasAvisoVencimiento, d.vidaUtilDias, d.controlSeries, d.garantiaMeses,
+          d.controlLotes, d.diasAvisoVencimiento, d.vidaUtilDias, d.controlSeries, d.garantiaMeses, d.esEnvase,
         ],
       );
+      await this.marcarEnvase(q, d.envaseId);
       await agregarCodigos(q, s.tenantId, fila.id, codigos);
       await this.fijarGrupos(q, s.tenantId, fila.id, d.gruposModificadores);
       await this.auditoria.registrar(q, {
@@ -283,7 +288,7 @@ export class ProductosService {
       }
       await this.validarReglas(q, {
         id, tipo, unidad: d.unidad ?? antes.unidad, pack_de: packDe, pack_cantidad: packCantidad === null ? null : String(packCantidad),
-        envase_id: d.envaseId !== undefined ? d.envaseId : antes.envase_id, control_lotes: d.controlLotes ?? antes.control_lotes,
+        envase_id: d.envaseId !== undefined ? d.envaseId : antes.envase_id, es_envase: d.esEnvase ?? antes.es_envase, control_lotes: d.controlLotes ?? antes.control_lotes,
         control_series: d.controlSeries ?? antes.control_series,
       });
       if (antes.control_lotes && d.controlLotes === false) await this.verificarSinLotes(q, antes);
@@ -294,7 +299,7 @@ export class ProductosService {
       const columnas: Record<string, unknown> = {
         sku: d.sku, nombre: d.nombre, descripcion: d.descripcion, categoria_id: d.categoriaId, tipo: d.tipo, unidad: d.unidad,
         precio: d.precio, exento: d.exento, codigo_impuesto_adicional: d.codigoImpuestoAdicional, es_alcohol: d.esAlcohol,
-        envase_id: d.envaseId, pack_de: tipo === 'pack' ? packDe : null, pack_cantidad: tipo === 'pack' ? packCantidad : null,
+        envase_id: d.envaseId, es_envase: d.esEnvase, pack_de: tipo === 'pack' ? packDe : null, pack_cantidad: tipo === 'pack' ? packCantidad : null,
         stock_minimo: d.stockMinimo, ubicacion: d.ubicacion, activo: d.activo,
         control_lotes: d.controlLotes, dias_aviso_vencimiento: d.diasAvisoVencimiento, vida_util_dias: d.vidaUtilDias,
         control_series: d.controlSeries, garantia_meses: d.garantiaMeses,
@@ -304,6 +309,7 @@ export class ProductosService {
         `UPDATE productos SET ${presentes.map(([c], i) => `${c} = $${i + 2}`).join(', ')}, actualizado_en = now() WHERE id = $1`,
         [id, ...presentes.map(([, v]) => v)],
       );
+      await this.marcarEnvase(q, d.envaseId);
       if (d.codigosBarra) {
         const codigos = [...new Set(d.codigosBarra)];
         await verificarCodigosLibres(q, codigos, id);
@@ -393,9 +399,19 @@ export class ProductosService {
     }
     if (p.envase_id) {
       if (p.envase_id === p.id) throw new BadRequestException('Un producto no puede ser su propio envase');
-      const [envase] = await q<{ tipo: string }>(`SELECT tipo FROM productos WHERE id = $1`, [p.envase_id]);
+      const [envase] = await q<{ tipo: string; unidad: string; control_series: boolean }>(`SELECT tipo, unidad, control_series FROM productos WHERE id = $1`, [p.envase_id]);
       if (!envase) throw new BadRequestException('El envase no existe');
-      if (envase.tipo !== 'simple') throw new BadRequestException('El envase debe ser un producto simple');
+      if (envase.tipo !== 'simple' || envase.unidad !== 'UN' || envase.control_series) throw new BadRequestException('El envase debe ser un producto simple que se vende por unidad y sin números de serie');
     }
+    if (p.es_envase && (p.tipo !== 'simple' || p.unidad !== 'UN')) throw new BadRequestException('Un envase retornable es un producto simple que se vende por unidad');
+    if (p.es_envase && p.control_series) throw new BadRequestException('Un envase retornable no lleva números de serie');
+    if (!p.es_envase && p.id) {
+      const [usa] = await q<{ nombre: string }>(`SELECT nombre FROM productos WHERE envase_id = $1 AND id <> $1 LIMIT 1`, [p.id]);
+      if (usa) throw new BadRequestException(`Es el envase de ${usa.nombre}: quítalo primero de ahí`);
+    }
+  }
+
+  private async marcarEnvase(q: Q, envaseId: string | null | undefined) {
+    if (envaseId) await q(`UPDATE productos SET es_envase = true, actualizado_en = now() WHERE id = $1 AND NOT es_envase`, [envaseId]);
   }
 }

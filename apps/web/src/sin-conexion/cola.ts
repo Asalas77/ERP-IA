@@ -17,6 +17,8 @@ export interface CuerpoSinConexion {
     productoId: string; descripcion: string; cantidad: number; precio: number; precioBase: number; descuentoPorcentaje: number; descuentoPromocion: number; exento: boolean;
     listaId: string | null; promocion: { id: string; nombre: string } | null; series: string[];
   }[];
+  /** Garantías de envases, fuera de la boleta; `total` no las incluye. */
+  garantias: { productoId: string; descripcion: string; cantidad: number; precio: number }[];
   pagos: PagoCarrito[];
   total: number;
 }

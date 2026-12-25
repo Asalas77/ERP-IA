@@ -33,6 +33,7 @@ interface FilaProductoLinea {
   exento: boolean;
   activo: boolean;
   estacion: 'cocina' | 'bar' | null;
+  garantia: boolean;
 }
 
 export interface LineaPreparada extends LineaEntrada {
@@ -75,8 +76,8 @@ export async function prepararLineas(q: Q, s: Sesion, entrada: LineaEntrada[], o
   const productos = new Map(
     (
       await q<FilaProductoLinea>(
-        `SELECT p.id, p.nombre, p.tipo, p.unidad, p.categoria_id, p.precio, p.exento, p.activo, c.estacion
-           FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id WHERE p.id = ANY($1::uuid[])`,
+        `SELECT p.id, p.nombre, p.tipo, p.unidad, p.categoria_id, p.precio, p.exento, p.activo, c.estacion, p.es_envase AND t.garantia_envases AS garantia
+           FROM productos p JOIN tenants t ON t.id = p.tenant_id LEFT JOIN categorias c ON c.id = p.categoria_id WHERE p.id = ANY($1::uuid[])`,
         [ids],
       )
     ).map((p) => [p.id, p]),
@@ -86,6 +87,8 @@ export async function prepararLineas(q: Q, s: Sesion, entrada: LineaEntrada[], o
     const p = productos.get(l.productoId);
     if (!p) throw new BadRequestException('Uno de los productos no existe');
     if (!p.activo) throw new BadRequestException(`${p.nombre} está inactivo`);
+    // La venta ya separó los suyos: aquí llega solo desde una cotización o un pedido.
+    if (p.garantia) throw new BadRequestException(`${p.nombre} es un envase en garantía: se cobra en la caja al vender, no en una cotización ni un pedido`);
     if (!unidadAdmiteDecimales(p.unidad) && !Number.isInteger(l.cantidad)) {
       throw new BadRequestException(`${p.nombre} se vende por unidades: la cantidad debe ser entera`);
     }

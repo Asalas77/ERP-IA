@@ -24,6 +24,8 @@ export interface DatosPrecios {
   extras: Map<string, number>;
   cotizacion: CotizacionEnVenta | null;
   documento: ModoDocumento;
+  /** Los envases retornables se cobran como garantía: al precio del producto y fuera de la boleta. */
+  garantiaEnvases?: boolean;
   /** Tasa de IVA (%) de hoy. */
   tasaIva: number;
 }
@@ -32,6 +34,9 @@ export interface LineaMostrada extends LineaPreciada {
   /** Lo que valdría la línea a precio de góndola. */
   gondola: number;
   total: number;
+  descuento: number;
+  /** Garantía de un envase: no es parte de la boleta. */
+  garantia: boolean;
   ahorro: number;
   /** De dónde sale el precio, si no es el de góndola: la promoción, la lista, la cantidad o la cotización. */
   motivo: string | null;
@@ -43,7 +48,28 @@ const SIN_PRECIOS: ContextoPrecios = { lista: null, tramos: [], promociones: [],
 export const precioEnLista = (p: Producto, contexto: ContextoPrecios | undefined) =>
   precioDeLista({ id: p.id, categoriaId: p.categoria?.id ?? null, precio: p.precio }, contexto?.lista ?? null);
 
-export function preciarCarrito(lineas: LineaCarrito[], d: DatosPrecios, modo: ModoPrecio = 'venta') {
+/** Lo que se cobra: la boleta o factura con sus totales y, aparte, las garantías de envases. */
+export function preciarCarrito(carrito: LineaCarrito[], d: DatosPrecios, modo: ModoPrecio = 'venta') {
+  const envase = (l: LineaCarrito) => {
+    const p = d.productos.get(l.producto.id) ?? l.producto;
+    return d.garantiaEnvases && p.esEnvase ? p : null;
+  };
+  const venta = preciarVenta(carrito.filter((l) => !envase(l)), d, modo);
+  let i = 0;
+  const lineas = carrito.map((l): LineaMostrada => {
+    const p = envase(l);
+    if (!p) return venta.lineas[i++];
+    const total = p.precio * l.cantidad;
+    return {
+      precioUnitario: p.precio, precioBase: p.precio, listaId: null, promocion: null, descuentoPromocion: 0, descuentoPorcentaje: 0,
+      gondola: total, total, descuento: 0, garantia: true, ahorro: 0, motivo: 'Garantía: se devuelve con el envase',
+    };
+  });
+  const garantias = lineas.reduce((t, l) => t + (l.garantia ? l.total : 0), 0);
+  return { ...venta, lineas, garantias, aCobrar: venta.totales.total + garantias };
+}
+
+function preciarVenta(lineas: LineaCarrito[], d: DatosPrecios, modo: ModoPrecio) {
   const contexto = d.contexto ?? SIN_PRECIOS;
   const datos = lineas.map((l) => ({
     producto: d.productos.get(l.producto.id) ?? l.producto,
@@ -73,13 +99,13 @@ export function preciarCarrito(lineas: LineaCarrito[], d: DatosPrecios, modo: Mo
   const detalle = precios.map((p, i): LineaMostrada => {
     const { producto, extras, cotizado } = datos[i];
     const gondola = redondear(p.precioBase * lineas[i].cantidad);
-    const { total } = totales.lineas[i];
+    const { total, descuento } = totales.lineas[i];
     let motivo: string | null = null;
     if (cotizado) motivo = cotizado.promocion ?? 'Precio cotizado';
     else if (p.promocion) motivo = p.promocion.nombre;
     else if (p.precioUnitario < precioEnLista(producto, contexto) + extras) motivo = 'Precio por cantidad';
     else if (p.precioUnitario !== p.precioBase) motivo = contexto.lista?.nombre ?? null;
-    return { ...p, gondola, total, ahorro: Math.max(0, gondola - total), motivo };
+    return { ...p, gondola, total, descuento, garantia: false, ahorro: Math.max(0, gondola - total), motivo };
   });
   return { lineas: detalle, totales, ahorro: detalle.reduce((t, l) => t + l.ahorro, 0) };
 }

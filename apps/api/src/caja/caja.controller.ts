@@ -6,6 +6,7 @@ import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores
 import { parsearId } from '../comun/id';
 import { CotizacionesService, CotizacionSchema, ListarCotizacionesSchema } from './cotizaciones.service';
 import { DevolucionesService, DevolucionSchema } from './devoluciones.service';
+import { DevolverEnvasesSchema, EnvasesService } from './envases.service';
 import { AbrirTurnoSchema, CerrarTurnoSchema, MovimientoCajaSchema, TurnosService } from './turnos.service';
 import { ListarSinConexionSchema, SinConexionService, VentaSinConexionSchema } from './sin-conexion.service';
 import { VentaSchema, VentasService } from './ventas.service';
@@ -22,6 +23,7 @@ export class CajaController {
     private readonly devoluciones: DevolucionesService,
     private readonly cotizaciones: CotizacionesService,
     private readonly sinConexion: SinConexionService,
+    private readonly envases: EnvasesService,
   ) {}
 
   @Requiere('ventas.crear')
@@ -64,6 +66,20 @@ export class CajaController {
   @Cuerpo(DevolucionSchema)
   devolver(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.devoluciones.registrar(s, parsearId(id), DevolucionSchema.parse(cuerpo));
+  }
+
+  /** El cliente trae envases y recibe su garantía en efectivo. Sin devoluciones.crear, necesita autorización. */
+  @SoloSesion()
+  @Post('envases/devoluciones')
+  @Cuerpo(DevolverEnvasesSchema)
+  devolverEnvases(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.envases.devolver(s, DevolverEnvasesSchema.parse(cuerpo));
+  }
+
+  @Requiere('reportes.ver')
+  @Get('envases/pendientes')
+  envasesPendientes(@SesionActual() s: Sesion) {
+    return this.envases.pendientes(s);
   }
 
   @Requiere('ventas.crear')

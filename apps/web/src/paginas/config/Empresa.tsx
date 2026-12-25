@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { formatearPesos, parsearMonto } from '@erpia/dominio';
 import { useLocation } from 'react-router';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, erroresDeCampos, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo, SelectorRubro } from '../../componentes/Campos';
@@ -91,7 +91,75 @@ function FormularioEmpresa({ empresa, editable }: { empresa: Empresa; editable: 
       </form>
 
       <ReglasAutorizacion empresa={empresa} editable={editable} />
+      <EnvasesRetornables empresa={empresa} editable={editable} />
     </div>
+  );
+}
+
+interface EnvasesPendientes {
+  datos: { productoId: string; nombre: string; cobrados: number; devueltos: number; pendientes: number; monto: number }[];
+  monto: number;
+}
+
+/** Si los envases se venden con IVA o se cobran como garantía, y las garantías que aún tienen los clientes. */
+function EnvasesRetornables({ empresa, editable }: { empresa: Empresa; editable: boolean }) {
+  const qc = useQueryClient();
+  const { puede } = useAuth();
+  const { hash } = useLocation();
+  const [garantia, setGarantia] = useState(empresa.garantiaEnvases);
+  const pendientes = useQuery({
+    queryKey: ['envases', 'pendientes'],
+    queryFn: async () => (await api.get<EnvasesPendientes>('/envases/pendientes')).data,
+    enabled: puede('reportes.ver'),
+  });
+  const guardar = useMutation({
+    mutationFn: async () => api.patch('/empresa', { garantiaEnvases: garantia }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['yo'] }),
+  });
+  useEffect(() => {
+    if (hash === '#envases') document.getElementById('envases')?.scrollIntoView();
+  }, [hash]);
+  const enviar = (e: FormEvent) => {
+    e.preventDefault();
+    guardar.mutate();
+  };
+  return (
+    <form className="tarjeta" id="envases" onSubmit={enviar}>
+      <h2>Envases retornables</h2>
+      <p className="tenue">Qué hace la caja cuando el cliente no trae el envase de un producto retornable.</p>
+      <fieldset disabled={!editable} className="sin-borde casillas">
+        <label className="casilla"><input type="radio" name="envases" checked={!garantia} onChange={() => setGarantia(false)} /> <span>Lo vende como un producto<small className="tenue"> (con IVA y en la boleta; se devuelve desde su venta)</small></span></label>
+        <label className="casilla"><input type="radio" name="envases" checked={garantia} onChange={() => setGarantia(true)} /> <span>Cobra una garantía<small className="tenue"> (sin IVA y fuera de la boleta; se devuelve en efectivo al traer el envase)</small></span></label>
+      </fieldset>
+      {garantia && !empresa.garantiaEnvases && (
+        <Aviso tipo="practica">Confírmalo antes con tu contador. El reglamento del IVA (artículo 28) incluye las garantías en el precio, con IVA, salvo para los fabricantes de cervezas, jugos, aguas minerales y bebidas, o con autorización del SII.</Aviso>
+      )}
+      {!!pendientes.data?.datos.length && (
+        <div className="tabla-ancha">
+          <table className="tabla compacta">
+            <thead><tr><th>Envase</th><th className="numero">Cobrados</th><th className="numero">Devueltos</th><th className="numero">En clientes</th><th className="numero">Garantía</th></tr></thead>
+            <tbody>
+              {pendientes.data.datos.map((x) => (
+                <tr key={x.productoId}>
+                  <td>{x.nombre}</td>
+                  <td className="numero">{x.cobrados.toLocaleString('es-CL')}</td>
+                  <td className="numero">{x.devueltos.toLocaleString('es-CL')}</td>
+                  <td className="numero">{x.pendientes.toLocaleString('es-CL')}</td>
+                  <td className="numero">{formatearPesos(x.monto)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {guardar.isSuccess && <Aviso tipo="exito">Guardado</Aviso>}
+      {guardar.error && <Aviso tipo="error">{mensajeError(guardar.error)}</Aviso>}
+      {editable && (
+        <div className="acciones">
+          <button className="boton primario" disabled={guardar.isPending || garantia === empresa.garantiaEnvases}>{guardar.isPending ? 'Guardando…' : 'Guardar'}</button>
+        </div>
+      )}
+    </form>
   );
 }
 
