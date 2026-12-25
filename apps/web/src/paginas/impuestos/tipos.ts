@@ -108,6 +108,7 @@ export interface DocumentoLineaF29 {
 
 export interface LineaF29 {
   codigo: number | null;
+  clave?: 'uso_comun_porcentaje' | 'uso_comun_sin_credito';
   glosa: string;
   monto: number;
   cantidad?: number;

@@ -13,7 +13,7 @@ import { esPesos, fechaDia, formatearMoneda, textoTipoCambio } from '../../forma
 import { aEntradas, aEscritos, errorLotes, LotesDeLinea, type LoteEscrito } from '../inventario/EditorLotes';
 import Modal from '../pos/Modal';
 import { SelectorClasificacion, useClasesActivo } from './SelectorClasificacion';
-import { ESTADOS_COMPRA, identificacionProveedor, MEDIOS_PAGO, nombreCompra, type CategoriaGasto, type CompraDetalle, type LineaCompra, type Orden } from './tipos';
+import { ESTADOS_COMPRA, identificacionProveedor, MEDIOS_PAGO, nombreCompra, USOS_IVA, type CategoriaGasto, type CompraDetalle, type LineaCompra, type Orden } from './tipos';
 
 interface Borrador {
   descripcion: string;
@@ -272,6 +272,16 @@ export default function Compra() {
           {c.neto > 0 && <><dt>Neto</dt><dd>{formatearPesos(c.neto)}</dd></>}
           {c.exento > 0 && <><dt>Exento</dt><dd>{formatearPesos(c.exento)}</dd></>}
           {c.iva > 0 && <><dt>IVA{c.ivaNoRecuperable ? ' (no recuperable)' : ''}</dt><dd>{formatearPesos(c.iva)}</dd></>}
+          {c.usoIva && (puede('compras.editar') && (c.estado === 'por_revisar' || c.estado === 'aceptada') ? (
+            <>
+              <dt><label htmlFor="uso-iva">La compra se usa para</label></dt>
+              <dd>
+                <select id="uso-iva" value={c.usoIva} disabled={ocupado || cambiado} title={cambiado ? 'Guarda primero los cambios' : undefined} onChange={(e) => { const uso = e.target.value; void ejecutar(() => api.put(`/compras/${c.id}/uso-iva`, { uso })); }}>
+                  {Object.entries(USOS_IVA).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+                </select>
+              </dd>
+            </>
+          ) : c.usoIva !== 'afecto' && <><dt>La compra se usa para</dt><dd>{USOS_IVA[c.usoIva]}</dd></>)}
           {c.impuestoCosto > 0 && <><dt>Impuesto adicional (al costo)</dt><dd>{formatearPesos(c.impuestoCosto)}</dd></>}
           {c.ivaAnticipado > 0 && <><dt>IVA anticipado (se descuenta en el F29)</dt><dd>{formatearPesos(c.ivaAnticipado)}</dd></>}
           {c.otrosImpuestos > c.impuestoCosto + c.ivaAnticipado && <><dt>Otros impuestos</dt><dd>{formatearPesos(c.otrosImpuestos - c.impuestoCosto - c.ivaAnticipado)}</dd></>}

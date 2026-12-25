@@ -169,6 +169,8 @@ export function libroCompras(periodo: string, compras: CompraDoc[]): Libro {
   const advertencias: string[] = [];
   const noRec = compras.reduce((a, c) => a + c.ivaNoRecuperable, 0);
   if (noRec > 0) advertencias.push(`El IVA no recuperable (${pesos(noRec)}) no da crédito fiscal: se muestra aparte`);
+  const comun = compras.reduce((a, c) => a + (c.usoIva === 'comun' ? (c.tipo === 'nota_credito' ? -1 : 1) * (c.iva - c.ivaNoRecuperable) : 0), 0);
+  if (comun) advertencias.push(`Hay ${pesos(comun)} de IVA de uso común: da crédito solo en la proporción que calcula el F29`);
   return { periodo, tipo: 'compras', secciones, totales: sumarTotales(secciones.map((s) => s.totales)), advertencias };
 }
 

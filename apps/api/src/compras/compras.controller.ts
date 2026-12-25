@@ -1,10 +1,10 @@
 import { Consulta, Cuerpo } from '../comun/documentacion';
 import { ApiTags } from '@nestjs/swagger';
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
 import { z } from 'zod';
 import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
-import { AceptarSchema, AcuseSchema, ClasificarSchema, CompraManualSchema, ComprasService, ListarComprasSchema, ReclamarSchema } from './compras.service';
+import { AceptarSchema, AcuseSchema, ClasificarSchema, CompraManualSchema, ComprasService, ListarComprasSchema, ReclamarSchema, UsoIvaSchema } from './compras.service';
 import { AprobarOrdenSchema, ListarOrdenesSchema, OrdenesService, OrdenSchema, RecepcionSchema } from './ordenes.service';
 import { ListarPagosSchema, PagoSchema, PagosService } from './pagos.service';
 
@@ -83,6 +83,14 @@ export class ComprasController {
   @Cuerpo(AcuseSchema)
   acuse(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.compras.acuse(s, parsearId(id), AcuseSchema.parse(cuerpo));
+  }
+
+  /** Para qué se usa la compra: ventas afectas, uso común o ventas exentas. */
+  @Requiere('compras.editar')
+  @Put('compras/:id/uso-iva')
+  @Cuerpo(UsoIvaSchema)
+  usoIva(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.compras.cambiarUsoIva(s, parsearId(id), UsoIvaSchema.parse(cuerpo).uso);
   }
 
   @Requiere('compras.editar')

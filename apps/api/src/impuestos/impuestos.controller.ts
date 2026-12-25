@@ -4,7 +4,7 @@ import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query
 import { z } from 'zod';
 import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
 import {
-  AnticipoF29Schema, AnularReembolsoSchema, ConfiguracionSchema, GenerarLibroSchema, ImpuestosService, LibroConsultaSchema, PagarSchema, Periodo, PresentarSchema, ReembolsoAnticipoSchema, RemanenteSchema, TipoLibroSchema,
+  AnticipoF29Schema, AnularReembolsoSchema, ConfiguracionSchema, GenerarLibroSchema, ImpuestosService, LibroConsultaSchema, PagarSchema, Periodo, PresentarSchema, ProporcionSchema, ReembolsoAnticipoSchema, RemanenteSchema, TipoLibroSchema,
   UtmSchema,
 } from './impuestos.service';
 import { CodigoImpuestoSchema, ImpuestoAdicionalSchema, ParametrosTributariosService, QuitarTasaSchema, TasaSchema } from './parametros.service';
@@ -98,6 +98,19 @@ export class ImpuestosController {
   @Cuerpo(PagarSchema)
   pagar(@SesionActual() s: Sesion, @Param('periodo') periodo: string, @Body() cuerpo: unknown) {
     return this.impuestos.pagar(s, Periodo.parse(periodo), PagarSchema.parse(cuerpo));
+  }
+
+  @Requiere('impuestos.gestionar')
+  @Put('f29/:periodo/proporcion')
+  @Cuerpo(ProporcionSchema)
+  proporcion(@SesionActual() s: Sesion, @Param('periodo') periodo: string, @Body() cuerpo: unknown) {
+    return this.impuestos.proporcion(s, Periodo.parse(periodo), ProporcionSchema.parse(cuerpo));
+  }
+
+  @Requiere('impuestos.ver')
+  @Get('f29/:periodo/uso-iva')
+  usoIva(@SesionActual() s: Sesion, @Param('periodo') periodo: string) {
+    return this.impuestos.usoIva(s, Periodo.parse(periodo));
   }
 
   /** Registra lo que el SII depositó de la devolución de IVA anticipado pedida en ese F29. */

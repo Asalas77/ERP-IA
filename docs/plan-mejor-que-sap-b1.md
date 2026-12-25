@@ -102,6 +102,11 @@ Tres criterios:
   - El IVA anticipado de harina, carne y faenamiento se separa en la compra, tiene su cuenta contable y se descuenta en el F29 (códigos 556, 557, 558, 543, 598 y 573).
   - **Límites:** API_SII emite con el IVA fijo en 19 %. Lo debe validar el contador.
   - **Reembolso del SII** (desde el 2026-12-24, migración 042): cuando deposita la devolución de anticipo pedida en un F29, se registra en ese F29, completa o en partes y con su reajuste. Hace el asiento y calza con la cartola del banco.
+- **IVA de uso común: hecho el 2026-12-24** (migración 043). En cada compra con IVA se indica si se usa para ventas con IVA, para ventas exentas o para ambas. La siguiente compra al mismo proveedor toma el mismo uso.
+  - **Uso común:** da crédito en la proporción de las ventas afectas, acumuladas en el año desde el primer mes con compras de uso común ([oficio 704 de 2008 del SII](https://www.sii.cl/pagina/jurisprudencia/adminis/2008/ventas/ja704.doc)). El porcentaje se puede ingresar a mano en el F29.
+  - **Ventas exentas:** el IVA de esa compra no se recupera y va a gasto con su asiento.
+  - Al presentar el F29, la parte sin crédito pasa a la cuenta de IVA no recuperable. El libro electrónico de compras lleva el IVA de uso común y su factor.
+  - **Límites:** el IVA de las importaciones se toma completo, y el que no se recupera de un activo fijo va a gasto, no a su costo. Las exportaciones cuentan como afectas y el porcentaje se redondea a un decimal: no encontré esas dos reglas en los documentos del SII revisados. Lo debe validar el contador.
 - **Parámetros de la empresa y tasa de renta por año: hecho el 2026-12-24** (migración 040). Los plazos, topes y tolerancias se cambian en Configuración › Parámetros.
 - **Sucursales:** no se puede desactivar una sucursal con mercadería en camino hacia ella; antes hay que recibir o anular el traslado (2026-12-23).
 - Con tu autorización: RRHH (remuneraciones), CRMV, INVENTARIO e Identidad.

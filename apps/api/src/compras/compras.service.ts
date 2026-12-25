@@ -22,6 +22,7 @@ import { ImpuestosDte, otrosImpuestosDe, repartirImpuestoDeCompra } from './impu
 import { parametrosTributarios } from '../impuestos/parametros';
 import { aProveedor, proveedorPorRut, rutProveedor } from './proveedores';
 import { exigirImportacionAbierta, importacionResumida, vincularCompra } from '../importaciones/vinculos';
+import { USOS_IVA, type UsoIva } from '../impuestos/f29';
 import { parametros } from '../parametros/parametros';
 
 export const TIPOS_COMPRA = [
@@ -35,7 +36,7 @@ export type TipoCompra = (typeof TIPOS_COMPRA)[number];
 
 const TIPO_POR_DTE: Record<number, TipoCompra> = { 33: 'factura', 34: 'factura_exenta', 46: 'factura_compra', 56: 'nota_debito', 61: 'nota_credito' };
 const DTE_POR_TIPO: Partial<Record<TipoCompra, number>> = { factura: 33, factura_exenta: 34, factura_compra: 46, nota_debito: 56, nota_credito: 61 };
-const CON_IVA: TipoCompra[] = ['factura', 'factura_compra', 'nota_debito', 'nota_credito'];
+export const CON_IVA: TipoCompra[] = ['factura', 'factura_compra', 'nota_debito', 'nota_credito'];
 /** Documentos con impuestos adicionales aparte del precio. */
 const CON_IMPUESTOS_ADICIONALES: TipoCompra[] = ['factura', 'nota_debito', 'nota_credito'];
 /** Documentos que traen mercadería al stock por defecto. */
@@ -82,6 +83,8 @@ export const CompraManualSchema = z.object({
   impuestoCosto: z.number().int().min(0).max(1e12).default(0),
   /** IVA anticipado (harina, carne, faenamiento): se suma al total y se descuenta del IVA a pagar en el F29. */
   ivaAnticipado: z.number().int().min(0).max(1e12).default(0),
+  /** Para qué se usa la compra: decide cuánto de su IVA da crédito. Por defecto, como la última compra al mismo proveedor. */
+  usoIva: z.enum(USOS_IVA).optional(),
 });
 
 export const ClasificarSchema = z.object({
@@ -108,6 +111,7 @@ export const ListarComprasSchema = z.object({
 
 export const ReclamarSchema = z.object({ glosa: z.string().trim().min(3).max(256) });
 export const AcuseSchema = z.object({ recinto: z.string().trim().min(2).max(80), rutFirma: z.string().trim().min(3).max(12) });
+export const UsoIvaSchema = z.object({ uso: z.enum(USOS_IVA) });
 export const AceptarSchema = z.object({ categoriaGastoId: z.string().uuid().optional() });
 
 /**
@@ -210,6 +214,8 @@ export function aCompra(c: Record<string, any>) {
     exento: Number(c.exento),
     iva: Number(c.iva),
     ivaNoRecuperable: Number(c.iva_no_recuperable),
+    /** Para qué se usa la compra (null si el documento no da crédito de IVA). */
+    usoIva: (CON_IVA.includes(c.tipo) && Number(c.iva) > 0 ? c.uso_iva : null) as UsoIva | null,
     otrosImpuestos: Number(c.otros_impuestos),
     /** Parte de los otros impuestos que va al costo de la mercadería (como el de las bebidas). */
     impuestoCosto: Number(c.impuesto_costo),
@@ -438,6 +444,7 @@ export class ComprasService {
         throw e;
       });
       await this.guardarLineas(q, s.tenantId, c.id, enMoneda ? conCostoEnPesos(d.lineas, t.lineas) : d.lineas, t.lineas, t.origen);
+      await this.fijarUsoIva(q, c.id, d.usoIva ?? null);
       // Hito C7.2: queda vinculado a la importación desde que nace (con las mismas reglas que al vincularlo después).
       if (d.importacionId) await vincularCompra(q, s, d.importacionId, c.id);
       await this.auditoria.registrar(q, {
@@ -544,6 +551,7 @@ export class ComprasService {
         await q(`UPDATE compras SET neto = $2, exento = $3, iva = $4, iva_no_recuperable = $5, retencion = $6, total = $7 WHERE id = $1`, [
           id, t.neto, t.exento, t.iva, t.ivaNoRecuperable, t.retencion, t.total + Number(c.otros_impuestos),
         ]);
+        await this.fijarUsoIva(q, id, c.uso_iva);
       }
       const conCodigo = d.lineas.map((l, i) => ({ ...l, codigo: anteriores[i]?.codigo ?? null, codigoImpuesto: anteriores[i]?.codigo_impuesto ?? null }));
       await this.guardarLineas(q, s.tenantId, id, origen ? conCostoEnPesos(conCodigo, totales) : conCodigo, totales, origen);
@@ -646,6 +654,45 @@ export class ComprasService {
     }
     const vencido = c.plazo_reclamo ? diasEntre(hoyEnChile(), fechaIso(c.plazo_reclamo)!) < 0 : true;
     return { avisarSii: c.origen === 'api_sii' && c.estado_sii === 'pendiente' && !vencido, apiSiiId: c.api_sii_id as string, sinLineas: !lineas.length };
+  }
+
+  /**
+   * Deja el uso del IVA de una compra; null = como la factura que corrige o la última compra al mismo proveedor. El IVA
+   * de lo que se usa para ventas exentas no se recupera.
+   */
+  private async fijarUsoIva(q: Q, id: string, uso: UsoIva | null) {
+    await q(
+      `UPDATE compras c SET uso_iva = u.uso, iva_no_recuperable = CASE WHEN u.uso = 'exento' THEN c.iva ELSE 0 END
+         FROM (SELECT COALESCE($2,
+                 (SELECT r.uso_iva FROM compras r JOIN compras x ON x.referencia_id = r.id WHERE x.id = $1),
+                 (SELECT p.uso_iva FROM compras p JOIN compras x ON x.proveedor_id = p.proveedor_id
+                   WHERE x.id = $1 AND p.id <> $1 AND p.tipo = ANY($3::text[]) AND p.iva > 0 AND p.estado <> 'anulada' ORDER BY p.creada_en DESC LIMIT 1),
+                 'afecto') AS uso) u
+        WHERE c.id = $1 AND c.tipo = ANY($3::text[])`,
+      [id, uso, CON_IVA],
+    );
+  }
+
+  /** Cambia para qué se usa una compra. Si ya estaba aceptada y su IVA deja de recuperarse (o vuelve), se rehace su asiento. */
+  cambiarUsoIva(s: Sesion, id: string, uso: UsoIva) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const [c] = await q(`SELECT *, COALESCE(periodo_tributario, to_char(fecha_emision, 'YYYY-MM')) AS periodo FROM compras WHERE id = $1 FOR UPDATE`, [id]);
+      if (!c) throw new NotFoundException('El documento no existe');
+      if (!CON_IVA.includes(c.tipo) || !Number(c.iva)) throw new BadRequestException('Este documento no tiene IVA que dé crédito');
+      if (c.estado !== 'por_revisar' && c.estado !== 'aceptada') throw new ConflictException(`El documento está ${c.estado}`);
+      if (c.uso_iva === uso) return this.obtenerEn(q, id);
+      const declaraciones = await q<{ estado: string }>(`SELECT estado FROM declaraciones WHERE formulario = 'F29' AND periodo = $1 AND estado <> 'rectificada'`, [c.periodo]);
+      if (c.estado === 'aceptada' && declaraciones.length && !declaraciones.some((d) => d.estado === 'borrador')) {
+        throw new ConflictException(`El F29 de ${c.periodo.slice(5, 7)}-${c.periodo.slice(0, 4)} ya está presentado: rectifícalo para cambiar el uso de esta compra`);
+      }
+      await this.fijarUsoIva(q, id, uso);
+      if (c.estado === 'aceptada' && (c.uso_iva === 'exento' || uso === 'exento')) {
+        const reversa = await anularContabilizacion(q, s.tenantId, { tipo: 'compra', id }, { glosa: `Cambio del uso del IVA de ${etiquetaTipo(c.tipo).toLowerCase()} N° ${c.folio}`, usuarioId: s.usuarioId });
+        if (reversa) await contabilizar(q, s.tenantId, { tipo: 'compra', id }, s.usuarioId);
+      }
+      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'compra', entidadId: id, accion: 'uso_iva', cambios: { antes: c.uso_iva, despues: uso }, ip: s.ip });
+      return this.obtenerEn(q, id);
+    });
   }
 
   /** Reclama el documento ante el SII (dentro de los 8 días) y lo saca de las cuentas por pagar. */
@@ -829,6 +876,7 @@ export class ComprasService {
       ],
     );
     if (!c) return;
+    await this.fijarUsoIva(q, c.id, null);
     if (lineas.length) await this.guardarLineas(q, tenantId, c.id, lineas, detalle.lineas.map((l) => Math.round(l.monto)));
     await this.auditoria.registrar(q, {
       tenantId, actorId: usuarioId, entidad: 'compra', entidadId: c.id, accion: 'recibir',

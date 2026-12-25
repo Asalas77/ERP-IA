@@ -388,7 +388,7 @@ Las tres brechas se agregan a API_SII como parte de los hitos C3 y C4. Mientras 
 
 **Notas del hito C4, para revisar con el contador:**
 - Los códigos del F29 están en `apps/api/src/impuestos/f29-codigos.ts`. Deben validarse antes del piloto: el 519/520, porque incluye las facturas de compra (46), y el 39, la retención de IVA de esas facturas.
-- La proporcionalidad del IVA y el ILA de las ventas a otros comerciantes aún no se calculan. El F29 lo advierte: el ILA, solo si en el período hay facturas de venta con bebidas afectas.
+- El ILA de las ventas a otros comerciantes aún no se calcula. El F29 lo advierte solo si en el período hay facturas de venta con bebidas afectas.
 - El impuesto único de los trabajadores (48) llega desde RRHH en C6; hoy es 0.
 - La UTM se ingresa por empresa en la configuración tributaria. Sin ella, el remanente pasa sin reajuste y con advertencia.
 - Las devoluciones de ventas sin documento electrónico no rebajan los libros ni el F29.

@@ -21,6 +21,8 @@ export interface DocumentoLinea {
 
 export interface LineaF29 {
   codigo: number | null;
+  /** Identifica las líneas informativas del IVA de uso común, que no tienen código en el formulario. */
+  clave?: 'uso_comun_porcentaje' | 'uso_comun_sin_credito';
   glosa: string;
   monto: number;
   cantidad?: number;
@@ -46,6 +48,10 @@ export interface VentaF29 {
   ventaId: string | null;
 }
 
+/** Uso del IVA de una compra: ventas afectas, uso común (crédito proporcional) o ventas exentas (sin crédito). */
+export const USOS_IVA = ['afecto', 'comun', 'exento'] as const;
+export type UsoIva = (typeof USOS_IVA)[number];
+
 export interface CompraF29 {
   id: string;
   tipo: string;
@@ -59,6 +65,8 @@ export interface CompraF29 {
   total: number;
   /** Anticipo de IVA que trae la factura (harina, carne, faenamiento). */
   ivaAnticipado: number;
+  /** Para qué se usa la compra; sin informar, para ventas afectas (crédito completo). */
+  usoIva?: UsoIva;
   /** Factura mayoritariamente de activo fijo (ver CompraDoc en datos.ts). */
   activoFijo: boolean;
 }
@@ -90,6 +98,11 @@ export interface EntradaF29 {
     /** Remanente ingresado a mano: gana sobre el calculado. */
     manual: number | null;
   };
+  /**
+   * Proporción del IVA de uso común (artículo 43 del reglamento del IVA): ventas netas afectas y totales acumuladas en
+   * el año desde el primer mes con compras de uso común. `manual`: porcentaje ingresado a mano, que gana.
+   */
+  proporcion?: { desde: string; afectas: number; total: number; manual: number | null };
   /** Anticipo de IVA: remanente del mes anterior (su código 573) y lo que se ingresa a mano (null si no hay). */
   anticipo: { monto573: number; remanenteManual: number | null; devolucion: number | null };
 }
@@ -131,11 +144,32 @@ const docVenta = (v: VentaF29, monto: number): DocumentoLinea => ({
   id: v.id, tipo: v.tipo, tipoDte: v.tipoDte, folio: v.folio, monto, documentoId: v.documentoId, ventaId: v.ventaId, enlace: v.tipo === 'documento' ? `/documentos?documento=${v.id}` : null,
 });
 const docCompra = (c: CompraF29, monto: number): DocumentoLinea => ({ id: c.id, tipo: 'compra', tipoDte: c.tipoDte, folio: c.folio, monto, enlace: `/compras/${c.id}` });
-const ivaCredito = (c: CompraF29) => c.iva - c.ivaNoRecuperable;
+
+/** Porcentaje del IVA de uso común que da crédito, con un decimal (el libro de compras informa el factor con tres). */
+export function porcentajeUsoComun(p: NonNullable<EntradaF29['proporcion']>): number {
+  if (p.manual !== null) return p.manual;
+  if (p.total <= 0) return 100;
+  return Math.round(Math.min(1, Math.max(0, p.afectas) / p.total) * 1000) / 10;
+}
+
+/** Neto y exento de unas ventas que cuentan para la proporción. Las exportaciones dan derecho a crédito: van como afectas. */
+export function baseProporcion(ventas: VentaF29[]): { afectas: number; total: number } {
+  const r = { afectas: 0, total: 0 };
+  for (const v of ventas) {
+    const s = v.tipoDte === 61 ? -1 : 1;
+    r.afectas += s * (v.neto + (v.tipoDte === 110 ? v.exento : 0));
+    r.total += s * (v.neto + v.exento);
+  }
+  return r;
+}
 
 export function calcularF29(e: EntradaF29): ResultadoF29 {
   const C = CODIGOS_F29;
   const advertencias: string[] = [];
+  const comunes = e.compras.filter((c) => c.usoIva === 'comun' && c.iva - c.ivaNoRecuperable > 0);
+  const porcentaje = e.proporcion ? porcentajeUsoComun(e.proporcion) : 100;
+  const recuperable = (c: CompraF29) => c.iva - c.ivaNoRecuperable;
+  const ivaCredito = (c: CompraF29) => (c.usoIva === 'comun' ? Math.round((recuperable(c) * porcentaje) / 100) : recuperable(c));
   const ventas = (dte: number[]) => e.ventas.filter((v) => dte.includes(v.tipoDte));
 
   /* ---------------------------------------------------------------- débitos */
@@ -201,6 +235,27 @@ export function calcularF29(e: EntradaF29): ResultadoF29 {
     origen: { tipo: 'documentos', detalle: 'Solo informativo: no entra a los créditos' }, documentos: noRecuperables.map((c) => docCompra(c, c.ivaNoRecuperable)),
   };
 
+  const usoComun: LineaF29[] = [];
+  if (e.proporcion && (comunes.length || e.proporcion.manual !== null)) {
+    const { desde, afectas, total, manual } = e.proporcion;
+    const meses = desde === e.periodo ? mesTexto(desde) : `${mesTexto(desde)} a ${mesTexto(e.periodo)}`;
+    usoComun.push(
+      {
+        codigo: null, clave: 'uso_comun_porcentaje', glosa: 'Porcentaje del IVA de uso común que da crédito', monto: porcentaje, seccion: 'informacion',
+        origen: manual !== null
+          ? { tipo: 'manual', detalle: 'Ingresado a mano' }
+          : { tipo: 'calculo', detalle: total > 0 ? `Ventas afectas ${pesos(afectas)} de ${pesos(total)} netos, ${meses}` : `Sin ventas de ${meses}: se toma el crédito completo` },
+      },
+      {
+        codigo: null, clave: 'uso_comun_sin_credito', glosa: 'IVA de uso común sin derecho a crédito', cantidad: comunes.length, seccion: 'informacion',
+        monto: suma(comunes, (c) => (c.tipo === 'nota_credito' ? -1 : 1) * (recuperable(c) - ivaCredito(c))),
+        origen: { tipo: 'documentos', detalle: 'Ya está descontado de los créditos; pasa a gasto al presentar el F29' },
+        documentos: comunes.map((c) => docCompra(c, (c.tipo === 'nota_credito' ? -1 : 1) * (recuperable(c) - ivaCredito(c)))),
+      },
+    );
+    advertencias.push('El crédito proporcional del IVA de uso común debe validarlo tu contador antes de presentar');
+  }
+
   /* ---------------------------------------------------------------- determinación */
   const l89 = linea(C.ivaDeterminado, Math.max(0, total538 - total537), { origen: { tipo: 'calculo', detalle: 'máx(0, 538 − 537)' } });
   const l77 = linea(C.remanenteSiguiente, Math.max(0, total537 - total538), { origen: { tipo: 'calculo', detalle: 'máx(0, 537 − 538)' } });
@@ -260,8 +315,8 @@ export function calcularF29(e: EntradaF29): ResultadoF29 {
   }
   // Las exportaciones no obligan a proporcionalizar el crédito (el exportador lo recupera): no cuentan aquí.
   const noNC = e.ventas.filter((v) => v.tipoDte !== 61 && v.tipoDte !== 110);
-  if (suma(noNC, (v) => v.exento) > 0 && suma(noNC, (v) => v.neto) > 0) {
-    advertencias.push('Hubo ventas exentas y afectas: el crédito de las compras de uso común debe ser proporcional; revísalo con tu contador');
+  if (suma(noNC, (v) => v.exento) > 0 && suma(noNC, (v) => v.neto) > 0 && !e.compras.some((c) => c.usoIva === 'comun' || c.usoIva === 'exento')) {
+    advertencias.push('Hubo ventas exentas y afectas: indica qué compras son de uso común o para ventas exentas, porque su IVA no da todo el crédito');
   }
   // La venta al consumidor final no lleva ILA (el de las compras ya es costo); la venta a otro comerciante, sí.
   const ila = e.facturasConIla;
@@ -273,7 +328,7 @@ export function calcularF29(e: EntradaF29): ResultadoF29 {
   }
 
   return {
-    lineas: [l502, l111, l513, l509, ...(l20 ? [l20] : []), l538, l520, l525, l528, l532, ...(l535 ? [l535] : []), l504, l537, lNoRec, l89, l77, ...anticipos, l563, l115, l62, l151, l39, l48, l91],
+    lineas: [l502, l111, l513, l509, ...(l20 ? [l20] : []), l538, l520, l525, l528, l532, ...(l535 ? [l535] : []), l504, l537, lNoRec, ...usoComun, l89, l77, ...anticipos, l563, l115, l62, l151, l39, l48, l91],
     advertencias,
   };
 }

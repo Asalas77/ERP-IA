@@ -94,6 +94,13 @@ export function identificacionProveedor(p: { rut: string | null; extranjero?: bo
   return [nombrePais(p.pais) || 'Extranjero', p.identificadorFiscal].filter(Boolean).join(' · ');
 }
 
+export type UsoIva = 'afecto' | 'comun' | 'exento';
+export const USOS_IVA: Record<UsoIva, string> = {
+  afecto: 'Ventas con IVA',
+  comun: 'Uso común',
+  exento: 'Ventas exentas',
+};
+
 export interface Compra {
   id: string;
   tipo: TipoCompra;
@@ -105,6 +112,8 @@ export interface Compra {
   exento: number;
   iva: number;
   ivaNoRecuperable: number;
+  /** Para qué se usa la compra; null si el documento no da crédito de IVA. */
+  usoIva: UsoIva | null;
   otrosImpuestos: number;
   /** Parte de los otros impuestos que va al costo de los productos (como el de las bebidas). */
   impuestoCosto: number;

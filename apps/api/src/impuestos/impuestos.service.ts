@@ -5,13 +5,14 @@ import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { hoyEnChile, instanteEnChile } from '../comun/fechas';
 import { anularContabilizacion, contabilizar } from '../contabilidad/automaticos';
+import { CON_IVA, type TipoCompra } from '../compras/compras.service';
 import { ApiSiiCliente, ErrorApiSii } from '../facturacion/api-sii.cliente';
 import { FacturacionService } from '../facturacion/facturacion.service';
 import { cuentaTesoreria, descartarPropuestas } from '../tesoreria/cuentas';
 import { TrabajosService } from '../trabajos/trabajos.service';
 import { TrabajosWorker } from '../trabajos/trabajos.worker';
 import { comprasDelPeriodo, entradaF29, manualDe, ManualF29, PERIODO, ventasDelPeriodo } from './datos';
-import { calcularF29, EntradaF29, LineaF29, montoDe, periodoAnterior } from './f29';
+import { calcularF29, EntradaF29, LineaF29, montoDe, periodoAnterior, porcentajeUsoComun } from './f29';
 import { Libro, libroCompras, libroCsv, libroVentas, TipoLibro } from './libros';
 
 const Fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa el formato AAAA-MM-DD');
@@ -41,6 +42,8 @@ export const ReembolsoAnticipoSchema = z.object({
   cuentaTesoreriaId: z.string().uuid(),
 });
 export const AnularReembolsoSchema = z.object({ motivo: z.string().trim().min(3).max(300) });
+/** Porcentaje de crédito del IVA de uso común ingresado a mano; null vuelve al calculado. */
+export const ProporcionSchema = z.object({ porcentaje: z.number().min(0).max(100).multipleOf(0.1).nullable() });
 export const ConfiguracionSchema = z.object({
   regimenTributario: z.enum(['pro_pyme_general', 'pro_pyme_transparente', 'semi_integrado']),
   tasaPpm: z.number().min(0).max(100).refine((n) => Math.round(n * 1000) === n * 1000, 'La tasa admite hasta 3 decimales'),
@@ -188,16 +191,21 @@ export class ImpuestosService implements OnApplicationBootstrap {
       if (!t?.activa) throw new ConflictException('La facturación electrónica no está activa: conéctala en Configuración para generar el libro electrónico');
       if (tipo === 'ventas') return { periodo: d.periodo, enviar: d.enviar };
       const compras = (await comprasDelPeriodo(q, d.periodo, ['aceptada'])).filter((c) => c.tipoDte !== null && c.folio !== null);
+      // El factor es el mismo del F29 del período, incluido el ingresado a mano.
+      const entrada = await this.entrada(q, s.tenantId, d.periodo, manualDe((await this.actualEn(q, d.periodo))?.lineas));
+      const factor = entrada.proporcion ? Math.round(porcentajeUsoComun(entrada.proporcion) * 10) / 1000 : 0;
       return {
+        ...(factor > 0 && compras.some((c) => c.usoIva === 'comun') ? { factorProporcionalidad: factor } : {}),
         periodo: d.periodo,
         enviar: d.enviar,
         documentos: compras.map((c) => {
           const noRecuperable = c.ivaNoRecuperable;
+          const recuperable = c.iva - noRecuperable;
           return {
             tipoDoc: c.tipoDte!, folio: c.folio!, fechaDoc: c.fecha, rutProveedor: c.rut, razonSocial: c.razonSocial.slice(0, 100), montoExento: c.exento,
-            montoNeto: c.neto, montoIva: c.iva - noRecuperable,
-            // Código 9 (otros) del IVA no recuperable: debe validarlo un contador según el motivo de cada compra.
-            ...(noRecuperable > 0 ? { ivaNoRecuperable: [{ codigo: 9 as const, monto: noRecuperable }] } : {}),
+            montoNeto: c.neto, montoIva: c.usoIva === 'comun' ? 0 : recuperable, ...(c.usoIva === 'comun' && recuperable > 0 ? { ivaUsoComun: recuperable } : {}),
+            // Código 1: compras para operaciones exentas; 9: otros. Debe validarlo un contador según el motivo de cada compra.
+            ...(noRecuperable > 0 ? { ivaNoRecuperable: [{ codigo: c.usoIva === 'exento' ? (1 as const) : (9 as const), monto: noRecuperable }] } : {}),
             ...(c.tipo === 'factura_compra' && c.retencion > 0 ? { ivaRetenidoTotal: c.retencion } : {}),
           };
         }),
@@ -300,6 +308,27 @@ export class ImpuestosService implements OnApplicationBootstrap {
     });
   }
 
+  proporcion(s: Sesion, periodo: string, d: z.infer<typeof ProporcionSchema>) {
+    this.validarPeriodo(periodo);
+    return this.db.tx(s.tenantId, async (q) => {
+      const r = await this.calcularEn(q, s.tenantId, periodo, s.usuarioId, { manual: { proporcion: d.porcentaje } });
+      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'declaracion', entidadId: r.id, accion: 'proporcion_manual', cambios: { periodo, porcentaje: d.porcentaje }, ip: s.ip });
+      return r;
+    });
+  }
+
+  /** Documentos de proveedores con IVA del período y para qué se usan. */
+  usoIva(s: Sesion, periodo: string) {
+    return this.db.tx(s.tenantId, async (q) => {
+      const compras = await comprasDelPeriodo(q, periodo, ['aceptada', 'por_revisar']);
+      return {
+        datos: compras.filter((c) => CON_IVA.includes(c.tipo as TipoCompra) && c.iva > 0).map((c) => ({
+          id: c.id, tipo: c.tipo, folio: c.folio, fecha: c.fecha, razonSocial: c.razonSocial, iva: c.iva, usoIva: c.usoIva, estado: c.estado,
+        })),
+      };
+    });
+  }
+
   presentar(s: Sesion, periodo: string, d: z.infer<typeof PresentarSchema>) {
     if (d.fecha > hoyEnChile()) throw new BadRequestException('La fecha de presentación no puede ser futura');
     return this.db.tx(s.tenantId, async (q) => {
@@ -316,8 +345,12 @@ export class ImpuestosService implements OnApplicationBootstrap {
         throw new ConflictException(`Ya recibiste ${pesos(reembolsado)} de la devolución de IVA anticipado: el código 558 no puede ser menor. Corrígelo o anula el reembolso`);
       }
       // La declaración rectificada deja de ser la vigente cuando se presenta la nueva.
-      if (b.rectifica_id) await q(`UPDATE declaraciones SET estado = 'rectificada' WHERE id = $1`, [b.rectifica_id]);
+      if (b.rectifica_id) {
+        await q(`UPDATE declaraciones SET estado = 'rectificada' WHERE id = $1`, [b.rectifica_id]);
+        await anularContabilizacion(q, s.tenantId, { tipo: 'iva_proporcional', id: b.rectifica_id }, { glosa: `IVA de uso común del F29 de ${mesTexto(periodo)}, rectificado`, usuarioId: s.usuarioId });
+      }
       await q(`UPDATE declaraciones SET estado = 'presentada', folio = $2, presentada_en = $3, presentada_por = $4 WHERE id = $1`, [b.id, d.folio, d.fecha, s.usuarioId]);
+      await contabilizar(q, s.tenantId, { tipo: 'iva_proporcional', id: b.id }, s.usuarioId);
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'declaracion', entidadId: b.id, accion: 'presentar',
         cambios: { formulario: 'F29', periodo, folio: d.folio, fecha: d.fecha, rectifica: b.rectifica_id }, ip: s.ip,

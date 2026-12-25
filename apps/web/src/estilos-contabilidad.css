@@ -64,6 +64,10 @@
   background: var(--acento-suave);
 }
 
+.pagina-encabezado .acciones-linea {
+  flex-wrap: wrap;
+}
+
 .acciones-fila {
   display: inline-flex;
   flex-wrap: wrap;

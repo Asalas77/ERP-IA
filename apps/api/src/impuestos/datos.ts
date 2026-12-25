@@ -1,7 +1,7 @@
 import { normalizarRut } from '@erpia/dominio';
 import { Q } from '../comun/db.service';
 import { sumarDias } from '../comun/fechas';
-import { CompraF29, EntradaF29, ImportacionF29, LineaF29, montoDe, periodoAnterior, VentaF29 } from './f29';
+import { baseProporcion, CompraF29, EntradaF29, ImportacionF29, LineaF29, montoDe, periodoAnterior, UsoIva, VentaF29 } from './f29';
 
 /**
  * Lectura de las ventas y compras de un período tributario (AAAA-MM), compartida por los libros, el F29 y la
@@ -155,6 +155,7 @@ export interface CompraDoc {
   neto: number;
   iva: number;
   ivaNoRecuperable: number;
+  usoIva: UsoIva;
   otrosImpuestos: number;
   /** Parte de los otros impuestos que es anticipo de IVA. */
   ivaAnticipado: number;
@@ -185,7 +186,7 @@ export async function comprasDelPeriodo(q: Q, periodo: string, estados: string[]
   return filas.map((c) => ({
     id: c.id, tipo: c.tipo, tipoDte: c.tipo_dte === null ? null : Number(c.tipo_dte), folio: c.folio === null ? null : Number(c.folio), fecha: c.fecha,
     rut: normalizarRut({ cuerpo: Number(c.rut), dv: c.dv }), razonSocial: c.razon_social, proveedorId: c.proveedor_id, exento: Number(c.exento),
-    neto: Number(c.neto), iva: Number(c.iva), ivaNoRecuperable: Number(c.iva_no_recuperable), otrosImpuestos: Number(c.otros_impuestos), ivaAnticipado: Number(c.iva_anticipado),
+    neto: Number(c.neto), iva: Number(c.iva), ivaNoRecuperable: Number(c.iva_no_recuperable), usoIva: c.uso_iva, otrosImpuestos: Number(c.otros_impuestos), ivaAnticipado: Number(c.iva_anticipado),
     retencion: Number(c.retencion), total: Number(c.total), estado: c.estado, origen: c.origen, activoFijo: c.activo_fijo === true,
   }));
 }
@@ -193,7 +194,7 @@ export async function comprasDelPeriodo(q: Q, periodo: string, estados: string[]
 export function comprasF29(compras: CompraDoc[]): CompraF29[] {
   return compras.map((c) => ({
     id: c.id, tipo: c.tipo, tipoDte: c.tipoDte, folio: c.folio, neto: c.neto, exento: c.exento, iva: c.iva, ivaNoRecuperable: c.ivaNoRecuperable,
-    retencion: c.retencion, total: c.total, activoFijo: c.activoFijo, ivaAnticipado: c.ivaAnticipado,
+    retencion: c.retencion, total: c.total, activoFijo: c.activoFijo, ivaAnticipado: c.ivaAnticipado, usoIva: c.usoIva,
   }));
 }
 
@@ -202,12 +203,15 @@ export interface ManualF29 {
   remanente: number | null;
   anticipoRemanente: number | null;
   anticipoDevolucion: number | null;
+  /** Porcentaje de crédito del IVA de uso común. */
+  proporcion: number | null;
 }
 
 /** Lo ingresado a mano en una declaración guardada. */
 export function manualDe(lineas: LineaF29[] | undefined): ManualF29 {
   const de = (codigo: number) => lineas?.find((l) => l.codigo === codigo && l.origen.tipo === 'manual')?.monto ?? null;
-  return { remanente: de(504), anticipoRemanente: de(557), anticipoDevolucion: de(558) };
+  const proporcion = lineas?.find((l) => l.clave === 'uso_comun_porcentaje' && l.origen.tipo === 'manual')?.monto ?? null;
+  return { remanente: de(504), anticipoRemanente: de(557), anticipoDevolucion: de(558), proporcion };
 }
 
 /**
@@ -225,11 +229,13 @@ export async function entradaF29(q: Q, tenantId: string, periodo: string, manual
   const utm = new Map(
     (await q<{ periodo: string; valor: string }>(`SELECT periodo, valor FROM utm_empresa WHERE periodo = ANY($1::text[])`, [[periodo, anterior]])).map((u) => [u.periodo, Number(u.valor)]),
   );
+  const ventas = ventasF29(await ventasDelPeriodo(q, periodo));
   return {
     periodo,
     tasaPpm: Number(t.tasa_ppm),
     rubro: t.rubro,
-    ventas: ventasF29(await ventasDelPeriodo(q, periodo)),
+    ventas,
+    proporcion: await proporcionDe(q, periodo, ventas, manual.proporcion),
     compras: comprasF29(await comprasDelPeriodo(q, periodo, ['aceptada'])),
     importaciones: await importacionesDelPeriodo(q, periodo),
     facturasConIla: await facturasConIla(q, periodo),
@@ -241,6 +247,26 @@ export async function entradaF29(q: Q, tenantId: string, periodo: string, manual
     },
     anticipo: { monto573: decAnterior ? montoDe(decAnterior.lineas, 573) : 0, remanenteManual: manual.anticipoRemanente, devolucion: manual.anticipoDevolucion },
   };
+}
+
+/**
+ * Ventas acumuladas para la proporción del IVA de uso común: del primer mes del año con compras de uso común hasta el
+ * período. Sin esas compras ni un porcentaje a mano, no hace falta.
+ */
+async function proporcionDe(q: Q, periodo: string, ventas: VentaF29[], manual: number | null): Promise<EntradaF29['proporcion']> {
+  const mes = `COALESCE(periodo_tributario, to_char(fecha_emision, 'YYYY-MM'))`;
+  const [{ desde }] = await q<{ desde: string | null }>(
+    `SELECT min(${mes}) AS desde FROM compras WHERE uso_iva = 'comun' AND estado = 'aceptada' AND iva > iva_no_recuperable AND ${mes} BETWEEN $1 AND $2`,
+    [`${periodo.slice(0, 4)}-01`, periodo],
+  );
+  if (!desde && manual === null) return undefined;
+  const base = baseProporcion(ventas);
+  for (let p = periodoAnterior(periodo); desde && p >= desde; p = periodoAnterior(p)) {
+    const b = baseProporcion(ventasF29(await ventasDelPeriodo(q, p)));
+    base.afectas += b.afectas;
+    base.total += b.total;
+  }
+  return { desde: desde ?? periodo, ...base, manual };
 }
 
 /** Facturas de venta del período con productos afectos al impuesto a las bebidas (ERP-IA no calcula su ILA). */

@@ -1,4 +1,5 @@
 import type { Borrador, Contexto } from './automaticos';
+import { periodoCerrado } from './motor';
 
 interface LineaGuardada {
   codigo: number | null;
@@ -56,4 +57,23 @@ export async function deReembolsoAnticipo(ctx: Contexto, id: string): Promise<Bo
   await p.haber('iva.anticipado', Number(r.monto) - Number(r.reajuste));
   await p.haber('resultado_unidades_reajuste', Number(r.reajuste));
   return { fecha: r.fecha, glosa: `Reembolso del IVA anticipado pedido en el F29 de ${r.periodo.slice(5, 7)}-${r.periodo.slice(0, 4)}`, partida: p };
+}
+
+/**
+ * IVA de uso común sin derecho a crédito del F29 presentado: Debe IVA no recuperable / Haber IVA crédito. Va al último
+ * día del período o, si ese mes ya está cerrado, a la fecha de presentación.
+ */
+export async function deIvaProporcional(ctx: Contexto, id: string): Promise<Borrador | null> {
+  const [d] = await ctx.q<{ periodo: string; fin: string; presentada: string; monto: string | null }>(
+    `SELECT d.periodo, ((d.periodo || '-01')::date + interval '1 month' - interval '1 day')::date::text AS fin, d.presentada_en::text AS presentada,
+            (SELECT l->>'monto' FROM jsonb_array_elements(d.lineas) l WHERE l->>'clave' = 'uso_comun_sin_credito') AS monto
+       FROM declaraciones d WHERE d.id = $1 AND d.formulario = 'F29' AND d.estado IN ('presentada', 'pagada')`,
+    [id],
+  );
+  if (!d || !Number(d.monto ?? 0)) return null;
+  const p = ctx.partida();
+  await p.debe('iva.no_recuperable', Number(d.monto));
+  await p.haber('iva.credito', Number(d.monto));
+  const fecha = d.presentada < d.fin || (await periodoCerrado(ctx.q, d.fin)) ? d.presentada : d.fin;
+  return { fecha, glosa: `IVA de uso común sin derecho a crédito del F29 de ${d.periodo.slice(5, 7)}-${d.periodo.slice(0, 4)}`, partida: p };
 }

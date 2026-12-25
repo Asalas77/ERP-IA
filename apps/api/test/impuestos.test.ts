@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { tasaRetencion } from './tributarios';
 import { hoyEnChile } from '../src/comun/fechas';
-import { calcularF29, EntradaF29, montoDe } from '../src/impuestos/f29';
+import { baseProporcion, calcularF29, EntradaF29, montoDe, porcentajeUsoComun } from '../src/impuestos/f29';
 import { CODIGOS_POR_VALIDAR } from '../src/impuestos/f29-codigos';
 import { parsearHonorarios } from '../src/impuestos/honorarios';
 import { proximoDia1 } from '../src/impuestos/impuestos.service';
@@ -117,13 +117,39 @@ describe('impuestos: funciones puras', () => {
     expect(r.advertencias).toEqual(
       expect.arrayContaining([
         expect.stringMatching(/^Hay 1 venta sin documento electrónico por \$23\.800/),
-        'Hubo ventas exentas y afectas: el crédito de las compras de uso común debe ser proporcional; revísalo con tu contador',
+        'Hubo ventas exentas y afectas: indica qué compras son de uso común o para ventas exentas, porque su IVA no da todo el crédito',
         expect.stringMatching(/^Hay 2 facturas con bebidas afectas al impuesto adicional \(ILA\) por \$60\.000 neto/),
       ]),
     );
     // Una botillería que solo vende a consumidores finales no declara ILA: sin facturas de bebidas no hay advertencia.
     expect(calcularF29({ ...e, facturasConIla: { cantidad: 0, neto: 0 } }).advertencias.join()).not.toMatch(/ILA/);
     expect(CODIGOS_POR_VALIDAR).toEqual(expect.arrayContaining([39, 520]));
+  });
+
+  it('el IVA de uso común da crédito en la proporción de las ventas afectas', () => {
+    const v = (tipoDte: any, neto: number, exento: number) => ({
+      id: randomUUID(), tipo: 'documento' as const, tipoDte, folio: 1, neto, exento, iva: Math.round(neto * 0.19), total: 0, sinDocumento: false, documentoId: null, ventaId: null,
+    });
+    const c = (tipo: string, iva: number, usoIva: 'afecto' | 'comun' | 'exento', ivaNoRecuperable = 0) => ({
+      id: randomUUID(), tipo, tipoDte: null, folio: 1, neto: 0, exento: 0, iva, ivaNoRecuperable, retencion: 0, total: 0, activoFijo: false, ivaAnticipado: 0, usoIva,
+    });
+    // La nota de crédito resta, y la exportación cuenta como afecta: 900 de 1.100.
+    const ventas = [v(39, 800, 0), v(34, 0, 200), v(61, 100, 0), v(110, 0, 200)];
+    expect(baseProporcion(ventas)).toEqual({ afectas: 900, total: 1100 });
+    const e: EntradaF29 = {
+      periodo: '2026-03', tasaPpm: 0, rubro: 'minimarket', ventas, compras: [c('factura', 10000, 'afecto'), c('factura', 1000, 'comun'), c('nota_credito', 100, 'comun'), c('factura', 500, 'exento', 500)],
+      remanente: { anterior: null, utmActual: null, utmAnterior: null, manual: 0 }, anticipo: { monto573: 0, remanenteManual: null, devolucion: null },
+      proporcion: { desde: '2026-01', ...baseProporcion(ventas), manual: null },
+    };
+    const clave = (r: any, k: string) => r.lineas.find((l: any) => l.clave === k);
+    const r = calcularF29(e);
+    // 81,8 %: 818 de 1.000 y 82 de 100.
+    expect([520, 528, 537].map((k) => m(r.lineas, k))).toEqual([10818, 82, 10736]);
+    expect(clave(r, 'uso_comun_porcentaje')).toMatchObject({ monto: 81.8, origen: { detalle: 'Ventas afectas $900 de $1.100 netos, 01-2026 a 03-2026' } });
+    expect(clave(r, 'uso_comun_sin_credito')).toMatchObject({ monto: 164, cantidad: 2 });
+    expect(m(calcularF29({ ...e, proporcion: { ...e.proporcion!, manual: 50 } }).lineas, 520)).toBe(10500);
+    expect(porcentajeUsoComun({ desde: '', afectas: 0, total: 0, manual: null })).toBe(100);
+    expect(porcentajeUsoComun({ desde: '', afectas: 0, total: 10, manual: null })).toBe(0);
   });
 
   it('el trabajo del F29 se programa para el día 1 a las 06:00 de Chile', () => {

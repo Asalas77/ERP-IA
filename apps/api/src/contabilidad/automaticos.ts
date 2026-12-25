@@ -8,7 +8,7 @@ import {
   deCastigo, deCesion, deCesionPagada, deCobro, deConciliacion, deCreditoBancario, deCuotaCredito, deDepositoCheque, deInversion, deNotaDebito,
   deProtestoCheque, deRendicion, deRescateInversion, deTraspaso,
 } from './automaticos-tesoreria';
-import { dePagoF29, deReembolsoAnticipo } from './automaticos-impuestos';
+import { dePagoF29, deIvaProporcional, deReembolsoAnticipo } from './automaticos-impuestos';
 import { deAltaActivo, deBajaActivo, deDepreciacion } from './automaticos-activos';
 import { deAjusteIfrs, deIngresoDiferido } from './automaticos-ajustes';
 import { deDiferenciaCambio } from '../monedas/automaticos-moneda';
@@ -25,7 +25,7 @@ export const ORIGENES = [
   'nota_debito', 'cobro', 'deposito_cheque', 'protesto_cheque', 'traspaso', 'rendicion', 'credito_bancario', 'cuota_credito',
   'inversion', 'rescate_inversion', 'castigo', 'cesion', 'cesion_pagada', 'conciliacion',
   // Hito C4: impuestos mensuales.
-  'pago_f29', 'reembolso_anticipo',
+  'pago_f29', 'reembolso_anticipo', 'iva_proporcional',
   // Hito C5.1: activo fijo (depreciacion: id = AAAA-MM).
   'alta_activo', 'baja_activo', 'depreciacion',
   // Hito C5.2: ajustes IFRS (ajuste_ifrs: id = «tipo:AAAA-MM») e ingresos diferidos.
@@ -627,6 +627,7 @@ const CONSTRUCTORES: Record<Origen, (ctx: Contexto, id: string) => Promise<Borra
   conciliacion: deConciliacion,
   pago_f29: dePagoF29,
   reembolso_anticipo: deReembolsoAnticipo,
+  iva_proporcional: deIvaProporcional,
   alta_activo: deAltaActivo,
   baja_activo: deBajaActivo,
   depreciacion: deDepreciacion,
@@ -709,6 +710,10 @@ export const HECHOS_SQL = `
   SELECT 'pago_f29', d.id::text, d.pagada_en FROM declaraciones d WHERE d.formulario = 'F29' AND d.pagada_en IS NOT NULL AND d.monto_pagado IS NOT NULL
   UNION ALL
   SELECT 'reembolso_anticipo', ra.id::text, ra.fecha FROM reembolsos_anticipo ra WHERE ra.estado = 'vigente'
+  UNION ALL
+  SELECT 'iva_proporcional', d.id::text, LEAST(d.presentada_en, ((d.periodo || '-01')::date + interval '1 month' - interval '1 day')::date) FROM declaraciones d
+   WHERE d.formulario = 'F29' AND d.estado IN ('presentada', 'pagada')
+     AND EXISTS (SELECT 1 FROM jsonb_array_elements(d.lineas) l WHERE l->>'clave' = 'uso_comun_sin_credito' AND (l->>'monto')::numeric <> 0)
   UNION ALL
   SELECT 'alta_activo', af.id::text, af.fecha_alta FROM activos af WHERE af.compra_id IS NULL
   UNION ALL

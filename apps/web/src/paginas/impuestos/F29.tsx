@@ -12,6 +12,7 @@ import { fechaDia, fechaHora, rutVisible } from '../../formato';
 import { hoy } from '../contabilidad/tipos';
 import Modal from '../pos/Modal';
 import { aEntero, SelectorCuentaTesoreria } from '../tesoreria/comun';
+import { nombreCompra, USOS_IVA, type TipoCompra, type UsoIva } from '../compras/tipos';
 import { EncabezadoImpresion, EnlaceDocumento } from './comun';
 import {
   CODIGO_CANTIDAD,
@@ -59,7 +60,7 @@ export default function F29() {
   const { confirmar, preguntar } = useConfirmar();
   const gestionar = puede('impuestos.gestionar');
   const impuestos = useImpuestos();
-  const [dialogo, setDialogo] = useState<'presentar' | 'pagar' | 'remanente' | 'anticipo' | 'reembolso' | null>(null);
+  const [dialogo, setDialogo] = useState<'presentar' | 'pagar' | 'remanente' | 'anticipo' | 'reembolso' | 'uso-iva' | null>(null);
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const consulta = useQuery({
@@ -105,6 +106,8 @@ export default function F29() {
   const totalAPagar = d?.lineas.find((l) => l.codigo === CODIGO_TOTAL_A_PAGAR)?.monto ?? 0;
   const remanenteActual = d?.lineas.find((l) => l.codigo === 504)?.monto ?? 0;
   const conAnticipo = !!d?.lineas.some((l) => l.codigo === 543);
+  // Con ventas exentas y afectas, o si ya hay compras de uso común, importa para qué se usa cada compra.
+  const conUsoComun = !!d && (d.lineas.some((l) => l.clave) || d.advertencias.some((a) => textoAdvertencia(a).includes('uso común')));
   const estado = d ? ESTADOS_DECLARACION[d.estado] ?? { texto: d.estado, tono: 'neutra' as const } : null;
 
   return (
@@ -125,6 +128,7 @@ export default function F29() {
                 <button className="boton secundario" onClick={() => accion('calcular')} disabled={ocupado}>{ocupado ? 'Recalculando…' : 'Recalcular'}</button>
                 <button className="boton secundario" onClick={() => setDialogo('remanente')}>Ingresar remanente</button>
                 {(conAnticipo || impuestos.adicionales.some((i) => i.activo && i.tratamiento === 'anticipo')) && <button className="boton secundario" onClick={() => setDialogo('anticipo')}>IVA anticipado</button>}
+                {conUsoComun && <button className="boton secundario" onClick={() => setDialogo('uso-iva')}>IVA de uso común</button>}
                 <button className="boton primario" onClick={() => setDialogo('presentar')}>Marcar como presentada</button>
               </>
             )}
@@ -239,6 +243,7 @@ export default function F29() {
       {d && dialogo === 'pagar' && <DialogoPago periodo={periodo} total={totalAPagar} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
       {d && dialogo === 'anticipo' && <DialogoAnticipo periodo={periodo} lineas={d.lineas} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
       {d?.devolucionAnticipo && dialogo === 'reembolso' && <DialogoReembolso periodo={periodo} pendiente={d.devolucionAnticipo.pendiente} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
+      {d && dialogo === 'uso-iva' && <DialogoUsoIva periodo={periodo} lineas={d.lineas} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
       {d && dialogo === 'remanente' && <DialogoRemanente periodo={periodo} actual={remanenteActual} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
     </div>
   );
@@ -253,7 +258,7 @@ function FilaLinea({ linea: l, periodo }: { linea: LineaF29; periodo: string }) 
   const codigoCantidad = l.codigoCantidad ?? (l.codigo !== null ? CODIGO_CANTIDAD[l.codigo] : undefined);
 
   let monto: string;
-  if (l.codigo === CODIGO_TASA_PPM) monto = `${numero(l.monto)} %`;
+  if (l.codigo === CODIGO_TASA_PPM || l.clave === 'uso_comun_porcentaje') monto = `${numero(l.monto)} %`;
   else if (esCantidad(l.codigo)) monto = numero(l.monto);
   else monto = `${restan && l.monto ? '− ' : ''}${formatearPesos(Math.abs(l.monto))}`;
 
@@ -416,6 +421,89 @@ function DialogoPago({ periodo, total, alCerrar, alListo }: { periodo: string; t
         <div className="acciones">
           <button type="button" className="boton secundario" onClick={alCerrar}>Cancelar</button>
           <button className="boton primario" disabled={enviando}>{enviando ? 'Registrando…' : `Registrar pago de ${formatearPesos(valor)}`}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+interface CompraConIva {
+  id: string;
+  tipo: TipoCompra;
+  folio: number | null;
+  fecha: string;
+  razonSocial: string;
+  iva: number;
+  usoIva: UsoIva;
+  estado: string;
+}
+
+/** Para qué se usa cada compra del mes, y el porcentaje de crédito si el contador usa otro. */
+function DialogoUsoIva({ periodo, lineas, alCerrar, alListo }: { periodo: string; lineas: LineaF29[]; alCerrar(): void; alListo(): Promise<void> }) {
+  const { puede } = useAuth();
+  const linea = lineas.find((l) => l.clave === 'uso_comun_porcentaje');
+  const [usos, setUsos] = useState<Record<string, UsoIva>>({});
+  const [manual, setManual] = useState(linea?.origen.tipo === 'manual' ? String(linea.monto).replace('.', ',') : '');
+  const [error, setError] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const consulta = useQuery({
+    queryKey: ['impuestos', 'f29', periodo, 'uso-iva'],
+    queryFn: async () => (await api.get<{ datos: CompraConIva[] }>(`/impuestos/f29/${periodo}/uso-iva`)).data.datos,
+  });
+  const enviar = async (e: FormEvent) => {
+    e.preventDefault();
+    const porcentaje = manual.trim() ? Number(manual.replace(',', '.')) : null;
+    if (porcentaje !== null && !(porcentaje >= 0 && porcentaje <= 100)) return setError('El porcentaje va de 0 a 100');
+    setError('');
+    setEnviando(true);
+    try {
+      for (const c of consulta.data ?? []) if (usos[c.id] && usos[c.id] !== c.usoIva) await api.put(`/compras/${c.id}/uso-iva`, { uso: usos[c.id] });
+      // Guardar el porcentaje también recalcula la propuesta con los usos nuevos.
+      await api.put(`/impuestos/f29/${periodo}/proporcion`, { porcentaje: porcentaje === null ? null : Math.round(porcentaje * 10) / 10 });
+      await alListo();
+      alCerrar();
+    } catch (err) {
+      setError(mensajeError(err));
+      await consulta.refetch();
+      setEnviando(false);
+    }
+  };
+  return (
+    <Modal titulo="IVA de uso común" alCerrar={alCerrar} ancho>
+      <form className="formulario" onSubmit={enviar}>
+        <p className="tenue">Indica para qué se usa cada compra. Lo que sirve a la vez para ventas con IVA y exentas (arriendo, luz, contador) es de uso común: da crédito en la proporción de tus ventas con IVA. Lo de ventas exentas no da crédito.</p>
+        {consulta.error && <Aviso tipo="error">{mensajeError(consulta.error)}</Aviso>}
+        {consulta.isLoading && <p className="tenue">Cargando compras…</p>}
+        {consulta.data && !consulta.data.length && <p className="tenue">No hay compras con IVA en este mes.</p>}
+        {!!consulta.data?.length && (
+          <div className="tabla-ancha">
+            <table className="tabla compacta">
+              <thead><tr><th>Documento</th><th className="numero">IVA</th><th>Se usa para</th></tr></thead>
+              <tbody>
+                {consulta.data.map((c) => (
+                  <tr key={c.id}>
+                    <td>
+                      {c.razonSocial}
+                      <div className="tenue chico">{nombreCompra(c.tipo, c.folio)} · {fechaDia(c.fecha)}{c.estado === 'por_revisar' ? ' · por revisar: aún no cuenta' : ''}</div>
+                    </td>
+                    <td className="numero">{formatearPesos(c.iva)}</td>
+                    <td>
+                      <select aria-label={`Uso de ${nombreCompra(c.tipo, c.folio)} de ${c.razonSocial}`} value={usos[c.id] ?? c.usoIva} disabled={!puede('compras.editar')} onChange={(e) => setUsos({ ...usos, [c.id]: e.target.value as UsoIva })}>
+                        {Object.entries(USOS_IVA).map(([k, t]) => <option key={k} value={k}>{t}</option>)}
+                      </select>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <Campo etiqueta="Porcentaje de crédito (opcional)" inputMode="decimal" valor={manual} alCambiar={setManual} ayuda="Vacío: se calcula con tus ventas acumuladas del año. Úsalo si tu contador determinó otro." />
+        <p className="tenue chico">Las próximas compras al mismo proveedor toman el mismo uso.</p>
+        {error && <Aviso tipo="error">{error}</Aviso>}
+        <div className="acciones">
+          <button type="button" className="boton secundario" onClick={alCerrar}>Cancelar</button>
+          <button className="boton primario" disabled={enviando || !consulta.data}>{enviando ? 'Guardando…' : 'Guardar y recalcular'}</button>
         </div>
       </form>
     </Modal>
