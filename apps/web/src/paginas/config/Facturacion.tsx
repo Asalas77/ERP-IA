@@ -6,6 +6,7 @@ import { NOMBRES_DTE, rutVisible } from '../../formato';
 
 interface EstadoFacturacion {
   activa: boolean;
+  rutVerificacion: 'verificado' | 'pendiente' | 'de_otra';
   ambienteSii: 'certificacion' | 'produccion';
   emisor: {
     rut: string;
@@ -45,8 +46,13 @@ export default function ConfigFacturacion() {
           <strong>Ambiente de certificación.</strong> Los documentos van al ambiente de pruebas del SII y no tienen validez tributaria. Se pasa a producción cuando el SII autoriza a la empresa.
         </Aviso>
       )}
+      {e.rutVerificacion === 'de_otra' && (
+        <Aviso tipo="error">
+          <strong>El RUT {rutVisible(e.emisor.rut)} está verificado para otra cuenta.</strong> No puedes facturar con él. Si es un error, pide a quien administra ERP-IA que lo revise.
+        </Aviso>
+      )}
       <PasoDatos estado={e} alGuardar={refrescar} />
-      <PasoConectar activa={e.activa} habilitado={datosCompletos} alConectar={refrescar} />
+      <PasoConectar activa={e.activa} habilitado={datosCompletos && e.rutVerificacion !== 'de_otra'} alConectar={refrescar} />
       {e.activa && (
         <>
           <PasoCertificado />

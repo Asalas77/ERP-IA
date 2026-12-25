@@ -83,6 +83,29 @@ Funciona solo si el servidor tiene `ANTHROPIC_API_KEY` y la empresa lo activa en
 - La API con `DATABASE_URL` no migra al arrancar. Sin `DATABASE_URL` (PGlite, solo desarrollo) migra al iniciar con el
   mismo candado.
 
+## Verificar el RUT de una empresa
+
+Al registrarse, cualquiera puede escribir el RUT de otro. Por eso, un RUT sin verificar no es de nadie: puede haber varias empresas con
+el mismo (la segunda debe confirmarlo). Cuando se verifica queda para una sola, y las demás con ese RUT dejan de facturar.
+
+- **Automático:** el SII acepta un documento de la empresa. Solo acepta los firmados por alguien autorizado por ella.
+- **Manual:** hace falta si la empresa ya existía en API_SII (por ejemplo, porque la usa otro sistema). Podría tener el certificado y
+  los folios de su verdadero dueño, así que ERP-IA no entrega una llave sin verificar. También sirve para resolver una disputa.
+
+Con `MIGRATION_DATABASE_URL` (dueño del esquema), después de revisar los antecedentes de quien lo pide:
+
+```
+npm run verificar-rut -- 76.086.428-5                  # lista las empresas con ese RUT
+npm run verificar-rut -- 76.086.428-5 --empresa <id>   # lo verifica para esa empresa
+npm run verificar-rut -- 76.086.428-5 --quitar <id>    # deshace una verificación equivocada
+```
+
+En el contenedor: `node apps/api/scripts/verificar-rut.mjs` con los mismos argumentos. Todo queda en la auditoría de cada empresa.
+
+Al desconectar una empresa, ERP-IA borra su copia de la llave, pero la llave sigue vigente en API_SII: revócala ahí. Un caso no
+queda cubierto: si alguien crea la empresa en API_SII desde ERP-IA y después su dueño sube ahí su certificado con otro sistema, el
+primero podría emitir con él. Si un cliente dice que su empresa «ya existe» en API_SII y no la creó, revísalo antes de subir nada.
+
 ## Monitoreo
 
 - `GET /api/salud`: vida. Liviano (un `SELECT 1`). Lo usa el `HEALTHCHECK` del contenedor.

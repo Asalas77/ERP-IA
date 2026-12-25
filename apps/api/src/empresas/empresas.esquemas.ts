@@ -25,6 +25,8 @@ export const NuevaEmpresaSchema = z.object({
   nombreFantasia: textoOpcional(100),
   giro: textoOpcional(80),
   rubro: z.enum(RUBROS),
+  /** Crea la empresa aunque haya otra con el mismo RUT sin verificar (la API responde 409 con `rutRepetido` si falta). */
+  confirmaRutRepetido: z.boolean().optional(),
 });
 export type NuevaEmpresa = z.infer<typeof NuevaEmpresaSchema>;
 

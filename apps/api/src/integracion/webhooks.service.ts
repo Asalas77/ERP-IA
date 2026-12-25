@@ -90,12 +90,13 @@ export class WebhooksService {
       }
       const firma = h('x-integracion-firma');
 
-      const [empresa] = await this.db.query<{ id: string }>(
-        `SELECT id FROM tenants WHERE rut = $1 AND dv = $2 AND estado <> 'suspendida'`,
+      // Mientras nadie verifique el RUT puede haber más de una empresa con él: el evento es de la que tiene el secreto de la firma.
+      const candidatas = await this.db.query<{ id: string }>(
+        `SELECT id FROM tenants WHERE rut = $1 AND dv = $2 AND estado <> 'suspendida' ORDER BY rut_verificado_en IS NULL, creado_en`,
         [rut.cuerpo, rut.dv],
       );
-      if (!empresa) throw new Rechazo(`no hay una empresa con RUT ${normalizarRut(rut)}`);
-      return await this.db.tx(empresa.id, async (q) => {
+      let rechazo = new Rechazo(`no hay una empresa con RUT ${normalizarRut(rut)}`);
+      const recibirEn = (empresa: { id: string }) => this.db.tx(empresa.id, async (q) => {
         const [c] = await q<{ activa: boolean; secreto_cifrado: string; secreto_anterior_cifrado: string | null; anterior_vigente: boolean }>(
           `SELECT activa, secreto_cifrado, secreto_anterior_cifrado, COALESCE(secreto_anterior_vence_en > now(), false) AS anterior_vigente
              FROM conexiones_integracion WHERE sistema = $1`,
@@ -144,6 +145,15 @@ export class WebhooksService {
           return { ok: false, resultado: 'error', mensaje };
         }
       });
+      for (const empresa of candidatas) {
+        try {
+          return await recibirEn(empresa);
+        } catch (e) {
+          if (!(e instanceof Rechazo)) throw e;
+          rechazo = e;
+        }
+      }
+      throw rechazo;
     } catch (e) {
       if (!(e instanceof Rechazo)) throw e;
       this.log.warn(`Webhook rechazado desde ${ip ?? 'IP desconocida'} (sistema "${esSistema(sistema) ? sistema : '?'}"): ${e.message}`);

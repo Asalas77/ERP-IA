@@ -11,6 +11,7 @@
     "dev:web": "npm run dev -w @erpia/web",
     "build": "npm run build -w @erpia/dominio && npm run build -w @erpia/api && npm run build -w @erpia/web",
     "migrate": "npm run migrate -w @erpia/api",
+    "verificar-rut": "node apps/api/scripts/verificar-rut.mjs",
     "seed:demo": "node apps/api/scripts/seed-demo.mjs",
     "docs:integracion": "node apps/api/scripts/docs-integracion.mjs",
     "db:up": "docker compose up -d db",

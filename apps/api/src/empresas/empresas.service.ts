@@ -25,8 +25,12 @@ interface FilaEmpresa {
   formato_balanza: string;
   garantia_envases: boolean;
   facturacion_activa: boolean;
+  rut_verificado_en: Date | null;
   creado_en: Date;
 }
+
+/** Candado por RUT al crear empresas: dos registros simultáneos no se saltan el aviso de RUT repetido. */
+const CANDADO_RUT = 72011002;
 
 function aRespuesta(f: FilaEmpresa) {
   return {
@@ -45,6 +49,7 @@ function aRespuesta(f: FilaEmpresa) {
     formatoBalanza: f.formato_balanza,
     garantiaEnvases: f.garantia_envases,
     facturacionActiva: f.facturacion_activa,
+    rutVerificado: f.rut_verificado_en !== null,
     creadoEn: f.creado_en,
   };
 }
@@ -61,8 +66,16 @@ export class EmpresasService {
    * usuario como dueño. Debe ir dentro de una transacción: o queda todo, o nada.
    */
   async crearEnTransaccion(t: Transaccion, datos: NuevaEmpresa, duenoId: string, ip?: string): Promise<string> {
-    const [repetida] = await t.q(`SELECT 1 FROM tenants WHERE rut = $1`, [datos.rut.cuerpo]);
-    if (repetida) throw new ConflictException('Ya hay una empresa registrada con ese RUT');
+    await t.q(`SELECT pg_advisory_xact_lock($1, $2)`, [CANDADO_RUT, datos.rut.cuerpo]);
+    const [repetida] = await t.q<{ verificada: boolean }>(
+      `SELECT bool_or(rut_verificado_en IS NOT NULL) AS verificada FROM tenants WHERE rut = $1 HAVING count(*) > 0`,
+      [datos.rut.cuerpo],
+    );
+    if (repetida?.verificada) throw new ConflictException('Ya hay una empresa verificada con ese RUT. Si trabajas en ella, pide a su dueño que te invite');
+    // Sin verificar, el RUT no es de nadie todavía: se avisa por si es la misma empresa, pero no se bloquea al verdadero dueño.
+    if (repetida && !datos.confirmaRutRepetido) {
+      throw new ConflictException({ message: 'Ya hay una empresa registrada con ese RUT, aún sin verificar', rutRepetido: true });
+    }
 
     const [empresa] = await t.q<{ id: string }>(
       `INSERT INTO tenants (rut, dv, razon_social, nombre_fantasia, giro, rubro) VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,

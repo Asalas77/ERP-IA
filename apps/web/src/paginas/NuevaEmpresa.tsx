@@ -1,10 +1,10 @@
 import { FormEvent, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { esRutValido } from '@erpia/dominio';
-import { erroresDeCampos, mensajeError } from '../api';
+import { erroresDeCampos, esRutRepetido, mensajeError } from '../api';
 import { useAuth } from '../auth';
 import { Aviso } from '../componentes/Campos';
-import { aDatosEmpresa, BorradorEmpresa, CamposEmpresa, EMPRESA_VACIA } from '../componentes/FormEmpresa';
+import { aDatosEmpresa, BorradorEmpresa, CamposEmpresa, EMPRESA_VACIA, RutRepetido } from '../componentes/FormEmpresa';
 
 /** Otra empresa (otro RUT) para el mismo usuario, que queda como su dueño. */
 export default function NuevaEmpresa() {
@@ -13,6 +13,7 @@ export default function NuevaEmpresa() {
   const [empresa, setEmpresa] = useState<BorradorEmpresa>(EMPRESA_VACIA);
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
+  const [repetido, setRepetido] = useState(false);
   const [ocupado, setOcupado] = useState(false);
 
   const enviar = async (e: FormEvent) => {
@@ -24,10 +25,12 @@ export default function NuevaEmpresa() {
     }
     setOcupado(true);
     setErrores({});
+    setRepetido(false);
     try {
       await crearEmpresa(aDatosEmpresa(empresa));
       navegar('/');
     } catch (err) {
+      if (esRutRepetido(err)) return setRepetido(true);
       setErrores(erroresDeCampos(err));
       setError(mensajeError(err, 'No pudimos crear la empresa'));
     } finally {
@@ -43,6 +46,7 @@ export default function NuevaEmpresa() {
       </header>
       <form className="tarjeta" onSubmit={enviar}>
         <CamposEmpresa datos={empresa} alCambiar={(p) => setEmpresa({ ...empresa, ...p })} errores={errores} />
+        {repetido && <RutRepetido datos={empresa} alCambiar={(p) => setEmpresa({ ...empresa, ...p })} />}
         {error && <Aviso tipo="error">{error}</Aviso>}
         <div className="acciones">
           <button type="button" className="boton secundario" onClick={() => navegar(-1)}>Cancelar</button>

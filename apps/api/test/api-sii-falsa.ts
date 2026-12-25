@@ -88,10 +88,11 @@ export interface DocumentoFalso {
  * API_SII simulada para las pruebas: implementa los endpoints que usa ERP-IA con sus formas de respuesta, asigna
  * folios por tipo, respeta la Idempotency-Key y puede fallar a pedido. Con `validar` revisa cada documento contra
  * el esquema real de API_SII (prueba de contrato). Con `archivo` guarda su estado en disco para sobrevivir reinicios
- * (uso en desarrollo).
+ * (uso en desarrollo). Con `recrearEmpresas` acepta crear de nuevo una empresa que ya tenía, para que borrar la base de
+ * datos de desarrollo no obligue a verificar su RUT (la API_SII real responde 409).
  */
 export async function crearApiSiiFalsa(
-  opciones: { validar?: (cuerpo: unknown) => string | null; puerto?: number; archivo?: string; ejemplosRecibidos?: boolean } = {},
+  opciones: { validar?: (cuerpo: unknown) => string | null; puerto?: number; archivo?: string; ejemplosRecibidos?: boolean; recrearEmpresas?: boolean } = {},
 ) {
   const guardado = opciones.archivo && existsSync(opciones.archivo) ? JSON.parse(readFileSync(opciones.archivo, 'utf8')) : null;
   const empresas = new Map<string, any>(guardado?.empresas ?? []);
@@ -177,7 +178,7 @@ export async function crearApiSiiFalsa(
     }
 
     if (req.method === 'POST' && ruta === '/empresas') {
-      if (empresas.has(json.rut)) return responder(res, 409, { code: 'CONFLICTO', detail: 'La empresa ya existe' });
+      if (empresas.has(json.rut) && !opciones.recrearEmpresas) return responder(res, 409, { code: 'CONFLICTO', detail: 'La empresa ya existe' });
       empresas.set(json.rut, json);
       return responder(res, 201, { id: randomUUID(), ...json });
     }

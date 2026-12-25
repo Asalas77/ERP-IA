@@ -1,10 +1,10 @@
 import { FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { esRutValido } from '@erpia/dominio';
-import { erroresDeCampos, mensajeError } from '../api';
+import { erroresDeCampos, esRutRepetido, mensajeError } from '../api';
 import { useAuth } from '../auth';
 import { Aviso, Campo } from '../componentes/Campos';
-import { aDatosEmpresa, BorradorEmpresa, CamposEmpresa, EMPRESA_VACIA } from '../componentes/FormEmpresa';
+import { aDatosEmpresa, BorradorEmpresa, CamposEmpresa, EMPRESA_VACIA, RutRepetido } from '../componentes/FormEmpresa';
 import PanelMarca from './PanelMarca';
 
 export default function Registro() {
@@ -14,6 +14,7 @@ export default function Registro() {
   const [usuario, setUsuario] = useState({ nombre: '', email: '', password: '' });
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
+  const [repetido, setRepetido] = useState(false);
   const [ocupado, setOcupado] = useState(false);
 
   const enviar = async (e: FormEvent) => {
@@ -25,10 +26,12 @@ export default function Registro() {
     }
     setOcupado(true);
     setErrores({});
+    setRepetido(false);
     try {
       await registrar({ empresa: aDatosEmpresa(empresa), usuario });
       navegar('/');
     } catch (err) {
+      if (esRutRepetido(err)) return setRepetido(true);
       setErrores(erroresDeCampos(err));
       setError(mensajeError(err, 'No pudimos crear tu cuenta'));
     } finally {
@@ -64,6 +67,7 @@ export default function Registro() {
             />
           </div>
 
+          {repetido && <RutRepetido datos={empresa} alCambiar={(p) => setEmpresa({ ...empresa, ...p })} />}
           {error && <Aviso tipo="error">{error}</Aviso>}
           <button className="boton primario ancho" disabled={ocupado}>
             {ocupado ? 'Creando tu empresa…' : 'Crear empresa'}

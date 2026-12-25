@@ -55,6 +55,7 @@ function FormularioEmpresa({ empresa, editable }: { empresa: Empresa; editable: 
         <div>
           <small className="tenue">RUT</small>
           <strong>{rutVisible(empresa.rut)}</strong>
+          <span className={`insignia ${empresa.rutVerificado ? 'exito' : 'neutra'}`}>{empresa.rutVerificado ? 'Verificado' : 'Sin verificar'}</span>
         </div>
         <div>
           <small className="tenue">Documentos</small>
@@ -69,6 +70,10 @@ function FormularioEmpresa({ empresa, editable }: { empresa: Empresa; editable: 
           <strong>{fecha(empresa.creadoEn)}</strong>
         </div>
       </section>
+
+      {!empresa.rutVerificado && (
+        <p className="tenue chico">El RUT se verifica automáticamente cuando el SII acepta tu primer documento electrónico. Mientras tanto, otra cuenta puede registrar el mismo RUT.</p>
+      )}
 
       <form className="tarjeta" onSubmit={guardar}>
         <fieldset disabled={!editable} className="sin-borde">

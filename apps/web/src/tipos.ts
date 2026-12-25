@@ -19,6 +19,8 @@ export interface Empresa {
   /** Los envases retornables se cobran como garantía, fuera de la boleta y sin IVA. */
   garantiaEnvases: boolean;
   facturacionActiva: boolean;
+  /** Demostró que el RUT es suyo (el SII aceptó un documento o lo revisó el operador). */
+  rutVerificado: boolean;
   creadoEn: string;
 }
 

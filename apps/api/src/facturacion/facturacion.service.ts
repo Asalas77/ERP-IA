@@ -40,6 +40,7 @@ const PERMISOS_KEY_EMPRESA = [
   'libros.generar', 'libros.leer',
 ];
 const ESTADOS_EN_CURSO = ['emitido', 'encolado', 'enviado'];
+const ESTADOS_ACEPTADOS = ['aceptado', 'aceptado_con_reparos'];
 /** Documentos por consulta de estados a API_SII. */
 const CONSULTA_ESTADOS_LOTE = 200;
 /** Documentos por emitir que el seguimiento vuelve a encolar en cada vuelta. */
@@ -63,9 +64,13 @@ interface FilaTenant {
   ambiente_sii: string;
   api_sii_key_cifrada: string | null;
   facturacion_activa: boolean;
+  rut_verificado_en: Date | null;
+  api_sii_creada: boolean;
 }
 
 const fechaIso = (f: Date | string | null) => (f === null ? null : f instanceof Date ? f.toISOString().slice(0, 10) : String(f).slice(0, 10));
+
+const RUT_DE_OTRA = 'El RUT de tu empresa está verificado para otra cuenta. Si es un error, pide a quien administra ERP-IA que lo revise';
 
 @Injectable()
 export class FacturacionService {
@@ -108,6 +113,7 @@ export class FacturacionService {
     }
     return {
       activa: t.facturacion_activa,
+      rutVerificacion: t.rut_verificado_en ? 'verificado' : (await this.rutDeOtra(t)) ? 'de_otra' : 'pendiente',
       ambienteSii: t.ambiente_sii,
       emisor: {
         rut: normalizarRut({ cuerpo: t.rut, dv: t.dv }), razonSocial: t.razon_social, giro: t.giro, direccion: t.direccion, comuna: t.comuna,
@@ -132,6 +138,9 @@ export class FacturacionService {
   /**
    * Crea (o actualiza) la empresa en API_SII con la key de plataforma y obtiene una key limitada a su RUT, que se
    * guarda cifrada. Desde aquí la empresa emite con su propia key.
+   *
+   * Si la empresa ya existía en API_SII y no la creó esta cuenta, puede tener el certificado y los folios de su verdadero
+   * dueño: solo se entrega una key con el RUT verificado.
    */
   async conectar(s: Sesion) {
     const t = await this.tenant(s.tenantId);
@@ -144,6 +153,7 @@ export class FacturacionService {
     ].filter(Boolean);
     if (faltan.length) throw new BadRequestException(`Completa los datos tributarios: falta ${faltan.join(', ')}`);
     const rut = normalizarRut({ cuerpo: t.rut, dv: t.dv });
+    if (await this.rutDeOtra(t)) throw new ConflictException(RUT_DE_OTRA);
     const datos = {
       razonSocial: t.razon_social, giro: t.giro!.slice(0, 80), actecos: t.actecos, direccion: t.direccion!, comuna: t.comuna!, ciudad: t.ciudad!,
       ...(t.correo_intercambio ? { correoIntercambio: t.correo_intercambio } : {}),
@@ -154,8 +164,12 @@ export class FacturacionService {
     const plataforma = this.apiSii.keyPlataforma;
     try {
       await this.apiSii.pedir('POST', '/empresas', { key: plataforma, cuerpo: { rut, ...datos } });
+      await this.db.tx(s.tenantId, (q) => q(`UPDATE tenants SET api_sii_creada = true WHERE id = $1`, [s.tenantId]));
     } catch (e) {
       if (!(e instanceof ErrorApiSii) || e.estado !== 409) throw this.traducir(e);
+      if (!t.api_sii_creada && !t.rut_verificado_en) {
+        throw new ConflictException('Esa empresa ya está en API_SII y tu RUT aún no está verificado. Pide a quien administra ERP-IA que lo verifique');
+      }
       await this.apiSii.pedir('PATCH', `/empresas/${rut}`, { key: plataforma, cuerpo: datos }).catch((err) => {
         throw this.traducir(err);
       });
@@ -169,7 +183,13 @@ export class FacturacionService {
         throw this.traducir(e);
       });
     await this.db.tx(s.tenantId, async (q) => {
-      await q(`UPDATE tenants SET api_sii_key_cifrada = $2, facturacion_activa = true WHERE id = $1`, [s.tenantId, cifrar(clave, s.tenantId)]);
+      // Se revisa de nuevo: el RUT pudo verificarse para otra empresa mientras respondía API_SII.
+      const [conectada] = await q(
+        `UPDATE tenants t SET api_sii_key_cifrada = $2, facturacion_activa = true
+          WHERE id = $1 AND NOT EXISTS (SELECT 1 FROM tenants o WHERE o.rut = t.rut AND o.id <> t.id AND o.rut_verificado_en IS NOT NULL) RETURNING id`,
+        [s.tenantId, cifrar(clave, s.tenantId)],
+      );
+      if (!conectada) throw new ConflictException(RUT_DE_OTRA);
       // Sin conexión la caja todavía no puede entregar una boleta con folio: desde ahora solo vende en línea.
       await q(`UPDATE cajas SET sin_conexion = false WHERE sin_conexion`);
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'empresa', entidadId: s.tenantId, accion: 'conectar_facturacion', cambios: { rut }, ip: s.ip });
@@ -345,6 +365,7 @@ export class FacturacionService {
           [enCurso.map((d) => d.id), JSON.stringify(cambios)],
         ),
       );
+      if (cambios.some((c) => ESTADOS_ACEPTADOS.includes(c.estado!))) await this.verificarPorSii(tenantId);
     }
     const [{ pendientes }] = await this.db.tx(tenantId, (q) =>
       q<{ pendientes: number }>(`SELECT count(*)::int AS pendientes FROM documentos WHERE estado = ANY($1::text[]) OR estado = 'por_emitir'`, [ESTADOS_EN_CURSO]),
@@ -556,6 +577,19 @@ export class FacturacionService {
   private async receptor(q: Q, clienteId: string): Promise<Receptor> {
     const [c] = await q<Record<string, any>>(`SELECT * FROM clientes WHERE id = $1`, [clienteId]);
     return { rut: c.rut, dv: c.dv, razonSocial: c.razon_social, giro: c.giro, direccion: c.direccion, comuna: c.comuna, ciudad: c.ciudad, email: c.email };
+  }
+
+  /** ¿Otra empresa ya demostró que ese RUT es suyo? */
+  private async rutDeOtra(t: FilaTenant): Promise<boolean> {
+    if (t.rut_verificado_en) return false;
+    return (await this.db.query(`SELECT 1 FROM tenants WHERE rut = $1 AND rut_verificado_en IS NOT NULL`, [t.rut])).length > 0;
+  }
+
+  /** El SII aceptó un documento de la empresa: lo firmó alguien autorizado por ella, así que el RUT es suyo. */
+  private async verificarPorSii(tenantId: string) {
+    const [{ resultado }] = await this.db.tx(tenantId, (q) => q<{ resultado: string }>(`SELECT verificar_rut($1, 'sii') AS resultado`, [tenantId]));
+    if (resultado === 'verificado') this.log.log(`RUT verificado por el SII: empresa ${tenantId}`);
+    if (resultado === 'de_otra') this.log.warn(`El SII aceptó un documento de la empresa ${tenantId}, pero su RUT está verificado para otra`);
   }
 
   private async tenant(tenantId: string): Promise<FilaTenant> {

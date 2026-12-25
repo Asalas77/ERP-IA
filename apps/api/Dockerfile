@@ -39,7 +39,7 @@ COPY --from=build /app/packages/dominio/package.json ./packages/dominio/package.
 COPY --from=build /app/packages/dominio/dist ./packages/dominio/dist
 COPY --from=build /app/apps/api/package.json ./apps/api/package.json
 COPY --from=build /app/apps/api/dist ./apps/api/dist
-COPY apps/api/scripts/migrate.js ./apps/api/scripts/migrate.js
+COPY apps/api/scripts/migrate.js apps/api/scripts/verificar-rut.mjs ./apps/api/scripts/
 # Migraciones: el job de migración las aplica y /api/salud/lista las compara con la base.
 COPY infra/db ./infra/db
 # Los archivos quedan de root y solo lectura para la app: el proceso corre como "node", sin permisos de escritura.

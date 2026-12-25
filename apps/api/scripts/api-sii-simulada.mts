@@ -10,5 +10,5 @@ import { crearApiSiiFalsa } from '../test/api-sii-falsa.ts';
 
 const puerto = Number(process.env.PUERTO ?? 3210);
 const archivo = fileURLToPath(new URL('../.api-sii-simulada.json', import.meta.url));
-const falsa = await crearApiSiiFalsa({ puerto, archivo, ejemplosRecibidos: true });
+const falsa = await crearApiSiiFalsa({ puerto, archivo, ejemplosRecibidos: true, recrearEmpresas: true });
 console.log(`API_SII simulada en ${falsa.url}/v1 (key de plataforma: plataforma-de-prueba)`);

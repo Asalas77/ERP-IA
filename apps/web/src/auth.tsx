@@ -12,6 +12,8 @@ export interface DatosEmpresa {
   nombreFantasia?: string;
   giro?: string;
   rubro: Rubro;
+  /** Crear la empresa aunque haya otra sin verificar con el mismo RUT. */
+  confirmaRutRepetido?: boolean;
 }
 
 export interface DatosRegistro {

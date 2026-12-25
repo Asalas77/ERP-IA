@@ -82,8 +82,9 @@ La base está sana. No hay hallazgos críticos de aislamiento entre empresas.
 > - Las consultas simultáneas sobre una misma conexión pasaron a ir en orden (`enOrden`).
 > - La barra del punto de venta ya cabe en un teléfono.
 >
+> - Verificación del RUT de la empresa (migración 046, 25-dic): lo prueba el SII al aceptar un documento, o el operador con `npm run verificar-rut`. Ver `operacion.md`.
+>
 > **Pendientes:**
-> - Verificación del RUT de la empresa.
 > - Recuperación de contraseña por correo (no hay servicio de correo).
 > - El registro sigue aceptando claves de 8 caracteres.
 > - Quien tiene invitaciones pero ninguna empresa activa no puede entrar a aceptarlas.

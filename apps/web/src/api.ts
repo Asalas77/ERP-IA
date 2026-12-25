@@ -141,6 +141,8 @@ api.interceptors.response.use(undefined, async (err: AxiosError<PedidoAutorizaci
 interface CuerpoError {
   mensaje?: string;
   errores?: Record<string, string[]>;
+  /** El RUT ya lo registró otra empresa sin verificar: se puede crear igual, confirmándolo. */
+  rutRepetido?: boolean;
 }
 
 /** Mensaje para mostrar a partir de un error de la API. */
@@ -150,6 +152,8 @@ export function mensajeError(e: unknown, porDefecto = 'Algo salió mal. Inténta
   if (ax?.isAxiosError && !ax.response) return 'No hay conexión con el servidor';
   return porDefecto;
 }
+
+export const esRutRepetido = (e: unknown) => Boolean((e as AxiosError<CuerpoError>)?.response?.data?.rutRepetido);
 
 /** Errores por campo que devolvió la API: { "empresa.rut": "RUT inválido" }. */
 export function erroresDeCampos(e: unknown): Record<string, string> {
