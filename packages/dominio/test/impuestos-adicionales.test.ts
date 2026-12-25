@@ -8,10 +8,10 @@ const PARAMETROS: ParametrosTributarios = {
   retencionHonorarios: una(15.25),
   derechosAduana: una(6),
   adicionales: [
-    { codigo: 24, nombre: 'Licores', tratamiento: 'costo', activo: true, tasas: una(31.5) },
-    { codigo: 27, nombre: 'Bebidas', tratamiento: 'costo', activo: true, tasas: una(10) },
-    { codigo: 271, nombre: 'Azucaradas', tratamiento: 'costo', activo: true, tasas: una(18) },
-    { codigo: 19, nombre: 'Harina', tratamiento: 'anticipo', activo: true, tasas: una(12) },
+    { codigo: 24, nombre: 'Licores', tratamiento: 'costo', activo: true, f29: null, tasas: una(31.5) },
+    { codigo: 27, nombre: 'Bebidas', tratamiento: 'costo', activo: true, f29: null, tasas: una(10) },
+    { codigo: 271, nombre: 'Azucaradas', tratamiento: 'costo', activo: true, f29: null, tasas: una(18) },
+    { codigo: 19, nombre: 'Harina', tratamiento: 'anticipo', activo: true, f29: null, tasas: una(12) },
   ],
 };
 

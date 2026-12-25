@@ -27,7 +27,7 @@ export const CLAVES_DETERMINACION = [
   { clave: 'retencion_honorarios', grupo: 'Impuestos', descripcion: 'Retención de las boletas de honorarios' },
   { clave: 'ppm', grupo: 'Impuestos', descripcion: 'Pagos provisionales mensuales (PPM) por recuperar, pagados con el F29' },
   { clave: 'multas_intereses_fiscales', grupo: 'Impuestos', descripcion: 'Multas, intereses y reajustes pagados al fisco (diferencia del pago del F29)' },
-  { clave: 'ila', grupo: 'Impuestos', descripcion: 'Impuesto adicional a las bebidas alcohólicas (ILA) de las ventas' },
+  { clave: 'ila', grupo: 'Impuestos', descripcion: 'Impuesto adicional a las bebidas (ILA) de las ventas a otros comerciantes, menos el crédito de sus compras' },
   // Hito C9.1: renta anual (todas por validar con el contador).
   { clave: 'impuesto_renta', grupo: 'Impuestos', descripcion: 'Gasto por impuesto a la renta (primera categoría) del año' },
   { clave: 'impuesto_renta_por_pagar', grupo: 'Impuestos', descripcion: 'Impuesto a la renta por pagar, neto de PPM (con signo: deudor si se recuperan PPM)' },
@@ -219,7 +219,7 @@ const PLAN: CuentaPlan[] = [
   { codigo: '2.1.02.001', nombre: 'IVA débito fiscal', claves: ['iva.debito'] },
   { codigo: '2.1.02.002', nombre: 'IVA retenido por pagar', claves: ['iva.retenido'] },
   { codigo: '2.1.02.003', nombre: 'Retención de honorarios por pagar', claves: ['retencion_honorarios'] },
-  { codigo: '2.1.02.004', nombre: 'ILA por pagar', claves: ['ila'], rubros: ['botilleria'] },
+  { codigo: '2.1.02.004', nombre: 'ILA por pagar', claves: ['ila'] },
   // Hito C9.1: con signo (queda deudor si los PPM superan el impuesto).
   { codigo: '2.1.02.005', nombre: 'Impuesto a la renta por pagar', claves: ['impuesto_renta_por_pagar'] },
   { codigo: '2.1.03', nombre: 'Otras cuentas por pagar' },

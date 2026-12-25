@@ -180,7 +180,7 @@ describe('impuestos configurables e IVA anticipado', () => {
       const yo = await get('/auth/yo');
       expect(yo.impuestos.iva).toEqual([{ desde: '2003-10-01', tasa: 19 }]);
       expect(yo.impuestos.retencionHonorarios).toContainEqual({ desde: '2027-01-01', tasa: 16 });
-      expect(yo.impuestos.adicionales.find((i: any) => i.codigo === 24)).toEqual({ codigo: 24, nombre: 'Licores, pisco y destilados', tratamiento: 'costo', activo: true, tasas: [{ desde: '2014-10-01', tasa: 31.5 }] });
+      expect(yo.impuestos.adicionales.find((i: any) => i.codigo === 24)).toEqual({ codigo: 24, nombre: 'Licores, pisco y destilados', tratamiento: 'costo', activo: true, f29: { debito: 577, compras: 575, credito: 576 }, tasas: [{ desde: '2014-10-01', tasa: 31.5 }] });
       expect(await get('/impuestos/parametros')).toEqual(yo.impuestos);
     });
 
@@ -203,7 +203,7 @@ describe('impuestos configurables e IVA anticipado', () => {
       const nuevo = { nombre: 'Impuesto al lujo', tratamiento: 'costo' };
       expect((await put('/impuestos/adicionales/23', nuevo)).estado).toBe(400);
       const r = await put('/impuestos/adicionales/23', { ...nuevo, tasa: 15, desde: '2020-01-01' });
-      expect(r.cuerpo.adicionales).toContainEqual({ codigo: 23, ...nuevo, activo: true, tasas: [{ desde: '2020-01-01', tasa: 15 }] });
+      expect(r.cuerpo.adicionales).toContainEqual({ codigo: 23, ...nuevo, activo: true, f29: null, tasas: [{ desde: '2020-01-01', tasa: 15 }] });
       expect((await put('/impuestos/tasas', { impuesto: '23', desde: '2026-01-01', tasa: 16 })).estado).toBe(200);
       const joya = await post('/productos', { nombre: 'Joya', precio: 100000, codigoImpuestoAdicional: 23 });
       expect(joya.estado).toBe(201);

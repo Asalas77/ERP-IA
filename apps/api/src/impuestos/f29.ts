@@ -1,3 +1,5 @@
+import type { AdicionalVenta, CodigosAdicionalF29 } from '@erpia/dominio';
+import { prorratear } from '../contabilidad/motor';
 import { CODIGOS_F29, CodigoF29, GLOSA_IVA_NO_RECUPERABLE } from './f29-codigos';
 
 /**
@@ -21,8 +23,8 @@ export interface DocumentoLinea {
 
 export interface LineaF29 {
   codigo: number | null;
-  /** Identifica las líneas informativas del IVA de uso común, que no tienen código en el formulario. */
-  clave?: 'uso_comun_porcentaje' | 'uso_comun_sin_credito';
+  /** Identifica las líneas informativas del IVA de uso común y del ILA, que no tienen código en el formulario. */
+  clave?: 'uso_comun_porcentaje' | 'uso_comun_sin_credito' | 'ila_porcentaje' | 'ila_credito';
   glosa: string;
   monto: number;
   cantidad?: number;
@@ -46,6 +48,20 @@ export interface VentaF29 {
   sinDocumento: boolean;
   documentoId: string | null;
   ventaId: string | null;
+  /** Impuestos adicionales (ILA) cobrados en el documento. */
+  adicionales?: AdicionalVenta[];
+}
+
+/** Impuesto adicional de las bebidas en el período: qué impuestos se declaran, lo recargado en compras y la proporción. */
+export interface IlaF29 {
+  impuestos: { codigo: number; nombre: string; f29: CodigosAdicionalF29 }[];
+  compras: { compraId: string; tipo: string; tipoDte: number | null; folio: number | null; codigo: number; monto: number }[];
+  /** Ventas netas del mes de los productos con ILA: las que lo cobraron y todas. */
+  base: { afectas: number; total: number };
+  /** Código 507 del mes anterior. */
+  remanenteAnterior: number;
+  proporcionManual: number | null;
+  remanenteManual: number | null;
 }
 
 /** Uso del IVA de una compra: ventas afectas, uso común (crédito proporcional) o ventas exentas (sin crédito). */
@@ -88,7 +104,8 @@ export interface EntradaF29 {
   compras: CompraF29[];
   /** Hito C7.2: importaciones con la DIN pagada en el período (IVA de importación). */
   importaciones?: ImportacionF29[];
-  /** Facturas de venta con bebidas afectas al impuesto adicional (ILA), y el neto de esas líneas. */
+  ila?: IlaF29;
+  /** Facturas de venta con bebidas afectas al impuesto adicional (ILA) en que no se cobró, y el neto de esas líneas. */
   facturasConIla?: { cantidad: number; neto: number };
   remanente: {
     /** Declaración del mes anterior: su línea 77. */
@@ -161,6 +178,85 @@ export function baseProporcion(ventas: VentaF29[]): { afectas: number; total: nu
     r.total += s * (v.neto + v.exento);
   }
   return r;
+}
+
+/**
+ * Impuesto adicional de las bebidas (ILA). Vacío si en el período no se cobró, no hay remanente y no se ingresó nada a mano.
+ * El crédito es el impuesto de las compras en la proporción de las ventas a otros comerciantes sobre el total vendido de esos
+ * productos. Quien también vende a consumidores finales no genera remanente: usa crédito hasta igualar sus débitos (SII,
+ * preguntas frecuentes 001.130.1899 y 001.130.1606).
+ */
+function calcularIla(e: EntradaF29): { lineas: LineaF29[]; determinado: number; advertencias: string[] } {
+  const C = CODIGOS_F29;
+  const i = e.ila;
+  const conIla = e.ventas.filter((v) => v.adicionales?.length);
+  if (!i || (!conIla.length && !i.remanenteAnterior && i.proporcionManual === null && i.remanenteManual === null)) return { lineas: [], determinado: 0, advertencias: [] };
+  const advertencias = ['El impuesto adicional de las bebidas (ILA) y su crédito deben validarlos tu contador antes de presentar'];
+  const deVenta = (v: VentaF29, codigo?: number) => suma((v.adicionales ?? []).filter((a) => codigo === undefined || a.codigo === codigo), (a) => a.monto);
+
+  const debitos = i.impuestos.flatMap(({ codigo, nombre, f29 }) => {
+    const docs = conIla.filter((v) => v.tipoDte !== 61 && deVenta(v, codigo) > 0);
+    return docs.length ? [deDocumentos({ codigo: f29.debito, glosa: `ILA cobrado: ${nombre}`, seccion: 'ila', validacion: 'validar_contador' }, docs.map((v) => docVenta(v, deVenta(v, codigo))))] : [];
+  });
+  const notasCredito = conIla.filter((v) => v.tipoDte === 61);
+  const l546 = deDocumentos(C.ilaNotasCredito, notasCredito.map((v) => docVenta(v, deVenta(v))));
+  const l602 = linea(C.ilaTotalDebitos, suma(debitos, (l) => l.monto) - l546.monto, { origen: { tipo: 'calculo', detalle: 'Lo cobrado en facturas − 546' } });
+  const declarados = new Set(i.impuestos.map((x) => x.codigo));
+  if (conIla.some((v) => v.adicionales!.some((a) => !declarados.has(a.codigo)))) {
+    advertencias.push('Hay ventas con un impuesto adicional que no tiene códigos del F29: complétalos en Impuestos › Configuración');
+  }
+
+  const { afectas, total } = i.base;
+  const porcentaje = i.proporcionManual ?? (total > 0 ? Math.round(Math.min(1, Math.max(0, afectas) / total) * 1000) / 10 : 0);
+  const lPorcentaje: LineaF29 = {
+    codigo: null, clave: 'ila_porcentaje', glosa: 'Porcentaje del ILA de las compras que da crédito', monto: porcentaje, seccion: 'ila',
+    origen: i.proporcionManual !== null
+      ? { tipo: 'manual', detalle: 'Ingresado a mano' }
+      : { tipo: 'calculo', detalle: total > 0 ? `Vendido con ILA ${pesos(afectas)} de ${pesos(total)} netos en esos productos` : 'Sin ventas de esos productos en el mes: si corresponde, ingresa el porcentaje a mano' },
+  };
+
+  const { utmActual, utmAnterior } = e.remanente;
+  const conUtm = utmActual && utmAnterior;
+  const l508 =
+    i.remanenteManual !== null
+      ? linea(C.ilaRemanenteAnterior, i.remanenteManual, { origen: { tipo: 'manual', detalle: 'Ingresado a mano' } })
+      : linea(C.ilaRemanenteAnterior, conUtm ? Math.round((i.remanenteAnterior * utmActual) / utmAnterior) : i.remanenteAnterior, {
+          origen: { tipo: 'calculo', detalle: i.remanenteAnterior ? `Código 507 del mes anterior (${pesos(i.remanenteAnterior)})${conUtm ? ' reajustado por la UTM' : ', sin reajuste'}` : 'Sin remanente del mes anterior en ERP-IA' },
+        });
+  if (i.remanenteManual === null && i.remanenteAnterior > 0 && !conUtm) advertencias.push('El remanente de ILA no se reajustó: falta la UTM de este mes o del anterior. Ingrésala en la configuración tributaria');
+
+  const docsCompra = (tipo: string, codigo?: number) =>
+    i.compras.filter((c) => c.tipo === tipo && (codigo === undefined || c.codigo === codigo))
+      .map((c): DocumentoLinea => ({ id: c.compraId, tipo: 'compra', tipoDte: c.tipoDte, folio: c.folio, monto: c.monto, enlace: `/compras/${c.compraId}` }));
+  const parte = (monto: number) => Math.round((monto * porcentaje) / 100);
+  const facturas = i.impuestos.map((x) => ({ ...x, docs: docsCompra('factura', x.codigo) })).filter((x) => x.docs.length);
+  let creditos = facturas.map((x) => parte(suma(x.docs, (d) => d.monto)));
+  const credito559 = parte(suma(docsCompra('nota_credito'), (d) => d.monto));
+  let credito551 = parte(suma(docsCompra('nota_debito'), (d) => d.monto));
+  let limitado = false;
+  if (porcentaje < 100) {
+    const disponible = Math.max(0, l602.monto - l508.monto) + credito559;
+    const pedido = suma(creditos, (n) => n);
+    limitado = pedido + credito551 > disponible;
+    credito551 = Math.min(credito551, disponible);
+    if (pedido > disponible - credito551) creditos = prorratear(disponible - credito551, creditos);
+  }
+  const nota = `${porcentaje.toLocaleString('es-CL')} % de lo recargado${limitado ? ', hasta igualar los débitos' : ''}`;
+  const lineasCredito = facturas.flatMap((x, n) => [
+    deDocumentos({ codigo: x.f29.compras, glosa: `ILA recargado en compras: ${x.nombre}`, seccion: 'ila', validacion: 'validar_contador' }, x.docs, 'Informativo: el crédito va en la línea siguiente'),
+    linea({ codigo: x.f29.credito, glosa: `Crédito de ILA: ${x.nombre}`, seccion: 'ila', validacion: 'validar_contador' }, creditos[n], { origen: { tipo: 'calculo', detalle: nota } }),
+  ]);
+  const l551 = linea(C.ilaNotasDebitoRecibidas, credito551, { origen: { tipo: 'calculo', detalle: nota } });
+  const l559 = linea(C.ilaNotasCreditoRecibidas, credito559, { origen: { tipo: 'calculo', detalle: nota } });
+  const usado = suma(creditos, (n) => n) + l551.monto - l559.monto;
+  const l603 = linea(C.ilaTotalCreditos, usado + l508.monto, { origen: { tipo: 'calculo', detalle: 'Créditos de facturas + 551 − 559 + 508' } });
+  const l506 = linea(C.ilaDeterminado, Math.max(0, l602.monto - l603.monto), { origen: { tipo: 'calculo', detalle: 'máx(0, 602 − 603)' } });
+  const l507 = linea(C.ilaRemanenteSiguiente, Math.max(0, l603.monto - l602.monto), { origen: { tipo: 'calculo', detalle: 'máx(0, 603 − 602)' } });
+  const lCredito: LineaF29 = {
+    codigo: null, clave: 'ila_credito', glosa: 'ILA de las compras que se recupera', monto: usado, seccion: 'ila',
+    origen: { tipo: 'calculo', detalle: 'Ya está en el total de créditos; al presentar el F29 rebaja el costo de ventas' },
+  };
+  return { lineas: [...debitos, l546, l602, lPorcentaje, ...lineasCredito, l551, l559, l508, l603, l506, l507, lCredito], determinado: l506.monto, advertencias };
 }
 
 export function calcularF29(e: EntradaF29): ResultadoF29 {
@@ -286,6 +382,10 @@ export function calcularF29(e: EntradaF29): ResultadoF29 {
     advertencias.push('El IVA anticipado (códigos 556 a 598) debe validarlo tu contador antes de presentar');
   }
 
+  /* ---------------------------------------------------------------- impuesto adicional a las bebidas (aparece solo si lo hay) */
+  const ila = calcularIla(e);
+  advertencias.push(...ila.advertencias);
+
   /* ---------------------------------------------------------------- PPM */
   const signo = (v: VentaF29) => (v.tipoDte === 61 ? -1 : 1);
   const l563 = linea(C.basePpm, suma(e.ventas, (v) => signo(v) * (v.neto + v.exento)), {
@@ -303,7 +403,7 @@ export function calcularF29(e: EntradaF29): ResultadoF29 {
   const l48 = linea(C.impuestoUnico, 0, { origen: { tipo: 'calculo', detalle: 'Llega desde RRHH (hito C6)' } });
 
   /* ---------------------------------------------------------------- total */
-  const l91 = linea(C.totalAPagar, l89.monto - imputado + l62.monto + l151.monto + l39.monto + l48.monto, { origen: { tipo: 'calculo', detalle: `89${anticipos.length ? ' − 598' : ''} + 62 + 151 + 39 + 48` } });
+  const l91 = linea(C.totalAPagar, l89.monto - imputado + ila.determinado + l62.monto + l151.monto + l39.monto + l48.monto, { origen: { tipo: 'calculo', detalle: `89${anticipos.length ? ' − 598' : ''}${ila.lineas.length ? ' + 506' : ''} + 62 + 151 + 39 + 48` } });
 
   /* ---------------------------------------------------------------- advertencias */
   if (sinDoc.length) {
@@ -319,16 +419,16 @@ export function calcularF29(e: EntradaF29): ResultadoF29 {
     advertencias.push('Hubo ventas exentas y afectas: indica qué compras son de uso común o para ventas exentas, porque su IVA no da todo el crédito');
   }
   // La venta al consumidor final no lleva ILA (el de las compras ya es costo); la venta a otro comerciante, sí.
-  const ila = e.facturasConIla;
-  if (ila?.cantidad) {
+  const sinIla = e.facturasConIla;
+  if (sinIla?.cantidad) {
     advertencias.push(
-      `Hay ${ila.cantidad === 1 ? '1 factura' : `${ila.cantidad} facturas`} con bebidas afectas al impuesto adicional (ILA) por ${pesos(ila.neto)} neto: ` +
-        'si el comprador es otro comerciante, ese impuesto y su crédito se declaran aparte; revísalo con tu contador',
+      `Hay ${sinIla.cantidad === 1 ? '1 factura' : `${sinIla.cantidad} facturas`} con bebidas afectas al impuesto adicional (ILA) por ${pesos(sinIla.neto)} neto en que no se cobró: ` +
+        'si el comprador es otro comerciante, marca en su ficha que compra para revender y revisa esas facturas con tu contador',
     );
   }
 
   return {
-    lineas: [l502, l111, l513, l509, ...(l20 ? [l20] : []), l538, l520, l525, l528, l532, ...(l535 ? [l535] : []), l504, l537, lNoRec, ...usoComun, l89, l77, ...anticipos, l563, l115, l62, l151, l39, l48, l91],
+    lineas: [l502, l111, l513, l509, ...(l20 ? [l20] : []), l538, l520, l525, l528, l532, ...(l535 ? [l535] : []), l504, l537, lNoRec, ...usoComun, l89, l77, ...anticipos, ...ila.lineas, l563, l115, l62, l151, l39, l48, l91],
     advertencias,
   };
 }

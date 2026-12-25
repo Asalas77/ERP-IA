@@ -11,8 +11,8 @@ export const TRIBUTARIOS: ParametrosTributarios = {
   rentaSemiIntegrado: [desde('2020-01-01', 27), desde('2027-01-01', 25.5), desde('2028-01-01', 24), desde('2029-01-01', 23)],
   restitucionCredito: [desde('2020-01-01', 35), desde('2027-01-01', 30), desde('2028-01-01', 20), desde('2029-01-01', 0)],
   adicionales: [
-    { codigo: 24, nombre: 'Licores', tratamiento: 'costo', activo: true, tasas: [desde('2014-10-01', 31.5)] },
-    { codigo: 19, nombre: 'IVA anticipado de harina', tratamiento: 'anticipo', activo: true, tasas: [desde('2000-08-01', 12)] },
+    { codigo: 24, nombre: 'Licores', tratamiento: 'costo', activo: true, f29: { debito: 577, compras: 575, credito: 576 }, tasas: [desde('2014-10-01', 31.5)] },
+    { codigo: 19, nombre: 'IVA anticipado de harina', tratamiento: 'anticipo', activo: true, f29: null, tasas: [desde('2000-08-01', 12)] },
   ],
 };
 

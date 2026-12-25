@@ -38,9 +38,9 @@ const numero = (n: number) => n.toLocaleString('es-CL', { maximumFractionDigits:
 function agrupar(lineas: LineaF29[]) {
   const usadas = new Set<LineaF29>();
   const secciones = SECCIONES_F29.map((s) => {
-    const propias = lineas
-      .filter((l) => s.codigos.includes(l.codigo))
-      .sort((a, b) => s.codigos.indexOf(a.codigo) - s.codigos.indexOf(b.codigo));
+    const propias = s.seccion
+      ? lineas.filter((l) => l.seccion === s.seccion)
+      : lineas.filter((l) => l.seccion !== 'ila' && s.codigos.includes(l.codigo)).sort((a, b) => s.codigos.indexOf(a.codigo) - s.codigos.indexOf(b.codigo));
     propias.forEach((l) => usadas.add(l));
     return { titulo: s.titulo, lineas: propias };
   });
@@ -60,7 +60,7 @@ export default function F29() {
   const { confirmar, preguntar } = useConfirmar();
   const gestionar = puede('impuestos.gestionar');
   const impuestos = useImpuestos();
-  const [dialogo, setDialogo] = useState<'presentar' | 'pagar' | 'remanente' | 'anticipo' | 'reembolso' | 'uso-iva' | null>(null);
+  const [dialogo, setDialogo] = useState<'presentar' | 'pagar' | 'remanente' | 'anticipo' | 'reembolso' | 'uso-iva' | 'ila' | null>(null);
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const consulta = useQuery({
@@ -107,7 +107,8 @@ export default function F29() {
   const remanenteActual = d?.lineas.find((l) => l.codigo === 504)?.monto ?? 0;
   const conAnticipo = !!d?.lineas.some((l) => l.codigo === 543);
   // Con ventas exentas y afectas, o si ya hay compras de uso común, importa para qué se usa cada compra.
-  const conUsoComun = !!d && (d.lineas.some((l) => l.clave) || d.advertencias.some((a) => textoAdvertencia(a).includes('uso común')));
+  const conUsoComun = !!d && (d.lineas.some((l) => l.clave?.startsWith('uso_comun')) || d.advertencias.some((a) => textoAdvertencia(a).includes('uso común')));
+  const conIla = !!d && (d.lineas.some((l) => l.seccion === 'ila') || d.advertencias.some((a) => textoAdvertencia(a).includes('ILA')));
   const estado = d ? ESTADOS_DECLARACION[d.estado] ?? { texto: d.estado, tono: 'neutra' as const } : null;
 
   return (
@@ -129,6 +130,7 @@ export default function F29() {
                 <button className="boton secundario" onClick={() => setDialogo('remanente')}>Ingresar remanente</button>
                 {(conAnticipo || impuestos.adicionales.some((i) => i.activo && i.tratamiento === 'anticipo')) && <button className="boton secundario" onClick={() => setDialogo('anticipo')}>IVA anticipado</button>}
                 {conUsoComun && <button className="boton secundario" onClick={() => setDialogo('uso-iva')}>IVA de uso común</button>}
+                {conIla && <button className="boton secundario" onClick={() => setDialogo('ila')}>ILA</button>}
                 <button className="boton primario" onClick={() => setDialogo('presentar')}>Marcar como presentada</button>
               </>
             )}
@@ -244,6 +246,7 @@ export default function F29() {
       {d && dialogo === 'anticipo' && <DialogoAnticipo periodo={periodo} lineas={d.lineas} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
       {d?.devolucionAnticipo && dialogo === 'reembolso' && <DialogoReembolso periodo={periodo} pendiente={d.devolucionAnticipo.pendiente} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
       {d && dialogo === 'uso-iva' && <DialogoUsoIva periodo={periodo} lineas={d.lineas} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
+      {d && dialogo === 'ila' && <DialogoIla periodo={periodo} lineas={d.lineas} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
       {d && dialogo === 'remanente' && <DialogoRemanente periodo={periodo} actual={remanenteActual} alCerrar={() => setDialogo(null)} alListo={refrescar} />}
     </div>
   );
@@ -258,7 +261,7 @@ function FilaLinea({ linea: l, periodo }: { linea: LineaF29; periodo: string }) 
   const codigoCantidad = l.codigoCantidad ?? (l.codigo !== null ? CODIGO_CANTIDAD[l.codigo] : undefined);
 
   let monto: string;
-  if (l.codigo === CODIGO_TASA_PPM || l.clave === 'uso_comun_porcentaje') monto = `${numero(l.monto)} %`;
+  if (l.codigo === CODIGO_TASA_PPM || l.clave?.endsWith('_porcentaje')) monto = `${numero(l.monto)} %`;
   else if (esCantidad(l.codigo)) monto = numero(l.monto);
   else monto = `${restan && l.monto ? '− ' : ''}${formatearPesos(Math.abs(l.monto))}`;
 
@@ -416,7 +419,7 @@ function DialogoPago({ periodo, total, alCerrar, alListo }: { periodo: string; t
         <SelectorCuentaTesoreria etiqueta="Pagado desde" valor={cuentaId} alCambiar={setCuentaId} />
         {diferencia > 0 && <Aviso tipo="practica">Pagaste {formatearPesos(diferencia)} más que el total: se registra como multas, intereses y reajustes fiscales.</Aviso>}
         {diferencia < 0 && <Aviso tipo="practica">Pagaste {formatearPesos(-diferencia)} menos que el total: la diferencia se registra en la cuenta de multas e intereses fiscales. Revisa que el monto esté bien.</Aviso>}
-        <p className="tenue chico">Se registra el asiento del pago: se cierran el IVA débito y crédito, las retenciones y el PPM, y sale el dinero de la cuenta elegida.</p>
+        <p className="tenue chico">Se registra el asiento del pago: se cierran el IVA débito y crédito, las retenciones, el ILA y el PPM, y sale el dinero de la cuenta elegida.</p>
         {error && <Aviso tipo="error">{error}</Aviso>}
         <div className="acciones">
           <button type="button" className="boton secundario" onClick={alCerrar}>Cancelar</button>
@@ -589,6 +592,43 @@ function DialogoAnticipo({ periodo, lineas, alCerrar, alListo }: { periodo: stri
         <p className="tenue">El anticipo de las facturas del mes se suma solo. Completa esto si traías un remanente de antes de usar ERP-IA o si pediste su devolución al SII.</p>
         <Campo etiqueta="Remanente del mes anterior (código 557)" inputMode="numeric" valor={remanente} alCambiar={setRemanente} placeholder="Calculado por ERP-IA" ayuda="Vacío: se usa el del F29 anterior, reajustado por la UTM" />
         <Campo etiqueta="Devolución solicitada (código 558)" inputMode="numeric" valor={devolucion} alCambiar={setDevolucion} placeholder="0" ayuda="Se resta del anticipo disponible" />
+        {error && <Aviso tipo="error">{error}</Aviso>}
+        <div className="acciones">
+          <button type="button" className="boton secundario" onClick={alCerrar}>Cancelar</button>
+          <button className="boton primario" disabled={enviando}>{enviando ? 'Guardando…' : 'Guardar'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function DialogoIla({ periodo, lineas, alCerrar, alListo }: { periodo: string; lineas: LineaF29[]; alCerrar(): void; alListo(): Promise<void> }) {
+  const manual = (l?: LineaF29) => (l?.origen.tipo === 'manual' ? String(l.monto).replace('.', ',') : '');
+  const [porcentaje, setPorcentaje] = useState(manual(lineas.find((l) => l.clave === 'ila_porcentaje')));
+  const [remanente, setRemanente] = useState(manual(lineas.find((l) => l.codigo === 508)));
+  const [error, setError] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const enviar = async (e: FormEvent) => {
+    e.preventDefault();
+    const proporcion = porcentaje.trim() ? Math.round(Number(porcentaje.replace(',', '.')) * 10) / 10 : null;
+    if (proporcion !== null && !(proporcion >= 0 && proporcion <= 100)) return setError('El porcentaje va de 0 a 100');
+    setError('');
+    setEnviando(true);
+    try {
+      await api.put(`/impuestos/f29/${periodo}/ila`, { proporcion, remanente: remanente.trim() ? aEntero(remanente) : null });
+      await alListo();
+      alCerrar();
+    } catch (err) {
+      setError(mensajeError(err));
+      setEnviando(false);
+    }
+  };
+  return (
+    <Modal titulo="Impuesto adicional a las bebidas (ILA)" alCerrar={alCerrar}>
+      <form className="formulario" onSubmit={enviar}>
+        <p className="tenue">El ILA de tus compras da crédito en la proporción de lo que vendes a otros comerciantes. Completa esto si tu contador determinó otro porcentaje o si traías un remanente de antes de usar ERP-IA.</p>
+        <Campo etiqueta="Porcentaje de crédito (opcional)" inputMode="decimal" valor={porcentaje} alCambiar={setPorcentaje} ayuda="Vacío: se calcula con las ventas del mes de esos productos" />
+        <Campo etiqueta="Remanente del mes anterior (código 508)" inputMode="numeric" valor={remanente} alCambiar={setRemanente} placeholder="Calculado por ERP-IA" ayuda="Vacío: se usa el del F29 anterior, reajustado por la UTM" />
         {error && <Aviso tipo="error">{error}</Aviso>}
         <div className="acciones">
           <button type="button" className="boton secundario" onClick={alCerrar}>Cancelar</button>

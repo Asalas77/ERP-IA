@@ -7,8 +7,8 @@ import { parametrosTributarios } from '../impuestos/parametros';
 /**
  * Impuestos adicionales de las compras. La empresa decide el tratamiento de cada código en Impuestos › Configuración:
  * - costo: quien vende solo a consumidores finales no recupera el impuesto a las bebidas (ILA), así que es costo de la
- *   mercadería (SII, preguntas frecuentes 001.130.1899). ERP-IA no calcula el ILA de las ventas a otros comerciantes ni su
- *   crédito proporcional: el F29 lo advierte cuando hay facturas de bebidas.
+ *   mercadería (SII, preguntas frecuentes 001.130.1899). Quien también les vende a otros comerciantes recupera una
+ *   parte en el F29, y al presentarlo rebaja el costo de ventas (contabilidad/automaticos-impuestos.ts).
  * - anticipo: el IVA anticipado de harina, carne y faenamiento se descuenta del IVA a pagar en el F29.
  */
 

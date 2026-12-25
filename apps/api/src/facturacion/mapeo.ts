@@ -1,4 +1,4 @@
-import { calcularTotales, normalizarRut, precioUnitarioNeto } from '@erpia/dominio';
+import { AdicionalVenta, calcularTotales, normalizarRut, precioUnitarioNeto } from '@erpia/dominio';
 
 /**
  * Arma los cuerpos de POST /v1/empresas/{rut}/documentos de API_SII a partir de ventas, devoluciones y despachos.
@@ -90,6 +90,10 @@ function detalleBruto(lineas: LineaDocumento[]) {
   }));
 }
 
+/** Impuestos adicionales (ILA) del documento: API_SII los suma a su total. */
+const adicionalesDte = (adicionales: AdicionalVenta[] = []) =>
+  adicionales.length ? { impuestosAdicionales: adicionales.map((a) => ({ codigo: a.codigo, tasa: a.tasa, monto: a.monto })) } : {};
+
 const referenciasDte = (referencias: ReferenciaDocumento[] = []) =>
   referencias.length ? { referencias: referencias.map((r) => ({ tipoDocRef: String(r.tipo), folioRef: r.folio, fechaRef: r.fecha })) } : {};
 
@@ -106,6 +110,7 @@ export function cuerpoVenta(v: {
   /** La de la venta, aunque se emita después (por ejemplo, pasada la medianoche). Sin indicar, API_SII usa la de hoy. */
   fechaEmision?: string;
   referencias?: ReferenciaDocumento[];
+  adicionales?: AdicionalVenta[];
 }) {
   const boleta = v.tipo === 39 || v.tipo === 41;
   // Forma de pago del documento (FmaPago): 1 contado, 2 crédito.
@@ -114,6 +119,7 @@ export function cuerpoVenta(v: {
     idDoc: { tipoDte: v.tipo, ...(v.fechaEmision ? { fechaEmision: v.fechaEmision } : {}), ...(boleta ? { indServicio: 3 } : pago) },
     ...(v.receptor ? { receptor: receptorDte(v.receptor) } : {}),
     detalle: boleta ? detalleBruto(v.lineas) : detalleNeto(v.lineas, v.tasaIva),
+    ...(boleta ? {} : adicionalesDte(v.adicionales)),
     ...referenciasDte(v.referencias),
     origen: { sistema: 'erp-ia', ventaId: v.id, numero: v.numero },
   };
@@ -151,12 +157,14 @@ export function cuerpoGuia(g: {
   destino: { direccion: string; comuna: string; ciudad: string | null };
   transporte: Transporte;
   referencias?: ReferenciaDocumento[];
+  adicionales?: AdicionalVenta[];
 }) {
   const interna = g.tipo === 'traslado';
   return {
     idDoc: { tipoDte: 52, fechaEmision: g.fecha, indTraslado: interna ? 5 : 1 },
     receptor: receptorDte(g.receptor),
     detalle: interna ? g.lineas.map(item) : detalleNeto(g.lineas, g.tasaIva),
+    ...adicionalesDte(g.adicionales),
     traslado: {
       ...g.transporte,
       ...(g.origen ? { origen: g.origen } : {}),
@@ -181,11 +189,13 @@ export function cuerpoNotaCredito(d: {
   referencia: { tipoDte: number; folio: number; fecha: string };
   codigoReferencia: 1 | 3;
   motivo: string;
+  adicionales?: AdicionalVenta[];
 }) {
   return {
     idDoc: { tipoDte: 61 },
     receptor: receptorDte(d.receptor),
     detalle: detalleNeto(d.lineas, d.tasaIva),
+    ...adicionalesDte(d.adicionales),
     referencias: [
       {
         tipoDocRef: String(d.referencia.tipoDte),

@@ -168,7 +168,7 @@ describe('venta a empresas con facturación electrónica', () => {
     expect(sinChofer).toMatchObject({ estado: 400, cuerpo: { errores: { 'transporte.chofer.nombre': ['Indica el nombre del chofer'] } } });
 
     const g2 = await e.despachar(p.id, [[1, 6], [2, 1], [3, 1]]);
-    expect(g2.totales).toEqual({ neto: 15_400, exento: 7990, iva: 2926, total: 26_316 });
+    expect(g2.totales).toEqual({ neto: 15_400, exento: 7990, iva: 2926, impuestoAdicional: 0, total: 26_316 });
     expect(await e.saldo(POR_FACTURAR)).toBe(17_000);
     // Entregado pero no facturado: las guías no son ventas ni débito fiscal.
     const mes = hoyEnChile().slice(0, 7);
@@ -259,7 +259,7 @@ describe('venta a empresas con facturación electrónica', () => {
     expect(fila).toMatchObject({ estado: 'anulada', factura: null, total: 59_500 });
     const csv = await fetch(`${await ctx.app.getUrl()}/api/despachos/libro.csv?mes=${mes}`, { headers: { authorization: `Bearer ${e.token()}` } });
     expect(csv.headers.get('content-disposition')).toContain(`libro-guias-${mes}.csv`);
-    expect(await csv.text()).toContain(`Venta;50000;0;9500;59500;Anulada;`);
+    expect(await csv.text()).toContain(`Venta;50000;0;9500;0;59500;Anulada;`);
     await e.ok('POST', `/pedidos/${p.id}/anular`, { motivo: 'Ya no lo quiere' });
   });
 

@@ -33,6 +33,7 @@ export default function Comprobante({ venta, empresa }: { venta: VentaRegistrada
         <div className="fila total"><span>TOTAL</span><span>{formatearPesos(venta.totales.total)}</span></div>
         <div className="fila"><span>Neto</span><span>{formatearPesos(venta.totales.neto)}</span></div>
         <div className="fila"><span>IVA</span><span>{formatearPesos(venta.totales.iva)}</span></div>
+        {!!venta.totales.impuestoAdicional && <div className="fila"><span>Impuesto adicional (ILA)</span><span>{formatearPesos(venta.totales.impuestoAdicional)}</span></div>}
         {venta.totales.exento > 0 && <div className="fila"><span>Exento</span><span>{formatearPesos(venta.totales.exento)}</span></div>}
         {venta.propina > 0 && <div className="fila"><span>Propina (voluntaria)</span><span>{formatearPesos(venta.propina)}</span></div>}
         {venta.redondeo !== 0 && <div className="fila"><span>Redondeo efectivo</span><span>{formatearPesos(venta.redondeo)}</span></div>}

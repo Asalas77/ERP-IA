@@ -1,6 +1,6 @@
 import { exigirPermiso } from '../autorizaciones/exigir';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { calcularTotales, ModoPrecio, preciar, unidadAdmiteDecimales } from '@erpia/dominio';
+import { calcularTotales, ImpuestoLinea, ModoPrecio, preciar, unidadAdmiteDecimales } from '@erpia/dominio';
 import { z } from 'zod';
 import { Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
@@ -47,6 +47,8 @@ export interface LineaPreparada extends LineaEntrada {
   descuentoPromocion: number;
   descripcion: string;
   opciones: OpcionElegida[];
+  /** Impuesto adicional, si el cliente compra para revender: solo se cobra en una factura. */
+  impuesto: ImpuestoLinea | null;
 }
 
 /** Lo ofrecido en una cotización, por producto: se respeta al venderla. */
@@ -93,13 +95,14 @@ export async function prepararLineas(q: Q, s: Sesion, entrada: LineaEntrada[], o
   }
 
   const cotizada = (v: (typeof validadas)[number]) => (v.opciones.length ? undefined : o.cotizados?.get(v.producto.id));
+  const contexto = await cargarContextoPrecios(q, { sucursalId: o.sucursalId, clienteId: o.clienteId, productoIds: ids });
   const precios = preciar(
     validadas.map((v) => ({
       productoId: v.producto.id, categoriaId: v.producto.categoria_id, precio: Number(v.producto.precio),
       extras: v.opciones.reduce((t, x) => t + x.precioExtra, 0), cantidad: v.entrada.cantidad, porUnidad: !unidadAdmiteDecimales(v.producto.unidad),
       descuentoPorcentaje: v.entrada.descuentoPorcentaje, precioOfrecido: cotizada(v)?.precio,
     })),
-    await cargarContextoPrecios(q, { sucursalId: o.sucursalId, clienteId: o.clienteId, productoIds: ids }),
+    contexto,
     o.modo,
   );
   const lineas = validadas.map((v, i): LineaPreparada => {
@@ -107,6 +110,7 @@ export async function prepararLineas(q: Q, s: Sesion, entrada: LineaEntrada[], o
     const ofrecida = cotizada(v);
     return {
       ...v.entrada, producto: v.producto, opciones: v.opciones, descripcion: v.descripcion, precio: precioUnitario, precioBase, descuentoPromocion, descuentoPorcentaje,
+      impuesto: contexto.impuestos?.[v.producto.id] ?? null,
       // Una venta de cotización conserva de qué lista y promoción salió el precio ofrecido.
       listaId: ofrecida ? (ofrecida.listaId ?? null) : listaId,
       promocion: ofrecida ? (ofrecida.promocion ?? null) : promocion,
@@ -131,7 +135,7 @@ export async function prepararLineas(q: Q, s: Sesion, entrada: LineaEntrada[], o
 export const totalesDe = (lineas: LineaPreparada[], modo: 'boleta' | 'factura', iva: number) =>
   calcularTotales(
     lineas.map((l) => ({
-      cantidad: l.cantidad, precioUnitario: l.precio, descuentoPorcentaje: l.descuentoPorcentaje, descuentoMonto: l.descuentoPromocion, exento: l.producto.exento,
+      cantidad: l.cantidad, precioUnitario: l.precio, descuentoPorcentaje: l.descuentoPorcentaje, descuentoMonto: l.descuentoPromocion, exento: l.producto.exento, impuesto: l.impuesto,
     })),
     modo,
     iva,

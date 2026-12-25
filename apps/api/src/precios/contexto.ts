@@ -1,6 +1,7 @@
 import { ContextoPrecios, ListaPrecios, Momento, momentoEnChile, Promocion } from '@erpia/dominio';
 import { Q } from '../comun/db.service';
 import { sumarDias } from '../comun/fechas';
+import { impuestosDeVenta } from '../impuestos/adicionales-venta';
 
 /**
  * Lee de la base lo que `preciar` (@erpia/dominio) necesita para poner precio a una venta: la lista que corresponde, los
@@ -126,5 +127,6 @@ export async function cargarContextoPrecios(q: Q, a: AmbitoPrecios): Promise<Con
     promociones: await promocionesCercanas(q, a, momento.fecha, superiores),
     sucursalId: a.sucursalId,
     momento,
+    impuestos: await impuestosDeVenta(q, a.clienteId, momento.fecha, a.productoIds),
   };
 }

@@ -8,6 +8,9 @@ export interface FilaLineaGuardada {
   /** Descuento de la promoción en pesos: el de `venta_lineas` (línea completa) o el de `devolucion_lineas` (lo devuelto). */
   descuento_promocion: string | number;
   exento: boolean;
+  /** Impuesto adicional con que se vendió. */
+  codigo_impuesto?: number | null;
+  tasa_impuesto?: string | number | null;
 }
 
 /**
@@ -21,5 +24,6 @@ export function lineaGuardada(l: FilaLineaGuardada): LineaVenta {
     precioUnitario: Number(l.precio_unitario),
     ...(monto > 0 ? { descuentoMonto: monto } : { descuentoPorcentaje: Number(l.descuento_porcentaje) }),
     exento: l.exento,
+    impuesto: l.codigo_impuesto ? { codigo: Number(l.codigo_impuesto), tasa: Number(l.tasa_impuesto) } : null,
   };
 }

@@ -1,4 +1,5 @@
 import { FormEvent, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { api, erroresDeCampos, mensajeError } from '../api';
 import { useAuth } from '../auth';
 import CamposCredito, { cuerpoCredito, datosCreditoIniciales } from '../paginas/cobranza/CamposCredito';
@@ -39,7 +40,9 @@ export default function FormCliente({
     ciudad: cliente?.ciudad ?? '',
     email: cliente?.email ?? '',
     telefono: cliente?.telefono ?? '',
+    revende: cliente?.revende ?? false,
   });
+  const qc = useQueryClient();
   const { puede } = useAuth();
   // Las condiciones de crédito solo las ve y cambia quien puede autorizar crédito; se guardan aparte.
   const conCredito = puede('credito.autorizar');
@@ -77,6 +80,8 @@ export default function FormCliente({
           data = { ...data, ...cuerpo, motivoBloqueo: cuerpo.motivoBloqueo ?? null };
         }
       }
+      // Su lista de precios o si revende cambian lo que se le cobra.
+      if (cliente) void qc.invalidateQueries({ queryKey: ['precios'] });
       alGuardar(data);
     } catch (err) {
       setErrores(erroresDeCampos(err));
@@ -128,6 +133,12 @@ export default function FormCliente({
         <Campo etiqueta="Teléfono" maxLength={20} valor={f.telefono} alCambiar={(telefono) => cambiar({ telefono })} />
         <SelectorLista valor={listaPrecioId} alCambiar={setListaPrecioId} sinLista="La de la sucursal" ayuda="Los precios que se le cobran al elegirlo en la caja." error={errores.listaPrecioId} />
       </div>
+      {!f.extranjero && (
+        <label className="casilla">
+          <input type="checkbox" checked={f.revende} onChange={(e) => cambiar({ revende: e.target.checked })} />
+          <span>Compra para revender<small className="tenue"> (su factura de bebidas lleva el impuesto adicional, ILA)</small></span>
+        </label>
+      )}
       </fieldset>
       {conCredito && <CamposCredito valor={credito} alCambiar={setCredito} />}
       {error && <Aviso tipo="error">{error}</Aviso>}

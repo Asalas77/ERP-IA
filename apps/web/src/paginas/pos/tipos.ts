@@ -76,7 +76,7 @@ export interface VentaRegistrada {
     descripcion: string; cantidad: number; precioUnitario: number; descuento: number; total: number; nota: string | null; series?: string[];
     promocion: { id: string; nombre: string } | null;
   }[];
-  totales: { descuento: number; neto: number; exento: number; iva: number; total: number };
+  totales: { descuento: number; neto: number; exento: number; iva: number; impuestoAdicional?: number; total: number };
   redondeo: number;
   propina: number;
   pedido: number | null;

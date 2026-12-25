@@ -44,6 +44,8 @@ export const ReembolsoAnticipoSchema = z.object({
 export const AnularReembolsoSchema = z.object({ motivo: z.string().trim().min(3).max(300) });
 /** Porcentaje de crédito del IVA de uso común ingresado a mano; null vuelve al calculado. */
 export const ProporcionSchema = z.object({ porcentaje: z.number().min(0).max(100).multipleOf(0.1).nullable() });
+/** ILA ingresado a mano: porcentaje de crédito de las compras y remanente del mes anterior; null vuelve al calculado. */
+export const IlaF29Schema = z.object({ proporcion: z.number().min(0).max(100).multipleOf(0.1).nullable(), remanente: Monto });
 export const ConfiguracionSchema = z.object({
   regimenTributario: z.enum(['pro_pyme_general', 'pro_pyme_transparente', 'semi_integrado']),
   tasaPpm: z.number().min(0).max(100).refine((n) => Math.round(n * 1000) === n * 1000, 'La tasa admite hasta 3 decimales'),
@@ -317,6 +319,15 @@ export class ImpuestosService implements OnApplicationBootstrap {
     });
   }
 
+  ila(s: Sesion, periodo: string, d: z.infer<typeof IlaF29Schema>) {
+    this.validarPeriodo(periodo);
+    return this.db.tx(s.tenantId, async (q) => {
+      const r = await this.calcularEn(q, s.tenantId, periodo, s.usuarioId, { manual: { ilaProporcion: d.proporcion, ilaRemanente: d.remanente } });
+      await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'declaracion', entidadId: r.id, accion: 'ila_manual', cambios: { periodo, ...d }, ip: s.ip });
+      return r;
+    });
+  }
+
   /** Documentos de proveedores con IVA del período y para qué se usan. */
   usoIva(s: Sesion, periodo: string) {
     return this.db.tx(s.tenantId, async (q) => {
@@ -348,9 +359,11 @@ export class ImpuestosService implements OnApplicationBootstrap {
       if (b.rectifica_id) {
         await q(`UPDATE declaraciones SET estado = 'rectificada' WHERE id = $1`, [b.rectifica_id]);
         await anularContabilizacion(q, s.tenantId, { tipo: 'iva_proporcional', id: b.rectifica_id }, { glosa: `IVA de uso común del F29 de ${mesTexto(periodo)}, rectificado`, usuarioId: s.usuarioId });
+        await anularContabilizacion(q, s.tenantId, { tipo: 'ila_credito', id: b.rectifica_id }, { glosa: `Crédito de ILA del F29 de ${mesTexto(periodo)}, rectificado`, usuarioId: s.usuarioId });
       }
       await q(`UPDATE declaraciones SET estado = 'presentada', folio = $2, presentada_en = $3, presentada_por = $4 WHERE id = $1`, [b.id, d.folio, d.fecha, s.usuarioId]);
       await contabilizar(q, s.tenantId, { tipo: 'iva_proporcional', id: b.id }, s.usuarioId);
+      await contabilizar(q, s.tenantId, { tipo: 'ila_credito', id: b.id }, s.usuarioId);
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'declaracion', entidadId: b.id, accion: 'presentar',
         cambios: { formulario: 'F29', periodo, folio: d.folio, fecha: d.fecha, rectifica: b.rectifica_id }, ip: s.ip,

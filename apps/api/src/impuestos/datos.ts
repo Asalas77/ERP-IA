@@ -1,7 +1,7 @@
-import { normalizarRut } from '@erpia/dominio';
+import { AdicionalVenta, normalizarRut } from '@erpia/dominio';
 import { Q } from '../comun/db.service';
 import { sumarDias } from '../comun/fechas';
-import { baseProporcion, CompraF29, EntradaF29, ImportacionF29, LineaF29, montoDe, periodoAnterior, UsoIva, VentaF29 } from './f29';
+import { baseProporcion, CompraF29, EntradaF29, IlaF29, ImportacionF29, LineaF29, montoDe, periodoAnterior, UsoIva, VentaF29 } from './f29';
 
 /**
  * Lectura de las ventas y compras de un período tributario (AAAA-MM), compartida por los libros, el F29 y la
@@ -28,6 +28,7 @@ export interface VentaDoc {
   id: string;
   documentoId: string | null;
   ventaId: string | null;
+  devolucionId: string | null;
   tipoDte: 33 | 34 | 39 | 41 | 56 | 61 | 110;
   folio: number | null;
   fecha: string;
@@ -36,6 +37,9 @@ export interface VentaDoc {
   exento: number;
   neto: number;
   iva: number;
+  /** Impuestos adicionales (ILA) cobrados, uno por código, y su suma. */
+  adicionales: AdicionalVenta[];
+  impuestoAdicional: number;
   total: number;
   /** Estado del documento (o 'sin_documento'). */
   estado: string;
@@ -68,7 +72,8 @@ export async function ventasDelPeriodo(q: Q, periodo: string): Promise<VentasPer
   const { desde, hasta } = rangoPeriodo(periodo);
   const docs = await q<Record<string, any>>(
     `SELECT d.id, d.tipo_dte, d.folio, d.fecha_emision::text AS fecha, d.estado, d.monto_total, d.venta_id, d.devolucion_id,
-            v.neto, v.exento, v.iva, v.estado AS venta_estado, v.numero, cl.rut, cl.dv, cl.razon_social
+            v.neto, v.exento, v.iva, v.estado AS venta_estado, v.numero, COALESCE(v.impuesto_adicional, de.impuesto_adicional, 0) AS impuesto_adicional,
+            COALESCE(v.detalle_adicional, de.detalle_adicional, '[]') AS detalle_adicional, cl.rut, cl.dv, cl.razon_social
        FROM documentos d
        LEFT JOIN ventas v ON v.id = d.venta_id
        LEFT JOIN devoluciones de ON de.id = d.devolucion_id
@@ -98,27 +103,28 @@ export async function ventasDelPeriodo(q: Q, periodo: string): Promise<VentasPer
     const tipoDte = Number(d.tipo_dte) as VentaDoc['tipoDte'];
     if (!DTE_VALIDOS.includes(tipoDte)) continue;
     const total = Number(d.monto_total);
+    const impuestoAdicional = Number(d.impuesto_adicional);
     let neto: number, exento: number, iva: number;
     if (d.devolucion_id) {
-      const m = montosNc.get(d.devolucion_id) ?? { neto: 0, exento: total };
+      const m = montosNc.get(d.devolucion_id) ?? { neto: 0, exento: total - impuestoAdicional };
       neto = m.neto;
       exento = m.exento;
-      iva = total - neto - exento;
+      iva = total - neto - exento - impuestoAdicional;
     } else {
       neto = Number(d.neto ?? 0);
       exento = Number(d.exento ?? 0);
       iva = Number(d.iva ?? 0);
     }
     const doc: VentaDoc = {
-      id: d.id, documentoId: d.id, ventaId: d.venta_id, tipoDte, folio: d.folio === null ? null : Number(d.folio), fecha: d.fecha,
-      rut: tipoDte === 110 ? RUT_EXTRANJERO : rutDe(d.rut, d.dv), razonSocial: d.razon_social ?? null, exento, neto, iva, total, estado: d.estado, sinDocumento: false,
+      id: d.id, documentoId: d.id, ventaId: d.venta_id, devolucionId: d.devolucion_id, tipoDte, folio: d.folio === null ? null : Number(d.folio), fecha: d.fecha,
+      rut: tipoDte === 110 ? RUT_EXTRANJERO : rutDe(d.rut, d.dv), razonSocial: d.razon_social ?? null, exento, neto, iva, adicionales: d.detalle_adicional, impuestoAdicional, total, estado: d.estado, sinDocumento: false,
       numeroVenta: d.numero === null || d.numero === undefined ? null : Number(d.numero),
     };
     if (d.estado === 'anulado' || d.estado === 'rechazado' || d.venta_estado === 'anulada') excluidos.push(doc);
     else documentos.push(doc);
   }
   const sin = await q<Record<string, any>>(
-    `SELECT v.id, v.numero, v.tipo_documento, v.neto, v.exento, v.iva, v.total, ${FECHA_CL('v.creada_en')}::text AS fecha, cl.rut, cl.dv, cl.razon_social,
+    `SELECT v.id, v.numero, v.tipo_documento, v.neto, v.exento, v.iva, v.impuesto_adicional, v.detalle_adicional, v.total, ${FECHA_CL('v.creada_en')}::text AS fecha, cl.rut, cl.dv, cl.razon_social,
             d.id AS documento_id
        FROM ventas v LEFT JOIN documentos d ON d.venta_id = v.id LEFT JOIN clientes cl ON cl.id = v.cliente_id
       WHERE v.estado = 'pagada' AND (d.id IS NULL OR d.estado = 'por_emitir')
@@ -127,9 +133,9 @@ export async function ventasDelPeriodo(q: Q, periodo: string): Promise<VentasPer
     [desde, hasta],
   );
   const sinDocumento: VentaDoc[] = sin.map((v) => ({
-    id: v.id, documentoId: v.documento_id ?? null, ventaId: v.id, tipoDte: dteSinDocumento(v.tipo_documento, Number(v.neto), Number(v.iva)), folio: null,
+    id: v.id, documentoId: v.documento_id ?? null, ventaId: v.id, devolucionId: null, tipoDte: dteSinDocumento(v.tipo_documento, Number(v.neto), Number(v.iva)), folio: null,
     fecha: v.fecha, rut: rutDe(v.rut, v.dv), razonSocial: v.razon_social ?? null, exento: Number(v.exento), neto: Number(v.neto), iva: Number(v.iva),
-    total: Number(v.total), estado: v.documento_id ? 'por_emitir' : 'sin_documento', sinDocumento: true, numeroVenta: Number(v.numero),
+    adicionales: v.detalle_adicional, impuestoAdicional: Number(v.impuesto_adicional), total: Number(v.total), estado: v.documento_id ? 'por_emitir' : 'sin_documento', sinDocumento: true, numeroVenta: Number(v.numero),
   }));
   return { documentos, sinDocumento, excluidos };
 }
@@ -138,7 +144,7 @@ export async function ventasDelPeriodo(q: Q, periodo: string): Promise<VentasPer
 export function ventasF29(v: VentasPeriodo): VentaF29[] {
   return [...v.documentos, ...v.sinDocumento].map((d) => ({
     id: d.id, tipo: d.sinDocumento ? ('venta' as const) : ('documento' as const), tipoDte: d.tipoDte, folio: d.folio, neto: d.neto, exento: d.exento, iva: d.iva,
-    total: d.total, sinDocumento: d.sinDocumento, documentoId: d.documentoId, ventaId: d.ventaId,
+    total: d.total, sinDocumento: d.sinDocumento, documentoId: d.documentoId, ventaId: d.ventaId, adicionales: d.adicionales,
   }));
 }
 
@@ -205,13 +211,19 @@ export interface ManualF29 {
   anticipoDevolucion: number | null;
   /** Porcentaje de crédito del IVA de uso común. */
   proporcion: number | null;
+  /** ILA: porcentaje del crédito de las compras y remanente del mes anterior. */
+  ilaProporcion: number | null;
+  ilaRemanente: number | null;
 }
 
 /** Lo ingresado a mano en una declaración guardada. */
 export function manualDe(lineas: LineaF29[] | undefined): ManualF29 {
   const de = (codigo: number) => lineas?.find((l) => l.codigo === codigo && l.origen.tipo === 'manual')?.monto ?? null;
-  const proporcion = lineas?.find((l) => l.clave === 'uso_comun_porcentaje' && l.origen.tipo === 'manual')?.monto ?? null;
-  return { remanente: de(504), anticipoRemanente: de(557), anticipoDevolucion: de(558), proporcion };
+  const conClave = (clave: LineaF29['clave']) => lineas?.find((l) => l.clave === clave && l.origen.tipo === 'manual')?.monto ?? null;
+  return {
+    remanente: de(504), anticipoRemanente: de(557), anticipoDevolucion: de(558), proporcion: conClave('uso_comun_porcentaje'),
+    ilaProporcion: conClave('ila_porcentaje'), ilaRemanente: de(508),
+  };
 }
 
 /**
@@ -229,14 +241,17 @@ export async function entradaF29(q: Q, tenantId: string, periodo: string, manual
   const utm = new Map(
     (await q<{ periodo: string; valor: string }>(`SELECT periodo, valor FROM utm_empresa WHERE periodo = ANY($1::text[])`, [[periodo, anterior]])).map((u) => [u.periodo, Number(u.valor)]),
   );
-  const ventas = ventasF29(await ventasDelPeriodo(q, periodo));
+  const delPeriodo = await ventasDelPeriodo(q, periodo);
+  const ventas = ventasF29(delPeriodo);
+  const compras = await comprasDelPeriodo(q, periodo, ['aceptada']);
   return {
     periodo,
     tasaPpm: Number(t.tasa_ppm),
     rubro: t.rubro,
     ventas,
     proporcion: await proporcionDe(q, periodo, ventas, manual.proporcion),
-    compras: comprasF29(await comprasDelPeriodo(q, periodo, ['aceptada'])),
+    compras: comprasF29(compras),
+    ila: await ilaDelPeriodo(q, delPeriodo, compras, decAnterior ? montoDe(decAnterior.lineas, 507) : 0, manual),
     importaciones: await importacionesDelPeriodo(q, periodo),
     facturasConIla: await facturasConIla(q, periodo),
     remanente: {
@@ -269,15 +284,51 @@ async function proporcionDe(q: Q, periodo: string, ventas: VentaF29[], manual: n
   return { desde: desde ?? periodo, ...base, manual };
 }
 
-/** Facturas de venta del período con productos afectos al impuesto a las bebidas (ERP-IA no calcula su ILA). */
+/** Impuesto de cada línea de venta `l`: el que se cobró o el de su producto (un pack, el de su base). Solo los que se declaran en el F29. */
+const IMPUESTO_LINEA = `JOIN productos p ON p.id = l.producto_id LEFT JOIN productos b ON b.id = p.pack_de
+       JOIN impuestos_adicionales i ON i.codigo = COALESCE(l.codigo_impuesto, p.codigo_impuesto_adicional, b.codigo_impuesto_adicional) AND i.f29_debito IS NOT NULL`;
+
+async function ilaDelPeriodo(q: Q, ventas: VentasPeriodo, compras: CompraDoc[], remanenteAnterior: number, manual: ManualF29): Promise<IlaF29> {
+  const impuestos = await q<{ codigo: number; nombre: string; debito: number; compras: number; credito: number }>(
+    `SELECT codigo, nombre, f29_debito AS debito, f29_compras AS compras, f29_credito AS credito FROM impuestos_adicionales WHERE f29_debito IS NOT NULL ORDER BY codigo`,
+  );
+  const docs = [...ventas.documentos, ...ventas.sinDocumento];
+  const ids = (xs: (string | null)[]) => xs.filter((x) => x !== null);
+  // Las líneas de una venta están con IVA; las de una devolución con documento, a precio neto.
+  const [vendido] = await q<{ afectas: string; total: string }>(
+    `SELECT COALESCE(sum(x.neto) FILTER (WHERE x.cobrado), 0) AS afectas, COALESCE(sum(x.neto), 0) AS total FROM (
+       SELECT l.total * 100 / (100 + tasa_impuesto('iva', ${FECHA_CL('v.creada_en')})) AS neto, l.codigo_impuesto IS NOT NULL AS cobrado
+         FROM ventas v JOIN venta_lineas l ON l.venta_id = v.id ${IMPUESTO_LINEA} WHERE v.id = ANY($1::uuid[]) AND NOT l.exento
+       UNION ALL
+       SELECT -dl.total, l.codigo_impuesto IS NOT NULL
+         FROM devoluciones de JOIN devolucion_lineas dl ON dl.devolucion_id = de.id JOIN venta_lineas l ON l.venta_id = de.venta_id AND l.linea = dl.linea ${IMPUESTO_LINEA}
+        WHERE de.id = ANY($2::uuid[]) AND NOT l.exento) x`,
+    [ids(docs.filter((d) => !d.devolucionId).map((d) => d.ventaId)), ids(docs.map((d) => d.devolucionId))],
+  );
+  const recargado = await q<{ compra_id: string; codigo: number; monto: string }>(
+    `SELECT l.compra_id, i.codigo, sum(l.impuesto) AS monto
+       FROM compra_lineas l LEFT JOIN productos p ON p.id = l.producto_id LEFT JOIN productos b ON b.id = p.pack_de
+       JOIN impuestos_adicionales i ON i.codigo = COALESCE(l.codigo_impuesto, p.codigo_impuesto_adicional, b.codigo_impuesto_adicional) AND i.f29_debito IS NOT NULL
+      WHERE l.compra_id = ANY($1::uuid[]) AND l.impuesto > 0 GROUP BY l.compra_id, i.codigo`,
+    [compras.map((c) => c.id)],
+  );
+  return {
+    impuestos: impuestos.map((i) => ({ codigo: Number(i.codigo), nombre: i.nombre, f29: { debito: Number(i.debito), compras: Number(i.compras), credito: Number(i.credito) } })),
+    compras: compras.flatMap((c) =>
+      recargado.filter((r) => r.compra_id === c.id).map((r) => ({ compraId: c.id, tipo: c.tipo, tipoDte: c.tipoDte, folio: c.folio, codigo: Number(r.codigo), monto: Number(r.monto) }))),
+    base: { afectas: Math.round(Number(vendido.afectas)), total: Math.round(Number(vendido.total)) },
+    remanenteAnterior, proporcionManual: manual.ilaProporcion, remanenteManual: manual.ilaRemanente,
+  };
+}
+
+/** Facturas de venta del período con productos afectos al impuesto a las bebidas en que no se cobró. */
 async function facturasConIla(q: Q, periodo: string): Promise<{ cantidad: number; neto: number }> {
   const { desde, hasta } = rangoPeriodo(periodo);
   const [f] = await q<{ cantidad: string; neto: string }>(
     `SELECT count(DISTINCT v.id) AS cantidad, COALESCE(round(sum(l.total * 100 / (100 + tasa_impuesto('iva', COALESCE(d.fecha_emision, ${FECHA_CL('v.creada_en')}))))), 0) AS neto
-       FROM ventas v LEFT JOIN documentos d ON d.venta_id = v.id AND d.fecha_emision IS NOT NULL JOIN venta_lineas l ON l.venta_id = v.id JOIN productos p ON p.id = l.producto_id
-       LEFT JOIN productos b ON b.id = p.pack_de JOIN impuestos_adicionales i ON i.codigo = COALESCE(p.codigo_impuesto_adicional, b.codigo_impuesto_adicional)
+       FROM ventas v LEFT JOIN documentos d ON d.venta_id = v.id AND d.fecha_emision IS NOT NULL JOIN venta_lineas l ON l.venta_id = v.id ${IMPUESTO_LINEA}
       WHERE v.tipo_documento = 'factura' AND v.estado = 'pagada' AND NOT l.exento
-        AND i.tratamiento = 'costo'
+        AND i.tratamiento = 'costo' AND l.codigo_impuesto IS NULL
         AND COALESCE(d.fecha_emision, ${FECHA_CL('v.creada_en')}) BETWEEN $1::date AND $2::date`,
     [desde, hasta],
   );

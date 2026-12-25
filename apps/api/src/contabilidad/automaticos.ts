@@ -8,7 +8,7 @@ import {
   deCastigo, deCesion, deCesionPagada, deCobro, deConciliacion, deCreditoBancario, deCuotaCredito, deDepositoCheque, deInversion, deNotaDebito,
   deProtestoCheque, deRendicion, deRescateInversion, deTraspaso,
 } from './automaticos-tesoreria';
-import { dePagoF29, deIvaProporcional, deReembolsoAnticipo } from './automaticos-impuestos';
+import { deIlaCredito, dePagoF29, deIvaProporcional, deReembolsoAnticipo } from './automaticos-impuestos';
 import { deAltaActivo, deBajaActivo, deDepreciacion } from './automaticos-activos';
 import { deAjusteIfrs, deIngresoDiferido } from './automaticos-ajustes';
 import { deDiferenciaCambio } from '../monedas/automaticos-moneda';
@@ -25,7 +25,7 @@ export const ORIGENES = [
   'nota_debito', 'cobro', 'deposito_cheque', 'protesto_cheque', 'traspaso', 'rendicion', 'credito_bancario', 'cuota_credito',
   'inversion', 'rescate_inversion', 'castigo', 'cesion', 'cesion_pagada', 'conciliacion',
   // Hito C4: impuestos mensuales.
-  'pago_f29', 'reembolso_anticipo', 'iva_proporcional',
+  'pago_f29', 'reembolso_anticipo', 'iva_proporcional', 'ila_credito',
   // Hito C5.1: activo fijo (depreciacion: id = AAAA-MM).
   'alta_activo', 'baja_activo', 'depreciacion',
   // Hito C5.2: ajustes IFRS (ajuste_ifrs: id = «tipo:AAAA-MM») e ingresos diferidos.
@@ -152,8 +152,9 @@ export async function anularContabilizacion(q: Q, tenantId: string, hecho: Hecho
  */
 async function agregarVentas(ctx: Contexto, p: Partida, ventaIds: string[], centroCostoId: string | null, cliente: string | null, aCredito = 0) {
   const q = ctx.q;
-  const [t] = await q<{ neto: string; exento: string; iva: string; propina: string }>(
-    `SELECT COALESCE(sum(neto), 0) AS neto, COALESCE(sum(exento), 0) AS exento, COALESCE(sum(iva), 0) AS iva, COALESCE(sum(propina), 0) AS propina
+  const [t] = await q<{ neto: string; exento: string; iva: string; adicional: string; propina: string }>(
+    `SELECT COALESCE(sum(neto), 0) AS neto, COALESCE(sum(exento), 0) AS exento, COALESCE(sum(iva), 0) AS iva,
+            COALESCE(sum(impuesto_adicional), 0) AS adicional, COALESCE(sum(propina), 0) AS propina
        FROM ventas WHERE id = ANY($1::uuid[])`,
     [ventaIds],
   );
@@ -165,8 +166,9 @@ async function agregarVentas(ctx: Contexto, p: Partida, ventaIds: string[], cent
   await agregarIngresos(ctx, p, Number(t.neto), afectas.map((a) => ({ categoriaId: a.categoria_id, peso: Number(a.total) })), centroCostoId, 1);
   await p.haber('venta.exenta', Number(t.exento), { centroCostoId });
   await p.haber('iva.debito', Number(t.iva));
+  await p.haber('ila', Number(t.adicional));
   await p.haber('propinas', Number(t.propina));
-  const documento = Number(t.neto) + Number(t.exento) + Number(t.iva) + Number(t.propina);
+  const documento = Number(t.neto) + Number(t.exento) + Number(t.iva) + Number(t.adicional) + Number(t.propina);
   if (cliente) {
     // La factura se carga al cliente y lo pagado al vender se abona; a crédito, el saldo queda en Clientes.
     await p.debe('clientes', documento, { auxiliarTipo: 'cliente', auxiliarId: cliente });
@@ -368,7 +370,7 @@ async function deDevolucion(ctx: Contexto, id: string): Promise<Borrador | null>
   );
   if (!d) return null;
   const lineas = await q<FilaLineaGuardada & { categoria_id: string | null }>(
-    `SELECT dl.cantidad, vl.precio_unitario, vl.descuento_porcentaje, dl.descuento_promocion, vl.exento, pr.categoria_id
+    `SELECT dl.cantidad, vl.precio_unitario, vl.descuento_porcentaje, dl.descuento_promocion, vl.exento, vl.codigo_impuesto, vl.tasa_impuesto, pr.categoria_id
        FROM devolucion_lineas dl JOIN venta_lineas vl ON vl.venta_id = $2 AND vl.linea = dl.linea JOIN productos pr ON pr.id = vl.producto_id
       WHERE dl.devolucion_id = $1 ORDER BY dl.linea`,
     [id, d.venta_id],
@@ -387,6 +389,7 @@ async function deDevolucion(ctx: Contexto, id: string): Promise<Borrador | null>
   );
   await p.debe('venta.exenta', totales.exento, { centroCostoId });
   await p.debe('iva.debito', iva);
+  await p.debe('ila', totales.impuestoAdicional);
   const cliente = d.tipo_documento === 'factura' ? d.cliente_id : null;
   // Venta a crédito: la nota de crédito rebaja primero el saldo pendiente; solo el exceso se devuelve en dinero.
   const aplicado = cliente ? Number(d.aplicado_saldo) : 0;
@@ -628,6 +631,7 @@ const CONSTRUCTORES: Record<Origen, (ctx: Contexto, id: string) => Promise<Borra
   pago_f29: dePagoF29,
   reembolso_anticipo: deReembolsoAnticipo,
   iva_proporcional: deIvaProporcional,
+  ila_credito: deIlaCredito,
   alta_activo: deAltaActivo,
   baja_activo: deBajaActivo,
   depreciacion: deDepreciacion,
@@ -711,9 +715,9 @@ export const HECHOS_SQL = `
   UNION ALL
   SELECT 'reembolso_anticipo', ra.id::text, ra.fecha FROM reembolsos_anticipo ra WHERE ra.estado = 'vigente'
   UNION ALL
-  SELECT 'iva_proporcional', d.id::text, LEAST(d.presentada_en, ((d.periodo || '-01')::date + interval '1 month' - interval '1 day')::date) FROM declaraciones d
-   WHERE d.formulario = 'F29' AND d.estado IN ('presentada', 'pagada')
-     AND EXISTS (SELECT 1 FROM jsonb_array_elements(d.lineas) l WHERE l->>'clave' = 'uso_comun_sin_credito' AND (l->>'monto')::numeric <> 0)
+  SELECT CASE l->>'clave' WHEN 'ila_credito' THEN 'ila_credito' ELSE 'iva_proporcional' END, d.id::text,
+         LEAST(d.presentada_en, ((d.periodo || '-01')::date + interval '1 month' - interval '1 day')::date) FROM declaraciones d CROSS JOIN jsonb_array_elements(d.lineas) l
+   WHERE d.formulario = 'F29' AND d.estado IN ('presentada', 'pagada') AND l->>'clave' IN ('uso_comun_sin_credito', 'ila_credito') AND (l->>'monto')::numeric <> 0
   UNION ALL
   SELECT 'alta_activo', af.id::text, af.fecha_alta FROM activos af WHERE af.compra_id IS NULL
   UNION ALL

@@ -28,6 +28,20 @@ export interface LineaVenta {
   /** Descuento de la línea en pesos (el de una promoción). Se usa este o el porcentaje, nunca los dos (regla de API_SII). */
   descuentoMonto?: number;
   exento?: boolean;
+  /** Impuesto adicional que se suma al facturar a quien compra para revender. En una boleta no se cobra aparte. */
+  impuesto?: ImpuestoLinea | null;
+}
+
+/** Código del SII y tasa (%) del impuesto adicional de una línea. */
+export interface ImpuestoLinea {
+  codigo: number;
+  tasa: number;
+}
+
+/** Un impuesto adicional de la factura, sobre la suma de los netos de sus líneas. */
+export interface AdicionalVenta extends ImpuestoLinea {
+  base: number;
+  monto: number;
 }
 
 export interface TotalesVenta {
@@ -42,6 +56,9 @@ export interface TotalesVenta {
   exento: number;
   neto: number;
   iva: number;
+  /** Impuestos adicionales de la factura, uno por código y tasa, y su suma. */
+  adicionales: AdicionalVenta[];
+  impuestoAdicional: number;
   total: number;
 }
 
@@ -75,6 +92,8 @@ export function calcularTotales(lineas: LineaVenta[], modo: ModoDocumento, tasaI
     exento,
     neto,
     iva: afecto - neto,
+    adicionales: [],
+    impuestoAdicional: 0,
     total: afecto + exento,
   };
 }
@@ -108,7 +127,21 @@ function calcularTotalesFactura(lineas: LineaVenta[], tasaIva: number): TotalesV
     else neto += d.neto;
   });
   const iva = calcularIva(neto, tasaIva);
-  return { ...boleta, afecto: neto + iva, exento, neto, iva, total: neto + exento + iva };
+  const adicionales = adicionalesDeLineas(lineas.map((l, i) => ({ neto: boleta.lineas[i].neto, impuesto: l.exento ? null : l.impuesto })));
+  const impuestoAdicional = adicionales.reduce((s, a) => s + a.monto, 0);
+  return { ...boleta, afecto: neto + iva, exento, neto, iva, adicionales, impuestoAdicional, total: neto + exento + iva + impuestoAdicional };
+}
+
+function adicionalesDeLineas(lineas: { neto: number; impuesto?: ImpuestoLinea | null }[]): AdicionalVenta[] {
+  const grupos = new Map<string, AdicionalVenta>();
+  for (const { neto, impuesto } of lineas) {
+    if (!impuesto) continue;
+    const clave = `${impuesto.codigo}:${impuesto.tasa}`;
+    const g = grupos.get(clave) ?? { codigo: impuesto.codigo, tasa: impuesto.tasa, base: 0, monto: 0 };
+    g.base += neto;
+    grupos.set(clave, g);
+  }
+  return [...grupos.values()].map((g) => ({ ...g, monto: calcularIva(g.base, g.tasa) })).filter((g) => g.monto > 0).sort((a, b) => a.codigo - b.codigo || a.tasa - b.tasa);
 }
 
 /**

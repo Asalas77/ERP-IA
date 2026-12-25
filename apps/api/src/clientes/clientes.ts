@@ -40,6 +40,8 @@ const CamposCliente = z.object({
   email: z.string().trim().email().max(80).nullish().transform((v) => v || null),
   telefono: textoOpcional(20),
   activo: z.boolean().optional(),
+  /** Compra para revender: su factura lleva el impuesto adicional de las bebidas (ILA). */
+  revende: z.boolean().optional(),
   // Condiciones de crédito: exigen credito.autorizar.
   limiteCredito: z.number().int().min(0).max(1e13).optional(),
   diasCredito: z.number().int().min(0).max(365).optional(),
@@ -93,6 +95,7 @@ export const aCliente = (c: Record<string, any>, deuda = 0) => ({
   bloqueado: Boolean(c.bloqueado),
   motivoBloqueo: (c.motivo_bloqueo ?? null) as string | null,
   activo: c.activo !== false,
+  revende: Boolean(c.revende),
   listaPrecioId: (c.lista_precio_id ?? null) as string | null,
   /** Deuda vigente: ventas a crédito pendientes y cheques protestados sin regularizar. */
   deuda,
@@ -168,12 +171,12 @@ export class ClientesService {
       const lista = await cambioDeLista(q, s, null, d.listaPrecioId ?? null);
       const [c] = await q(
         `INSERT INTO clientes (tenant_id, rut, dv, razon_social, giro, direccion, comuna, ciudad, email, telefono, activo, limite_credito, dias_credito,
-                               bloqueado, motivo_bloqueo, extranjero, pais, identificador_fiscal, lista_precio_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING *`,
+                               bloqueado, motivo_bloqueo, extranjero, pais, identificador_fiscal, lista_precio_id, revende)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING *`,
         [
           s.tenantId, d.rut?.cuerpo ?? null, d.rut?.dv ?? null, d.razonSocial, d.giro, d.direccion, d.comuna, d.ciudad, d.email, d.telefono, d.activo ?? true,
           d.limiteCredito ?? 0, d.diasCredito ?? 30, d.bloqueado ?? false, d.motivoBloqueo || null, d.extranjero, d.extranjero ? d.pais : null,
-          d.identificadorFiscal, d.listaPrecioId ?? null,
+          d.identificadorFiscal, d.listaPrecioId ?? null, !d.extranjero && (d.revende ?? false),
         ],
       );
       await this.auditoria.registrar(q, {
@@ -194,7 +197,7 @@ export class ClientesService {
       const lista = await cambioDeLista(q, s, antes.lista_precio_id, listaPrecioId);
       const columnas: Record<string, unknown> = {
         razon_social: d.razonSocial, giro: d.giro, direccion: d.direccion, comuna: d.comuna, ciudad: d.ciudad, email: d.email, telefono: d.telefono,
-        activo: d.activo, limite_credito: d.limiteCredito, dias_credito: d.diasCredito, bloqueado: d.bloqueado,
+        activo: d.activo, revende: antes.extranjero ? undefined : d.revende, limite_credito: d.limiteCredito, dias_credito: d.diasCredito, bloqueado: d.bloqueado,
         motivo_bloqueo: d.motivoBloqueo === undefined ? undefined : d.motivoBloqueo || null,
         // Hito C7.2: el país solo aplica a los clientes extranjeros.
         pais: antes.extranjero ? (d.pais ?? undefined) : undefined, identificador_fiscal: d.identificadorFiscal,

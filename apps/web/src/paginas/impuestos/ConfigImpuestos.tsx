@@ -189,6 +189,7 @@ function DialogoAdicional({ impuesto: i, alCerrar }: { impuesto: ImpuestoAdicion
   const [nombre, setNombre] = useState(i?.nombre ?? '');
   const [tratamiento, setTratamiento] = useState<TratamientoImpuesto>(i?.tratamiento ?? 'costo');
   const [activo, setActivo] = useState(i?.activo ?? true);
+  const [f29, setF29] = useState({ debito: String(i?.f29?.debito ?? ''), compras: String(i?.f29?.compras ?? ''), credito: String(i?.f29?.credito ?? '') });
   const [tasa, setTasa] = useState('');
   const [desde, setDesde] = useState(hoy());
   const [error, setError] = useState('');
@@ -197,12 +198,15 @@ function DialogoAdicional({ impuesto: i, alCerrar }: { impuesto: ImpuestoAdicion
   const guardar = async (e: FormEvent) => {
     e.preventDefault();
     const n = leerTasa(tasa);
+    const codigos = Object.values(f29).filter((c) => c.trim());
+    if (tratamiento === 'costo' && codigos.length % 3) return setError('Completa los tres códigos del F29, o déjalos vacíos');
     if (!i && adicionales.some((a) => a.codigo === Number(codigo))) return setError(`El código ${codigo} ya está en la lista: edítalo ahí`);
     if (!i && !tasaValida(n)) return setError('La tasa es un porcentaje de 0 a 100, por ejemplo 12 o 31,5');
     setError('');
     setEnviando(true);
     try {
-      await api.put(`/impuestos/adicionales/${codigo}`, { nombre: nombre.trim(), tratamiento, activo, ...(i ? {} : { tasa: n, desde }) });
+      await api.put(`/impuestos/adicionales/${codigo}`, { nombre: nombre.trim(), tratamiento, activo,
+        f29: tratamiento === 'costo' && codigos.length ? { debito: Number(f29.debito), compras: Number(f29.compras), credito: Number(f29.credito) } : null, ...(i ? {} : { tasa: n, desde }) });
       await refrescar();
       alCerrar();
     } catch (err) {
@@ -223,6 +227,16 @@ function DialogoAdicional({ impuesto: i, alCerrar }: { impuesto: ImpuestoAdicion
           </select>
           <small className="campo-ayuda">{TRATAMIENTOS_IMPUESTO.find((t) => t.codigo === tratamiento)!.descripcion}. {i ? 'El cambio vale para las compras nuevas.' : ''}</small>
         </label>
+        {tratamiento === 'costo' && (
+          <>
+            <div className="rejilla-3">
+              <Campo etiqueta="F29: débito" type="number" min={1} max={9999} valor={f29.debito} alCambiar={(debito) => setF29({ ...f29, debito })} />
+              <Campo etiqueta="F29: compras" type="number" min={1} max={9999} valor={f29.compras} alCambiar={(compras) => setF29({ ...f29, compras })} />
+              <Campo etiqueta="F29: crédito" type="number" min={1} max={9999} valor={f29.credito} alCambiar={(credito) => setF29({ ...f29, credito })} />
+            </div>
+            <small className="campo-ayuda">Los códigos donde se declara al venderlo a otro comerciante. Sin ellos, no se cobra en tus facturas.</small>
+          </>
+        )}
         {i ? (
           <label className="casilla"><input type="checkbox" checked={activo} onChange={(e) => setActivo(e.target.checked)} /> Se puede elegir en los productos</label>
         ) : (

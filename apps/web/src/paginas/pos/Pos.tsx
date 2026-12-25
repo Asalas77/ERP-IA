@@ -770,6 +770,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
             )}
             <div className="fila tenue"><span>Neto</span><span>{formatearPesos(totales.neto)}</span></div>
             <div className="fila tenue"><span>IVA</span><span>{formatearPesos(totales.iva)}</span></div>
+            {!!totales.impuestoAdicional && <div className="fila tenue"><span>Impuesto adicional (ILA)</span><span>{formatearPesos(totales.impuestoAdicional)}</span></div>}
             <div className="pos-total"><span>Total</span><strong>{formatearPesos(totales.total)}</strong></div>
             {carrito.ahorro > 0 && <div className="pos-ahorro">Ahorras {formatearPesos(carrito.ahorro)}</div>}
             {!precios.listos && !precios.error && <div className="chico tenue" role="status">{cliente ? `Cargando los precios de ${cliente.razonSocial}…` : 'Cargando precios…'}</div>}

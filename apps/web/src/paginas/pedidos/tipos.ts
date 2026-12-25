@@ -47,6 +47,7 @@ export interface Totales {
   neto: number;
   exento: number;
   iva: number;
+  impuestoAdicional?: number;
   total: number;
 }
 

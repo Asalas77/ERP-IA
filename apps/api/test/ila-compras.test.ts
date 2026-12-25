@@ -137,7 +137,7 @@ describe('ILA de las compras', () => {
     expect(Number(fila![1])).toBe(3000);
   });
 
-  it('el F29 solo advierte del ILA si hay facturas de bebidas', async () => {
+  it('el F29 solo advierte del ILA si hay facturas de bebidas sin él', async () => {
     const periodo = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date()).slice(0, 7);
     const avisos = async () => ((await post(`/impuestos/f29/${periodo}/calcular`)).cuerpo.advertencias as string[]).filter((a) => a.includes('ILA'));
     const cajaId = (await get('/sucursales'))[0].cajas[0].id;
@@ -150,6 +150,6 @@ describe('ILA de las compras', () => {
     expect(await avisos()).toEqual([]);
     const cliente = (await post('/clientes', { rut: '76.086.428-5', razonSocial: 'Restobar SpA', giro: 'Restaurante', direccion: 'Calle 1', comuna: 'Talca', ciudad: 'Talca' })).cuerpo.id;
     await vender({ tipoDocumento: 'factura', clienteId: cliente }, 6990);
-    expect(await avisos()).toEqual([expect.stringMatching(/^Hay 1 factura con bebidas afectas al impuesto adicional \(ILA\) por \$5\.874 neto/)]);
+    expect(await avisos()).toEqual([expect.stringMatching(/^Hay 1 factura con bebidas afectas al impuesto adicional \(ILA\) por \$5\.874 neto en que no se cobró/)]);
   });
 });

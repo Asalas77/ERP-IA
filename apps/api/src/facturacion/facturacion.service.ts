@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { normalizarRut } from '@erpia/dominio';
+import { AdicionalVenta, normalizarRut } from '@erpia/dominio';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
@@ -469,7 +469,7 @@ export class FacturacionService {
       const lineas = await this.lineasVenta(q, doc.venta_id);
       const receptor = v.cliente_id ? await this.receptor(q, v.cliente_id) : null;
       const vencimiento = v.condicion === 'credito' ? fechaIso(v.vencimiento) : null;
-      const base = { id: v.id, numero: Number(v.numero), tipo: doc.tipo_dte, lineas, receptor, fechaEmision: v.fecha as string, tasaIva: await tasaIva(q, v.fecha) };
+      const base = { id: v.id, numero: Number(v.numero), tipo: doc.tipo_dte, lineas, receptor, fechaEmision: v.fecha as string, tasaIva: await tasaIva(q, v.fecha), adicionales: v.detalle_adicional as AdicionalVenta[] };
       if (v.canal !== 'empresa') return cuerpoVenta({ ...base, vencimiento });
       // Hito M3: si no vence más tarde que su fecha, va como contado.
       return cuerpoVenta({
@@ -493,6 +493,7 @@ export class FacturacionService {
       referencia: { tipoDte: ref.tipo_dte, folio: ref.folio, fecha: fechaIso(ref.fecha_emision)! },
       codigoReferencia: dev.codigo_referencia,
       motivo: dev.motivo,
+      adicionales: dev.detalle_adicional,
     });
   }
 
@@ -517,6 +518,7 @@ export class FacturacionService {
       origen: d.origen_direccion && d.origen_comuna ? { direccion: d.origen_direccion.slice(0, 70), comuna: d.origen_comuna.slice(0, 20) } : null,
       destino: { direccion: d.destino_direccion, comuna: d.destino_comuna, ciudad: d.destino_ciudad },
       transporte: d.transporte as Transporte,
+      adicionales: d.detalle_adicional,
       referencias: await this.ordenesDeCompra(q, d.pedido_id ? [d.pedido_id] : []),
     });
   }

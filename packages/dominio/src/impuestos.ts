@@ -23,7 +23,18 @@ export interface ImpuestoAdicional {
   nombre: string;
   tratamiento: TratamientoImpuesto;
   activo: boolean;
+  /**
+   * Códigos del F29 donde se declara al venderlo a otro comerciante: el débito, lo recargado en las facturas de compra y el
+   * crédito. Null: no se cobra en las ventas.
+   */
+  f29: CodigosAdicionalF29 | null;
   tasas: TasaDesde[];
+}
+
+export interface CodigosAdicionalF29 {
+  debito: number;
+  compras: number;
+  credito: number;
 }
 
 /** Las tasas de cada impuesto van ordenadas de la más antigua a la más nueva, y siempre hay al menos una. */

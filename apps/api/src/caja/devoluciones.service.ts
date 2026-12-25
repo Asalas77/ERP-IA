@@ -104,6 +104,7 @@ export class DevolucionesService {
       const totales = calcularTotales(
         lineas.map((l) => lineaGuardada({
           cantidad: l.cantidad, precio_unitario: l.venta.precio_unitario, descuento_porcentaje: l.venta.descuento_porcentaje, descuento_promocion: l.descuentoPromocion, exento: l.venta.exento,
+          codigo_impuesto: l.venta.codigo_impuesto, tasa_impuesto: l.venta.tasa_impuesto,
         })),
         modo,
         // La de la venta: devolver después de un cambio de tasa revierte el IVA que se cobró.
@@ -137,9 +138,10 @@ export class DevolucionesService {
       }
 
       await q(
-        `INSERT INTO devoluciones (id, tenant_id, venta_id, cliente_id, codigo_referencia, motivo, total, reingresa_stock, medio, turno_id, usuario_id, aplicado_saldo, autorizado_por)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)`,
-        [d.id, s.tenantId, ventaId, clienteId, codigoReferencia, d.motivo, totales.total, d.reingresaStock, d.medio, turnoId, s.usuarioId, aplicadoSaldo, autorizadoPor],
+        `INSERT INTO devoluciones (id, tenant_id, venta_id, cliente_id, codigo_referencia, motivo, total, reingresa_stock, medio, turno_id, usuario_id, aplicado_saldo, autorizado_por,
+                                   impuesto_adicional, detalle_adicional)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+        [d.id, s.tenantId, ventaId, clienteId, codigoReferencia, d.motivo, totales.total, d.reingresaStock, d.medio, turnoId, s.usuarioId, aplicadoSaldo, autorizadoPor, totales.impuestoAdicional, JSON.stringify(totales.adicionales)],
       );
       if (d.reingresaStock) {
         // Todos los productos que reingresan (y los insumos de sus recetas), bloqueados juntos en orden de id.

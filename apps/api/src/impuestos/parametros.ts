@@ -5,8 +5,8 @@ import { hoyEnChile } from '../comun/fechas';
 /** Las tasas de la empresa, con la fecha desde la que rige cada una (tablas tasas_impuestos e impuestos_adicionales). */
 export async function parametrosTributarios(q: Q): Promise<ParametrosTributarios> {
   const tasas = await q<{ impuesto: string; desde: string; tasa: string }>(`SELECT impuesto, desde::text AS desde, tasa FROM tasas_impuestos ORDER BY impuesto, desde`);
-  const adicionales = await q<{ codigo: number; nombre: string; tratamiento: TratamientoImpuesto; activo: boolean }>(
-    `SELECT codigo, nombre, tratamiento, activo FROM impuestos_adicionales ORDER BY tratamiento = 'no_suma', tratamiento DESC, codigo`,
+  const adicionales = await q<{ codigo: number; nombre: string; tratamiento: TratamientoImpuesto; activo: boolean; debito: number | null; compras: number; credito: number }>(
+    `SELECT codigo, nombre, tratamiento, activo, f29_debito AS debito, f29_compras AS compras, f29_credito AS credito FROM impuestos_adicionales ORDER BY tratamiento = 'no_suma', tratamiento DESC, codigo`,
   );
   const de = (impuesto: string): TasaDesde[] => tasas.filter((t) => t.impuesto === impuesto).map((t) => ({ desde: t.desde, tasa: Number(t.tasa) }));
   return {
@@ -16,7 +16,9 @@ export async function parametrosTributarios(q: Q): Promise<ParametrosTributarios
     rentaProPyme: de('renta_pro_pyme_general'),
     rentaSemiIntegrado: de('renta_semi_integrado'),
     restitucionCredito: de('restitucion_credito'),
-    adicionales: adicionales.map((a) => ({ ...a, codigo: Number(a.codigo), tasas: de(String(a.codigo)) })),
+    adicionales: adicionales.map(({ debito, compras, credito, ...a }) => ({
+      ...a, codigo: Number(a.codigo), f29: debito === null ? null : { debito: Number(debito), compras: Number(compras), credito: Number(credito) }, tasas: de(String(a.codigo)),
+    })),
   };
 }
 

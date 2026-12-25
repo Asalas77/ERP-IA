@@ -15,6 +15,7 @@ import { exigirSeriesDeLineas, facturarEntregadas, venderSeries } from '../stock
 import { cerrarCompletos, Fecha, LineasParciales, MAX_LINEAS_DTE, SeriesDespues } from './comun';
 import { bloquearGuias, lineasPedidas, sumarAlPedido } from './despachos.service';
 import { fechaDeFactura, impedimentoDelMes } from './plazos';
+import { impuestosDeVenta } from '../impuestos/adicionales-venta';
 import { tasaIva } from '../impuestos/parametros';
 import { parametros } from '../parametros/parametros';
 
@@ -178,8 +179,12 @@ export class FacturarService {
     if (f.lineas.length > MAX_LINEAS_DTE && (await this.facturacion.activa(q, s.tenantId))) {
       throw new BadRequestException(`Una factura electrónica lleva hasta ${MAX_LINEAS_DTE} líneas y aquí hay ${f.lineas.length}: factura menos de una vez`);
     }
+    const impuestos = await impuestosDeVenta(q, f.clienteId, f.fecha, f.lineas.map((l) => l.producto_id));
+    const impuestoDe = (l: LineaFactura) => (l.exento ? null : (impuestos[l.producto_id] ?? null));
     const totales = calcularTotales(
-      f.lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: l.precio_unitario, descuentoPorcentaje: l.descuento_porcentaje, exento: l.exento })),
+      f.lineas.map((l) => ({
+        cantidad: l.cantidad, precioUnitario: l.precio_unitario, descuentoPorcentaje: l.descuento_porcentaje, exento: l.exento, impuesto: impuestoDe(l),
+      })),
       'factura',
       await tasaIva(q, f.fecha),
     );
@@ -189,22 +194,28 @@ export class FacturarService {
     const vendedores = [...new Set(pedidos.map((p) => p.vendedor_id))];
     await q(
       `INSERT INTO ventas (id, tenant_id, numero, sucursal_id, vendedor_id, tipo_documento, canal, pedido_id, cliente_id, descuento, neto, exento, iva, total, condicion, vencimiento, saldo,
-                           estado_cobro, creada_en)
-       VALUES ($1,$2,$3,$4,$5,'factura','empresa',$6,$7,$8,$9,$10,$11,$12,'credito',$13,$12,'pendiente',$14)`,
+                           estado_cobro, creada_en, impuesto_adicional, detalle_adicional)
+       VALUES ($1,$2,$3,$4,$5,'factura','empresa',$6,$7,$8,$9,$10,$11,$12,'credito',$13,$12,'pendiente',$14,$15,$16)`,
       [
         d.id, s.tenantId, numero, f.sucursalId, vendedores.length === 1 ? vendedores[0] : s.usuarioId, pedidos.length === 1 ? pedidos[0].id : null, f.clienteId, totales.descuento,
         totales.neto, totales.exento, totales.iva, totales.total, vencimiento, f.fecha === f.hoy ? new Date() : instanteEnChile(f.fecha, 12),
+        totales.impuestoAdicional, JSON.stringify(totales.adicionales),
       ],
     );
     await q(
       `INSERT INTO venta_lineas (tenant_id, venta_id, linea, producto_id, descripcion, cantidad, precio_unitario, descuento_porcentaje, descuento, total, exento, precio_base,
-                                 lista_precio_id, promocion_id, promocion_nombre, pedido_id, pedido_linea, despacho_id, despacho_linea, series)
+                                 lista_precio_id, promocion_id, promocion_nombre, pedido_id, pedido_linea, despacho_id, despacho_linea, series,
+                                 codigo_impuesto, tasa_impuesto)
        SELECT $1, $2, x.linea, x.producto_id, x.descripcion, x.cantidad, x.precio_unitario, x.descuento_porcentaje, x.descuento, x.total, x.exento, x.precio_base,
-              x.lista_precio_id, x.promocion_id, x.promocion_nombre, x.pedido_id, x.pedido_linea, x.despacho_id, x.despacho_linea, ARRAY(SELECT jsonb_array_elements_text(x.series))
+              x.lista_precio_id, x.promocion_id, x.promocion_nombre, x.pedido_id, x.pedido_linea, x.despacho_id, x.despacho_linea, ARRAY(SELECT jsonb_array_elements_text(x.series)),
+              x.codigo_impuesto, x.tasa_impuesto
          FROM jsonb_to_recordset($3::jsonb)
            AS x(linea int, producto_id uuid, descripcion text, cantidad numeric, precio_unitario bigint, descuento_porcentaje numeric, descuento bigint, total bigint, exento boolean,
-                precio_base bigint, lista_precio_id uuid, promocion_id uuid, promocion_nombre text, pedido_id uuid, pedido_linea int, despacho_id uuid, despacho_linea int, series jsonb)`,
-      [s.tenantId, d.id, JSON.stringify(f.lineas.map((l, i) => ({ ...l, linea: i + 1, descuento: totales.lineas[i].descuento, total: totales.lineas[i].total })))],
+                precio_base bigint, lista_precio_id uuid, promocion_id uuid, promocion_nombre text, pedido_id uuid, pedido_linea int, despacho_id uuid, despacho_linea int, series jsonb,
+                codigo_impuesto int, tasa_impuesto numeric)`,
+      [s.tenantId, d.id, JSON.stringify(f.lineas.map((l, i) => ({
+        ...l, linea: i + 1, descuento: totales.lineas[i].descuento, total: totales.lineas[i].total, codigo_impuesto: impuestoDe(l)?.codigo ?? null, tasa_impuesto: impuestoDe(l)?.tasa ?? null,
+      })))],
     );
     return { numero, total: totales.total, tipoDte: tipoDte('factura', f.lineas) };
   }

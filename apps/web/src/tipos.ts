@@ -194,6 +194,8 @@ export interface Cliente {
   ciudad: string | null;
   email: string | null;
   telefono: string | null;
+  /** Compra para revender: su factura lleva el impuesto adicional de las bebidas (ILA). */
+  revende?: boolean;
   /** Tiene giro, dirección y comuna: se le puede facturar. */
   facturable: boolean;
   /** Crédito: 0 = solo contado. Vienen desde la tesorería (C3). */
@@ -287,7 +289,7 @@ export interface Cotizacion {
     /** Precio de góndola del día en que se cotizó. */
     precioBase?: number | null;
   }[];
-  totales: { descuento: number; neto: number; exento: number; iva: number; total: number };
+  totales: { descuento: number; neto: number; exento: number; iva: number; impuestoAdicional?: number; total: number };
 }
 
 export interface Comanda {

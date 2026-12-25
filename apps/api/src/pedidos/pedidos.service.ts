@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { calcularTotales, parsearRut, TotalesVenta } from '@erpia/dominio';
+import { calcularTotales, ImpuestoLinea, parsearRut, TotalesVenta } from '@erpia/dominio';
 import { z } from 'zod';
 import { exigirPermiso } from '../autorizaciones/exigir';
 import { AuditoriaService } from '../auditoria/auditoria.service';
@@ -16,6 +16,7 @@ import { costosDeHoy } from '../precios/comun';
 import { redondear3 } from '../stock/movimientos';
 import { comprometidoDe } from './comprometido';
 import { aDocumentoBreve, Cantidad, Fecha, Motivo, numeroONulo, textoOpcional } from './comun';
+import { impuestosDeVenta } from '../impuestos/adicionales-venta';
 import { tasaIva } from '../impuestos/parametros';
 
 const DatosPedido = z.object({
@@ -147,7 +148,7 @@ export class PedidosService {
       const id = await this.insertar(
         q, s,
         { clienteId, sucursalId: d.sucursalId ?? c.sucursal_id, condicion: 'credito', ordenCliente: null, entrega: { direccion: null, comuna: null, ciudad: null }, nota: c.nota, cotizacionId: c.id },
-        lineas, totalesDeLineas(lineas, await tasaIva(q)),
+        lineas, totalesDeLineas(lineas, await tasaIva(q), await impuestosDeVenta(q, clienteId, hoyEnChile(), lineas.map((l) => l.producto_id))),
       );
       await q(`UPDATE cotizaciones SET estado = 'pedida' WHERE id = $1`, [c.id]);
       return this.obtenerEn(q, id);
@@ -163,10 +164,10 @@ export class PedidosService {
       const { lineas, totales } = await this.preciar(q, s, d, p.cotizacion_id);
       await q(
         `UPDATE pedidos SET sucursal_id = $2, cliente_id = $3, condicion = $4, fecha_entrega = $5, orden_cliente = $6, entrega_direccion = $7, entrega_comuna = $8,
-                entrega_ciudad = $9, nota = $10, descuento = $11, neto = $12, exento = $13, iva = $14, total = $15 WHERE id = $1`,
+                entrega_ciudad = $9, nota = $10, descuento = $11, neto = $12, exento = $13, iva = $14, total = $15, impuesto_adicional = $16 WHERE id = $1`,
         [
           id, d.sucursalId, d.clienteId, d.condicion, d.fechaEntrega ?? null, d.ordenCliente, d.entrega.direccion, d.entrega.comuna, d.entrega.ciudad, d.nota,
-          totales.descuento, totales.neto, totales.exento, totales.iva, totales.total,
+          totales.descuento, totales.neto, totales.exento, totales.iva, totales.total, totales.impuestoAdicional,
         ],
       );
       await q(`DELETE FROM pedido_lineas WHERE pedido_id = $1`, [id]);
@@ -302,11 +303,11 @@ export class PedidosService {
     const numero = await siguiente(q, s.tenantId, 'pedido');
     const [p] = await q<{ id: string }>(
       `INSERT INTO pedidos (id, tenant_id, numero, sucursal_id, cliente_id, vendedor_id, cotizacion_id, condicion, fecha_entrega, orden_cliente, entrega_direccion,
-                            entrega_comuna, entrega_ciudad, nota, descuento, neto, exento, iva, total)
-       VALUES (COALESCE($1::uuid, gen_random_uuid()),$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING id`,
+                            entrega_comuna, entrega_ciudad, nota, descuento, neto, exento, iva, total, impuesto_adicional)
+       VALUES (COALESCE($1::uuid, gen_random_uuid()),$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING id`,
       [
         d.id ?? null, s.tenantId, numero, d.sucursalId, d.clienteId, s.usuarioId, d.cotizacionId, d.condicion, d.fechaEntrega ?? null, d.ordenCliente,
-        d.entrega.direccion, d.entrega.comuna, d.entrega.ciudad, d.nota, totales.descuento, totales.neto, totales.exento, totales.iva, totales.total,
+        d.entrega.direccion, d.entrega.comuna, d.entrega.ciudad, d.nota, totales.descuento, totales.neto, totales.exento, totales.iva, totales.total, totales.impuestoAdicional,
       ],
     );
     await this.insertarLineas(q, s.tenantId, p.id, lineas, totales);
@@ -406,7 +407,7 @@ export class PedidosService {
         descuentoPorcentaje: Number(l.descuento_porcentaje), descuento: Number(l.descuento), total: Number(l.total), exento: l.exento as boolean,
         ...(stock ? stock[i] : { stock: null, comprometido: null, disponible: null, falta: 0 }),
       })),
-      totales: { descuento: Number(p.descuento), neto: Number(p.neto), exento: Number(p.exento), iva: Number(p.iva), total: Number(p.total) },
+      totales: { descuento: Number(p.descuento), neto: Number(p.neto), exento: Number(p.exento), iva: Number(p.iva), impuestoAdicional: Number(p.impuesto_adicional), total: Number(p.total) },
       guias: guias.map((g) => ({
         id: g.id as string, numero: Number(g.numero), fecha: g.fecha as string, estado: g.estado as 'emitido' | 'facturado' | 'anulado', total: Number(g.total),
         documento: aDocumentoBreve(g),
@@ -419,10 +420,11 @@ export class PedidosService {
   }
 }
 
-const soloTotales = ({ descuento, neto, exento, iva, total }: TotalesVenta) => ({ descuento, neto, exento, iva, total });
+const soloTotales = ({ descuento, neto, exento, iva, impuestoAdicional, total }: TotalesVenta) => ({ descuento, neto, exento, iva, impuestoAdicional, total });
 
-const totalesDeLineas = (lineas: LineaNueva[], iva: number) =>
-  calcularTotales(lineas.map((l) => ({ cantidad: l.cantidad, precioUnitario: l.precio_unitario, descuentoPorcentaje: l.descuento_porcentaje, exento: l.exento })), 'factura', iva);
+const totalesDeLineas = (lineas: LineaNueva[], iva: number, impuestos: Record<string, ImpuestoLinea>) =>
+  calcularTotales(lineas.map((l) => ({
+    impuesto: impuestos[l.producto_id], cantidad: l.cantidad, precioUnitario: l.precio_unitario, descuentoPorcentaje: l.descuento_porcentaje, exento: l.exento })), 'factura', iva);
 
 const aLineaNueva = (l: Awaited<ReturnType<typeof prepararLineas>>[number]): LineaNueva => ({
   producto_id: l.productoId, descripcion: l.descripcion, cantidad: l.cantidad, precio_base: l.precioBase, precio_unitario: l.precio, descuento_porcentaje: l.descuentoPorcentaje,

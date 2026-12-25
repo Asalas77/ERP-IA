@@ -4,7 +4,7 @@ import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query
 import { z } from 'zod';
 import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
 import {
-  AnticipoF29Schema, AnularReembolsoSchema, ConfiguracionSchema, GenerarLibroSchema, ImpuestosService, LibroConsultaSchema, PagarSchema, Periodo, PresentarSchema, ProporcionSchema, ReembolsoAnticipoSchema, RemanenteSchema, TipoLibroSchema,
+  AnticipoF29Schema, AnularReembolsoSchema, ConfiguracionSchema, GenerarLibroSchema, ImpuestosService, LibroConsultaSchema, PagarSchema, Periodo, PresentarSchema, IlaF29Schema, ProporcionSchema, ReembolsoAnticipoSchema, RemanenteSchema, TipoLibroSchema,
   UtmSchema,
 } from './impuestos.service';
 import { CodigoImpuestoSchema, ImpuestoAdicionalSchema, ParametrosTributariosService, QuitarTasaSchema, TasaSchema } from './parametros.service';
@@ -105,6 +105,14 @@ export class ImpuestosController {
   @Cuerpo(ProporcionSchema)
   proporcion(@SesionActual() s: Sesion, @Param('periodo') periodo: string, @Body() cuerpo: unknown) {
     return this.impuestos.proporcion(s, Periodo.parse(periodo), ProporcionSchema.parse(cuerpo));
+  }
+
+  /** Porcentaje de crédito y remanente del impuesto a las bebidas (ILA) ingresados a mano. */
+  @Requiere('impuestos.gestionar')
+  @Put('f29/:periodo/ila')
+  @Cuerpo(IlaF29Schema)
+  ila(@SesionActual() s: Sesion, @Param('periodo') periodo: string, @Body() cuerpo: unknown) {
+    return this.impuestos.ila(s, Periodo.parse(periodo), IlaF29Schema.parse(cuerpo));
   }
 
   @Requiere('impuestos.ver')

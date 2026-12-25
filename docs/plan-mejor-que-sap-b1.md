@@ -95,7 +95,9 @@ Tres criterios:
   - El impuesto se reparte entre las bebidas según su tasa y entra a su costo, igual en el kardex y en la contabilidad. En una factura a mano se propone y se puede ajustar.
   - La recepción de una orden de compra lo incluye desde que llega la mercadería; la orden y las compras sugeridas siguen en valores netos.
   - El F29 ya no advierte del ILA a toda botillería: solo si hubo facturas de venta con bebidas.
-  - **Límites:** no se calcula el ILA de las ventas a otros comerciantes ni su crédito proporcional. Lo debe validar el contador.
+  - **ILA de las ventas a otros comerciantes: hecho el 2026-12-24** (migración 044). En la ficha del cliente se marca «Compra para revender», y sus facturas, guías, pedidos y cotizaciones suman el impuesto de cada bebida.
+    - El F29 lo declara por tipo de bebida y descuenta el ILA de las compras en proporción a esas ventas. El porcentaje y el remanente se pueden ingresar a mano, y los códigos del formulario se cambian en Impuestos › Configuración.
+    - **Límites:** el documento electrónico lleva el impuesto en el total, no en cada línea, porque API_SII no lo admite. El ILA de las importaciones no entra al crédito. Lo debe validar el contador.
 - **Tasas e impuestos configurables, e IVA anticipado: hecho el 2026-12-24** (migración 039).
   - El IVA, la retención de honorarios, los derechos de aduana y los impuestos adicionales se cambian en Impuestos › Configuración, con la fecha desde la que rigen. Cada documento usa la tasa de su fecha.
   - En cada impuesto adicional se elige si va al costo, si se descuenta del IVA o si solo se informa, y se pueden agregar otros.

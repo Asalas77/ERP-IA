@@ -11,7 +11,7 @@ export type Validacion = 'confirmado' | 'validar_contador';
 export interface CodigoF29 {
   codigo: number;
   glosa: string;
-  seccion: 'debitos' | 'creditos' | 'determinacion' | 'ppm' | 'retenciones' | 'total';
+  seccion: 'debitos' | 'creditos' | 'determinacion' | 'ila' | 'ppm' | 'retenciones' | 'total';
   codigoCantidad?: number;
   validacion: Validacion;
 }
@@ -65,6 +65,18 @@ export const CODIGOS_F29 = {
   anticipoTotal: { codigo: 543, glosa: 'Total de anticipo', seccion: 'determinacion', validacion: 'validar_contador' },
   anticipoImputado: { codigo: 598, glosa: 'Anticipo que se descuenta del IVA (resta)', seccion: 'determinacion', validacion: 'validar_contador' },
   anticipoRemanente: { codigo: 573, glosa: 'Remanente de anticipo para el período siguiente', seccion: 'determinacion', validacion: 'validar_contador' },
+
+  /* ------------------------------------------------------------------ impuesto adicional a las bebidas (ILA) */
+  // Formulario 29 vigente y sus instrucciones (SII). Los códigos de cada impuesto (débito, recargado en facturas y crédito)
+  // están en impuestos_adicionales y se cambian en Impuestos › Configuración. Debe validarlos un contador.
+  ilaNotasCredito: { codigo: 546, glosa: 'ILA de notas de crédito emitidas por facturas (resta)', seccion: 'ila', validacion: 'validar_contador' },
+  ilaTotalDebitos: { codigo: 602, glosa: 'Total débitos de ILA', seccion: 'ila', validacion: 'validar_contador' },
+  ilaNotasDebitoRecibidas: { codigo: 551, glosa: 'Crédito de ILA por notas de débito recibidas', seccion: 'ila', validacion: 'validar_contador' },
+  ilaNotasCreditoRecibidas: { codigo: 559, glosa: 'ILA de notas de crédito recibidas (resta)', seccion: 'ila', validacion: 'validar_contador' },
+  ilaRemanenteAnterior: { codigo: 508, glosa: 'Remanente de ILA del mes anterior', seccion: 'ila', validacion: 'validar_contador' },
+  ilaTotalCreditos: { codigo: 603, glosa: 'Total créditos de ILA', seccion: 'ila', validacion: 'validar_contador' },
+  ilaDeterminado: { codigo: 506, glosa: 'ILA determinado', seccion: 'ila', validacion: 'validar_contador' },
+  ilaRemanenteSiguiente: { codigo: 507, glosa: 'Remanente de ILA para el período siguiente', seccion: 'ila', validacion: 'validar_contador' },
 
   /* ------------------------------------------------------------------ PPM */
   // Confirmado: 563 base imponible (ingresos brutos del giro).

@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { calcularCobro, calcularTotales } from '@erpia/dominio';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { cuerpoExportacion, cuerpoGuia, cuerpoVenta, Transporte } from '../src/facturacion/mapeo';
+import { cuerpoExportacion, cuerpoGuia, cuerpoNotaCredito, cuerpoVenta, Transporte } from '../src/facturacion/mapeo';
 import { TransporteSchema } from '../src/pedidos/transporte';
 import { crearApiSiiFalsa } from './api-sii-falsa';
 import { Contexto, crearContexto, registrarEmpresa } from './harness';
@@ -175,6 +175,17 @@ describe.skipIf(!disponible)('contrato de la venta a empresas con el código rea
     });
     expect(cuerpo.idDoc).toEqual({ tipoDte: 33, fechaEmision: '2026-11-30', formaPago: 2, fechaVencimiento: '2026-12-30' });
     expect(revisar(cuerpo).mntTotal).toBe(totalDe('factura', lineas));
+  });
+
+  it('factura, guía y nota de crédito con el impuesto a las bebidas (ILA), al peso', () => {
+    const conIla = lineas.map((l, i) => (i === 1 ? { ...l, impuesto: { codigo: 24, tasa: 31.5 } } : i === 0 ? { ...l, impuesto: { codigo: 271, tasa: 18 } } : l));
+    const t = calcularTotales(conIla, 'factura', 19);
+    expect(t.adicionales.map((a) => a.codigo)).toEqual([24, 271]);
+    const base = { tasaIva: 19, id: randomUUID(), numero: 9, lineas, receptor, adicionales: t.adicionales };
+    expect(revisar(cuerpoVenta({ ...base, tipo: 33 })).mntTotal).toBe(t.total);
+    expect(revisar(cuerpoGuia({ ...base, tipo: 'venta', fecha: hoyEnChile(), origen, destino, transporte: TransporteSchema.parse(propio) as Transporte })).mntTotal).toBe(t.total);
+    const nota = cuerpoNotaCredito({ ...base, devolucionId: randomUUID(), referencia: { tipoDte: 33, folio: 5, fecha: hoyEnChile() }, codigoReferencia: 1, motivo: 'Anula' });
+    expect(revisar(nota).mntTotal).toBe(t.total);
   });
 
   it('boleta con descuento en pesos', () => {

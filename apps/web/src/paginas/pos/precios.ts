@@ -65,7 +65,7 @@ export function preciarCarrito(lineas: LineaCarrito[], d: DatosPrecios, modo: Mo
   const totales = calcularTotales(
     precios.map((p, i) => ({
       cantidad: lineas[i].cantidad, precioUnitario: p.precioUnitario, descuentoPorcentaje: p.descuentoPorcentaje, descuentoMonto: p.descuentoPromocion,
-      exento: datos[i].producto.exento,
+      exento: datos[i].producto.exento, impuesto: contexto.impuestos?.[datos[i].producto.id],
     })),
     d.documento,
     d.tasaIva,

@@ -65,11 +65,11 @@ export default function Libros() {
     { clave: 'neto', texto: 'Neto' },
     { clave: 'iva', texto: compras ? 'IVA recuperable' : 'IVA' },
     { clave: 'ivaNoRecuperable', texto: 'IVA no recuperable', solo: 'compras' },
-    { clave: 'otrosImpuestos', texto: 'Otros impuestos', solo: 'compras' },
+    { clave: 'otrosImpuestos', texto: 'Otros impuestos' },
     { clave: 'retencion', texto: 'Retención', solo: 'compras' },
     { clave: 'total', texto: 'Total' },
   ];
-  const visibles = columnas.filter((c) => !c.solo || c.solo === tipo);
+  const visibles = columnas.filter((c) => (!c.solo || c.solo === tipo) && (compras || c.clave !== 'otrosImpuestos' || !!libro?.totales.otrosImpuestos));
   const columnasFijas = compras ? 4 : 3;
 
   return (

@@ -76,3 +76,18 @@ describe('calcularTotales en factura', () => {
     f.lineas.forEach((l, i) => expect(redondear(lineas[i].cantidad * precioUnitarioNeto(l.neto, lineas[i].cantidad))).toBe(l.neto));
   });
 });
+
+describe('impuesto adicional de la factura', () => {
+  const linea = (precioUnitario: number, impuesto: { codigo: number; tasa: number } | null, exento = false) => ({ cantidad: 2, precioUnitario, impuesto, exento });
+  const licor = { codigo: 24, tasa: 31.5 };
+
+  it('se suma al neto y al IVA, sobre la suma de los netos de cada código', () => {
+    const t = calcularTotales([linea(1190, licor), linea(595, licor), linea(1190, { codigo: 27, tasa: 10 }), linea(1190, null), linea(500, licor, true)], 'factura', 19);
+    expect(t.adicionales).toEqual([{ codigo: 24, tasa: 31.5, base: 3000, monto: 945 }, { codigo: 27, tasa: 10, base: 2000, monto: 200 }]);
+    expect(t).toMatchObject({ neto: 7000, exento: 1000, iva: 1330, impuestoAdicional: 1145, total: 10475 });
+  });
+
+  it('una boleta no lo cobra aparte', () => {
+    expect(calcularTotales([linea(1190, licor)], 'boleta', 19)).toMatchObject({ adicionales: [], impuestoAdicional: 0, total: 2380 });
+  });
+});

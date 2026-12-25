@@ -108,7 +108,9 @@ export interface DocumentoLineaF29 {
 
 export interface LineaF29 {
   codigo: number | null;
-  clave?: 'uso_comun_porcentaje' | 'uso_comun_sin_credito';
+  clave?: 'uso_comun_porcentaje' | 'uso_comun_sin_credito' | 'ila_porcentaje' | 'ila_credito';
+  /** Sección del formulario; las del ILA se agrupan por aquí porque sus códigos se configuran. */
+  seccion?: string;
   glosa: string;
   monto: number;
   cantidad?: number;
@@ -158,11 +160,12 @@ export const textoAdvertencia = (a: DeclaracionF29['advertencias'][number]) => (
  * Secciones del formulario 29, en el orden del papel. Cada código de monto lleva al lado el código donde el SII pide
  * la cantidad de documentos (502 junto a 503, etc.). `restan` marca las líneas que se descuentan del total.
  */
-export const SECCIONES_F29: { titulo: string; codigos: (number | null)[] }[] = [
+export const SECCIONES_F29: { titulo: string; codigos: (number | null)[]; seccion?: string }[] = [
   { titulo: 'Débitos', codigos: [503, 502, 110, 111, 512, 513, 510, 509, 538] },
   { titulo: 'Créditos', codigos: [519, 520, 524, 525, 527, 528, 531, 532, 504, null, 537] },
   { titulo: 'Determinación del IVA', codigos: [89, 77] },
   { titulo: 'IVA anticipado (cambio de sujeto)', codigos: [556, 557, 558, 543, 598, 573] },
+  { titulo: 'Impuesto adicional a las bebidas (ILA)', codigos: [], seccion: 'ila' },
   { titulo: 'PPM', codigos: [563, 115, 62] },
   { titulo: 'Retenciones', codigos: [151, 39, 48] },
   { titulo: 'Total', codigos: [91] },
@@ -170,8 +173,8 @@ export const SECCIONES_F29: { titulo: string; codigos: (number | null)[] }[] = [
 
 /** Código del monto -> código de la cantidad. */
 export const CODIGO_CANTIDAD: Record<number, number> = { 502: 503, 111: 110, 513: 512, 509: 510, 520: 519, 525: 524, 528: 527, 532: 531 };
-export const CODIGOS_QUE_RESTAN = new Set([509, 528]);
-export const CODIGOS_TOTAL = new Set([538, 537, 89, 77, 543, 62, 91]);
+export const CODIGOS_QUE_RESTAN = new Set([509, 528, 546, 559]);
+export const CODIGOS_TOTAL = new Set([538, 537, 89, 77, 543, 602, 603, 506, 507, 62, 91]);
 export const CODIGO_TASA_PPM = 115;
 export const CODIGO_TOTAL_A_PAGAR = 91;
 

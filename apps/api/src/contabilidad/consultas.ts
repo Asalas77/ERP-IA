@@ -189,6 +189,11 @@ async function enlacesDe(q: Q, asientos: Record<string, any>[]) {
       (f) => ({ ruta: `/impuestos/f29/${f.periodo}`, texto: `F29 de ${String(f.periodo).slice(5, 7)}-${String(f.periodo).slice(0, 4)}` }),
     ],
     [
+      'ila_credito',
+      `SELECT id::text AS id, periodo FROM declaraciones WHERE id = ANY($1::uuid[])`,
+      (f) => ({ ruta: `/impuestos/f29/${f.periodo}`, texto: `F29 de ${String(f.periodo).slice(5, 7)}-${String(f.periodo).slice(0, 4)}` }),
+    ],
+    [
       'reembolso_anticipo',
       `SELECT id::text AS id, periodo FROM reembolsos_anticipo WHERE id = ANY($1::uuid[])`,
       (f) => ({ ruta: `/impuestos/f29/${f.periodo}`, texto: `F29 de ${String(f.periodo).slice(5, 7)}-${String(f.periodo).slice(0, 4)}` }),

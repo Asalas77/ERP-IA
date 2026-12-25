@@ -280,7 +280,7 @@ Cada brecha es trabajo en el repositorio de API_SII, no en ERP-IA.
 | 3 | Medir el rendimiento de la emisión en hora punta | El cajero espera el folio en cada venta. Meta: p95 bajo 500 ms con todas las cajas vendiendo a la vez | MVP |
 | 4 | Devolver el timbre (TED) en la respuesta de emisión | Permite imprimir directo en ESC/POS, sin bajar un PDF por cada venta | Fase 2 |
 | 5 | Webhooks de cambio de estado | Hoy hay que consultar los estados periódicamente, como hace CRMV | Fase 2 |
-| 6 | Impuestos adicionales (ILA) completos | Según su documento de estado del 17 de noviembre, hoy solo se suman al total. Las botillerías que facturan a otros comercios los necesitan | Fase 2 |
+| 6 | Impuestos adicionales (ILA) completos | API_SII los suma al total del documento, sin el código en cada línea. ERP-IA los envía desde el 2026-12-24 en las facturas a quien compra para revender | Fase 2 |
 | 7 | Reserva de folios por caja y emisión con folio y timbre ya asignados | Es el requisito del POS sin conexión | Fase 2 |
 
 ## 8. POS: pantallas e interacción

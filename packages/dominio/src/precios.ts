@@ -1,4 +1,4 @@
-import { redondear } from './ventas';
+import { type ImpuestoLinea, redondear } from './ventas';
 
 /**
  * Precio de cada línea de una venta (hito M1): lista de precios, precio por cantidad y promociones. Son funciones puras
@@ -167,6 +167,8 @@ export interface ContextoPrecios {
   promociones: Promocion[];
   sucursalId: string;
   momento: Momento;
+  /** Impuesto adicional de cada producto (por id) si el cliente compra para revender: se suma a su factura. */
+  impuestos?: Record<string, ImpuestoLinea>;
 }
 
 /**

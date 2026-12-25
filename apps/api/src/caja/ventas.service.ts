@@ -102,12 +102,13 @@ export class VentasService {
       const pedido = turno.modo_pos === 'restaurante' ? await siguiente(q, s.tenantId, `pedido:${turno.sucursal_id}:${hoyEnChile()}`) : null;
       await q(
         `INSERT INTO ventas (id, tenant_id, numero, sucursal_id, caja_id, turno_id, vendedor_id, tipo_documento, descuento, neto, exento, iva, total, redondeo,
-                             cliente_id, propina, pedido, cotizacion_id, condicion, vencimiento, saldo, estado_cobro)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
+                             cliente_id, propina, pedido, cotizacion_id, condicion, vencimiento, saldo, estado_cobro,
+                             impuesto_adicional, detalle_adicional)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)`,
         [
           d.id, s.tenantId, numero, turno.sucursal_id, d.cajaId, turno.id, s.usuarioId, d.tipoDocumento, totales.descuento, totales.neto, totales.exento,
           totales.iva, totales.total, redondeo, d.clienteId ?? null, d.propina, pedido, d.cotizacionId ?? null, d.condicion, credito?.vencimiento ?? null,
-          credito?.saldo ?? 0, credito?.estadoCobro ?? null,
+          credito?.saldo ?? 0, credito?.estadoCobro ?? null, totales.impuestoAdicional, JSON.stringify(totales.adicionales),
         ],
       );
       await guardarLineas(
@@ -116,6 +117,7 @@ export class VentasService {
           productoId: l.productoId, descripcion: l.descripcion, cantidad: l.cantidad, precio: l.precio, descuentoPorcentaje: l.descuentoPorcentaje,
           descuento: totales.lineas[i].descuento, total: totales.lineas[i].total, exento: l.producto.exento, modificadores: l.opciones, nota: l.nota ?? null,
           precioBase: l.precioBase, listaId: l.listaId, promocion: l.promocion, descuentoPromocion: l.descuentoPromocion, series: l.series ?? [],
+          impuesto: d.tipoDocumento === 'factura' && !l.producto.exento ? l.impuesto : null,
         })),
       );
       await guardarPagos(q, s.tenantId, d.id, d.pagos);
@@ -241,7 +243,7 @@ export class VentasService {
           ? Math.max(0, seriesPorLinea(Number(l.cantidad) - devueltaDe(l.linea), conSeries.get(l.producto_id)!.packCantidad) - (vendidas.get(Number(l.linea))?.length ?? 0))
           : 0,
       })),
-      totales: { descuento: Number(v.descuento), neto: Number(v.neto), exento: Number(v.exento), iva: Number(v.iva), total: Number(v.total) },
+      totales: { descuento: Number(v.descuento), neto: Number(v.neto), exento: Number(v.exento), iva: Number(v.iva), impuestoAdicional: Number(v.impuesto_adicional), total: Number(v.total) },
       redondeo: Number(v.redondeo),
       propina: Number(v.propina),
       pedido: v.pedido === null ? null : Number(v.pedido),

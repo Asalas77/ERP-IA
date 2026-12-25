@@ -95,7 +95,7 @@ function filaVenta(d: VentaDoc): FilaLibro {
   const s = d.tipoDte === 61 ? -1 : 1;
   return {
     id: d.id, tipoDte: d.tipoDte, folio: d.folio, fecha: d.fecha, rut: d.rut, razonSocial: d.razonSocial, exento: s * d.exento, neto: s * d.neto, iva: s * d.iva,
-    ivaNoRecuperable: 0, otrosImpuestos: 0, retencion: 0, total: s * d.total, estado: d.estado,
+    ivaNoRecuperable: 0, otrosImpuestos: s * d.impuestoAdicional, retencion: 0, total: s * d.total, estado: d.estado,
     documentoId: d.documentoId, ventaId: d.ventaId,
     enlace: d.documentoId ? `/documentos?documento=${d.documentoId}` : null,
   };

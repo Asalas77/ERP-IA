@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { calcularTotales, unidadAdmiteDecimales } from '@erpia/dominio';
+import { AdicionalVenta, calcularTotales, unidadAdmiteDecimales } from '@erpia/dominio';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { siguiente, validarCliente } from '../caja/lineas';
@@ -16,6 +16,7 @@ import { entregarSeries, exigirSeriesDeLineas, recuperarEntregadas } from '../st
 import { aDocumentoBreve, LineasParciales, MAX_LINEAS_DTE, Motivo, numeroONulo, SeriesDespues, textoOpcional } from './comun';
 import { impedimentoDelMes, plazoFactura } from './plazos';
 import { DestinoSchema, TransporteSchema } from './transporte';
+import { impuestosDeVenta } from '../impuestos/adicionales-venta';
 import { tasaIva } from '../impuestos/parametros';
 import { parametros } from '../parametros/parametros';
 
@@ -82,8 +83,11 @@ export class DespachosService {
       const lineas = await lineasPedidas(q, pedidoId, d.lineas);
       const conSeries = lineas.map((l, i) => ({ linea: i + 1, productoId: l.producto_id as string, descripcion: l.descripcion as string, cantidad: l.pedida, series: l.series }));
       if (!d.seriesDespues) await exigirSeriesDeLineas(q, conSeries);
+      const impuestos = await impuestosDeVenta(q, p.cliente_id, hoyEnChile(), lineas.map((l) => l.producto_id));
       const totales = calcularTotales(
-        lineas.map((l) => ({ cantidad: l.pedida, precioUnitario: Number(l.precio_unitario), descuentoPorcentaje: Number(l.descuento_porcentaje), exento: l.exento })),
+        lineas.map((l) => ({
+          cantidad: l.pedida, precioUnitario: Number(l.precio_unitario), descuentoPorcentaje: Number(l.descuento_porcentaje), exento: l.exento, impuesto: impuestos[l.producto_id],
+        })),
         'factura',
         await tasaIva(q),
       );
@@ -140,7 +144,7 @@ export class DespachosService {
       if (electronica) exigirMaximo(lineas.length);
       const numero = await this.insertar(q, s, {
         id: d.id, tipo: 'traslado', sucursalId: t.origen_id, clienteId: null, pedidoId: null, trasladoId: t.id, transporte: d.transporte, nota: d.nota,
-        destino: { direccion: su.direccion.slice(0, 70), comuna: su.comuna.slice(0, 20), ciudad: null }, totales: { neto: 0, exento: 0, iva: 0, total: 0 },
+        destino: { direccion: su.direccion.slice(0, 70), comuna: su.comuna.slice(0, 20), ciudad: null }, totales: { neto: 0, exento: 0, iva: 0, impuestoAdicional: 0, adicionales: [], total: 0 },
         lineas: lineas.map((l) => ({
           producto_id: l.producto_id, descripcion: l.nombre, cantidad: Number(l.cantidad), precio: 0, pct: 0, descuento: 0, total: 0, exento: l.exento, pedido_linea: null, series: l.series,
         })),
@@ -267,7 +271,7 @@ export class DespachosService {
   libro(s: Sesion, { mes }: z.infer<typeof LibroGuiasSchema>) {
     return this.db.tx(s.tenantId, async (q) => {
       const filas = await q<Record<string, any>>(
-        `SELECT d.id, d.numero, d.fecha::text AS fecha, d.tipo, d.estado, d.neto, d.exento, d.iva, d.total, doc.folio, v.numero AS venta_numero, dv.folio AS factura_folio,
+        `SELECT d.id, d.numero, d.fecha::text AS fecha, d.tipo, d.estado, d.neto, d.exento, d.iva, d.impuesto_adicional, d.total, doc.folio, v.numero AS venta_numero, dv.folio AS factura_folio,
                 COALESCE(c.rut, te.rut) AS rut, COALESCE(c.dv, te.dv) AS dv, COALESCE(c.razon_social, te.razon_social) AS razon_social
            FROM despachos d JOIN tenants te ON te.id = d.tenant_id LEFT JOIN clientes c ON c.id = d.cliente_id LEFT JOIN documentos doc ON doc.despacho_id = d.id
            LEFT JOIN ventas v ON v.id = d.venta_id LEFT JOIN documentos dv ON dv.venta_id = d.venta_id
@@ -277,15 +281,15 @@ export class DespachosService {
       );
       const datos = filas.map((f) => ({
         id: f.id as string, folio: numeroONulo(f.folio), numero: Number(f.numero), fecha: f.fecha as string, rut: rutCliente(f.rut, f.dv), cliente: f.razon_social as string,
-        tipo: f.tipo as 'venta' | 'traslado', neto: Number(f.neto), exento: Number(f.exento), iva: Number(f.iva), total: Number(f.total),
+        tipo: f.tipo as 'venta' | 'traslado', neto: Number(f.neto), exento: Number(f.exento), iva: Number(f.iva), impuestoAdicional: Number(f.impuesto_adicional), total: Number(f.total),
         estado: (f.estado === 'anulado' ? 'anulada' : 'vigente') as 'vigente' | 'anulada',
         factura: f.venta_numero === null ? null : { numero: Number(f.venta_numero), folio: numeroONulo(f.factura_folio) },
       }));
       const vigentes = datos.filter((d) => d.estado === 'vigente');
-      const suma = (campo: 'neto' | 'exento' | 'iva' | 'total') => vigentes.reduce((t, d) => t + d[campo], 0);
+      const suma = (campo: 'neto' | 'exento' | 'iva' | 'impuestoAdicional' | 'total') => vigentes.reduce((t, d) => t + d[campo], 0);
       return {
         mes, datos,
-        totales: { vigentes: vigentes.length, anuladas: datos.length - vigentes.length, neto: suma('neto'), exento: suma('exento'), iva: suma('iva'), total: suma('total') },
+        totales: { vigentes: vigentes.length, anuladas: datos.length - vigentes.length, neto: suma('neto'), exento: suma('exento'), iva: suma('iva'), impuestoAdicional: suma('impuestoAdicional'), total: suma('total') },
       };
     });
   }
@@ -294,9 +298,9 @@ export class DespachosService {
     const { datos } = await this.libro(s, f);
     const celda = (v: string | number | null) => (v === null ? '' : /[;"\r\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
     const filas = [
-      ['Folio', 'N° interno', 'Fecha', 'RUT', 'Cliente', 'Tipo', 'Neto', 'Exento', 'IVA', 'Total', 'Estado', 'Factura'],
+      ['Folio', 'N° interno', 'Fecha', 'RUT', 'Cliente', 'Tipo', 'Neto', 'Exento', 'IVA', 'Impuesto adicional', 'Total', 'Estado', 'Factura'],
       ...datos.map((d) => [
-        d.folio, d.numero, d.fecha, d.rut, d.cliente, d.tipo === 'venta' ? 'Venta' : 'Traslado interno', d.neto, d.exento, d.iva, d.total,
+        d.folio, d.numero, d.fecha, d.rut, d.cliente, d.tipo === 'venta' ? 'Venta' : 'Traslado interno', d.neto, d.exento, d.iva, d.impuestoAdicional, d.total,
         d.estado === 'vigente' ? 'Vigente' : 'Anulada', d.factura && (d.factura.folio ?? `Interna ${d.factura.numero}`),
       ]),
     ];
@@ -316,18 +320,19 @@ export class DespachosService {
     q: Q, s: Sesion,
     d: {
       id: string; tipo: 'venta' | 'traslado'; sucursalId: string; clienteId: string | null; pedidoId: string | null; trasladoId: string | null;
-      destino: z.infer<typeof DestinoSchema>; transporte?: Transporte; nota: string | null; totales: { neto: number; exento: number; iva: number; total: number };
+      destino: z.infer<typeof DestinoSchema>; transporte?: Transporte; nota: string | null; totales: { neto: number; exento: number; iva: number; impuestoAdicional: number; adicionales: AdicionalVenta[]; total: number };
       lineas: { producto_id: string; descripcion: string; cantidad: number; precio: number; pct: number; descuento: number; total: number; exento: boolean; pedido_linea: number | null; series: string[] }[];
     },
   ): Promise<number> {
     const numero = await siguiente(q, s.tenantId, 'despacho');
     await q(
       `INSERT INTO despachos (id, tenant_id, numero, tipo, sucursal_id, cliente_id, pedido_id, traslado_id, fecha, destino_direccion, destino_comuna, destino_ciudad, transporte, nota,
-                              neto, exento, iva, total, creado_por)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
+                              neto, exento, iva, total, creado_por, impuesto_adicional, detalle_adicional)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
       [
         d.id, s.tenantId, numero, d.tipo, d.sucursalId, d.clienteId, d.pedidoId, d.trasladoId, hoyEnChile(), d.destino.direccion, d.destino.comuna, d.destino.ciudad,
         JSON.stringify(d.transporte ?? {}), d.nota, d.totales.neto, d.totales.exento, d.totales.iva, d.totales.total, s.usuarioId,
+        d.totales.impuestoAdicional, JSON.stringify(d.totales.adicionales),
       ],
     );
     await q(
@@ -346,7 +351,7 @@ export class DespachosService {
 
   private async obtenerEn(q: Q, id: string) {
     const [d] = await q<Record<string, any>>(
-      `${COLUMNAS_RESUMEN}, d.destino_direccion, d.destino_comuna, d.destino_ciudad, d.transporte, d.nota, d.neto, d.exento, d.iva, d.creado_en, d.anulado_en, d.motivo_anulacion,
+      `${COLUMNAS_RESUMEN}, d.destino_direccion, d.destino_comuna, d.destino_ciudad, d.transporte, d.nota, d.neto, d.exento, d.iva, d.impuesto_adicional, d.creado_en, d.anulado_en, d.motivo_anulacion,
               p.orden_cliente, su.nombre AS sucursal, su.direccion AS sucursal_direccion, su.comuna AS sucursal_comuna, v.numero AS venta_numero,
               dv.id AS factura_documento_id, dv.folio AS factura_folio,
               (SELECT nombre FROM usuarios WHERE id = d.creado_por) AS creado_por_nombre, (SELECT nombre FROM usuarios WHERE id = d.anulado_por) AS anulado_por_nombre
@@ -376,7 +381,7 @@ export class DespachosService {
         linea: Number(l.linea), productoId: l.producto_id as string, sku: l.sku as string, unidad: l.unidad as string, descripcion: l.descripcion as string, cantidad: Number(l.cantidad),
         precioUnitario: Number(l.precio_unitario), descuentoPorcentaje: Number(l.descuento_porcentaje), total: Number(l.total), exento: l.exento as boolean, series: l.series as string[],
       })),
-      totales: { neto: Number(d.neto), exento: Number(d.exento), iva: Number(d.iva), total: Number(d.total) },
+      totales: { neto: Number(d.neto), exento: Number(d.exento), iva: Number(d.iva), impuestoAdicional: Number(d.impuesto_adicional), total: Number(d.total) },
     };
   }
 }

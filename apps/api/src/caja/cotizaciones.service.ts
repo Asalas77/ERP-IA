@@ -64,11 +64,11 @@ export async function crearCotizacion(
   const totales = totalesDe(lineas, d.tipoDocumento, await tasaIva(q));
   const numero = await siguiente(q, s.tenantId, 'cotizacion');
   const [c] = await q<{ id: string }>(
-    `INSERT INTO cotizaciones (tenant_id, numero, sucursal_id, vendedor_id, cliente_id, tipo_documento, valida_hasta, descuento, neto, exento, iva, total, nota)
-     VALUES ($1,$2,$3,$4,$5,$6,(now() AT TIME ZONE 'America/Santiago')::date + $7::int,$8,$9,$10,$11,$12,$13) RETURNING id`,
+    `INSERT INTO cotizaciones (tenant_id, numero, sucursal_id, vendedor_id, cliente_id, tipo_documento, valida_hasta, descuento, neto, exento, iva, total, nota, impuesto_adicional)
+     VALUES ($1,$2,$3,$4,$5,$6,(now() AT TIME ZONE 'America/Santiago')::date + $7::int,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
     [
       s.tenantId, numero, d.sucursalId, s.usuarioId, d.clienteId ?? null, d.tipoDocumento, d.validaDias,
-      totales.descuento, totales.neto, totales.exento, totales.iva, totales.total, d.nota ?? null,
+      totales.descuento, totales.neto, totales.exento, totales.iva, totales.total, d.nota ?? null, totales.impuestoAdicional,
     ],
   );
   await q(
@@ -194,7 +194,7 @@ export class CotizacionesService {
         precioBase: l.precio_base === null ? null : Number(l.precio_base),
         promocion: l.promocion_id ? { id: l.promocion_id as string, nombre: (l.promocion_nombre ?? '') as string } : null,
       })),
-      totales: { descuento: Number(c.descuento), neto: Number(c.neto), exento: Number(c.exento), iva: Number(c.iva), total: Number(c.total) },
+      totales: { descuento: Number(c.descuento), neto: Number(c.neto), exento: Number(c.exento), iva: Number(c.iva), impuestoAdicional: Number(c.impuesto_adicional), total: Number(c.total) },
     };
   }
 }

@@ -98,6 +98,7 @@ export class EmpresasService {
     await t.q(`INSERT INTO categorias_gasto (tenant_id, nombre) SELECT $1, unnest($2::text[])`, [empresa.id, CATEGORIAS_GASTO]);
     // Tasas de impuestos con que parte la empresa; después se cambian en Impuestos › Configuración.
     await t.q(`SELECT sembrar_parametros_tributarios($1)`, [empresa.id]);
+    await t.q(`SELECT sembrar_codigos_ila($1)`, [empresa.id]);
     // Plan de cuentas del rubro, determinación de cuentas y centro de costo de la casa matriz.
     await crearPlanInicial(t.q, empresa.id, datos.rubro);
     for (const g of MODIFICADORES_POR_RUBRO[datos.rubro] ?? []) {
