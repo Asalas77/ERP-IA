@@ -7,7 +7,7 @@ import { abrirPdf, api, mensajeError } from '../api';
 import { useAuth } from '../auth';
 import { fechaDia, nombreDocumento } from '../formato';
 import { ESTADOS_ORDEN, nombreCompra } from '../paginas/compras/tipos';
-import Modal from '../paginas/pos/Modal';
+import Modal from './Modal';
 import { Aviso } from './Campos';
 
 type Tipo = 'traslado' | 'orden_servicio' | 'cotizacion' | 'pedido' | 'despacho' | 'venta' | 'devolucion' | 'cobro' | 'importacion' | 'orden_compra' | 'recepcion' | 'compra' | 'pago';

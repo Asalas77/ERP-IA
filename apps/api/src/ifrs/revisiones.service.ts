@@ -8,11 +8,12 @@ import { Sesion } from '../comun/decoradores';
 import { fechaIso, hoyEnChile } from '../comun/fechas';
 import { Contexto } from '../contabilidad/automaticos';
 import { politicaVigente } from '../contabilidad/estados.service';
-import { periodoCerrado, pesos, registrarAsiento, reversarAsiento } from '../contabilidad/motor';
+import { periodoCerrado, registrarAsiento, reversarAsiento } from '../contabilidad/motor';
 import { asegurarPlan } from '../contabilidad/plan';
 import {
   ComponenteEnFecha, ComponenteRevisado, INDICIOS_DETERIORO, repartir, repartoResultadoSuperavit, saldosDe, TipoRevision, topeReversion, valorEnUso,
 } from './revisiones';
+import { pesos } from '../comun/pesos';
 
 const Fecha = z
   .string()

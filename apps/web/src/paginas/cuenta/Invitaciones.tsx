@@ -65,11 +65,11 @@ export default function Invitaciones() {
           <table className="tabla">
             <thead>
               <tr>
-                <th>Empresa</th>
-                <th>Rol</th>
-                <th className="solo-escritorio">Te invitó</th>
-                <th className="solo-escritorio">Fecha</th>
-                <th><span className="visualmente-oculto">Acciones</span></th>
+                <th scope="col">Empresa</th>
+                <th scope="col">Rol</th>
+                <th scope="col" className="solo-escritorio">Te invitó</th>
+                <th scope="col" className="solo-escritorio">Fecha</th>
+                <th scope="col"><span className="visualmente-oculto">Acciones</span></th>
               </tr>
             </thead>
             <tbody>

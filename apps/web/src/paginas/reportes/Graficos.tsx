@@ -31,8 +31,8 @@ function TablaDatos({ titulo, columnas, filas }: { titulo: string; columnas: [st
         <caption className="visualmente-oculto">{titulo}</caption>
         <thead>
           <tr>
-            <th>{columnas[0]}</th>
-            <th className="numero">{columnas[1]}</th>
+            <th scope="col">{columnas[0]}</th>
+            <th scope="col" className="numero">{columnas[1]}</th>
           </tr>
         </thead>
         <tbody>

@@ -1,6 +1,7 @@
 import type { AdicionalVenta, CodigosAdicionalF29 } from '@erpia/dominio';
 import { prorratear } from '../contabilidad/motor';
 import { CODIGOS_F29, CodigoF29, GLOSA_IVA_NO_RECUPERABLE } from './f29-codigos';
+import { pesos } from '../comun/pesos';
 
 /**
  * Cálculo de la propuesta de F29. Es puro: recibe los documentos del período ya leídos y devuelve las líneas con su
@@ -129,7 +130,6 @@ export interface ResultadoF29 {
   advertencias: string[];
 }
 
-const pesos = (n: number) => `$${Math.round(n).toLocaleString('es-CL')}`;
 const mesTexto = (periodo: string) => `${periodo.slice(5, 7)}-${periodo.slice(0, 4)}`;
 const suma = <T>(xs: T[], f: (x: T) => number) => xs.reduce((a, x) => a + f(x), 0);
 

@@ -22,14 +22,14 @@ export function TablaAmortizacion({ tabla, moneda, compacta }: { tabla: TablaArr
         <table className="tabla compacta">
           <thead>
             <tr>
-              <th>Mes</th>
-              <th className="numero">Saldo inicial</th>
-              <th className="numero">Interés</th>
-              <th className="numero">Cuota</th>
-              <th className="numero">Saldo final</th>
-              {enPesos && <th className="numero">Valor {moneda}</th>}
-              {enPesos && <th className="numero">Saldo final en pesos</th>}
-              <th className="numero">Depreciación</th>
+              <th scope="col">Mes</th>
+              <th scope="col" className="numero">Saldo inicial</th>
+              <th scope="col" className="numero">Interés</th>
+              <th scope="col" className="numero">Cuota</th>
+              <th scope="col" className="numero">Saldo final</th>
+              {enPesos && <th scope="col" className="numero">Valor {moneda}</th>}
+              {enPesos && <th scope="col" className="numero">Saldo final en pesos</th>}
+              <th scope="col" className="numero">Depreciación</th>
             </tr>
           </thead>
           <tbody>
@@ -50,11 +50,11 @@ export function TablaAmortizacion({ tabla, moneda, compacta }: { tabla: TablaArr
           {tabla.filas.length > 0 && (
             <tfoot>
               <tr>
-                <th colSpan={2}>Totales</th>
-                <th className="numero">{montoMoneda(tabla.totales.intereses, moneda)}</th>
-                <th className="numero">{montoMoneda(tabla.totales.cuotas, moneda)}</th>
+                <th scope="row" colSpan={2}>Totales</th>
+                <th role="cell" className="numero">{montoMoneda(tabla.totales.intereses, moneda)}</th>
+                <th role="cell" className="numero">{montoMoneda(tabla.totales.cuotas, moneda)}</th>
                 <th colSpan={enPesos ? 3 : 1} />
-                <th className="numero">{monto(tabla.totales.depreciacion)}</th>
+                <th role="cell" className="numero">{monto(tabla.totales.depreciacion)}</th>
               </tr>
             </tfoot>
           )}

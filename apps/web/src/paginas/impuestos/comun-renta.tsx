@@ -4,7 +4,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { hoy } from '../contabilidad/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 
 /** Año en curso en Chile. */
 export const anioActual = () => Number(hoy().slice(0, 4));

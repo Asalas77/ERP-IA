@@ -7,7 +7,7 @@ import { CampoRut } from '../../componentes/Campos';
 import FormCliente from '../../componentes/FormCliente';
 import { rutVisible } from '../../formato';
 import type { Cliente } from '../../tipos';
-import Modal from './Modal';
+import Modal from '../../componentes/Modal';
 
 /**
  * Busca un cliente por RUT y, si no existe o le faltan datos, deja crearlo o completarlo ahí mismo.

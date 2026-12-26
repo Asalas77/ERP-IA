@@ -4,7 +4,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { plural } from '../../formato';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { porcentaje } from '../produccion/tipos';
 import { ElegirAlcance, type ProductoElegido, type TipoAlcance } from './Alcance';
 import { type CambioMasivo as Previa, leerPorcentaje, REDONDEOS, textoRedondeo } from './tipos';
@@ -107,7 +107,7 @@ function VistaPrevia({ previa }: { previa: Previa }) {
       <div className="tabla-desplazable precios-previa">
         <table className="tabla compacta">
           <caption className="visualmente-oculto">Precio de hoy y precio nuevo de cada producto</caption>
-          <thead><tr><th>Producto</th><th className="numero">Hoy</th><th className="numero">Nuevo</th>{conMargen && <th className="numero">Margen</th>}</tr></thead>
+          <thead><tr><th scope="col">Producto</th><th scope="col" className="numero">Hoy</th><th scope="col" className="numero">Nuevo</th>{conMargen && <th scope="col" className="numero">Margen</th>}</tr></thead>
           <tbody>
             {previa.datos.map((p) => (
               <tr key={p.id}>

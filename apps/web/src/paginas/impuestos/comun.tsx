@@ -5,7 +5,7 @@ import { Aviso } from '../../componentes/Campos';
 import { nombreDocumento, plural } from '../../formato';
 import { leerPlanilla } from '../../planillas';
 import { hoy } from '../contabilidad/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { esPeriodo, mesAnterior, mesSiguiente, nombreMes } from './tipos';
 
 /** El mes que se declara por defecto: el anterior al mes en curso. */

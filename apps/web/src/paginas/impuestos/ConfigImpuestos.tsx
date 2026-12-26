@@ -7,7 +7,7 @@ import { useConfirmar } from '../../componentes/Confirmar';
 import { fechaDia } from '../../formato';
 import { textoTasa, useImpuestos } from '../../impuestos';
 import { hoy } from '../contabilidad/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 
 const BASICOS = [
   { impuesto: 'iva', clave: 'iva', nombre: 'IVA', ayuda: 'Ventas, compras e importaciones. Las boletas y facturas electrónicas las emite API_SII con su propia tasa: si cambia por ley, hay que actualizar los dos.' },
@@ -63,7 +63,7 @@ export function TarjetasImpuestos({ gestionar }: { gestionar: boolean }) {
           </div>
         </div>
         <table className="tabla compacta">
-          <thead><tr><th>Impuesto</th><th className="numero">Tasa de hoy</th><th /></tr></thead>
+          <thead><tr><th scope="col">Impuesto</th><th scope="col" className="numero">Tasa de hoy</th><th /></tr></thead>
           <tbody>
             {BASICOS.map((b) => (
               <tr key={b.impuesto}>
@@ -85,7 +85,7 @@ export function TarjetasImpuestos({ gestionar }: { gestionar: boolean }) {
           {gestionar && <button className="boton secundario chico" onClick={() => setAdicional('nuevo')}>Agregar impuesto</button>}
         </div>
         <table className="tabla compacta">
-          <thead><tr><th className="numero">Código SII</th><th>Impuesto</th><th>Qué se hace con él</th><th className="numero">Tasa de hoy</th><th /></tr></thead>
+          <thead><tr><th scope="col" className="numero">Código SII</th><th scope="col">Impuesto</th><th scope="col">Qué se hace con él</th><th scope="col" className="numero">Tasa de hoy</th><th /></tr></thead>
           <tbody>
             {parametros.adicionales.map((a) => (
               <tr key={a.codigo}>
@@ -155,7 +155,7 @@ function DialogoTasas({ impuesto, nombre, tasas, gestionar, alCerrar }: { impues
   return (
     <Modal titulo={`Tasas de ${nombre}`} alCerrar={alCerrar}>
       <table className="tabla compacta">
-        <thead><tr><th>Rige desde</th><th className="numero">Tasa</th>{gestionar && <th />}</tr></thead>
+        <thead><tr><th scope="col">Rige desde</th><th scope="col" className="numero">Tasa</th>{gestionar && <th />}</tr></thead>
         <tbody>
           {[...tasas].reverse().map((t) => (
             <tr key={t.desde}>

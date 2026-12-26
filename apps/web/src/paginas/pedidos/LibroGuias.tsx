@@ -38,7 +38,7 @@ export default function LibroGuias() {
           <>
             <div className="tabla-ancha">
               <table className="tabla compacta">
-                <thead><tr><th>Folio</th><th>Fecha</th><th>Cliente</th><th>Tipo</th><th className="numero">Total</th><th>Estado</th><th>Factura</th></tr></thead>
+                <thead><tr><th scope="col">Folio</th><th scope="col">Fecha</th><th scope="col">Cliente</th><th scope="col">Tipo</th><th scope="col" className="numero">Total</th><th scope="col">Estado</th><th scope="col">Factura</th></tr></thead>
                 <tbody>
                   {l.datos.map((d) => (
                     <tr key={d.id}>

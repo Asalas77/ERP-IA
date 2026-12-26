@@ -5,7 +5,7 @@ import { api, mensajeError } from '../../api';
 import { Aviso } from '../../componentes/Campos';
 import { rutVisible } from '../../formato';
 import { MESES } from '../contabilidad/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { anioActual, PorValidar } from './comun-renta';
 import { comoLista, textoPorcentaje, TRATAMIENTOS, type MesIpc, type Socio, type TratamientoCuenta } from './tipos-renta';
 
@@ -130,7 +130,7 @@ export function TablaIpc({ gestionar }: { gestionar: boolean }) {
       {(error || ipc.error) && <div className="encabezado-tabla"><Aviso tipo="error">{error || mensajeError(ipc.error)}</Aviso></div>}
       {exito && <div className="encabezado-tabla"><Aviso tipo="exito">{exito}</Aviso></div>}
       <table className="tabla compacta">
-        <thead><tr><th>Mes</th><th className="numero">Índice</th></tr></thead>
+        <thead><tr><th scope="col">Mes</th><th scope="col" className="numero">Índice</th></tr></thead>
         <tbody>
           {MESES.map((nombre, i) => {
             const p = periodo(i + 1);
@@ -289,7 +289,7 @@ export function FormSocios({ gestionar }: { gestionar: boolean }) {
       {socios.error && <div className="encabezado-tabla"><Aviso tipo="error">{mensajeError(socios.error)}</Aviso></div>}
       <form onSubmit={guardar}>
         <table className="tabla compacta">
-          <thead><tr><th>RUT</th><th>Nombre</th><th className="numero">Participación (%)</th>{gestionar && <th />}</tr></thead>
+          <thead><tr><th scope="col">RUT</th><th scope="col">Nombre</th><th scope="col" className="numero">Participación (%)</th>{gestionar && <th />}</tr></thead>
           <tbody>
             {filas.length === 0 && <tr><td colSpan={gestionar ? 4 : 3} className="tenue centrado">{socios.isLoading ? 'Cargando…' : 'No hay socios registrados.'}</td></tr>}
             {filas.map((f, i) =>
@@ -307,7 +307,7 @@ export function FormSocios({ gestionar }: { gestionar: boolean }) {
           </tbody>
           {filas.length > 0 && (
             <tfoot>
-              <tr><th colSpan={2}>Total</th><th className="numero">{textoPorcentaje(suma, 4)}</th>{gestionar && <th />}</tr>
+              <tr><th scope="row" colSpan={2}>Total</th><th role="cell" className="numero">{textoPorcentaje(suma, 4)}</th>{gestionar && <th />}</tr>
             </tfoot>
           )}
         </table>
@@ -383,7 +383,7 @@ export function TablaTratamientos({ gestionar }: { gestionar: boolean }) {
       {(error || consulta.error) && <div className="encabezado-tabla"><Aviso tipo="error">{error || mensajeError(consulta.error)}</Aviso></div>}
       <div className="tabla-desplazable tabla-tratamientos">
         <table className="tabla compacta">
-          <thead><tr><th>Cuenta</th><th>Tipo</th><th>Tratamiento</th></tr></thead>
+          <thead><tr><th scope="col">Cuenta</th><th scope="col">Tipo</th><th scope="col">Tratamiento</th></tr></thead>
           <tbody>
             {consulta.isLoading && <tr><td colSpan={3} className="tenue centrado">Cargando…</td></tr>}
             {consulta.data && cuentas.length === 0 && <tr><td colSpan={3} className="tenue centrado">No hay cuentas que coincidan.</td></tr>}

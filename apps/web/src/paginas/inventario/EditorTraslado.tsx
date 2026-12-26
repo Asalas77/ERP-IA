@@ -180,7 +180,7 @@ export default function EditorTraslado({ traslado }: { traslado?: TrasladoDetall
         {lineas.length > 0 && (
           <div className="tabla-ancha">
             <table className="tabla">
-              <thead><tr><th>Producto</th><th className="numero">Hay en el origen</th><th className="numero">Cantidad</th><th><span className="visualmente-oculto">Acciones</span></th></tr></thead>
+              <thead><tr><th scope="col">Producto</th><th scope="col" className="numero">Hay en el origen</th><th scope="col" className="numero">Cantidad</th><th scope="col"><span className="visualmente-oculto">Acciones</span></th></tr></thead>
               <tbody>
                 {lineas.map((l) => {
                   const problema = problemaDe(l);

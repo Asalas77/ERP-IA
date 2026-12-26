@@ -67,7 +67,7 @@ export default function Pedidos() {
         ) : (
           <div className="tabla-ancha">
             <table className="tabla filas-enlace">
-              <thead><tr><th>Pedido</th><th>Cliente</th><th className="solo-escritorio">Entrega</th><th className="numero">Total</th><th>Estado</th></tr></thead>
+              <thead><tr><th scope="col">Pedido</th><th scope="col">Cliente</th><th scope="col" className="solo-escritorio">Entrega</th><th scope="col" className="numero">Total</th><th scope="col">Estado</th></tr></thead>
               <tbody>
                 {lista.data.datos.map((p) => (
                   <tr key={p.id} onClick={() => navegar(`/pedidos/${p.id}`)}>

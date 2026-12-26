@@ -7,10 +7,11 @@ import { Sesion } from '../comun/decoradores';
 import { siguiente } from '../caja/lineas';
 import { anularContabilizacion, contabilizar } from '../contabilidad/automaticos';
 import { cuentaOBanco, descartarPropuestas } from '../tesoreria/cuentas';
-import { pesos, PROTESTO_PENDIENTE_SQL } from './credito';
+import { PROTESTO_PENDIENTE_SQL } from './credito';
 import { rutCliente } from '../clientes/clientes';
 import { partePesos, valoresVentas } from '../monedas/saldos';
 import { tipoCambioDe } from '../monedas/tipos-cambio';
+import { pesos } from '../comun/pesos';
 
 const Fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const Monto = z.number().int().positive().max(1e13);

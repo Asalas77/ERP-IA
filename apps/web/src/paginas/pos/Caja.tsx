@@ -2,7 +2,7 @@ import { FormEvent, useState } from 'react';
 import { formatearPesos, MEDIOS_PAGO, MedioPago, parsearMonto } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { fechaHora } from '../../formato';
-import Modal from './Modal';
+import Modal from '../../componentes/Modal';
 import type { InformeTurno } from './tipos';
 
 /** Apertura de turno con el fondo inicial contado. */
@@ -125,7 +125,7 @@ export function CerrarTurno({ turnoId, alCerrar, alTerminar }: { turnoId: string
           </div>
           <table className="tabla compacta">
             <thead>
-              <tr><th>Medio</th><th className="numero">Esperado</th><th className="numero">Contado</th><th className="numero">Diferencia</th></tr>
+              <tr><th scope="col">Medio</th><th scope="col" className="numero">Esperado</th><th scope="col" className="numero">Contado</th><th scope="col" className="numero">Diferencia</th></tr>
             </thead>
             <tbody>
               {informe.porMedio.map((m) => (

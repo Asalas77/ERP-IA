@@ -74,8 +74,8 @@ export default function Arrendamientos() {
             <table className="tabla compacta">
               <thead>
                 <tr>
-                  <th>Código</th><th>Descripción</th><th>Inicio</th><th className="numero">Plazo</th><th className="numero">Cuota</th><th>Tratamiento</th>
-                  <th className="numero">Derecho de uso neto</th><th className="numero">Pasivo</th><th>Estado</th>
+                  <th scope="col">Código</th><th scope="col">Descripción</th><th scope="col">Inicio</th><th scope="col" className="numero">Plazo</th><th scope="col" className="numero">Cuota</th><th scope="col">Tratamiento</th>
+                  <th scope="col" className="numero">Derecho de uso neto</th><th scope="col" className="numero">Pasivo</th><th scope="col">Estado</th>
                 </tr>
               </thead>
               <tbody>

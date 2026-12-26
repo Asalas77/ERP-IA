@@ -142,7 +142,7 @@ function EnvasesRetornables({ empresa, editable }: { empresa: Empresa; editable:
       {!!pendientes.data?.datos.length && (
         <div className="tabla-ancha">
           <table className="tabla compacta">
-            <thead><tr><th>Envase</th><th className="numero">Cobrados</th><th className="numero">Devueltos</th><th className="numero">En clientes</th><th className="numero">Garantía</th></tr></thead>
+            <thead><tr><th scope="col">Envase</th><th scope="col" className="numero">Cobrados</th><th scope="col" className="numero">Devueltos</th><th scope="col" className="numero">En clientes</th><th scope="col" className="numero">Garantía</th></tr></thead>
             <tbody>
               {pendientes.data.datos.map((x) => (
                 <tr key={x.productoId}>

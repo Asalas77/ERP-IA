@@ -1,4 +1,5 @@
 import type { CompraDoc, VentaDoc, VentasPeriodo } from './datos';
+import { pesos } from '../comun/pesos';
 
 /**
  * Libros de compras y ventas del período, armados desde lo registrado en ERP-IA. Es puro: recibe los documentos ya
@@ -63,8 +64,6 @@ export interface Libro {
   totales: Totales;
   advertencias: string[];
 }
-
-const pesos = (n: number) => `$${Math.round(n).toLocaleString('es-CL')}`;
 
 export function sumar(filas: FilaLibro[]): Totales {
   const t: Totales = { cantidad: 0, exento: 0, neto: 0, iva: 0, ivaNoRecuperable: 0, otrosImpuestos: 0, retencion: 0, total: 0 };

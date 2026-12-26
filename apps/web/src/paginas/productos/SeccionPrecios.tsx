@@ -28,7 +28,7 @@ export default function SeccionPrecios({ producto }: { producto: ProductoDetalle
       <div className="tabla-desplazable">
         <table className="tabla compacta">
           <caption className="visualmente-oculto">Precio del producto en cada lista</caption>
-          <thead><tr><th>Lista</th><th className="numero">Precio</th>{conMargen && <th className="numero">Margen</th>}</tr></thead>
+          <thead><tr><th scope="col">Lista</th><th scope="col" className="numero">Precio</th>{conMargen && <th scope="col" className="numero">Margen</th>}</tr></thead>
           <tbody>
             <tr><td>Góndola</td><td className="numero"><strong>{formatearPesos(d.precio)}</strong></td>{conMargen && <Margen pct={d.margenPct} />}</tr>
             {d.listas.map((l) => (

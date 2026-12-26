@@ -63,7 +63,7 @@ export default function Determinacion() {
         <section key={g.grupo} className="tarjeta sin-relleno">
           <div className="tarjeta-encabezado"><h2>{g.grupo}</h2></div>
           <table className="tabla compacta tabla-determinacion">
-            <thead><tr><th>Concepto</th><th>Cuenta</th></tr></thead>
+            <thead><tr><th scope="col">Concepto</th><th scope="col">Cuenta</th></tr></thead>
             <tbody>
               {g.filas.map((f) => (
                 <Fila key={claveFila(f)} fila={f} defecto={f.referencia ? porDefecto(f.clave) : null} alGuardar={(c) => guardar(f, c)} />

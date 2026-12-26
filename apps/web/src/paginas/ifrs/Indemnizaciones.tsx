@@ -8,7 +8,7 @@ import { Aviso, Campo, CampoRut } from '../../componentes/Campos';
 import { fechaDia, rutVisible } from '../../formato';
 import { hoy, leerMonto } from '../contabilidad/tipos';
 import { ConfirmarEnLinea } from '../impuestos/comun-renta';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { AdvertenciasIfrs, leerDecimal, monto, nombreTipoIndemnizacion, porcentaje, textoDecimal, TIPOS_INDEMNIZACION } from './comun';
 import type { Indemnizaciones as TipoIndemnizaciones, SupuestosIndemnizacion, TrabajadorIndemnizacion } from './tipos';
 
@@ -123,7 +123,7 @@ export default function Indemnizaciones() {
                 <summary>Historial de supuestos ({d.historialSupuestos.length})</summary>
                 <div className="tabla-desplazable">
                   <table className="tabla compacta">
-                    <thead><tr><th>Vigente desde</th><th className="numero">Tasa de descuento</th><th className="numero">Rotación</th><th className="numero">Crecimiento salarial</th><th className="numero">Edad de retiro</th></tr></thead>
+                    <thead><tr><th scope="col">Vigente desde</th><th scope="col" className="numero">Tasa de descuento</th><th scope="col" className="numero">Rotación</th><th scope="col" className="numero">Crecimiento salarial</th><th scope="col" className="numero">Edad de retiro</th></tr></thead>
                     <tbody>
                       {d.historialSupuestos.map((s, i) => (
                         <tr key={`${s.vigenteDesde ?? 'defecto'}-${i}`}>
@@ -218,8 +218,8 @@ function TablaTrabajadores({
       <table className="tabla compacta">
         <thead>
           <tr>
-            <th>Trabajador</th><th>Tipo</th><th>Ingreso</th><th className="numero">Años de servicio</th><th className="numero">Años hasta el pago</th>
-            <th className="numero">Remuneración</th><th className="numero">Topada</th><th className="numero">Beneficio atribuido</th><th className="numero">Obligación</th><th />
+            <th scope="col">Trabajador</th><th scope="col">Tipo</th><th scope="col">Ingreso</th><th scope="col" className="numero">Años de servicio</th><th scope="col" className="numero">Años hasta el pago</th>
+            <th scope="col" className="numero">Remuneración</th><th scope="col" className="numero">Topada</th><th scope="col" className="numero">Beneficio atribuido</th><th scope="col" className="numero">Obligación</th><th />
           </tr>
         </thead>
         <tbody>
@@ -259,7 +259,7 @@ function TablaTrabajadores({
             </tr>
           ))}
         </tbody>
-        <tfoot><tr><th colSpan={8}>Total</th><th className="numero">{monto(total)}</th><th /></tr></tfoot>
+        <tfoot><tr><th scope="row" colSpan={8}>Total</th><th role="cell" className="numero">{monto(total)}</th><th /></tr></tfoot>
       </table>
     </div>
   );

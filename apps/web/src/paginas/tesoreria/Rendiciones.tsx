@@ -7,7 +7,7 @@ import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';
 import { fecha as fechaTexto } from '../../formato';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { aEntero, SelectorCuentaTesoreria, useCuentasTesoreria } from './comun';
 import { ESTADOS_RENDICION, TIPOS_RENDICION, type Rendicion, type TipoRendicion } from './tipos';
 
@@ -50,7 +50,7 @@ export default function Rendiciones() {
           <p className="vacio tenue">Todavía no hay rendiciones.</p>
         ) : (
           <table className="tabla">
-            <thead><tr><th>Rendición</th><th>Responsable o caja</th><th className="numero">Entregado</th><th className="numero">Gastos</th><th>Estado</th></tr></thead>
+            <thead><tr><th scope="col">Rendición</th><th scope="col">Responsable o caja</th><th scope="col" className="numero">Entregado</th><th scope="col" className="numero">Gastos</th><th scope="col">Estado</th></tr></thead>
             <tbody>
               {lista.data?.map((r) => {
                 const e = ESTADOS_RENDICION[r.estado] ?? { texto: r.estado, tono: 'neutra' as const };

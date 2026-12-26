@@ -48,7 +48,7 @@ export default function Ordenes() {
           <p className="vacio tenue">No hay órdenes{estado === 'abiertas' ? ' abiertas' : ''}.</p>
         ) : (
           <table className="tabla">
-            <thead><tr><th>Orden</th><th>Proveedor</th><th className="numero">Neto</th><th>Estado</th></tr></thead>
+            <thead><tr><th scope="col">Orden</th><th scope="col">Proveedor</th><th scope="col" className="numero">Neto</th><th scope="col">Estado</th></tr></thead>
             <tbody>
               {lista.data?.map((o) => {
                 const e = ESTADOS_ORDEN[o.estado] ?? { texto: o.estado, tono: 'neutra' };

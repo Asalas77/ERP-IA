@@ -221,7 +221,7 @@ function Productos({ listaId }: { listaId: string }) {
           <table className="tabla compacta">
             <caption className="visualmente-oculto">Precio de góndola y precio en la lista de cada producto</caption>
             <thead>
-              <tr><th>Producto</th><th className="numero">Góndola</th><th className="numero">En esta lista</th>{conCosto && <th className="numero">Margen</th>}<th className="numero">Precio propio</th></tr>
+              <tr><th scope="col">Producto</th><th scope="col" className="numero">Góndola</th><th scope="col" className="numero">En esta lista</th>{conCosto && <th scope="col" className="numero">Margen</th>}<th scope="col" className="numero">Precio propio</th></tr>
             </thead>
             <tbody>
               {datos.map((p) => {

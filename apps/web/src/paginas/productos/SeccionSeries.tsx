@@ -7,7 +7,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { cantidad, plural } from '../../formato';
 import type { ProductoDetalle } from '../../tipos';
 import EntradaSeries from '../inventario/EntradaSeries';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 
 interface Resumen {
   sucursal: { id: string; nombre: string };
@@ -47,7 +47,7 @@ export default function SeccionSeries({ producto }: { producto: ProductoDetalle 
       ) : (
         <div className="tabla-ancha">
           <table className="tabla compacta">
-            <thead><tr><th>Sucursal</th><th className="numero">Stock</th><th className="numero">Con número</th><th>Por anotar</th></tr></thead>
+            <thead><tr><th scope="col">Sucursal</th><th scope="col" className="numero">Stock</th><th scope="col" className="numero">Con número</th><th scope="col">Por anotar</th></tr></thead>
             <tbody>
               {sucursales.map((s) => (
                 <tr key={s.sucursal.id}>

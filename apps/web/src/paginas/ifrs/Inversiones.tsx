@@ -7,7 +7,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { fechaDia } from '../../formato';
 import { SelectorCuenta } from '../contabilidad/comun';
 import { leerMonto, type CuentaCorta } from '../contabilidad/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { AdvertenciasIfrs, monto, NIVELES_VALOR_RAZONABLE, nombreTipoInversion, TIPOS_INVERSION } from './comun';
 import type { Inversion, InversionResumen } from './tipos';
 
@@ -69,8 +69,8 @@ export default function Inversiones() {
             <table className="tabla compacta">
               <thead>
                 <tr>
-                  <th>Inversión</th><th>Cuenta</th><th>Cambios en</th><th>Nivel</th><th className="numero">Costo</th><th className="numero">Valor libros</th>
-                  <th className="numero">Último valor razonable</th><th>Estado</th>
+                  <th scope="col">Inversión</th><th scope="col">Cuenta</th><th scope="col">Cambios en</th><th scope="col">Nivel</th><th scope="col" className="numero">Costo</th><th scope="col" className="numero">Valor libros</th>
+                  <th scope="col" className="numero">Último valor razonable</th><th scope="col">Estado</th>
                 </tr>
               </thead>
               <tbody>

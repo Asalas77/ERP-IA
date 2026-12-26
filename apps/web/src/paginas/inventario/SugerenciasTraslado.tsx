@@ -70,7 +70,7 @@ export default function SugerenciasTraslado({ sucursales }: { sucursales: Sucurs
           </div>
           <div className="tabla-ancha">
             <table className="tabla compacta">
-              <thead><tr><th>Producto</th><th className="numero">Traer</th><th className="numero">Hay en {s.destino.nombre}</th><th className="numero">Sale al día</th><th className="numero">Hay en {g.origen.nombre}</th><th className="numero">Sale al día</th></tr></thead>
+              <thead><tr><th scope="col">Producto</th><th scope="col" className="numero">Traer</th><th scope="col" className="numero">Hay en {s.destino.nombre}</th><th scope="col" className="numero">Sale al día</th><th scope="col" className="numero">Hay en {g.origen.nombre}</th><th scope="col" className="numero">Sale al día</th></tr></thead>
               <tbody>
                 {g.lineas.map((l) => (
                   <tr key={l.producto.id}>

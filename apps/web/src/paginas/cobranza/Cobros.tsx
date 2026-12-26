@@ -49,7 +49,7 @@ export default function Cobros() {
           <p className="vacio tenue">Todavía no hay cobros registrados.</p>
         ) : (
           <table className="tabla">
-            <thead><tr><th>Cobro</th><th>Cliente</th><th className="numero">Monto</th><th /></tr></thead>
+            <thead><tr><th scope="col">Cobro</th><th scope="col">Cliente</th><th scope="col" className="numero">Monto</th><th /></tr></thead>
             <tbody>
               {lista.data?.map((c) => (
                 <tr key={c.id} className={c.estado === 'anulado' ? 'inactiva' : undefined}>

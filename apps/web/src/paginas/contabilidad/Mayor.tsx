@@ -120,16 +120,16 @@ export default function Mayor() {
               <table className="tabla compacta tabla-libro">
                 <thead>
                   <tr>
-                    <th>Fecha</th><th>Asiento</th><th>Glosa</th><th className="numero">Debe</th><th className="numero">Haber</th>
-                    {conColumnaOrigen && <th className="numero">En moneda de origen</th>}
+                    <th scope="col">Fecha</th><th scope="col">Asiento</th><th scope="col">Glosa</th><th scope="col" className="numero">Debe</th><th scope="col" className="numero">Haber</th>
+                    {conColumnaOrigen && <th scope="col" className="numero">En moneda de origen</th>}
                     {origen && (
                       <>
-                        <th className="numero">Monto {siglaMoneda(origen.moneda)}</th>
-                        <th className="numero">Tipo de cambio</th>
-                        <th className="numero">Saldo {siglaMoneda(origen.moneda)}</th>
+                        <th scope="col" className="numero">Monto {siglaMoneda(origen.moneda)}</th>
+                        <th scope="col" className="numero">Tipo de cambio</th>
+                        <th scope="col" className="numero">Saldo {siglaMoneda(origen.moneda)}</th>
                       </>
                     )}
-                    <th className="numero">Saldo</th>
+                    <th scope="col" className="numero">Saldo</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -168,18 +168,18 @@ export default function Mayor() {
                 </tbody>
                 <tfoot>
                   <tr>
-                    <th colSpan={3}>Totales y saldo final</th>
-                    <th className="numero">{formatearPesos(m.totalDebe)}</th>
-                    <th className="numero">{formatearPesos(m.totalHaber)}</th>
+                    <th scope="row" colSpan={3}>Totales y saldo final</th>
+                    <th role="cell" className="numero">{formatearPesos(m.totalDebe)}</th>
+                    <th role="cell" className="numero">{formatearPesos(m.totalHaber)}</th>
                     {conColumnaOrigen && <th />}
                     {origen && (
                       <>
                         <th />
                         <th />
-                        <th className="numero">{formatearMoneda(origen.saldoFinal, origen.moneda)}</th>
+                        <th role="cell" className="numero">{formatearMoneda(origen.saldoFinal, origen.moneda)}</th>
                       </>
                     )}
-                    <th className="numero">{saldoVisible(m.saldoFinal)}</th>
+                    <th role="cell" className="numero">{saldoVisible(m.saldoFinal)}</th>
                   </tr>
                 </tfoot>
               </table>

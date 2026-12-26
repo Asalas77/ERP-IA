@@ -110,9 +110,9 @@ export default function Dj1879() {
                 <table className="tabla compacta tabla-dj1879">
                   <thead>
                     <tr>
-                      <th>Prestador</th>
-                      {MESES_CORTOS.map((m) => <th key={m} className="numero">{m}</th>)}
-                      <th className="numero">Total</th>
+                      <th scope="col">Prestador</th>
+                      {MESES_CORTOS.map((m) => <th scope="col" key={m} className="numero">{m}</th>)}
+                      <th scope="col" className="numero">Total</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -129,7 +129,7 @@ export default function Dj1879() {
                   </tbody>
                   <tfoot>
                     <tr>
-                      <th>Total</th>
+                      <th scope="row">Total</th>
                       {MESES_CORTOS.map((_, i) => <CeldaMes key={i} {...totalMes(i + 1)} fuerte />)}
                       <CeldaMes bruto={d.totales.bruto} retencion={d.totales.retencion} fuerte />
                     </tr>

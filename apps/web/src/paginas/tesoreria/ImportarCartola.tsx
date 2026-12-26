@@ -2,7 +2,7 @@ import { ChangeEvent, useState } from 'react';
 import { api, mensajeError } from '../../api';
 import { Aviso } from '../../componentes/Campos';
 import { plural } from '../../formato';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { leerPlanilla } from '../../planillas';
 import type { ResultadoCartola } from './tipos';
 

@@ -7,7 +7,7 @@ import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { fechaDia, rutVisible } from '../../formato';
 import { hoy } from '../compras/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { SelectorCuentaTesoreria } from './comun';
 import { ESTADOS_CHEQUE, nombreBanco, type Cheque } from './tipos';
 
@@ -56,7 +56,7 @@ export default function Cheques() {
         ) : (
           <table className="tabla">
             <thead>
-              <tr><th>Cheque</th><th>{tipo === 'recibido' ? 'Librador' : 'Proveedor'}</th><th>Fecha de cobro</th><th className="numero">Monto</th><th>Estado</th><th /></tr>
+              <tr><th scope="col">Cheque</th><th scope="col">{tipo === 'recibido' ? 'Librador' : 'Proveedor'}</th><th scope="col">Fecha de cobro</th><th scope="col" className="numero">Monto</th><th scope="col">Estado</th><th /></tr>
             </thead>
             <tbody>
               {lista.data?.map((c) => {

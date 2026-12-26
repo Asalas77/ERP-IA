@@ -61,7 +61,7 @@ export default function Documentos() {
         ) : (
           <table className="tabla">
             <thead>
-              <tr><th>Documento</th><th className="solo-escritorio">Origen</th><th className="numero">Total</th><th>Estado</th><th /></tr>
+              <tr><th scope="col">Documento</th><th scope="col" className="solo-escritorio">Origen</th><th scope="col" className="numero">Total</th><th scope="col">Estado</th><th /></tr>
             </thead>
             <tbody>
               {lista.data?.datos.map((d) => {

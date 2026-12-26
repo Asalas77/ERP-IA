@@ -149,13 +149,13 @@ export default function PestanaEmpresas({ grupo, gestionar }: { grupo: Grupo; ge
           <table className="tabla compacta">
             <thead>
               <tr>
-                <th>Empresa</th>
-                <th>Tipo</th>
-                <th className="numero">Participación</th>
-                <th>Desde</th>
-                <th>Cuenta de inversión en la matriz</th>
-                {enDolares && <th className="numero">Tipo de cambio histórico</th>}
-                {gestionar && <th><span className="visualmente-oculto">Quitar</span></th>}
+                <th scope="col">Empresa</th>
+                <th scope="col">Tipo</th>
+                <th scope="col" className="numero">Participación</th>
+                <th scope="col">Desde</th>
+                <th scope="col">Cuenta de inversión en la matriz</th>
+                {enDolares && <th scope="col" className="numero">Tipo de cambio histórico</th>}
+                {gestionar && <th scope="col"><span className="visualmente-oculto">Quitar</span></th>}
               </tr>
             </thead>
             <tbody>

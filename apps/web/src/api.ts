@@ -138,6 +138,18 @@ api.interceptors.response.use(undefined, async (err: AxiosError<PedidoAutorizaci
   return api(err.config);
 });
 
+let alGuardar: (() => void) | null = null;
+
+/** Qué hacer cada vez que la API acepta un cambio (cualquier petición que no sea de lectura). */
+export function alGuardarCambios(f: typeof alGuardar) {
+  alGuardar = f;
+}
+
+api.interceptors.response.use((r) => {
+  if (r.config.method !== 'get') alGuardar?.();
+  return r;
+});
+
 interface CuerpoError {
   mensaje?: string;
   errores?: Record<string, string[]>;

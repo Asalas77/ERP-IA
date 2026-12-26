@@ -11,7 +11,7 @@ import { fechaDia } from '../../formato';
 import { useCentrosCosto } from '../contabilidad/comun';
 import { hoy } from '../contabilidad/tipos';
 import { SeccionRevisiones } from '../ifrs/RevisionesActivo';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import {
   aBorradorComponente,
   EditorComponentes,
@@ -108,7 +108,7 @@ export default function Activo() {
           </div>
         </div>
         <table className="tabla compacta">
-          <thead><tr><th>Componente</th><th className="numero">Valor</th><th>Vida útil financiera</th><th className="numero">Valor residual</th></tr></thead>
+          <thead><tr><th scope="col">Componente</th><th scope="col" className="numero">Valor</th><th scope="col">Vida útil financiera</th><th scope="col" className="numero">Valor residual</th></tr></thead>
           <tbody>
             {a.componentes.map((c) => (
               <tr key={c.id}>
@@ -139,12 +139,12 @@ export default function Activo() {
             <table className="tabla compacta tabla-depreciacion">
               <thead>
                 <tr>
-                  <th>Mes</th>
-                  <th className="numero">IFRS</th>
-                  <th className="numero">Acumulada IFRS</th>
-                  <th className="numero">Tributaria</th>
-                  <th className="numero">Acumulada tributaria</th>
-                  <th>Asiento</th>
+                  <th scope="col">Mes</th>
+                  <th scope="col" className="numero">IFRS</th>
+                  <th scope="col" className="numero">Acumulada IFRS</th>
+                  <th scope="col" className="numero">Tributaria</th>
+                  <th scope="col" className="numero">Acumulada tributaria</th>
+                  <th scope="col">Asiento</th>
                 </tr>
               </thead>
               <tbody>

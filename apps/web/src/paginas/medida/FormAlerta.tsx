@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, erroresDeCampos, mensajeError } from '../../api';
 import { Aviso, Campo } from '../../componentes/Campos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { textoOperador, type Alerta, type ConjuntoCatalogo, type ReporteGuardado } from './tipos';
 
 const OPERADORES = ['mayor', 'mayor_igual', 'menor', 'menor_igual'] as const;

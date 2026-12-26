@@ -7,7 +7,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';
 import { plural } from '../../formato';
 import { ConfirmarEnLinea } from '../impuestos/comun-renta';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { claveGrupos, useGrupos } from './comun';
 import { MONEDAS_GRUPO, type CuerpoGrupo, type Grupo, type GrupoResumen, type MonedaGrupo } from './tipos';
 
@@ -76,10 +76,10 @@ export default function Grupos() {
           <table className="tabla">
             <thead>
               <tr>
-                <th>Grupo</th>
-                <th>Moneda de presentación</th>
-                <th className="numero">Empresas</th>
-                {gestionar && <th className="no-imprimir"><span className="visualmente-oculto">Acciones</span></th>}
+                <th scope="col">Grupo</th>
+                <th scope="col">Moneda de presentación</th>
+                <th scope="col" className="numero">Empresas</th>
+                {gestionar && <th scope="col" className="no-imprimir"><span className="visualmente-oculto">Acciones</span></th>}
               </tr>
             </thead>
             <tbody>

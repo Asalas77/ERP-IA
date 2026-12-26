@@ -13,7 +13,7 @@ import type { Cliente, Sucursal } from '../../tipos';
 import { hoy } from '../compras/tipos';
 import { CampoTipoCambio } from '../monedas/comun';
 import SeriesPedido, { agregarSeries } from '../pedidos/SeriesPedido';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { useTablasAduana, type CondicionExportacion, type ExportacionDetalle, type FilaTabla, type MonedaExportacion } from './tipos';
 
 interface Linea {

@@ -61,7 +61,7 @@ export default function Alertas() {
           <div className="tabla-desplazable sin-marco">
             <table className="tabla">
               <caption className="visualmente-oculto">Mis alertas</caption>
-              <thead><tr><th>Alerta</th><th>Estado</th><th>Última revisión</th><th><span className="visualmente-oculto">Acciones</span></th></tr></thead>
+              <thead><tr><th scope="col">Alerta</th><th scope="col">Estado</th><th scope="col">Última revisión</th><th scope="col"><span className="visualmente-oculto">Acciones</span></th></tr></thead>
               <tbody>
                 {lista.data.datos.map((a) => (
                   <tr key={a.id}>

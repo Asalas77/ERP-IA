@@ -26,7 +26,7 @@ export function TablaDeNota({ tabla }: { tabla: TablaNota }) {
       <table className="tabla compacta">
         {tabla.titulo && <caption className="chico">{tabla.titulo}</caption>}
         <thead>
-          <tr>{tabla.columnas.map((c, i) => <th key={i} className={numerica[i] ? 'numero' : undefined}>{c}</th>)}</tr>
+          <tr>{tabla.columnas.map((c, i) => <th scope="col" key={i} className={numerica[i] ? 'numero' : undefined}>{c}</th>)}</tr>
         </thead>
         <tbody>
           {tabla.filas.length === 0 && <tr><td colSpan={tabla.columnas.length || 1} className="tenue centrado">Sin datos.</td></tr>}
@@ -36,7 +36,7 @@ export function TablaDeNota({ tabla }: { tabla: TablaNota }) {
         </tbody>
         {tabla.total && (
           <tfoot>
-            <tr>{tabla.total.map((v, i) => <th key={i} className={numerica[i] ? 'numero' : undefined}>{celda(v, monetaria[i])}</th>)}</tr>
+            <tr>{tabla.total.map((v, i) => <th {...(i === 0 ? { scope: 'row' } : { role: 'cell' })} key={i} className={numerica[i] ? 'numero' : undefined}>{celda(v, monetaria[i])}</th>)}</tr>
           </tfoot>
         )}
       </table>

@@ -1,4 +1,4 @@
-import { pesos } from './motor';
+import { pesos } from '../comun/pesos';
 
 /**
  * Notas a los estados financieros (NIIF para las pymes, sección 8). Generadores puros: reciben los datos que reúne el

@@ -78,7 +78,7 @@ export default function Asientos() {
         ) : (
           <table className="tabla">
             <thead>
-              <tr><th>Asiento</th><th>Glosa</th><th className="solo-escritorio">Tipo</th><th className="numero">Total</th></tr>
+              <tr><th scope="col">Asiento</th><th scope="col">Glosa</th><th scope="col" className="solo-escritorio">Tipo</th><th scope="col" className="numero">Total</th></tr>
             </thead>
             <tbody>
               {lista.data?.datos.map((a) => (
@@ -142,7 +142,7 @@ function Recurrentes() {
       <div className="tarjeta-encabezado"><h2>Se repiten cada mes</h2></div>
       {error && <Aviso tipo="error">{error}</Aviso>}
       <table className="tabla">
-        <thead><tr><th>Glosa</th><th>Próximo</th><th className="numero">Total</th><th /></tr></thead>
+        <thead><tr><th scope="col">Glosa</th><th scope="col">Próximo</th><th scope="col" className="numero">Total</th><th /></tr></thead>
         <tbody>
           {activos.map((r) => (
             <tr key={r.id}>

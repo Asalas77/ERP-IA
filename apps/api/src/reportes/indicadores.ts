@@ -1,3 +1,4 @@
+import { pesos } from '../comun/pesos';
 /**
  * Indicadores financieros (hito C5.3). Fórmulas puras sobre los mismos saldos de los estados financieros: el servicio
  * arma la base con `baseDesdeEstados` a partir de `estadosEn`, sin recalcular nada.
@@ -127,8 +128,6 @@ const DECIMALES: Record<UnidadIndicador, number> = { veces: 2, '%': 1, dias: 0, 
 export const dividir = (a: number, b: number): number | null => (b === 0 ? null : a / b);
 
 const numero = (n: number, decimales = 2) => n.toLocaleString('es-CL', { minimumFractionDigits: 0, maximumFractionDigits: decimales });
-const pesos = (n: number) => `${n < 0 ? '-' : ''}$${Math.abs(Math.round(n)).toLocaleString('es-CL')}`;
-
 /** Semáforo de "más es mejor": bien desde `bien`, atención desde `atencion`, mal bajo eso. */
 const mayorMejor = (bien: number, atencion: number) => (v: number | null): Semaforo => (v === null ? null : v >= bien ? 'bien' : v >= atencion ? 'atencion' : 'mal');
 /** Semáforo de "menos es mejor": bien hasta `bien`, atención hasta `atencion`, mal sobre eso. */

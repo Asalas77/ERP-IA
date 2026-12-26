@@ -3,7 +3,7 @@ import { formatearPesos, MEDIOS_PAGO, MedioPago, parsearCantidad } from '@erpia/
 import { abrirPdf, api, mensajeError } from '../../api';
 import { nombreDocumento, rutVisible } from '../../formato';
 import type { Cliente, DocumentoResumen } from '../../tipos';
-import Modal from './Modal';
+import Modal from '../../componentes/Modal';
 import SelectorCliente from './SelectorCliente';
 
 interface VentaDevolucion {
@@ -125,7 +125,7 @@ export default function Devolucion({ cajaId, alCerrar, alTerminar }: { cajaId: s
             {venta.documento ? ` · ${nombreDocumento(venta.documento.tipoDte, venta.documento.folio)}` : ''}
           </p>
           <table className="tabla compacta">
-            <thead><tr><th>Producto</th><th className="numero">Vendido</th><th className="numero">Devuelve</th></tr></thead>
+            <thead><tr><th scope="col">Producto</th><th scope="col" className="numero">Vendido</th><th scope="col" className="numero">Devuelve</th></tr></thead>
             <tbody>
               {venta.lineas.map((l) => {
                 const disponible = l.cantidad - l.devuelta;

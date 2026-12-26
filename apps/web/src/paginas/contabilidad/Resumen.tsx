@@ -112,7 +112,7 @@ export default function Resumen() {
             {u.origen ? ` (${nombreOrigen(u.origen)})` : ''} · {u.glosa} · <strong>{formatearPesos(u.total)}</strong>
           </p>
         ) : (
-          <p className="tenue">{r ? 'Todavía no hay asientos.' : 'Cargando…'}</p>
+          <p className="tenue">{r ? 'Todavía no hay asientos.' : resumen.error ? '' : 'Cargando…'}</p>
         )}
       </section>
 

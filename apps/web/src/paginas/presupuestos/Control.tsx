@@ -167,20 +167,20 @@ export default function Control() {
                   </caption>
                   <thead>
                     <tr>
-                      <th rowSpan={2}>{agrupar === 'cuenta' ? 'Cuenta' : 'Línea'}</th>
-                      <th colSpan={2} className="centrado grupo-columnas">{MESES[mes - 1]}</th>
-                      <th colSpan={2} className="centrado grupo-columnas">Acumulado</th>
-                      <th rowSpan={2} className="numero">Compro&shy;misos</th>
-                      <th rowSpan={2} className="numero">Disponible del año</th>
-                      <th rowSpan={2} className="numero">Variación</th>
-                      <th rowSpan={2} className="col-ejecucion">Ejecución del año</th>
-                      <th rowSpan={2}>Estado</th>
+                      <th scope="col" rowSpan={2}>{agrupar === 'cuenta' ? 'Cuenta' : 'Línea'}</th>
+                      <th scope="col" colSpan={2} className="centrado grupo-columnas">{MESES[mes - 1]}</th>
+                      <th scope="col" colSpan={2} className="centrado grupo-columnas">Acumulado</th>
+                      <th scope="col" rowSpan={2} className="numero">Compro&shy;misos</th>
+                      <th scope="col" rowSpan={2} className="numero">Disponible del año</th>
+                      <th scope="col" rowSpan={2} className="numero">Variación</th>
+                      <th scope="col" rowSpan={2} className="col-ejecucion">Ejecución del año</th>
+                      <th scope="col" rowSpan={2}>Estado</th>
                     </tr>
                     <tr>
-                      <th className="numero">Presup.</th>
-                      <th className="numero">Real</th>
-                      <th className="numero">Presup.</th>
-                      <th className="numero">Real</th>
+                      <th scope="col" className="numero">Presup.</th>
+                      <th scope="col" className="numero">Real</th>
+                      <th scope="col" className="numero">Presup.</th>
+                      <th scope="col" className="numero">Real</th>
                     </tr>
                   </thead>
                   {SECCIONES.map(({ tipo, total }) => {
@@ -188,7 +188,7 @@ export default function Control() {
                     if (!filas.length) return null;
                     return (
                       <tbody key={tipo}>
-                        <tr className="fila-seccion"><th colSpan={COLUMNAS}>{TEXTO_TIPO[tipo]}</th></tr>
+                        <tr className="fila-seccion"><th scope="row" colSpan={COLUMNAS}>{TEXTO_TIPO[tipo]}</th></tr>
                         {filas.map((f) => <FilaDetalle key={f.clave} fila={f} rutaMayor={rutaMayor(f)} />)}
                         <FilaTotal texto={`Total ${TEXTO_TIPO[tipo].toLowerCase()}`} total={d.totales[total]} filas={filas} />
                       </tbody>
@@ -344,7 +344,7 @@ function FilaTotal({ texto, total: t, filas, fuerte }: { texto: string; total: T
   const disponible = filas && filas[0]?.tipo !== 'ingreso' ? filas.reduce((s, f) => s + (f.enPresupuesto ? f.disponibleAnual : 0), 0) : undefined;
   return (
     <tr className={fuerte ? 'fila-total-estado fuerte' : 'fila-total-estado'}>
-      <th>{texto}</th>
+      <th scope="row">{texto}</th>
       <td className="numero">{monto(t.presupuestoMes)}</td>
       <td className="numero">{monto(t.realMes)}</td>
       <td className="numero">{monto(t.presupuestoAcumulado)}</td>

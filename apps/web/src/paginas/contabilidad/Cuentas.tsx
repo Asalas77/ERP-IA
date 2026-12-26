@@ -6,7 +6,7 @@ import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { useConfirmar } from '../../componentes/Confirmar';
 import { IconoMas } from '../../componentes/Iconos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { normalizar, textoCuenta, useCuentas } from './comun';
 import { AUXILIARES, nombreTipoCuenta, TIPOS_CUENTA, type Cuenta, type TipoAuxiliar, type TipoCuenta } from './tipos';
 
@@ -87,7 +87,7 @@ export default function Cuentas() {
           <div className="tabla-desplazable sin-marco">
             <table className="tabla compacta arbol-cuentas">
               <thead>
-                <tr><th>Cuenta</th><th className="solo-escritorio">Tipo</th><th /></tr>
+                <tr><th scope="col">Cuenta</th><th scope="col" className="solo-escritorio">Tipo</th><th /></tr>
               </thead>
               <tbody>
                 {visibles.map((c) => (

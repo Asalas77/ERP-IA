@@ -17,6 +17,7 @@ import { cuentaOBanco } from '../tesoreria/cuentas';
 import { calcularDin, CriterioProrrateo, CRITERIOS, LineaAProrratear, prorratearImportacion } from './prorrateo';
 import { desvincularCompra, vincularCompra } from './vinculos';
 import { parametrosTributarios, tasaIva } from '../impuestos/parametros';
+import { pesos } from '../comun/pesos';
 
 const Fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa el formato AAAA-MM-DD');
 const MontoOrigen = z.number().min(0).max(1e12);
@@ -77,7 +78,6 @@ export const PagoDinSchema = z.object({
 });
 export const AnularImportacionSchema = z.object({ motivo: z.string().trim().min(3).max(200) });
 
-const pesos = (n: number) => `$${Math.round(n).toLocaleString('es-CL')}`;
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 /** Documento vinculado, con lo que carga a mercaderías en tránsito. */

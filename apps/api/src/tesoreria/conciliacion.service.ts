@@ -10,6 +10,7 @@ import { parametrosTributarios } from '../impuestos/parametros';
 import { CandidatosCalce, DocumentoCalce, MovimientoCalce, normalizarGlosa, proponer, Propuesta, redondearConfianza, TipoDocumentoCalce } from './calce';
 import { bancoPorDefecto, cuentaTesoreria } from './cuentas';
 import { parametros } from '../parametros/parametros';
+import { pesos } from '../comun/pesos';
 
 export const ConfirmarSchema = z.object({ ids: z.array(z.string().uuid()).min(1).max(500) });
 export const ConciliarSchema = z.union([
@@ -26,8 +27,6 @@ export const ConciliarSchema = z.union([
   }),
 ]);
 export const IgnorarSchema = z.object({ motivo: z.string().trim().min(3).max(200) });
-
-const pesos = (n: number) => `$${Math.round(n).toLocaleString('es-CL')}`;
 
 /** Movimiento del banco con su conciliación viva (forma `Movimiento` del contrato). */
 export async function movimientosCompletos(q: Q, filas: Record<string, any>[]) {

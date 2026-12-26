@@ -8,7 +8,7 @@ import { Aviso } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';
 import { cantidad, fechaHora, plural } from '../../formato';
 import { useParametros } from '../../parametros';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import {
   MODOS_RECETA,
   pesosUnitarios,
@@ -109,12 +109,12 @@ export default function Recetas() {
               <caption className="visualmente-oculto">Recetas vigentes con su costo y margen</caption>
               <thead>
                 <tr>
-                  <th>Producto</th>
-                  <th>Modo</th>
-                  <th className="numero">Costo estándar</th>
-                  <th className="numero">Costo actual</th>
-                  <th className="numero">Precio neto</th>
-                  <th className="numero">Margen actual</th>
+                  <th scope="col">Producto</th>
+                  <th scope="col">Modo</th>
+                  <th scope="col" className="numero">Costo estándar</th>
+                  <th scope="col" className="numero">Costo actual</th>
+                  <th scope="col" className="numero">Precio neto</th>
+                  <th scope="col" className="numero">Margen actual</th>
                 </tr>
               </thead>
               <tbody>
@@ -271,7 +271,7 @@ function DialogoRecalcular({ alCerrar }: { alCerrar(): void }) {
             <div className="tabla-desplazable vista-previa-consumos">
               <table className="tabla compacta">
                 <caption className="visualmente-oculto">Costo estándar anterior y nuevo por receta</caption>
-                <thead><tr><th>Receta</th><th className="numero">Anterior</th><th className="numero">Nuevo</th><th className="numero">Variación</th></tr></thead>
+                <thead><tr><th scope="col">Receta</th><th scope="col" className="numero">Anterior</th><th scope="col" className="numero">Nuevo</th><th scope="col" className="numero">Variación</th></tr></thead>
                 <tbody>
                   {cambiadas.map((r) => (
                     <tr key={r.recetaId}>

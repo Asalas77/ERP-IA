@@ -7,7 +7,7 @@ import { useAuth } from '../../auth';
 import Adjuntos from '../../componentes/Adjuntos';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { fechaDia, fechaHora, formatearMoneda, rutVisible, textoTipoCambio } from '../../formato';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { AUXILIARES, hoy, LIBROS, nombreOrigen, numeroAsiento, TIPOS_ASIENTO, type Asiento as TAsiento, type TipoAuxiliar } from './tipos';
 
 /** Un asiento con sus líneas, el hecho que lo originó y, si corresponde, su reversa. */
@@ -64,12 +64,12 @@ export default function Asiento() {
           <table className="tabla tabla-asiento">
             <thead>
               <tr>
-                <th>Cuenta</th>
-                <th>Detalle</th>
-                {conCentro && <th className="solo-escritorio">Centro de costo</th>}
-                {conLibro && <th>Libro</th>}
-                <th className="numero">Debe</th>
-                <th className="numero">Haber</th>
+                <th scope="col">Cuenta</th>
+                <th scope="col">Detalle</th>
+                {conCentro && <th scope="col" className="solo-escritorio">Centro de costo</th>}
+                {conLibro && <th scope="col">Libro</th>}
+                <th scope="col" className="numero">Debe</th>
+                <th scope="col" className="numero">Haber</th>
               </tr>
             </thead>
             <tbody>
@@ -105,9 +105,9 @@ export default function Asiento() {
             </tbody>
             <tfoot>
               <tr>
-                <th colSpan={2 + (conCentro ? 1 : 0) + (conLibro ? 1 : 0)}>Totales</th>
-                <th className="numero">{formatearPesos(totalDebe)}</th>
-                <th className="numero">{formatearPesos(totalHaber)}</th>
+                <th scope="row" colSpan={2 + (conCentro ? 1 : 0) + (conLibro ? 1 : 0)}>Totales</th>
+                <th role="cell" className="numero">{formatearPesos(totalDebe)}</th>
+                <th role="cell" className="numero">{formatearPesos(totalHaber)}</th>
               </tr>
             </tfoot>
           </table>

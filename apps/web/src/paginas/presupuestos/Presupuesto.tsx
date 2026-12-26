@@ -9,7 +9,7 @@ import { IconoMas } from '../../componentes/Iconos';
 import { fechaHora, plural } from '../../formato';
 import { SelectorCuenta, useCentrosCosto } from '../contabilidad/comun';
 import { MESES, type Cuenta } from '../contabilidad/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import {
   claveFila,
   CONTROLES,
@@ -200,10 +200,10 @@ export default function Presupuesto() {
             <table className="tabla compacta grilla-presupuesto">
               <thead>
                 <tr>
-                  <th className="col-cuenta-presupuesto">Cuenta y centro de costo</th>
-                  {MESES_CORTOS.map((m, i) => <th key={m} className="numero" title={MESES[i]}>{m}</th>)}
-                  <th className="numero">Total</th>
-                  {editable && <th><span className="visualmente-oculto">Acciones</span></th>}
+                  <th scope="col" className="col-cuenta-presupuesto">Cuenta y centro de costo</th>
+                  {MESES_CORTOS.map((m, i) => <th scope="col" key={m} className="numero" title={MESES[i]}>{m}</th>)}
+                  <th scope="col" className="numero">Total</th>
+                  {editable && <th scope="col"><span className="visualmente-oculto">Acciones</span></th>}
                 </tr>
               </thead>
               <tbody>
@@ -308,9 +308,9 @@ export default function Presupuesto() {
 function FilaTotalMeses({ texto: rotulo, meses, editable, fuerte }: { texto: string; meses: number[]; editable: boolean; fuerte?: boolean }) {
   return (
     <tr className={fuerte ? 'fila-total-estado fuerte' : 'fila-total-estado'}>
-      <th className="col-cuenta-presupuesto">{rotulo}</th>
+      <th scope="row" className="col-cuenta-presupuesto">{rotulo}</th>
       {meses.map((m, i) => <td key={i} className={`numero${m < 0 ? ' texto-peligro' : ''}`}>{m ? formatearPesos(m) : '—'}</td>)}
-      <th className={`numero${suma(meses) < 0 ? ' texto-peligro' : ''}`}>{formatearPesos(suma(meses))}</th>
+      <th role="cell" className={`numero${suma(meses) < 0 ? ' texto-peligro' : ''}`}>{formatearPesos(suma(meses))}</th>
       {editable && <td />}
     </tr>
   );
@@ -522,7 +522,7 @@ function DialogoPegar({ presupuesto, alCerrar, alListo }: { presupuesto: TipoPre
             </p>
             <div className="tabla-desplazable">
               <table className="tabla compacta">
-                <thead><tr><th className="numero">Línea</th><th>Cuenta</th><th>Centro de costo</th><th className="numero">Total anual</th><th>Revisión</th></tr></thead>
+                <thead><tr><th scope="col" className="numero">Línea</th><th scope="col">Cuenta</th><th scope="col">Centro de costo</th><th scope="col" className="numero">Total anual</th><th scope="col">Revisión</th></tr></thead>
                 <tbody>
                   {filasVista.length === 0 && <tr><td colSpan={5} className="tenue centrado">El texto no tiene filas.</td></tr>}
                   {filasVista.map((f) => (

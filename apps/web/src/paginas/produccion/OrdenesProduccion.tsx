@@ -9,7 +9,7 @@ import { IconoMas } from '../../componentes/Iconos';
 import { cantidad, fechaDia } from '../../formato';
 import type { Sucursal } from '../../tipos';
 import { hoy } from '../contabilidad/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import {
   ESTADOS_ORDEN_PRODUCCION,
   leerNumero,
@@ -105,13 +105,13 @@ export default function OrdenesProduccion() {
               <caption className="visualmente-oculto">Órdenes de producción</caption>
               <thead>
                 <tr>
-                  <th>Orden</th>
-                  <th>Producto</th>
-                  <th className="numero">Cantidad</th>
-                  <th className="numero">Costo estándar</th>
-                  <th className="numero">Costo real</th>
-                  <th className="numero">Variación</th>
-                  <th>Estado</th>
+                  <th scope="col">Orden</th>
+                  <th scope="col">Producto</th>
+                  <th scope="col" className="numero">Cantidad</th>
+                  <th scope="col" className="numero">Costo estándar</th>
+                  <th scope="col" className="numero">Costo real</th>
+                  <th scope="col" className="numero">Variación</th>
+                  <th scope="col">Estado</th>
                 </tr>
               </thead>
               <tbody>
@@ -283,7 +283,7 @@ function DialogoNuevaOrden({ alCerrar, alCrear }: { alCerrar(): void; alCrear(o:
               <div className="tabla-desplazable vista-previa-consumos">
                 <table className="tabla compacta">
                   <caption className="visualmente-oculto">Consumos teóricos de la orden</caption>
-                  <thead><tr><th>Insumo</th><th className="numero">Cantidad</th><th className="numero">Stock</th><th className="numero">Costo estándar</th></tr></thead>
+                  <thead><tr><th scope="col">Insumo</th><th scope="col" className="numero">Cantidad</th><th scope="col" className="numero">Stock</th><th scope="col" className="numero">Costo estándar</th></tr></thead>
                   <tbody>
                     {vista.consumos.map((c) => {
                       const falta = c.stock < c.cantidadTeorica;

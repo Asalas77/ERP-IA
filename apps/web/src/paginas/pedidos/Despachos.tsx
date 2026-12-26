@@ -71,7 +71,7 @@ export default function Despachos() {
             ) : (
               <div className="tabla-ancha">
                 <table className="tabla filas-enlace">
-                  <thead><tr><th>Guía</th><th>Para</th><th className="solo-escritorio">Folio</th><th className="numero">Total</th><th>Estado</th></tr></thead>
+                  <thead><tr><th scope="col">Guía</th><th scope="col">Para</th><th scope="col" className="solo-escritorio">Folio</th><th scope="col" className="numero">Total</th><th scope="col">Estado</th></tr></thead>
                   <tbody>
                     {lista.data.datos.map((d) => (
                       <tr key={d.id} onClick={() => navegar(`/despachos/${d.id}`)}>

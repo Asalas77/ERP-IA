@@ -1,7 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { formatearPesos } from '@erpia/dominio';
 import type { GrupoModificadores, Producto } from '../../tipos';
-import Modal from './Modal';
+import Modal from '../../componentes/Modal';
 import type { OpcionElegida } from './tipos';
 
 /**

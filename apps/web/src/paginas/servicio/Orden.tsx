@@ -9,7 +9,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { useConfirmar } from '../../componentes/Confirmar';
 import Relacionados from '../../componentes/Relacionados';
 import { fechaDia, fechaHora } from '../../formato';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import FormOrden from './FormOrden';
 import HojaOrden from './HojaOrden';
 import Repuestos from './Repuestos';

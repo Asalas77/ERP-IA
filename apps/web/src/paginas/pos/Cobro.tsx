@@ -1,7 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { calcularCobro, formatearPesos, MEDIOS_PAGO, MedioPago, parsearMonto } from '@erpia/dominio';
 import { fechaDia } from '../../formato';
-import Modal from './Modal';
+import Modal from '../../componentes/Modal';
 import type { PagoCarrito } from './tipos';
 
 /** Condiciones de crédito del cliente de la factura, para ofrecer la venta a crédito. */

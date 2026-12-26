@@ -42,7 +42,7 @@ export default function Listas() {
           <div className="tabla-desplazable">
             <table className="tabla">
               <caption className="visualmente-oculto">Listas de precios y quiénes las usan</caption>
-              <thead><tr><th>Lista</th><th>Precio</th><th className="numero">Precios propios</th><th>La usan</th></tr></thead>
+              <thead><tr><th scope="col">Lista</th><th scope="col">Precio</th><th scope="col" className="numero">Precios propios</th><th scope="col">La usan</th></tr></thead>
               <tbody>
                 {listas.data.map((l) => (
                   <tr key={l.id} className={`fila-enlace${l.activa ? '' : ' inactiva'}`} onClick={() => navegar(`/precios/listas/${l.id}`)}>

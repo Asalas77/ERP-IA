@@ -1,3 +1,4 @@
+import { pesos } from '../comun/pesos';
 /**
  * Reglas de las alertas del panel del dueño (hito C5.3), como funciones puras: el servicio junta los datos y estas
  * funciones deciden qué se avisa, con qué gravedad y con qué texto. Son reglas simples; la detección de anomalías con
@@ -20,7 +21,6 @@ export const compararGravedad = (a: Gravedad, b: Gravedad) => ORDEN[a] - ORDEN[b
 export const ordenarAlertas = <T extends { gravedad: Gravedad }>(xs: T[]): T[] =>
   xs.map((x, i) => ({ x, i })).sort((a, b) => compararGravedad(a.x.gravedad, b.x.gravedad) || a.i - b.i).map(({ x }) => x);
 
-const pesos = (n: number) => `${n < 0 ? '-' : ''}$${Math.abs(Math.round(n)).toLocaleString('es-CL')}`;
 const plural = (n: number, singular: string, varios: string) => `${n} ${n === 1 ? singular : varios}`;
 const mesTexto = (periodo: string) => `${periodo.slice(5, 7)}-${periodo.slice(0, 4)}`;
 

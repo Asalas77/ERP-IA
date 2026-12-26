@@ -7,7 +7,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { fechaDia, fechaHora } from '../../formato';
 import { leerMonto, numeroAsiento, type AsientoResumen } from '../contabilidad/tipos';
 import { ConfirmarEnLinea, SelectorAnio, useAnio } from '../impuestos/comun-renta';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { AdvertenciasIfrs, monto } from './comun';
 import type { HechoPosterior, HechosPosteriores as TipoHechos, PreguntaHechos } from './tipos';
 
@@ -138,7 +138,7 @@ export default function HechosPosteriores() {
               <legend className="visualmente-oculto">Lista de verificación</legend>
               <div className="tabla-desplazable">
                 <table className="tabla compacta">
-                  <thead><tr><th>Pregunta</th><th>Suele</th><th>Respuesta</th><th>Comentario</th></tr></thead>
+                  <thead><tr><th scope="col">Pregunta</th><th scope="col">Suele</th><th scope="col">Respuesta</th><th scope="col">Comentario</th></tr></thead>
                   <tbody>
                     {d.preguntas.map((p) => {
                       const b = borradores[p.clave];
@@ -201,7 +201,7 @@ export default function HechosPosteriores() {
             ) : (
               <div className="tabla-desplazable sin-marco">
                 <table className="tabla compacta">
-                  <thead><tr><th>Fecha</th><th>Descripción</th><th>Tipo</th><th className="numero">Efecto estimado</th><th>Revelar</th><th>Asiento</th><th /></tr></thead>
+                  <thead><tr><th scope="col">Fecha</th><th scope="col">Descripción</th><th scope="col">Tipo</th><th scope="col" className="numero">Efecto estimado</th><th scope="col">Revelar</th><th scope="col">Asiento</th><th /></tr></thead>
                   <tbody>
                     {d.hechos.map((h) => (
                       <tr key={h.id}>

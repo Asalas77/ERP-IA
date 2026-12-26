@@ -164,17 +164,17 @@ export default function ComprasSugeridas() {
                 <caption className="visualmente-oculto">Compras sugeridas por proveedor para {plural(d.dias, 'día')} de cobertura</caption>
                 <thead>
                   <tr>
-                    <th className="celda-casilla"><span className="visualmente-oculto">Incluir</span></th>
-                    <th>Producto</th>
-                    <th className="numero">Stock</th>
-                    <th className="numero">Consumo diario</th>
-                    <th className="numero">Cobertura</th>
-                    <th className="numero">Comprometido</th>
-                    <th className="numero">En camino</th>
-                    <th className="numero">Sugerido</th>
-                    <th className="numero">A pedir</th>
-                    <th className="numero">Costo unitario</th>
-                    <th className="numero">Total</th>
+                    <th scope="col" className="celda-casilla"><span className="visualmente-oculto">Incluir</span></th>
+                    <th scope="col">Producto</th>
+                    <th scope="col" className="numero">Stock</th>
+                    <th scope="col" className="numero">Consumo diario</th>
+                    <th scope="col" className="numero">Cobertura</th>
+                    <th scope="col" className="numero">Comprometido</th>
+                    <th scope="col" className="numero">En camino</th>
+                    <th scope="col" className="numero">Sugerido</th>
+                    <th scope="col" className="numero">A pedir</th>
+                    <th scope="col" className="numero">Costo unitario</th>
+                    <th scope="col" className="numero">Total</th>
                   </tr>
                 </thead>
                 {grupos.map((g, indice) => {
@@ -186,7 +186,7 @@ export default function ComprasSugeridas() {
                   return (
                     <tbody key={g.sinCompras ? 'sin-compras' : `${g.proveedor?.id}-${indice}`}>
                       <tr className="fila-grupo-proveedor">
-                        <th className="celda-casilla">
+                        <th role="cell" className="celda-casilla">
                           {g.proveedor && crearOrdenes && (
                             <input
                               type="checkbox"
@@ -201,7 +201,7 @@ export default function ComprasSugeridas() {
                             />
                           )}
                         </th>
-                        <th colSpan={9}>
+                        <th scope="row" colSpan={9}>
                           {nombre}
                           <span className="tenue chico">
                             {' '}· {plural(g.filas.length, 'producto')}
@@ -214,7 +214,7 @@ export default function ComprasSugeridas() {
                             </div>
                           )}
                         </th>
-                        <th className="numero">{formatearPesos(g.proveedor && crearOrdenes ? totalGrupo : g.total)}</th>
+                        <th role="cell" className="numero">{formatearPesos(g.proveedor && crearOrdenes ? totalGrupo : g.total)}</th>
                       </tr>
                       {g.filas.map((f, i) => {
                         const e = estados[i];

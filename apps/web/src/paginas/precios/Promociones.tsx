@@ -63,7 +63,7 @@ export default function Promociones() {
           <div className="tabla-desplazable">
             <table className="tabla">
               <caption className="visualmente-oculto">Promociones {estado.texto.toLowerCase()}</caption>
-              <thead><tr><th>Promoción</th><th>Rebaja</th><th>Productos</th><th>Cuándo</th></tr></thead>
+              <thead><tr><th scope="col">Promoción</th><th scope="col">Rebaja</th><th scope="col">Productos</th><th scope="col">Cuándo</th></tr></thead>
               <tbody>
                 {datos.map((p) => (
                   <tr key={p.id} className="fila-enlace" onClick={() => navegar(`/precios/promociones/${p.id}`)}>

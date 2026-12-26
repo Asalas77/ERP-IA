@@ -10,7 +10,7 @@ import { useConfirmar } from '../../componentes/Confirmar';
 import { aPesos, esPesos, fechaDia, formatearMoneda, leerDecimalMoneda, siglaMoneda, textoTipoCambio } from '../../formato';
 import { CampoTipoCambio } from '../monedas/comun';
 import { SelectorCuentaTesoreria } from '../tesoreria/comun';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { hoy, identificacionProveedor, MEDIOS_PAGO, nombreCompra, TRAMOS, type Compra, type CuentasPorPagar as TCuentas, type Pago, type ProveedorCorto } from './tipos';
 
 /** Lo que se debe a proveedores, por antigüedad, y el registro de los pagos. */
@@ -67,9 +67,9 @@ export default function CuentasPorPagar() {
             <table className="tabla">
               <thead>
                 <tr>
-                  <th>Proveedor</th>
-                  {TRAMOS.map((t) => <th key={t.clave} className="numero solo-escritorio">{t.texto}</th>)}
-                  <th className="numero">Saldo</th>
+                  <th scope="col">Proveedor</th>
+                  {TRAMOS.map((t) => <th scope="col" key={t.clave} className="numero solo-escritorio">{t.texto}</th>)}
+                  <th scope="col" className="numero">Saldo</th>
                   <th />
                 </tr>
               </thead>
@@ -96,9 +96,9 @@ export default function CuentasPorPagar() {
               {r && r.proveedores.length > 1 && (
                 <tfoot>
                   <tr>
-                    <th>Total</th>
-                    {TRAMOS.map((t) => <th key={t.clave} className="numero solo-escritorio">{formatearPesos(r.totales.tramos[t.clave])}</th>)}
-                    <th className="numero">{formatearPesos(r.totales.saldo)}</th>
+                    <th scope="row">Total</th>
+                    {TRAMOS.map((t) => <th role="cell" key={t.clave} className="numero solo-escritorio">{formatearPesos(r.totales.tramos[t.clave])}</th>)}
+                    <th role="cell" className="numero">{formatearPesos(r.totales.saldo)}</th>
                     <th />
                   </tr>
                 </tfoot>
@@ -114,7 +114,7 @@ export default function CuentasPorPagar() {
           <p className="vacio tenue">Todavía no hay pagos registrados.</p>
         ) : (
           <table className="tabla">
-            <thead><tr><th>Pago</th><th>Proveedor</th><th className="numero">Monto</th><th /></tr></thead>
+            <thead><tr><th scope="col">Pago</th><th scope="col">Proveedor</th><th scope="col" className="numero">Monto</th><th /></tr></thead>
             <tbody>
               {pagos.data?.map((p) => (
                 <tr key={p.id} className={p.estado === 'anulado' ? 'inactiva' : undefined}>
@@ -229,7 +229,7 @@ function DialogoPago({ proveedor, alCerrar, alPagar }: { proveedor: ProveedorCor
     <Modal titulo={`Pagar a ${proveedor.razonSocial}`} alCerrar={alCerrar} ancho>
       <form className="formulario" onSubmit={pagar}>
         <table className="tabla">
-          <thead><tr><th /><th>Documento</th><th>Vence</th><th className="numero">Saldo</th><th className="numero">A pagar</th></tr></thead>
+          <thead><tr><th /><th scope="col">Documento</th><th scope="col">Vence</th><th scope="col" className="numero">Saldo</th><th scope="col" className="numero">A pagar</th></tr></thead>
           <tbody>
             {pendientes.data?.map((c) => {
               const otraMoneda = elegidos.length > 0 && monedaDe(c) !== moneda;

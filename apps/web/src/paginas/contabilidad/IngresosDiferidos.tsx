@@ -6,7 +6,7 @@ import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { fechaDia, plural } from '../../formato';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { SelectorAuxiliar, SelectorCuenta, type Auxiliar } from './comun';
 import {
   ESTADOS_INGRESO_DIFERIDO,
@@ -93,8 +93,8 @@ export default function IngresosDiferidos() {
             <table className="tabla compacta">
               <thead>
                 <tr>
-                  <th>Fecha</th><th>Descripción</th><th>Tipo</th><th>Reconocimiento</th><th className="numero">Monto</th><th className="numero">Reconocido</th>
-                  <th className="numero">Pendiente</th><th>Estado</th><th />
+                  <th scope="col">Fecha</th><th scope="col">Descripción</th><th scope="col">Tipo</th><th scope="col">Reconocimiento</th><th scope="col" className="numero">Monto</th><th scope="col" className="numero">Reconocido</th>
+                  <th scope="col" className="numero">Pendiente</th><th scope="col">Estado</th><th />
                 </tr>
               </thead>
               <tbody>

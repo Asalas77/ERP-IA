@@ -10,7 +10,7 @@ import { type Confirmacion, useConfirmar } from '../../componentes/Confirmar';
 import { fechaDia, fechaHora, rutVisible } from '../../formato';
 import { hoy, type CategoriaGasto } from '../compras/tipos';
 import { useCentrosCosto } from '../contabilidad/comun';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { aEntero, SelectorCuentaTesoreria } from './comun';
 import { DOCUMENTOS_GASTO, ESTADOS_RENDICION, TIPOS_RENDICION, type RendicionDetalle } from './tipos';
 
@@ -89,7 +89,7 @@ export default function Rendicion() {
           <p className="vacio tenue">Todavía no hay gastos. Agrega cada boleta o factura.</p>
         ) : (
           <table className="tabla">
-            <thead><tr><th>Fecha</th><th>Gasto</th><th>Documento</th><th className="numero solo-escritorio">Neto</th><th className="numero solo-escritorio">IVA</th><th className="numero">Total</th><th /></tr></thead>
+            <thead><tr><th scope="col">Fecha</th><th scope="col">Gasto</th><th scope="col">Documento</th><th scope="col" className="numero solo-escritorio">Neto</th><th scope="col" className="numero solo-escritorio">IVA</th><th scope="col" className="numero">Total</th><th /></tr></thead>
             <tbody>
               {r.gastos.map((g) => (
                 <tr key={g.id}>

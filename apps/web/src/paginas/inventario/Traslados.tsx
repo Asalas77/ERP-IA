@@ -77,7 +77,7 @@ export default function Traslados() {
             ) : (
               <div className="tabla-ancha">
                 <table className="tabla filas-enlace">
-                  <thead><tr><th>Traslado</th><th>Desde</th><th>Hacia</th><th className="numero">Productos</th><th>Fecha</th><th>Estado</th></tr></thead>
+                  <thead><tr><th scope="col">Traslado</th><th scope="col">Desde</th><th scope="col">Hacia</th><th scope="col" className="numero">Productos</th><th scope="col">Fecha</th><th scope="col">Estado</th></tr></thead>
                   <tbody>
                     {lista.data.datos.map((t) => (
                       <tr key={t.id} onClick={() => navegar(`/inventario/traslados/${t.id}`)}>

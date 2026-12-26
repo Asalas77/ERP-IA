@@ -1,4 +1,5 @@
 import { Q } from '../comun/db.service';
+import { pesos } from '../comun/pesos';
 
 /** Lo aplicado por cobros vigentes a cada cheque protestado, para saber cuánto falta regularizar. */
 export const PROTESTO_PENDIENTE_SQL = `
@@ -47,8 +48,6 @@ export async function exposicionCliente(q: Q, clienteId: string): Promise<Exposi
   );
   return { deuda: Number(f?.deuda ?? 0), guiasPorFacturar: Number(f?.guias ?? 0), pedidosPorEntregar: Number(f?.pedidos ?? 0) };
 }
-
-export const pesos = (n: number) => `$${Math.round(n).toLocaleString('es-CL')}`;
 
 /**
  * Por qué no se le puede dejar un monto a crédito a un cliente, con los números para decidir; null si alcanza. Quien

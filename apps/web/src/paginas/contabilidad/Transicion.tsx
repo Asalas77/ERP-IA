@@ -150,7 +150,7 @@ function PasoPropuesta({ t, alVolver, alSeguir }: { t: RespuestaTransicion; alVo
         <p className="tenue chico">Se calculan con las mismas reglas de los ajustes mensuales, con el saldo actual de cada estimación y provisión en cero.</p>
         <div className="tabla-desplazable">
           <table className="tabla compacta">
-            <thead><tr><th>Ajuste</th><th className="numero">Efecto en el patrimonio</th></tr></thead>
+            <thead><tr><th scope="col">Ajuste</th><th scope="col" className="numero">Efecto en el patrimonio</th></tr></thead>
             <tbody>
               {p.ajustes.length === 0 && <tr><td colSpan={2} className="tenue centrado">No hay ajustes que registrar.</td></tr>}
               {p.ajustes.map((a) => (
@@ -171,7 +171,7 @@ function PasoPropuesta({ t, alVolver, alSeguir }: { t: RespuestaTransicion; alVo
         <h2>Asiento que se registrará (solo libro IFRS)</h2>
         <div className="tabla-desplazable">
           <table className="tabla compacta">
-            <thead><tr><th>Cuenta</th><th className="numero">Debe</th><th className="numero">Haber</th></tr></thead>
+            <thead><tr><th scope="col">Cuenta</th><th scope="col" className="numero">Debe</th><th scope="col" className="numero">Haber</th></tr></thead>
             <tbody>
               {p.lineas.length === 0 && <tr><td colSpan={3} className="tenue centrado">Sin líneas: no hay diferencias a la fecha.</td></tr>}
               {p.lineas.map((l, i) => (
@@ -183,7 +183,7 @@ function PasoPropuesta({ t, alVolver, alSeguir }: { t: RespuestaTransicion; alVo
               ))}
             </tbody>
             {p.lineas.length > 0 && (
-              <tfoot><tr><th>Total</th><th className="numero">{formatearPesos(debe)}</th><th className="numero">{formatearPesos(haber)}</th></tr></tfoot>
+              <tfoot><tr><th scope="row">Total</th><th role="cell" className="numero">{formatearPesos(debe)}</th><th role="cell" className="numero">{formatearPesos(haber)}</th></tr></tfoot>
             )}
           </table>
         </div>
@@ -206,7 +206,7 @@ function TablaConciliacion({ c }: { c: ConciliacionPatrimonio }) {
       {!c.cuadra && <Aviso tipo="error">La conciliación no cuadra: revisa los ajustes con tu contador antes de aplicar.</Aviso>}
       <div className="tabla-desplazable">
         <table className="tabla compacta tabla-estado">
-          <thead><tr><th>Concepto</th><th className="numero col-monto-estado">Monto</th></tr></thead>
+          <thead><tr><th scope="col">Concepto</th><th scope="col" className="numero col-monto-estado">Monto</th></tr></thead>
           <tbody>
             {c.filas.map((f, i) => {
               const total = i === 0 || i === c.filas.length - 1;

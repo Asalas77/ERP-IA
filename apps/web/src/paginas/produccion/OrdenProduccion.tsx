@@ -6,7 +6,7 @@ import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { cantidad, fechaDia, fechaHora } from '../../formato';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import {
   ESTADOS_ORDEN_PRODUCCION,
   leerNumero,
@@ -146,7 +146,7 @@ function ConsumosTeoricos({ orden: o }: { orden: OrdenProduccionDetalle }) {
       <div className="tabla-desplazable">
         <table className="tabla">
           <caption className="visualmente-oculto">Consumos teóricos de la orden {o.numero}</caption>
-          <thead><tr><th>Insumo</th><th className="numero">Cantidad teórica</th><th className="numero">Stock en {o.sucursal.nombre}</th><th className="numero">Costo estándar unitario</th><th className="numero">Costo teórico</th></tr></thead>
+          <thead><tr><th scope="col">Insumo</th><th scope="col" className="numero">Cantidad teórica</th><th scope="col" className="numero">Stock en {o.sucursal.nombre}</th><th scope="col" className="numero">Costo estándar unitario</th><th scope="col" className="numero">Costo teórico</th></tr></thead>
           <tbody>
             {o.consumos.map((c) => {
               const falta = c.stock < c.cantidadTeorica;
@@ -256,14 +256,14 @@ function ResultadoOrden({ orden: o }: { orden: OrdenProduccionDetalle }) {
             <caption className="visualmente-oculto">Consumo teórico y real por insumo</caption>
             <thead>
               <tr>
-                <th>Insumo</th>
-                <th className="numero">Teórico</th>
-                <th className="numero">Real</th>
-                <th className="numero">Costo estándar</th>
-                <th className="numero">Costo del kardex</th>
-                <th className="numero">Costo teórico</th>
-                <th className="numero">Costo real</th>
-                <th className="numero">Variación de consumo</th>
+                <th scope="col">Insumo</th>
+                <th scope="col" className="numero">Teórico</th>
+                <th scope="col" className="numero">Real</th>
+                <th scope="col" className="numero">Costo estándar</th>
+                <th scope="col" className="numero">Costo del kardex</th>
+                <th scope="col" className="numero">Costo teórico</th>
+                <th scope="col" className="numero">Costo real</th>
+                <th scope="col" className="numero">Variación de consumo</th>
               </tr>
             </thead>
             <tbody>
@@ -365,7 +365,7 @@ function DialogoTerminar({ orden: o, alCerrar, alListo }: { orden: OrdenProducci
         <div className="tabla-desplazable vista-previa-consumos">
           <table className="tabla compacta">
             <caption className="visualmente-oculto">Cantidad real usada de cada insumo</caption>
-            <thead><tr><th>Insumo</th><th className="numero">Teórico</th><th className="numero">Real usado</th><th className="numero">Costo estimado</th></tr></thead>
+            <thead><tr><th scope="col">Insumo</th><th scope="col" className="numero">Teórico</th><th scope="col" className="numero">Real usado</th><th scope="col" className="numero">Costo estimado</th></tr></thead>
             <tbody>
               {filas.map(({ c, valida, costoReal: costoFila, falta }) => (
                 <tr key={c.linea}>

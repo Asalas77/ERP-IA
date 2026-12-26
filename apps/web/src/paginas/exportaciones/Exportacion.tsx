@@ -8,7 +8,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import Relacionados from '../../componentes/Relacionados';
 import { ESTADOS_DOCUMENTO, fechaDia, formatearMoneda, textoTipoCambio } from '../../formato';
 import { ESTADOS_COBRO } from '../cobranza/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { nombreExportacion, type ExportacionDetalle } from './tipos';
 
 /** Una factura de exportación: el documento y su estado en el SII, los datos de Aduana, el saldo y los cobros. */
@@ -93,7 +93,7 @@ export default function Exportacion() {
       <section className="tarjeta sin-relleno">
         <div className="tarjeta-encabezado"><h2>Detalle</h2></div>
         <table className="tabla">
-          <thead><tr><th>Producto</th><th className="numero">Cantidad</th><th className="numero">Precio unitario</th><th className="numero">Total</th></tr></thead>
+          <thead><tr><th scope="col">Producto</th><th scope="col" className="numero">Cantidad</th><th scope="col" className="numero">Precio unitario</th><th scope="col" className="numero">Total</th></tr></thead>
           <tbody>
             {x.lineas.map((l) => (
               <tr key={l.linea}>
@@ -150,7 +150,7 @@ export default function Exportacion() {
           <p className="vacio tenue">Todavía no hay cobros.</p>
         ) : (
           <table className="tabla">
-            <thead><tr><th>Cobro</th><th className="numero">Monto</th><th className="numero">Pesos recibidos</th><th className="numero">Diferencia de cambio</th></tr></thead>
+            <thead><tr><th scope="col">Cobro</th><th scope="col" className="numero">Monto</th><th scope="col" className="numero">Pesos recibidos</th><th scope="col" className="numero">Diferencia de cambio</th></tr></thead>
             <tbody>
               {x.cobros.map((c) => (
                 <tr key={c.id} className={c.estado === 'anulado' ? 'inactiva' : undefined}>

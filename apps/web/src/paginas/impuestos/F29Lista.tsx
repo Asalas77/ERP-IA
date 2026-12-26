@@ -71,12 +71,12 @@ export default function F29Lista() {
           <table className="tabla">
             <thead>
               <tr>
-                <th>Mes</th>
-                <th>Estado</th>
-                <th className="numero">IVA a pagar</th>
-                <th className="numero solo-escritorio">Remanente</th>
-                <th className="numero">Total a pagar</th>
-                <th className="solo-escritorio">Folio</th>
+                <th scope="col">Mes</th>
+                <th scope="col">Estado</th>
+                <th scope="col" className="numero">IVA a pagar</th>
+                <th scope="col" className="numero solo-escritorio">Remanente</th>
+                <th scope="col" className="numero">Total a pagar</th>
+                <th scope="col" className="solo-escritorio">Folio</th>
               </tr>
             </thead>
             <tbody>

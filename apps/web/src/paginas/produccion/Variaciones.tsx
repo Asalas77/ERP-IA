@@ -182,15 +182,15 @@ function TablaVariaciones({ datos: d }: { datos: RespuestaVariaciones }) {
           <caption className="visualmente-oculto">Estándar contra real por receta</caption>
           <thead>
             <tr>
-              <th>Receta</th>
-              <th className="numero">Órdenes</th>
-              <th className="numero">Producido</th>
-              <th className="numero">Costo estándar</th>
-              <th className="numero">Costo real</th>
-              <th className="numero">Variación</th>
-              <th className="numero">Consumo</th>
-              <th className="numero">Precio</th>
-              <th className="numero">Rendimiento</th>
+              <th scope="col">Receta</th>
+              <th scope="col" className="numero">Órdenes</th>
+              <th scope="col" className="numero">Producido</th>
+              <th scope="col" className="numero">Costo estándar</th>
+              <th scope="col" className="numero">Costo real</th>
+              <th scope="col" className="numero">Variación</th>
+              <th scope="col" className="numero">Consumo</th>
+              <th scope="col" className="numero">Precio</th>
+              <th scope="col" className="numero">Rendimiento</th>
             </tr>
           </thead>
           <tbody>

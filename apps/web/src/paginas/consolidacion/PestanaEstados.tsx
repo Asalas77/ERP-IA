@@ -99,7 +99,7 @@ export default function PestanaEstados({ grupo, hasta, comparativo, cambiar }: P
                 <Encabezado e={e} ctx={ctx} rotuloAnterior={rotuloAnterior} />
                 {agrupar(e.situacion).map((s, i) => (
                   <tbody key={`${s.seccion}-${i}`}>
-                    <tr className="fila-seccion"><th colSpan={anchoTabla(ctx)}>{nombreSeccion(s.seccion)}</th></tr>
+                    <tr className="fila-seccion"><th scope="row" colSpan={anchoTabla(ctx)}>{nombreSeccion(s.seccion)}</th></tr>
                     {s.filas.map((f) => <Fila key={f.codigo} fila={f} ctx={ctx} />)}
                   </tbody>
                 ))}
@@ -150,11 +150,11 @@ export default function PestanaEstados({ grupo, hasta, comparativo, cambiar }: P
                 <table className="tabla compacta">
                   <thead>
                     <tr>
-                      <th>Empresa</th>
-                      <th className="numero">Participación</th>
-                      <th className="numero">Patrimonio de la asociada</th>
-                      <th className="numero">Valor de la inversión</th>
-                      <th className="numero">Participación en el resultado</th>
+                      <th scope="col">Empresa</th>
+                      <th scope="col" className="numero">Participación</th>
+                      <th scope="col" className="numero">Patrimonio de la asociada</th>
+                      <th scope="col" className="numero">Valor de la inversión</th>
+                      <th scope="col" className="numero">Participación en el resultado</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -180,11 +180,11 @@ export default function PestanaEstados({ grupo, hasta, comparativo, cambiar }: P
                 <table className="tabla compacta">
                   <thead>
                     <tr>
-                      <th>Empresa</th>
-                      <th className="numero">Cierre (activos y pasivos)</th>
-                      <th className="numero">Promedio (resultados)</th>
-                      <th className="numero">Histórico (capital)</th>
-                      <th className="numero">Diferencia de conversión</th>
+                      <th scope="col">Empresa</th>
+                      <th scope="col" className="numero">Cierre (activos y pasivos)</th>
+                      <th scope="col" className="numero">Promedio (resultados)</th>
+                      <th scope="col" className="numero">Histórico (capital)</th>
+                      <th scope="col" className="numero">Diferencia de conversión</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -213,10 +213,10 @@ export default function PestanaEstados({ grupo, hasta, comparativo, cambiar }: P
                 <table className="tabla compacta">
                   <thead>
                     <tr>
-                      <th>Ajuste</th>
-                      <th>Línea</th>
-                      <th className="numero">Debe</th>
-                      <th className="numero">Haber</th>
+                      <th scope="col">Ajuste</th>
+                      <th scope="col">Línea</th>
+                      <th scope="col" className="numero">Debe</th>
+                      <th scope="col" className="numero">Haber</th>
                     </tr>
                   </thead>
                   {e.ajustes.map((a, i) => (
@@ -278,16 +278,16 @@ function Encabezado({ e, ctx, rotuloAnterior }: { e: EstadosConsolidados; ctx: C
   return (
     <thead>
       <tr>
-        <th>Concepto</th>
+        <th scope="col">Concepto</th>
         {e.columnas.map((c) => (
-          <th key={c.empresaId} className="numero">
+          <th scope="col" key={c.empresaId} className="numero">
             {c.nombre}
             <div className="tenue chico">{c.rol === 'matriz' ? 'Matriz' : `Filial ${porcentaje(c.participacion)}`}</div>
           </th>
         ))}
-        <th className="numero">Eliminaciones</th>
-        <th className="numero">Consolidado</th>
-        {ctx.comparativo && <th className="numero">{rotuloAnterior}</th>}
+        <th scope="col" className="numero">Eliminaciones</th>
+        <th scope="col" className="numero">Consolidado</th>
+        {ctx.comparativo && <th scope="col" className="numero">{rotuloAnterior}</th>}
       </tr>
     </thead>
   );
@@ -312,10 +312,10 @@ function Fila({ fila: f, ctx }: { fila: FilaConsolidada; ctx: Contexto }) {
 function FilaTotal({ texto, valor, ctx, fuerte, clase }: { texto: string; valor: Par; ctx: Contexto; fuerte?: boolean; clase?: string }) {
   return (
     <tr className={clase ?? (fuerte ? 'fila-total-estado fuerte' : 'fila-total-estado')}>
-      <th>{texto}</th>
+      <th scope="row">{texto}</th>
       {Array.from({ length: ctx.columnas + 1 }, (_, i) => <th key={i} />)}
-      <th className="numero">{montoGrupo(valor.actual, ctx.moneda)}</th>
-      {ctx.comparativo && <th className="numero">{montoGrupo(valor.anterior, ctx.moneda)}</th>}
+      <th role="cell" className="numero">{montoGrupo(valor.actual, ctx.moneda)}</th>
+      {ctx.comparativo && <th role="cell" className="numero">{montoGrupo(valor.anterior, ctx.moneda)}</th>}
     </tr>
   );
 }

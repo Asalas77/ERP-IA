@@ -6,7 +6,7 @@ import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { IconoCampana } from '../../componentes/Iconos';
 import { fechaDia } from '../../formato';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import EditorFiltros from './EditorFiltros';
 import FormAlerta from './FormAlerta';
 import GraficoReporte from './GraficoReporte';

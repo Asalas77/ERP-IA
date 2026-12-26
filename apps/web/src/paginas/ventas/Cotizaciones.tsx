@@ -44,7 +44,7 @@ export default function Cotizaciones() {
         ) : (
           <table className="tabla">
             <thead>
-              <tr><th>Cotización</th><th className="solo-escritorio">Cliente</th><th className="numero">Total</th><th>Estado</th></tr>
+              <tr><th scope="col">Cotización</th><th scope="col" className="solo-escritorio">Cliente</th><th scope="col" className="numero">Total</th><th scope="col">Estado</th></tr>
             </thead>
             <tbody>
               {lista.data?.map((c) => {

@@ -10,7 +10,7 @@ import { IconoMas } from '../../componentes/Iconos';
 import { aPesos, esPesos, fechaDia, formatearMoneda, leerDecimalMoneda, siglaMoneda, textoTipoCambio } from '../../formato';
 import { CampoTipoCambio } from '../monedas/comun';
 import { hoy } from '../compras/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { aEntero, SelectorCuentaTesoreria } from './comun';
 import { BANCOS, ESTADOS_FINANCIAMIENTO, nombreBanco, tablaDe, TIPOS_INVERSION, type Credito, type CreditoDetalle, type Cuota, type Inversion, type MonedaCredito } from './tipos';
 
@@ -49,7 +49,7 @@ export default function Financiamiento() {
           <p className="vacio tenue">No hay créditos registrados.</p>
         ) : (
           <table className="tabla">
-            <thead><tr><th>Crédito</th><th className="numero">Capital</th><th className="numero solo-escritorio">Tasa mensual</th><th className="numero">Cuotas</th><th>Estado</th><th /></tr></thead>
+            <thead><tr><th scope="col">Crédito</th><th scope="col" className="numero">Capital</th><th scope="col" className="numero solo-escritorio">Tasa mensual</th><th scope="col" className="numero">Cuotas</th><th scope="col">Estado</th><th /></tr></thead>
             <tbody>
               {creditos.data?.map((c) => {
                 const e = ESTADOS_FINANCIAMIENTO[c.estado] ?? { texto: c.estado, tono: 'neutra' as const };
@@ -101,7 +101,7 @@ export default function Financiamiento() {
           <p className="vacio tenue">No hay inversiones registradas.</p>
         ) : (
           <table className="tabla">
-            <thead><tr><th>Inversión</th><th className="numero">Monto</th><th>Vence</th><th className="numero">Al vencer</th><th>Estado</th><th /></tr></thead>
+            <thead><tr><th scope="col">Inversión</th><th scope="col" className="numero">Monto</th><th scope="col">Vence</th><th scope="col" className="numero">Al vencer</th><th scope="col">Estado</th><th /></tr></thead>
             <tbody>
               {inversiones.data?.map((i) => {
                 const e = ESTADOS_FINANCIAMIENTO[i.estado] ?? { texto: i.estado, tono: 'neutra' as const };
@@ -168,12 +168,12 @@ function TablaCuotas({ creditoId, moneda, gestionar, alPagar }: { creditoId: str
       <table className="tabla compacta">
         <thead>
           <tr>
-            <th className="numero">N°</th><th>Vence</th>
-            <th className="numero">Capital{enOrigen ? ` (${siglaMoneda(moneda)})` : ''}</th>
-            <th className="numero">Interés{enOrigen ? ` (${siglaMoneda(moneda)})` : ''}</th>
-            <th className="numero">Cuota{enOrigen ? ` (${siglaMoneda(moneda)})` : ''}</th>
-            {enOrigen && <th className="numero">En pesos</th>}
-            <th>Pagada</th>
+            <th scope="col" className="numero">N°</th><th scope="col">Vence</th>
+            <th scope="col" className="numero">Capital{enOrigen ? ` (${siglaMoneda(moneda)})` : ''}</th>
+            <th scope="col" className="numero">Interés{enOrigen ? ` (${siglaMoneda(moneda)})` : ''}</th>
+            <th scope="col" className="numero">Cuota{enOrigen ? ` (${siglaMoneda(moneda)})` : ''}</th>
+            {enOrigen && <th scope="col" className="numero">En pesos</th>}
+            <th scope="col">Pagada</th>
           </tr>
         </thead>
         <tbody>
@@ -219,19 +219,19 @@ function TablaCuotas({ creditoId, moneda, gestionar, alPagar }: { creditoId: str
         <tfoot>
           {enOrigen ? (
             <tr>
-              <th colSpan={2}>Total</th>
-              <th className="numero">{formatearMoneda(cuotas.reduce((t, q) => t + (q.capitalOrigen ?? 0), 0), moneda)}</th>
-              <th className="numero">{formatearMoneda(cuotas.reduce((t, q) => t + (q.interesOrigen ?? 0), 0), moneda)}</th>
-              <th className="numero">{formatearMoneda(cuotas.reduce((t, q) => t + (q.cuotaOrigen ?? 0), 0), moneda)}</th>
+              <th scope="row" colSpan={2}>Total</th>
+              <th role="cell" className="numero">{formatearMoneda(cuotas.reduce((t, q) => t + (q.capitalOrigen ?? 0), 0), moneda)}</th>
+              <th role="cell" className="numero">{formatearMoneda(cuotas.reduce((t, q) => t + (q.interesOrigen ?? 0), 0), moneda)}</th>
+              <th role="cell" className="numero">{formatearMoneda(cuotas.reduce((t, q) => t + (q.cuotaOrigen ?? 0), 0), moneda)}</th>
               <th />
               <th />
             </tr>
           ) : (
             <tr>
-              <th colSpan={2}>Total</th>
-              <th className="numero">{formatearPesos(cuotas.reduce((t, q) => t + q.capital, 0))}</th>
-              <th className="numero">{formatearPesos(cuotas.reduce((t, q) => t + q.interes, 0))}</th>
-              <th className="numero">{formatearPesos(cuotas.reduce((t, q) => t + q.cuota, 0))}</th>
+              <th scope="row" colSpan={2}>Total</th>
+              <th role="cell" className="numero">{formatearPesos(cuotas.reduce((t, q) => t + q.capital, 0))}</th>
+              <th role="cell" className="numero">{formatearPesos(cuotas.reduce((t, q) => t + q.interes, 0))}</th>
+              <th role="cell" className="numero">{formatearPesos(cuotas.reduce((t, q) => t + q.cuota, 0))}</th>
               <th />
             </tr>
           )}

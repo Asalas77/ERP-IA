@@ -10,7 +10,7 @@ import { useConfirmar } from '../../componentes/Confirmar';
 import { fechaDia, fechaHora, rutVisible } from '../../formato';
 import type { Cotizacion as TCotizacion } from '../../tipos';
 import { BuscadorCliente, refrescarVenta } from '../pedidos/comun';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { ESTADOS_COTIZACION } from './Cotizaciones';
 
 /**
@@ -131,7 +131,7 @@ export default function Cotizacion() {
 
         <table className="tabla hoja-tabla">
           <thead>
-            <tr><th>Descripción</th><th className="numero">Cantidad</th><th className="numero">Precio</th><th className="numero">Desc.</th><th className="numero">Total</th></tr>
+            <tr><th scope="col">Descripción</th><th scope="col" className="numero">Cantidad</th><th scope="col" className="numero">Precio</th><th scope="col" className="numero">Desc.</th><th scope="col" className="numero">Total</th></tr>
           </thead>
           <tbody>
             {c.lineas.map((l) => (

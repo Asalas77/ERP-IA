@@ -48,12 +48,12 @@ export default function Diario() {
         {d && d.asientos.length === 0 ? (
           <p className="vacio tenue">No hay asientos en esas fechas.</p>
         ) : !d ? (
-          <p className="vacio tenue">Cargando…</p>
+          !consulta.error && <p className="vacio tenue">Cargando…</p>
         ) : (
           <div className="tabla-desplazable sin-marco">
             <table className="tabla compacta tabla-libro">
               <thead>
-                <tr><th>Cuenta</th><th>Detalle</th><th className="numero">Debe</th><th className="numero">Haber</th></tr>
+                <tr><th scope="col">Cuenta</th><th scope="col">Detalle</th><th scope="col" className="numero">Debe</th><th scope="col" className="numero">Haber</th></tr>
               </thead>
               <tbody>
                 {d.asientos.map((a) => (
@@ -81,9 +81,9 @@ export default function Diario() {
               </tbody>
               <tfoot>
                 <tr>
-                  <th colSpan={2}>Totales del período</th>
-                  <th className="numero">{formatearPesos(d.totalDebe)}</th>
-                  <th className="numero">{formatearPesos(d.totalHaber)}</th>
+                  <th scope="row" colSpan={2}>Totales del período</th>
+                  <th role="cell" className="numero">{formatearPesos(d.totalDebe)}</th>
+                  <th role="cell" className="numero">{formatearPesos(d.totalHaber)}</th>
                 </tr>
               </tfoot>
             </table>

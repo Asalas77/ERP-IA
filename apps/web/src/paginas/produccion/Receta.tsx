@@ -8,7 +8,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';
 import { cantidad, fechaHora, plural } from '../../formato';
 import type { Producto, Unidad } from '../../tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { BarraCosto, BuscadorProducto } from './comun';
 import {
   consumoPorUnidad,
@@ -332,14 +332,14 @@ function FormularioReceta({ detalle: d, editable, alGuardar }: { detalle: Receta
               <caption className="visualmente-oculto">Insumos de la receta con su costo por {cantidad(1, p.unidad)}</caption>
               <thead>
                 <tr>
-                  <th>Insumo</th>
-                  <th>Cantidad</th>
-                  <th>Merma</th>
-                  <th className="numero">Consumo por {sufijo(p.unidad)}</th>
-                  <th className="numero">Costo unitario</th>
-                  <th className="numero">Costo de la línea</th>
-                  <th>% del costo</th>
-                  {editable && <th><span className="visualmente-oculto">Acciones</span></th>}
+                  <th scope="col">Insumo</th>
+                  <th scope="col">Cantidad</th>
+                  <th scope="col">Merma</th>
+                  <th scope="col" className="numero">Consumo por {sufijo(p.unidad)}</th>
+                  <th scope="col" className="numero">Costo unitario</th>
+                  <th scope="col" className="numero">Costo de la línea</th>
+                  <th scope="col">% del costo</th>
+                  {editable && <th scope="col"><span className="visualmente-oculto">Acciones</span></th>}
                 </tr>
               </thead>
               <tbody>
@@ -516,7 +516,7 @@ function Historial({ detalle: d }: { detalle: RecetaDetalle }) {
                 <summary>Ver sus {plural(v.insumos.length, 'insumo')}</summary>
                 <table className="tabla compacta">
                   <caption className="visualmente-oculto">Insumos de la versión {v.version}</caption>
-                  <thead><tr><th>Insumo</th><th className="numero">Cantidad</th><th className="numero">Merma</th><th className="numero">Costo estándar</th></tr></thead>
+                  <thead><tr><th scope="col">Insumo</th><th scope="col" className="numero">Cantidad</th><th scope="col" className="numero">Merma</th><th scope="col" className="numero">Costo estándar</th></tr></thead>
                   <tbody>
                     {v.insumos.map((i) => (
                       <tr key={i.producto.id}>

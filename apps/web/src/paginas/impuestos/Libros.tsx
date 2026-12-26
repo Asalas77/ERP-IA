@@ -122,11 +122,11 @@ export default function Libros() {
                   <table className="tabla compacta">
                     <thead>
                       <tr>
-                        <th>Documento</th>
-                        <th>Fecha</th>
-                        <th>{compras ? 'Proveedor' : 'Cliente'}</th>
-                        {compras && <th>Crédito</th>}
-                        {visibles.map((c) => <th key={c.clave} className="numero">{c.texto}</th>)}
+                        <th scope="col">Documento</th>
+                        <th scope="col">Fecha</th>
+                        <th scope="col">{compras ? 'Proveedor' : 'Cliente'}</th>
+                        {compras && <th scope="col">Crédito</th>}
+                        {visibles.map((c) => <th scope="col" key={c.clave} className="numero">{c.texto}</th>)}
                       </tr>
                     </thead>
                     <tbody>
@@ -147,8 +147,8 @@ export default function Libros() {
                     </tbody>
                     <tfoot>
                       <tr className="fila-total">
-                        <th colSpan={columnasFijas}>Total {s.titulo.toLowerCase()}</th>
-                        {visibles.map((c) => <th key={c.clave} className="numero">{formatearPesos(s.totales[c.clave] ?? 0)}</th>)}
+                        <th scope="row" colSpan={columnasFijas}>Total {s.titulo.toLowerCase()}</th>
+                        {visibles.map((c) => <th role="cell" key={c.clave} className="numero">{formatearPesos(s.totales[c.clave] ?? 0)}</th>)}
                       </tr>
                     </tfoot>
                   </table>

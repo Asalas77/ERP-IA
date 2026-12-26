@@ -14,6 +14,16 @@ export default tseslint.config(
     },
   },
   {
+    // Sin esto, un lector de pantalla no sabe a qué columna o fila pertenece cada dato.
+    files: ['apps/web/src/**/*.tsx'],
+    rules: {
+      'no-restricted-syntax': ['error', {
+        selector: 'JSXOpeningElement[name.name="th"][selfClosing=false]:not(:has(> JSXAttribute[name.name=/^(scope|role)$/])):not(:has(> JSXSpreadAttribute))',
+        message: 'Un <th> lleva scope="col" o scope="row"; los montos de una fila de totales, role="cell".',
+      }],
+    },
+  },
+  {
     files: ['**/*.js', '**/*.cjs'],
     languageOptions: { sourceType: 'commonjs', globals: { require: 'readonly', module: 'writable', process: 'readonly', console: 'readonly', __dirname: 'readonly' } },
     rules: { '@typescript-eslint/no-require-imports': 'off' },

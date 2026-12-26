@@ -9,7 +9,7 @@ import type { Movimiento, ProductoDetalle } from '../../tipos';
 import { aEntradas, EditorLotes, errorLotes, type LoteEscrito } from '../inventario/EditorLotes';
 import EntradaSeries from '../inventario/EntradaSeries';
 import { datosError, NOMBRE_MOVIMIENTO } from '../inventario/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 
 const TIPOS = [
   { valor: 'ingreso', nombre: 'Ingreso', ayuda: 'Llegó mercadería' },
@@ -268,10 +268,10 @@ function Kardex({ producto }: { producto: ProductoDetalle }) {
         <table className="tabla compacta">
           <thead>
             <tr>
-              <th>Fecha</th>
-              <th>Movimiento</th>
-              <th className="numero">Cantidad</th>
-              <th className="numero">Saldo</th>
+              <th scope="col">Fecha</th>
+              <th scope="col">Movimiento</th>
+              <th scope="col" className="numero">Cantidad</th>
+              <th scope="col" className="numero">Saldo</th>
             </tr>
           </thead>
           <tbody>

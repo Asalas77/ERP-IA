@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { plural } from '../../formato';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import EntradaSeries from './EntradaSeries';
 
 /** Lo que la API responde cuando falta decir qué números salen (`faltan_series`). */

@@ -18,13 +18,13 @@ export function DetallePresupuestoOrden({ presupuesto: p, soloExcesos }: { presu
             <caption className="visualmente-oculto">Disponible del presupuesto «{p.nombre}» para esta orden</caption>
             <thead>
               <tr>
-                <th>Cuenta</th>
-                <th>Mes</th>
-                <th className="numero">Presupuesto</th>
-                <th className="numero">Real y comprometido</th>
-                <th className="numero">Disponible</th>
-                <th className="numero">Esta orden</th>
-                <th>Revisión</th>
+                <th scope="col">Cuenta</th>
+                <th scope="col">Mes</th>
+                <th scope="col" className="numero">Presupuesto</th>
+                <th scope="col" className="numero">Real y comprometido</th>
+                <th scope="col" className="numero">Disponible</th>
+                <th scope="col" className="numero">Esta orden</th>
+                <th scope="col">Revisión</th>
               </tr>
             </thead>
             <tbody>

@@ -58,7 +58,7 @@ export default function Clientes() {
           <p className="vacio tenue">{buscar ? 'No hay clientes que coincidan' : 'Todavía no hay clientes'}</p>
         ) : (
           <table className="tabla">
-            <thead><tr><th>Cliente</th><th className="solo-escritorio">Giro</th><th className="solo-escritorio">Comuna</th><th>Factura</th><th className="numero">Deuda</th><th /></tr></thead>
+            <thead><tr><th scope="col">Cliente</th><th scope="col" className="solo-escritorio">Giro</th><th scope="col" className="solo-escritorio">Comuna</th><th scope="col">Factura</th><th scope="col" className="numero">Deuda</th><th /></tr></thead>
             <tbody>
               {data?.map((c) => (
                 <tr key={c.id}>

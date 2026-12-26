@@ -210,7 +210,7 @@ function PasoCaf({ estado, alSubir }: { estado: EstadoFacturacion; alSubir(): Pr
       {estado.errorFolios && <Aviso tipo="error">No pudimos consultar los folios: {estado.errorFolios}</Aviso>}
       {estado.folios && estado.folios.length > 0 ? (
         <table className="tabla compacta">
-          <thead><tr><th>Documento</th><th className="numero">Rango</th><th className="numero">Disponibles</th><th>Estado</th></tr></thead>
+          <thead><tr><th scope="col">Documento</th><th scope="col" className="numero">Rango</th><th scope="col" className="numero">Disponibles</th><th scope="col">Estado</th></tr></thead>
           <tbody>
             {estado.folios.map((f, i) => (
               <tr key={i}>

@@ -5,7 +5,7 @@ import { api, erroresDeCampos, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { useConfirmar } from '../../componentes/Confirmar';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { preguntaAnular } from './anularGuia';
 import { DocumentoTributario, refrescarVenta } from './comun';
 import FormTransporte, { aTransporte, transporteVacio } from './FormTransporte';

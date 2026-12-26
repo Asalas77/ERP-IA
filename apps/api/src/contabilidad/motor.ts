@@ -4,6 +4,7 @@ import { Q } from '../comun/db.service';
 import { fechaIso, hoyEnChile } from '../comun/fechas';
 import { siguiente } from '../caja/lineas';
 import { CLAVES_DETERMINACION, ClaveDeterminacion, TipoAuxiliar } from './plan';
+import { pesos } from '../comun/pesos';
 
 export const LIBROS = ['ambos', 'ifrs', 'tributario'] as const;
 export type Libro = (typeof LIBROS)[number];
@@ -37,7 +38,6 @@ export interface AsientoNuevo {
   reversaDe?: string | null;
 }
 
-export const pesos = (n: number) => `$${Math.round(n).toLocaleString('es-CL')}`;
 const periodoTexto = (fecha: string) => `${fecha.slice(5, 7)}-${fecha.slice(0, 4)}`;
 
 /**

@@ -122,7 +122,7 @@ export default function Vencimientos() {
         ) : (
           <div className="tabla-ancha">
             <table className="tabla compacta">
-              <thead><tr><th>Producto</th><th>Vence</th><th className="numero">Quedan</th><th className="numero">Sale al día</th><th className="numero">Sobraría</th><th className="numero">Valor al costo</th><th><span className="visualmente-oculto">Acciones</span></th></tr></thead>
+              <thead><tr><th scope="col">Producto</th><th scope="col">Vence</th><th scope="col" className="numero">Quedan</th><th scope="col" className="numero">Sale al día</th><th scope="col" className="numero">Sobraría</th><th scope="col" className="numero">Valor al costo</th><th scope="col"><span className="visualmente-oculto">Acciones</span></th></tr></thead>
               <tbody>
                 {r.datos.map((v) => (
                   <tr key={`${v.id}:${v.sucursal.id}`}>

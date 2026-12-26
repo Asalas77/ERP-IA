@@ -101,7 +101,7 @@ export default function Depreciacion() {
               <p className="chico">Se calculará la depreciación de {plural(candidatos.length, 'activo')} (los que ya estén totalmente depreciados no suman):</p>
               <div className="tabla-desplazable">
                 <table className="tabla compacta">
-                  <thead><tr><th>Activo</th><th>Clase</th><th>Alta</th><th>Método tributario</th><th className="numero">Valor libro IFRS</th></tr></thead>
+                  <thead><tr><th scope="col">Activo</th><th scope="col">Clase</th><th scope="col">Alta</th><th scope="col">Método tributario</th><th scope="col" className="numero">Valor libro IFRS</th></tr></thead>
                   <tbody>
                     {candidatos.map((a) => (
                       <tr key={a.id}>
@@ -130,7 +130,7 @@ export default function Depreciacion() {
           <p className="vacio tenue">Todavía no se ha generado ninguna depreciación.</p>
         ) : (
           <table className="tabla compacta">
-            <thead><tr><th>Mes</th><th>Asiento</th><th>Fecha</th><th className="numero">Total</th></tr></thead>
+            <thead><tr><th scope="col">Mes</th><th scope="col">Asiento</th><th scope="col">Fecha</th><th scope="col" className="numero">Total</th></tr></thead>
             <tbody>
               {generados.data.datos.map((x) => (
                 <tr key={x.id} className={x.vigente ? undefined : 'inactiva'}>

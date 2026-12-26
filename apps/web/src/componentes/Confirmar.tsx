@@ -1,5 +1,5 @@
 import { createContext, type FormEvent, type ReactNode, useContext, useMemo, useState } from 'react';
-import Modal from '../paginas/pos/Modal';
+import Modal from './Modal';
 
 export interface Confirmacion {
   /** La pregunta: «¿Anular el cobro N° 12?». */

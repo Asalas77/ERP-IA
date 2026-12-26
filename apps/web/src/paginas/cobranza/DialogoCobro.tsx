@@ -5,7 +5,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { aPesos, esPesos, fechaDia, formatearMoneda, leerDecimalMoneda, siglaMoneda, type CodigoMoneda } from '../../formato';
 import { CampoTipoCambio } from '../monedas/comun';
 import { hoy } from '../compras/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { aEntero, SelectorCuentaTesoreria } from '../tesoreria/comun';
 import { BANCOS, type Cheque } from '../tesoreria/tipos';
 import { MEDIOS_COBRO, nombreVenta, type MedioCobro, type VentaCredito } from './tipos';
@@ -180,7 +180,7 @@ function CobroPesos({
               {editado && <button type="button" className="boton fantasma chico" onClick={reiniciar}>Repartir de nuevo (más antiguas primero)</button>}
             </div>
             <table className="tabla compacta">
-              <thead><tr><th>Documento</th><th>Vence</th><th className="numero">Saldo</th><th className="numero">Aplicar</th></tr></thead>
+              <thead><tr><th scope="col">Documento</th><th scope="col">Vence</th><th scope="col" className="numero">Saldo</th><th scope="col" className="numero">Aplicar</th></tr></thead>
               <tbody>
                 {partidas.map((p) => (
                   <tr key={p.clave}>
@@ -195,8 +195,8 @@ function CobroPesos({
               </tbody>
               <tfoot>
                 <tr>
-                  <th colSpan={3}>Aplicado</th>
-                  <th className={`numero${aplicado !== valor ? ' texto-peligro' : ''}`}>{formatearPesos(aplicado)}</th>
+                  <th scope="row" colSpan={3}>Aplicado</th>
+                  <th role="cell" className={`numero${aplicado !== valor ? ' texto-peligro' : ''}`}>{formatearPesos(aplicado)}</th>
                 </tr>
               </tfoot>
             </table>
@@ -301,7 +301,7 @@ function CobroEnMoneda({ cliente, ventas, moneda, selector, alCerrar, alCobrar }
 
         {pendientes.length > 0 ? (
           <table className="tabla compacta">
-            <thead><tr><th /><th>Documento</th><th>Vence</th><th className="numero">Saldo</th><th className="numero">Cobrar ({siglaMoneda(moneda)})</th></tr></thead>
+            <thead><tr><th /><th scope="col">Documento</th><th scope="col">Vence</th><th scope="col" className="numero">Saldo</th><th scope="col" className="numero">Cobrar ({siglaMoneda(moneda)})</th></tr></thead>
             <tbody>
               {pendientes.map((v) => {
                 const fechaVence = v.vencimiento ?? v.fecha;

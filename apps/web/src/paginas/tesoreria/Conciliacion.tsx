@@ -73,13 +73,13 @@ export default function Conciliacion() {
               <p className="vacio tenue">Ninguno.</p>
             ) : (
               <table className="tabla">
-                <thead><tr><th>Fecha</th><th>Glosa</th><th className="numero">Monto</th></tr></thead>
+                <thead><tr><th scope="col">Fecha</th><th scope="col">Glosa</th><th scope="col" className="numero">Monto</th></tr></thead>
                 <tbody>
                   {r.bancoNoConciliado.map((m) => (
                     <tr key={m.id}><td className="sin-salto">{fechaDia(m.fecha)}</td><td>{m.glosa}{m.documento ? <span className="tenue chico"> · Doc. {m.documento}</span> : null}</td><td className="numero"><MontoConSigno monto={m.monto} /></td></tr>
                   ))}
                 </tbody>
-                <tfoot><tr><th colSpan={2}>Total</th><th className="numero">{formatearPesos(sumaBanco)}</th></tr></tfoot>
+                <tfoot><tr><th scope="row" colSpan={2}>Total</th><th role="cell" className="numero">{formatearPesos(sumaBanco)}</th></tr></tfoot>
               </table>
             )}
           </section>
@@ -90,13 +90,13 @@ export default function Conciliacion() {
               <p className="vacio tenue">Ninguna.</p>
             ) : (
               <table className="tabla">
-                <thead><tr><th>Fecha</th><th>Partida</th><th className="numero">Monto</th></tr></thead>
+                <thead><tr><th scope="col">Fecha</th><th scope="col">Partida</th><th scope="col" className="numero">Monto</th></tr></thead>
                 <tbody>
                   {r.libroNoConciliado.map((p) => (
                     <tr key={`${p.tipo}-${p.id}`}><td className="sin-salto">{fechaDia(p.fecha)}</td><td>{TIPOS_REFERENCIA[p.tipo] ?? p.tipo} · {p.texto}</td><td className="numero"><MontoConSigno monto={p.monto} /></td></tr>
                   ))}
                 </tbody>
-                <tfoot><tr><th colSpan={2}>Total</th><th className="numero">{formatearPesos(sumaLibro)}</th></tr></tfoot>
+                <tfoot><tr><th scope="row" colSpan={2}>Total</th><th role="cell" className="numero">{formatearPesos(sumaLibro)}</th></tr></tfoot>
               </table>
             )}
           </section>

@@ -7,11 +7,11 @@ import { Sesion } from '../comun/decoradores';
 import { hoyEnChile } from '../comun/fechas';
 import { cargarSesion } from '../comun/sesion';
 import { pasa, verificarCierre } from '../contabilidad/cierre';
-import { pesos } from '../contabilidad/motor';
 import { asegurarPlan } from '../contabilidad/plan';
 import { LineaF29, montoDe, periodoAnterior } from '../impuestos/f29';
 import { tienePermiso } from '../permisos/catalogo';
 import { compararGravedad, Gravedad, ordenarAlertas } from './alertas';
+import { pesos } from '../comun/pesos';
 
 /** Empresas que revisa la bandeja como máximo, en serie. */
 export const MAX_EMPRESAS_BANDEJA = 50;

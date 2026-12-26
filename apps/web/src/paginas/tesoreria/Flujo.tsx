@@ -65,14 +65,14 @@ export default function Flujo() {
               <table className="tabla">
                 <thead>
                   <tr>
-                    <th>Semana</th>
-                    <th className="numero">Cobros</th>
-                    <th className="numero">Vencido por cobrar</th>
-                    <th className="numero">Pagos</th>
-                    <th className="numero">Cuotas de créditos</th>
-                    <th className="numero">Inversiones</th>
-                    <th className="numero">Neto</th>
-                    <th className="numero">Saldo</th>
+                    <th scope="col">Semana</th>
+                    <th scope="col" className="numero">Cobros</th>
+                    <th scope="col" className="numero">Vencido por cobrar</th>
+                    <th scope="col" className="numero">Pagos</th>
+                    <th scope="col" className="numero">Cuotas de créditos</th>
+                    <th scope="col" className="numero">Inversiones</th>
+                    <th scope="col" className="numero">Neto</th>
+                    <th scope="col" className="numero">Saldo</th>
                   </tr>
                 </thead>
                 <tbody>

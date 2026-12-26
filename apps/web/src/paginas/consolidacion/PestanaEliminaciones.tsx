@@ -97,11 +97,11 @@ export default function PestanaEliminaciones({ grupo, hasta, gestionar }: { grup
             <table className="tabla compacta">
               <thead>
                 <tr>
-                  <th>Eliminación</th>
-                  <th>Línea</th>
-                  <th className="numero">Debe</th>
-                  <th className="numero">Haber</th>
-                  {gestionar && <th className="no-imprimir"><span className="visualmente-oculto">Acciones</span></th>}
+                  <th scope="col">Eliminación</th>
+                  <th scope="col">Línea</th>
+                  <th scope="col" className="numero">Debe</th>
+                  <th scope="col" className="numero">Haber</th>
+                  {gestionar && <th scope="col" className="no-imprimir"><span className="visualmente-oculto">Acciones</span></th>}
                 </tr>
               </thead>
               {lista.map((e) => (
@@ -211,10 +211,10 @@ function FormularioEliminacion({
           <table className="tabla compacta">
             <thead>
               <tr>
-                <th>Línea de los estados</th>
-                <th className="numero">Debe ({moneda})</th>
-                <th className="numero">Haber ({moneda})</th>
-                <th><span className="visualmente-oculto">Quitar</span></th>
+                <th scope="col">Línea de los estados</th>
+                <th scope="col" className="numero">Debe ({moneda})</th>
+                <th scope="col" className="numero">Haber ({moneda})</th>
+                <th scope="col"><span className="visualmente-oculto">Quitar</span></th>
               </tr>
             </thead>
             <tbody>
@@ -250,12 +250,12 @@ function FormularioEliminacion({
             </tbody>
             <tfoot>
               <tr>
-                <th>
+                <th role="cell">
                   <button type="button" className="boton fantasma chico" onClick={() => setLineas((ls) => [...ls, lineaVacia()])}><IconoMas tam={14} /> Agregar línea</button>
                 </th>
-                <th className="numero">{formatoGrupo(totalDebe, moneda)}</th>
-                <th className="numero">{formatoGrupo(totalHaber, moneda)}</th>
-                <th>{totalDebe > 0 && (cuadra ? <span className="insignia exito">Cuadra</span> : <span className="insignia peligro">No cuadra</span>)}</th>
+                <th role="cell" className="numero">{formatoGrupo(totalDebe, moneda)}</th>
+                <th role="cell" className="numero">{formatoGrupo(totalHaber, moneda)}</th>
+                <th role="cell">{totalDebe > 0 && (cuadra ? <span className="insignia exito">Cuadra</span> : <span className="insignia peligro">No cuadra</span>)}</th>
               </tr>
             </tfoot>
           </table>

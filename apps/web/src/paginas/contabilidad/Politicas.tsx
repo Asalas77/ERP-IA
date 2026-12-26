@@ -159,7 +159,7 @@ export default function Politicas() {
             <div className="tabla-desplazable sin-marco">
               <table className="tabla compacta">
                 <thead>
-                  <tr><th>Vigente desde</th><th>Norma</th><th>Gastos</th><th>Flujo</th><th>Activo fijo</th><th className="numero">Tasa renta</th><th>Registrado</th></tr>
+                  <tr><th scope="col">Vigente desde</th><th scope="col">Norma</th><th scope="col">Gastos</th><th scope="col">Flujo</th><th scope="col">Activo fijo</th><th scope="col" className="numero">Tasa renta</th><th scope="col">Registrado</th></tr>
                 </thead>
                 <tbody>
                   {datos.historial.map((p, i) => (

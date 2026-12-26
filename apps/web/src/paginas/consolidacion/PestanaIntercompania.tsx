@@ -49,12 +49,12 @@ export default function PestanaIntercompania({ grupo, hasta, cambiar }: { grupo:
                 <table className="tabla compacta">
                   <thead>
                     <tr>
-                      <th>Cobra</th>
-                      <th>Paga</th>
-                      <th className="numero">Por cobrar (según quien cobra)</th>
-                      <th className="numero">Por pagar (según quien paga)</th>
-                      <th className="numero">Eliminado</th>
-                      <th className="numero">Diferencia</th>
+                      <th scope="col">Cobra</th>
+                      <th scope="col">Paga</th>
+                      <th scope="col" className="numero">Por cobrar (según quien cobra)</th>
+                      <th scope="col" className="numero">Por pagar (según quien paga)</th>
+                      <th scope="col" className="numero">Eliminado</th>
+                      <th scope="col" className="numero">Diferencia</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -84,12 +84,12 @@ export default function PestanaIntercompania({ grupo, hasta, cambiar }: { grupo:
                 <table className="tabla compacta">
                   <thead>
                     <tr>
-                      <th>Vende</th>
-                      <th>Compra</th>
-                      <th className="numero">Ventas (según quien vende)</th>
-                      <th className="numero">Compras (según quien compra)</th>
-                      <th className="numero">Eliminado</th>
-                      <th className="numero">Diferencia</th>
+                      <th scope="col">Vende</th>
+                      <th scope="col">Compra</th>
+                      <th scope="col" className="numero">Ventas (según quien vende)</th>
+                      <th scope="col" className="numero">Compras (según quien compra)</th>
+                      <th scope="col" className="numero">Eliminado</th>
+                      <th scope="col" className="numero">Diferencia</th>
                     </tr>
                   </thead>
                   <tbody>

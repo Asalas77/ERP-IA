@@ -109,14 +109,14 @@ export default function Activos() {
             <table className="tabla compacta tabla-activos">
               <thead>
                 <tr>
-                  <th>Activo</th>
-                  <th>Clase</th>
-                  <th>Alta</th>
-                  <th className="numero">Valor</th>
-                  <th className="numero">Dep. acum. IFRS</th>
-                  <th className="numero">Dep. acum. tributaria</th>
-                  <th className="numero">Valor libro IFRS</th>
-                  <th>Estado</th>
+                  <th scope="col">Activo</th>
+                  <th scope="col">Clase</th>
+                  <th scope="col">Alta</th>
+                  <th scope="col" className="numero">Valor</th>
+                  <th scope="col" className="numero">Dep. acum. IFRS</th>
+                  <th scope="col" className="numero">Dep. acum. tributaria</th>
+                  <th scope="col" className="numero">Valor libro IFRS</th>
+                  <th scope="col">Estado</th>
                 </tr>
               </thead>
               <tbody>
@@ -144,11 +144,11 @@ export default function Activos() {
               </tbody>
               <tfoot>
                 <tr>
-                  <th colSpan={3}>{plural(filas.length, 'activo')}</th>
-                  <th className="numero">{formatearPesos(totales.valor)}</th>
-                  <th className="numero">{formatearPesos(totales.ifrs)}</th>
-                  <th className="numero">{formatearPesos(totales.tributaria)}</th>
-                  <th className="numero">{formatearPesos(totales.libro)}</th>
+                  <th scope="row" colSpan={3}>{plural(filas.length, 'activo')}</th>
+                  <th role="cell" className="numero">{formatearPesos(totales.valor)}</th>
+                  <th role="cell" className="numero">{formatearPesos(totales.ifrs)}</th>
+                  <th role="cell" className="numero">{formatearPesos(totales.tributaria)}</th>
+                  <th role="cell" className="numero">{formatearPesos(totales.libro)}</th>
                   <th />
                 </tr>
               </tfoot>

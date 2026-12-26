@@ -1,3 +1,4 @@
+import { pesos } from '../comun/pesos';
 /**
  * Cálculo de la renta anual (hito C9.1): factores de IPC, renta líquida imponible (RLI) con sus agregados, deducciones
  * y ajustes manuales, pérdida de arrastre, impuesto de primera categoría, PPM reajustados, corrección monetaria del
@@ -168,7 +169,6 @@ export const AVISO_DEPRECIACION_CM = 'La depreciación tributaria del año no se
 export const AVISO_EXISTENCIAS = 'Las existencias se corrigen al costo de reposición: ingresa el ajuste';
 export const AVISO_RETIROS_EXCESO = 'retiros en exceso: revisa con el contador';
 
-const pesos = (n: number) => `$${(Math.round(n) || 0).toLocaleString('es-CL')}`;
 const pct = (f: number) => `${(f * 100).toLocaleString('es-CL', { maximumFractionDigits: 2 })} %`;
 const suma = (xs: number[]) => xs.reduce((t, x) => t + x, 0);
 

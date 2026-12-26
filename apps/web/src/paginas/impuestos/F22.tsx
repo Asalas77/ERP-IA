@@ -103,7 +103,7 @@ export default function F22() {
                   <h2 className="encabezado-tabla">{s.titulo}</h2>
                   <table className="tabla compacta tabla-f29">
                     <thead>
-                      <tr><th className="col-codigo">Código</th><th>Glosa</th><th className="numero col-monto">Monto</th></tr>
+                      <tr><th scope="col" className="col-codigo">Código</th><th scope="col">Glosa</th><th scope="col" className="numero col-monto">Monto</th></tr>
                     </thead>
                     <tbody>
                       {lineas.map((l, i) => (

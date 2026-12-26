@@ -2,7 +2,7 @@ import { calcularTotales, Moneda, redondearEfectivo, redondearTipoCambio } from 
 import { FilaLineaGuardada, lineaGuardada } from '../caja/lineas-guardadas';
 import { Q } from '../comun/db.service';
 import { fechaIso, hoyEnChile } from '../comun/fechas';
-import { Determinacion, Partida, pesos, prorratear, registrarAsiento, reversarAsiento } from './motor';
+import { Determinacion, Partida, prorratear, registrarAsiento, reversarAsiento } from './motor';
 import { asegurarPlan, ClaveDeterminacion, crearCentrosDeSucursales } from './plan';
 import {
   deCastigo, deCesion, deCesionPagada, deCobro, deConciliacion, deCreditoBancario, deCuotaCredito, deDepositoCheque, deInversion, deNotaDebito,
@@ -17,6 +17,7 @@ import { deOrdenProduccion } from '../produccion/automaticos-produccion';
 import { deTraslado } from '../inventario/automaticos-traslado';
 import { agregarCostoGuias, deDespacho } from '../pedidos/automaticos-despacho';
 import { tasaIva } from '../impuestos/parametros';
+import { pesos } from '../comun/pesos';
 
 /** Hechos que generan un asiento automático. `origen` del asiento = `tipo` del hecho. */
 export const ORIGENES = [

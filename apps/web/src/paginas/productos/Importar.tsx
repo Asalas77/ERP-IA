@@ -271,8 +271,8 @@ export default function Importar() {
             <table className="tabla compacta">
               <thead>
                 <tr>
-                  <th>Fila</th>
-                  {visibles.map((c) => <th key={c.campo}>{c.etiqueta}</th>)}
+                  <th scope="col">Fila</th>
+                  {visibles.map((c) => <th scope="col" key={c.campo}>{c.etiqueta}</th>)}
                 </tr>
               </thead>
               <tbody>

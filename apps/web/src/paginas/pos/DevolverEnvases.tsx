@@ -2,7 +2,7 @@ import { FormEvent, useState } from 'react';
 import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import type { Producto } from '../../tipos';
-import Modal from './Modal';
+import Modal from '../../componentes/Modal';
 
 /** El cliente trae envases y se lleva su garantía en efectivo. No hace falta buscar la venta. */
 export default function DevolverEnvases({ cajaId, envases, alCerrar, alTerminar }: { cajaId: string; envases: Producto[]; alCerrar(): void; alTerminar(): void }) {

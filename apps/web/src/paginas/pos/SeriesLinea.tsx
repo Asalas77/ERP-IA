@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { seriesPorLinea } from '@erpia/dominio';
 import EntradaSeries from '../inventario/EntradaSeries';
-import Modal from './Modal';
+import Modal from '../../componentes/Modal';
 import type { LineaCarrito } from './tipos';
 
 /** Cuántos números de serie pide una línea del carrito: cero si el producto no los lleva. */

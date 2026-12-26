@@ -66,7 +66,7 @@ export default function DetallePedido({ pedido: p }: { pedido: PedidoDetalle }) 
         <h2 className="encabezado-tabla">Productos</h2>
         <div className="tabla-ancha">
           <table className="tabla">
-            <thead><tr><th>Producto</th><th className="numero">Pedido</th><th className="numero">Entregado</th><th className="numero">Facturado</th><th className="numero">Precio</th><th className="numero">Total</th></tr></thead>
+            <thead><tr><th scope="col">Producto</th><th scope="col" className="numero">Pedido</th><th scope="col" className="numero">Entregado</th><th scope="col" className="numero">Facturado</th><th scope="col" className="numero">Precio</th><th scope="col" className="numero">Total</th></tr></thead>
             <tbody>
               {p.lineas.map((l) => (
                 <tr key={l.linea}>
@@ -89,7 +89,7 @@ export default function DetallePedido({ pedido: p }: { pedido: PedidoDetalle }) 
           <h2 className="encabezado-tabla">Guías de despacho</h2>
           <div className="tabla-ancha">
             <table className="tabla">
-              <thead><tr><th>Guía</th><th>Documento</th><th className="numero">Total</th><th>Estado</th></tr></thead>
+              <thead><tr><th scope="col">Guía</th><th scope="col">Documento</th><th scope="col" className="numero">Total</th><th scope="col">Estado</th></tr></thead>
               <tbody>
                 {p.guias.map((g) => (
                   <tr key={g.id}>
@@ -110,7 +110,7 @@ export default function DetallePedido({ pedido: p }: { pedido: PedidoDetalle }) 
           <h2 className="encabezado-tabla">Facturas</h2>
           <div className="tabla-ancha">
             <table className="tabla">
-              <thead><tr><th>Venta</th><th>Documento</th><th className="numero">Total</th><th className="numero">Por cobrar</th></tr></thead>
+              <thead><tr><th scope="col">Venta</th><th scope="col">Documento</th><th scope="col" className="numero">Total</th><th scope="col" className="numero">Por cobrar</th></tr></thead>
               <tbody>
                 {p.facturas.map((f) => (
                   <tr key={f.id}>

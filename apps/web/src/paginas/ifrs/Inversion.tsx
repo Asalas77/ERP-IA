@@ -7,7 +7,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { fechaDia, fechaHora } from '../../formato';
 import { hoy, leerMonto, numeroAsiento } from '../contabilidad/tipos';
 import { ConfirmarEnLinea } from '../impuestos/comun-renta';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { AdvertenciasIfrs, monto, NIVELES_VALOR_RAZONABLE, nombreTipoInversion } from './comun';
 import type { Inversion as TipoInversion, InversionResumen } from './tipos';
 
@@ -105,7 +105,7 @@ export default function Inversion() {
           <div className="tabla-desplazable sin-marco">
             <table className="tabla compacta">
               <thead>
-                <tr><th>Fecha</th><th className="numero">Valor libros antes</th><th className="numero">Valor razonable</th><th className="numero">Ajuste</th><th>Fuente</th><th>Asiento</th><th /></tr>
+                <tr><th scope="col">Fecha</th><th scope="col" className="numero">Valor libros antes</th><th scope="col" className="numero">Valor razonable</th><th scope="col" className="numero">Ajuste</th><th scope="col">Fuente</th><th scope="col">Asiento</th><th /></tr>
               </thead>
               <tbody>
                 {inv.valorizaciones.map((v) => (

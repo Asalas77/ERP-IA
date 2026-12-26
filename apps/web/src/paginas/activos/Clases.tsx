@@ -72,10 +72,10 @@ export default function Clases() {
             <table className="tabla compacta tabla-clases">
               <thead>
                 <tr>
-                  <th>Clase</th>
-                  <th>Vida útil financiera</th>
-                  <th>Vida útil tributaria</th>
-                  <th className="numero">Valor residual</th>
+                  <th scope="col">Clase</th>
+                  <th scope="col">Vida útil financiera</th>
+                  <th scope="col">Vida útil tributaria</th>
+                  <th scope="col" className="numero">Valor residual</th>
                   <th />
                 </tr>
               </thead>

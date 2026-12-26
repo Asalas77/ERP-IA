@@ -5,7 +5,7 @@ import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { fechaDia, fechaHora, plural } from '../../formato';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { TablaDeNota } from './NotaEeff';
 import { hoy, type NotaEeff, type RespuestaNotas } from './tipos';
 

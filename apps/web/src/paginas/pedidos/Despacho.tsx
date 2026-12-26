@@ -91,7 +91,7 @@ export default function Despacho() {
         <h2 className="encabezado-tabla">Productos</h2>
         <div className="tabla-ancha">
           <table className="tabla compacta">
-            <thead><tr><th>Producto</th><th className="numero">Cantidad</th>{venta && <><th className="numero">Precio</th><th className="numero">Desc.</th><th className="numero">Total</th></>}</tr></thead>
+            <thead><tr><th scope="col">Producto</th><th scope="col" className="numero">Cantidad</th>{venta && <><th scope="col" className="numero">Precio</th><th scope="col" className="numero">Desc.</th><th scope="col" className="numero">Total</th></>}</tr></thead>
             <tbody>
               {d.lineas.map((l) => (
                 <tr key={l.linea}>

@@ -92,7 +92,7 @@ export default function Nomina() {
 
       <section className="tarjeta sin-relleno">
         <table className="tabla">
-          <thead><tr><th>Proveedor</th><th>Documento</th><th>Vence</th><th className="numero">Monto</th><th /></tr></thead>
+          <thead><tr><th scope="col">Proveedor</th><th scope="col">Documento</th><th scope="col">Vence</th><th scope="col" className="numero">Monto</th><th /></tr></thead>
           <tbody>
             {n.lineas.map((l) => (
               <tr key={l.compraId}>
@@ -110,7 +110,7 @@ export default function Nomina() {
               </tr>
             ))}
           </tbody>
-          <tfoot><tr><th colSpan={3}>Total</th><th className="numero">{formatearPesos(n.total)}</th><th /></tr></tfoot>
+          <tfoot><tr><th scope="row" colSpan={3}>Total</th><th role="cell" className="numero">{formatearPesos(n.total)}</th><th /></tr></tfoot>
         </table>
       </section>
       <p className="tenue chico">El archivo es un CSV genérico con RUT, nombre, banco, tipo y número de cuenta, monto, correo y glosa. Revisa en tu banco cómo cargar una nómina de transferencias.</p>

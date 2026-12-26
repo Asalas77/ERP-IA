@@ -128,7 +128,7 @@ function Detalle({ traslado: t }: { traslado: TrasladoDetalle }) {
       <div className="tabla-ancha">
         <table className="tabla compacta">
           <thead>
-            <tr><th>Producto</th><th className="numero">Enviado</th>{recibido && <th className="numero">Recibido</th>}{conCostos && <th className="numero">Costo unitario</th>}<th>Lotes</th></tr>
+            <tr><th scope="col">Producto</th><th scope="col" className="numero">Enviado</th>{recibido && <th scope="col" className="numero">Recibido</th>}{conCostos && <th scope="col" className="numero">Costo unitario</th>}<th scope="col">Lotes</th></tr>
           </thead>
           <tbody>
             {t.lineas.map((l) => (
@@ -165,7 +165,7 @@ function Hoja({ traslado: t }: { traslado: TrasladoDetalle }) {
       <p>Sale de: {lugar(t.origen)}<br />Va a: {lugar(t.destino)}</p>
       <p>{t.enviadoEn ? `Enviado el ${fechaHora(t.enviadoEn)} por ${t.enviadoPor}` : `Creado el ${fechaHora(t.creadoEn)} por ${t.creadoPor}`}{t.nota ? ` · ${t.nota}` : ''}</p>
       <table className="tabla">
-        <thead><tr><th>Código</th><th>Producto</th><th>Lotes</th><th className="numero">Cantidad</th><th className="numero">Llegó</th></tr></thead>
+        <thead><tr><th scope="col">Código</th><th scope="col">Producto</th><th scope="col">Lotes</th><th scope="col" className="numero">Cantidad</th><th scope="col" className="numero">Llegó</th></tr></thead>
         <tbody>
           {t.lineas.map((l) => (
             <tr key={l.linea}>

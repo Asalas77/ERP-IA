@@ -209,7 +209,7 @@ export default function Estados() {
                 <Encabezado {...columnas} rotuloActual={`Al ${fechaDia(hasta)}`} rotuloAnterior={`Al 31-12-${anioAnterior}`} />
                 {e.situacion.secciones.map((s) => (
                   <tbody key={s.clave}>
-                    <tr className="fila-seccion"><th colSpan={comparativo ? 3 : 2}>{s.nombre}</th></tr>
+                    <tr className="fila-seccion"><th scope="row" colSpan={comparativo ? 3 : 2}>{s.nombre}</th></tr>
                     {s.lineas.map((l) => <FilaLinea key={l.codigo} linea={l} {...columnas} />)}
                     <FilaTotal texto={`Total ${s.nombre.toLowerCase()}`} valor={s.total} comparativo={comparativo} />
                   </tbody>
@@ -250,8 +250,8 @@ export default function Estados() {
               <table className="tabla compacta tabla-estado">
                 <thead>
                   <tr>
-                    <th>Concepto</th>
-                    {e.patrimonio.componentes.map((c) => <th key={c} className="numero">{COMPONENTES_PATRIMONIO[c] ?? c}</th>)}
+                    <th scope="col">Concepto</th>
+                    {e.patrimonio.componentes.map((c) => <th scope="col" key={c} className="numero">{COMPONENTES_PATRIMONIO[c] ?? c}</th>)}
                   </tr>
                 </thead>
                 <tbody>
@@ -285,8 +285,8 @@ export default function Estados() {
                   <FilaTotal texto="Efectivo al final" valor={{ actual: e.flujo.efectivoFinal, anterior: null }} comparativo={comparativo} fuerte />
                   {e.flujo.diferencia !== 0 && (
                     <tr className="fila-diferencia">
-                      <th>Diferencia sin explicar</th>
-                      <th className="numero">{monto(e.flujo.diferencia)}</th>
+                      <th scope="row">Diferencia sin explicar</th>
+                      <th role="cell" className="numero">{monto(e.flujo.diferencia)}</th>
                       {comparativo && <th />}
                     </tr>
                   )}
@@ -298,8 +298,8 @@ export default function Estados() {
                 <table className="tabla compacta tabla-estado">
                   <thead>
                     <tr>
-                      <th>Transacciones que no usaron efectivo</th>
-                      <th className="numero col-monto-estado">{anio}</th>
+                      <th scope="col">Transacciones que no usaron efectivo</th>
+                      <th scope="col" className="numero col-monto-estado">{anio}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -340,9 +340,9 @@ function Encabezado({ comparativo, rotuloActual, rotuloAnterior }: PropsColumnas
   return (
     <thead>
       <tr>
-        <th>Concepto</th>
-        <th className="numero col-monto-estado">{rotuloActual}</th>
-        {comparativo && <th className="numero col-monto-estado">{rotuloAnterior}</th>}
+        <th scope="col">Concepto</th>
+        <th scope="col" className="numero col-monto-estado">{rotuloActual}</th>
+        {comparativo && <th scope="col" className="numero col-monto-estado">{rotuloAnterior}</th>}
       </tr>
     </thead>
   );
@@ -384,9 +384,9 @@ function FilaLinea({ linea: l, comparativo, rutaMayor }: PropsColumnas & { linea
 function FilaTotal({ texto, valor, comparativo, fuerte }: { texto: string; valor: Comparativo; comparativo: boolean; fuerte?: boolean }) {
   return (
     <tr className={fuerte ? 'fila-total-estado fuerte' : 'fila-total-estado'}>
-      <th>{texto}</th>
-      <th className="numero">{monto(valor.actual)}</th>
-      {comparativo && <th className="numero">{monto(valor.anterior)}</th>}
+      <th scope="row">{texto}</th>
+      <th role="cell" className="numero">{monto(valor.actual)}</th>
+      {comparativo && <th role="cell" className="numero">{monto(valor.anterior)}</th>}
     </tr>
   );
 }
@@ -400,7 +400,7 @@ function BloqueFlujo({ titulo, lineas, comparativo }: { titulo: string; lineas: 
   const totalAnterior = conAnterior ? lineas.reduce((t, l) => t + (l.anterior ?? 0), 0) : null;
   return (
     <tbody>
-      <tr className="fila-seccion"><th colSpan={comparativo ? 3 : 2}>{titulo}</th></tr>
+      <tr className="fila-seccion"><th scope="row" colSpan={comparativo ? 3 : 2}>{titulo}</th></tr>
       {lineas.length === 0 && <tr><td colSpan={comparativo ? 3 : 2} className="tenue">Sin movimientos.</td></tr>}
       {lineas.map((l, i) => (
         <tr key={`${textoFlujo(l)}-${i}`}>

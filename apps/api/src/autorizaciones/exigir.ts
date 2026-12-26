@@ -2,6 +2,7 @@ import { HttpException } from '@nestjs/common';
 import type { Q } from '../comun/db.service';
 import type { Sesion } from '../comun/decoradores';
 import { type Permiso, tienePermiso } from '../permisos/catalogo';
+import { pesos } from '../comun/pesos';
 
 /** Los permisos que otra persona puede prestar para una sola operación, y cómo se le explica. */
 export const AUTORIZABLES = {
@@ -12,8 +13,6 @@ export const AUTORIZABLES = {
 } satisfies Partial<Record<Permiso, (valor: number) => string>>;
 export type PermisoAutorizable = keyof typeof AUTORIZABLES;
 export const PERMISOS_AUTORIZABLES = Object.keys(AUTORIZABLES) as [PermisoAutorizable, ...PermisoAutorizable[]];
-
-const pesos = (n: number) => `$${n.toLocaleString('es-CL')}`;
 
 /** Condición SQL: la persona `usuario` sigue activa en la empresa y tiene el permiso `permiso`. */
 export const CON_PERMISO = (usuario: string, permiso: string) =>

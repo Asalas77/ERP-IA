@@ -155,7 +155,7 @@ function TablaUtm({ gestionar }: { gestionar: boolean }) {
       </div>
       {(error || utm.error) && <div className="encabezado-tabla"><Aviso tipo="error">{error || mensajeError(utm.error)}</Aviso></div>}
       <table className="tabla compacta">
-        <thead><tr><th>Mes</th><th className="numero">Valor</th>{gestionar && <th />}</tr></thead>
+        <thead><tr><th scope="col">Mes</th><th scope="col" className="numero">Valor</th>{gestionar && <th />}</tr></thead>
         <tbody>
           {MESES.map((nombre, i) => {
             const periodo = `${anio}-${String(i + 1).padStart(2, '0')}`;

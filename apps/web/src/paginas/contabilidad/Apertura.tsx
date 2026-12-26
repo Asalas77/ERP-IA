@@ -229,7 +229,7 @@ export default function Apertura() {
           <div className="tabla-desplazable vista-apertura">
             <table className="tabla compacta">
               <thead>
-                <tr><th>Fila</th><th>Cuenta</th><th className="numero">Debe</th><th className="numero">Haber</th><th>Auxiliar</th></tr>
+                <tr><th scope="col">Fila</th><th scope="col">Cuenta</th><th scope="col" className="numero">Debe</th><th scope="col" className="numero">Haber</th><th scope="col">Auxiliar</th></tr>
               </thead>
               <tbody>
                 {filas.map((f) => (

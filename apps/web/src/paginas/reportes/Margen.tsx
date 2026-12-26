@@ -177,12 +177,12 @@ export default function Margen() {
                   <table className="tabla compacta tabla-margen">
                     <thead>
                       <tr>
-                        <th>Producto</th>
+                        <th scope="col">Producto</th>
                         {COLUMNAS.slice(0, 2).map((c) => <ColumnaOrden key={c.valor} col={c} orden={orden} direccion={direccion} alOrdenar={ordenar} />)}
-                        <th className="numero">Costo</th>
+                        <th scope="col" className="numero">Costo</th>
                         {COLUMNAS.slice(2).map((c) => <ColumnaOrden key={c.valor} col={c} orden={orden} direccion={direccion} alOrdenar={ordenar} />)}
-                        <th className="numero">% de la venta</th>
-                        <th className="numero">% del margen</th>
+                        <th scope="col" className="numero">% de la venta</th>
+                        <th scope="col" className="numero">% del margen</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -208,14 +208,14 @@ export default function Margen() {
                     </tbody>
                     <tfoot>
                       <tr>
-                        <th>Total del período{paginas > 1 ? ' (todas las páginas)' : ''}</th>
+                        <th scope="row">Total del período{paginas > 1 ? ' (todas las páginas)' : ''}</th>
                         <th />
-                        <th className="numero">{formatearPesos(d.totales.venta)}</th>
-                        <th className="numero">{formatearPesos(d.totales.costo)}</th>
-                        <th className={`numero${d.totales.margen < 0 ? ' texto-peligro' : ''}`}>{formatearPesos(d.totales.margen)}</th>
-                        <th className="numero">{porcentaje(d.totales.margenPct)}</th>
-                        <th className="numero">100 %</th>
-                        <th className="numero">100 %</th>
+                        <th role="cell" className="numero">{formatearPesos(d.totales.venta)}</th>
+                        <th role="cell" className="numero">{formatearPesos(d.totales.costo)}</th>
+                        <th role="cell" className={`numero${d.totales.margen < 0 ? ' texto-peligro' : ''}`}>{formatearPesos(d.totales.margen)}</th>
+                        <th role="cell" className="numero">{porcentaje(d.totales.margenPct)}</th>
+                        <th role="cell" className="numero">100 %</th>
+                        <th role="cell" className="numero">100 %</th>
                       </tr>
                     </tfoot>
                   </table>
@@ -247,11 +247,11 @@ export default function Margen() {
                     <table className="tabla compacta">
                       <thead>
                         <tr>
-                          <th>Categoría</th>
-                          <th className="numero">Venta neta</th>
-                          <th className="numero">Costo</th>
-                          <th className="numero">Margen</th>
-                          <th className="numero">Margen %</th>
+                          <th scope="col">Categoría</th>
+                          <th scope="col" className="numero">Venta neta</th>
+                          <th scope="col" className="numero">Costo</th>
+                          <th scope="col" className="numero">Margen</th>
+                          <th scope="col" className="numero">Margen %</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -288,7 +288,7 @@ function ColumnaOrden({ col, orden, direccion, alOrdenar }: PropsColumnaOrden) {
   const activa = orden === col.valor;
   const siguiente = activa && direccion === 'desc' ? 'de menor a mayor' : 'de mayor a menor';
   return (
-    <th className="numero" aria-sort={activa ? (direccion === 'asc' ? 'ascending' : 'descending') : 'none'}>
+    <th scope="col" className="numero" aria-sort={activa ? (direccion === 'asc' ? 'ascending' : 'descending') : 'none'}>
       <button className="enlace-boton orden-columna" onClick={() => alOrdenar(col.valor)} title={`Ordenar por ${col.texto.toLowerCase()}, ${siguiente}`}>
         {col.texto}
         <span aria-hidden="true">{activa ? (direccion === 'asc' ? ' ▲' : ' ▼') : ''}</span>

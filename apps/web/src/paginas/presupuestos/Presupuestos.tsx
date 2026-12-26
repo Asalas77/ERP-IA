@@ -8,7 +8,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';
 import { fechaHora } from '../../formato';
 import { hoy } from '../contabilidad/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { CONTROLES, ESTADOS_PRESUPUESTO, nombreControl, type ControlPresupuesto, type OrigenPresupuesto, type Presupuesto, type PresupuestoDetalle } from './tipos';
 
 const anioActual = () => Number(hoy().slice(0, 4));
@@ -64,7 +64,7 @@ export default function Presupuestos() {
         )}
         {lista.data && lista.data.length > 0 && (
           <table className="tabla">
-            <thead><tr><th>Versión</th><th>Estado</th><th>Control</th><th className="numero">Total anual</th><th className="solo-escritorio">Aprobación</th></tr></thead>
+            <thead><tr><th scope="col">Versión</th><th scope="col">Estado</th><th scope="col">Control</th><th scope="col" className="numero">Total anual</th><th scope="col" className="solo-escritorio">Aprobación</th></tr></thead>
             <tbody>
               {lista.data.map((p) => {
                 const e = ESTADOS_PRESUPUESTO[p.estado] ?? { texto: p.estado, tono: 'neutra' as const };

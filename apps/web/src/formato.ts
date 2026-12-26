@@ -115,3 +115,6 @@ export function leerDecimalMoneda(texto: string): number {
 /** Pesos de un monto en moneda de origen, con el redondeo del dominio (al peso, medio hacia arriba). 0 si falta el tipo de cambio. */
 export const aPesos = (montoOrigen: number, tipoCambio: number) =>
   tipoCambio > 0 && Number.isFinite(montoOrigen) ? aPesosDominio(montoOrigen, tipoCambio) : 0;
+
+/** "12,5" -> 12.5; vacío o inválido -> NaN. */
+export const leerDecimal = (t: string) => (t.trim() ? Number(t.trim().replace(/\./g, '').replace(',', '.')) : NaN);

@@ -96,16 +96,16 @@ export default function Balance() {
         {b && b.filas.length === 0 ? (
           <p className="vacio tenue">No hay movimientos en esas fechas.</p>
         ) : !b ? (
-          <p className="vacio tenue">Cargando…</p>
+          !consulta.error && <p className="vacio tenue">Cargando…</p>
         ) : (
           <div className="tabla-desplazable sin-marco">
             <table className="tabla compacta tabla-balance">
               <thead>
                 <tr>
-                  <th rowSpan={2}>Cuenta</th>
-                  {GRUPOS.map((g) => <th key={g} colSpan={2} className="centrado grupo-columnas">{g}</th>)}
+                  <th scope="col" rowSpan={2}>Cuenta</th>
+                  {GRUPOS.map((g) => <th scope="col" key={g} colSpan={2} className="centrado grupo-columnas">{g}</th>)}
                 </tr>
-                <tr>{COLUMNAS.map((c) => <th key={c.clave} className="numero">{c.texto}</th>)}</tr>
+                <tr>{COLUMNAS.map((c) => <th scope="col" key={c.clave} className="numero">{c.texto}</th>)}</tr>
               </thead>
               <tbody>
                 {b.filas.map((f) => {
@@ -124,18 +124,18 @@ export default function Balance() {
               </tbody>
               <tfoot>
                 <tr>
-                  <th>Sumas</th>
-                  {COLUMNAS.map((c) => <th key={c.clave} className="numero">{formatearPesos(sumas[c.clave])}</th>)}
+                  <th scope="row">Sumas</th>
+                  {COLUMNAS.map((c) => <th role="cell" key={c.clave} className="numero">{formatearPesos(sumas[c.clave])}</th>)}
                 </tr>
                 {resultado !== 0 && (
                   <tr>
-                    <th>{resultado > 0 ? 'Utilidad del ejercicio' : 'Pérdida del ejercicio'}</th>
-                    {COLUMNAS.map((c) => <th key={c.clave} className="numero">{monto(filaResultado[c.clave])}</th>)}
+                    <th scope="row">{resultado > 0 ? 'Utilidad del ejercicio' : 'Pérdida del ejercicio'}</th>
+                    {COLUMNAS.map((c) => <th role="cell" key={c.clave} className="numero">{monto(filaResultado[c.clave])}</th>)}
                   </tr>
                 )}
                 <tr className="fila-total">
-                  <th>Totales</th>
-                  {COLUMNAS.map((c) => <th key={c.clave} className="numero">{formatearPesos(finales[c.clave])}</th>)}
+                  <th scope="row">Totales</th>
+                  {COLUMNAS.map((c) => <th role="cell" key={c.clave} className="numero">{formatearPesos(finales[c.clave])}</th>)}
                 </tr>
               </tfoot>
             </table>

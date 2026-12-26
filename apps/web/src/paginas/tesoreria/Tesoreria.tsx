@@ -12,7 +12,7 @@ import type { Sucursal } from '../../tipos';
 import { SelectorCuenta } from '../contabilidad/comun';
 import { hoy as hoyChile } from '../contabilidad/tipos';
 import type { CuentaCorta } from '../contabilidad/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { aEntero, SelectorCuentaTesoreria, useCuentasTesoreria } from './comun';
 import { BANCOS, nombreBanco, nombreTipoCuenta, TIPOS_CUENTA_TESORERIA, type CuentaTesoreria, type TipoCuentaTesoreria, type Traspaso } from './tipos';
 

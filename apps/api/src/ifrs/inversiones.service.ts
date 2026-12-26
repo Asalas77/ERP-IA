@@ -6,8 +6,9 @@ import { Sesion } from '../comun/decoradores';
 import { hoyEnChile } from '../comun/fechas';
 import { Contexto } from '../contabilidad/automaticos';
 import { SIN_CIERRES } from '../contabilidad/estados.service';
-import { periodoCerrado, pesos, registrarAsiento, reversarAsiento } from '../contabilidad/motor';
+import { periodoCerrado, registrarAsiento, reversarAsiento } from '../contabilidad/motor';
 import { asegurarPlan } from '../contabilidad/plan';
+import { pesos } from '../comun/pesos';
 
 const Fecha = z
   .string()

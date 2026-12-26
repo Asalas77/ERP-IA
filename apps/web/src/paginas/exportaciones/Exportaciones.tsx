@@ -48,7 +48,7 @@ export default function Exportaciones() {
         ) : (
           <table className="tabla">
             <thead>
-              <tr><th>Documento</th><th>Cliente</th><th className="numero">Total</th><th className="numero solo-escritorio">Saldo</th><th>Estado</th></tr>
+              <tr><th scope="col">Documento</th><th scope="col">Cliente</th><th scope="col" className="numero">Total</th><th scope="col" className="numero solo-escritorio">Saldo</th><th scope="col">Estado</th></tr>
             </thead>
             <tbody>
               {lista.data?.map((x) => {

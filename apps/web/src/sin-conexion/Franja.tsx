@@ -3,7 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { formatearPesos } from '@erpia/dominio';
 import { useAuth } from '../auth';
 import { fechaHora, plural, textoPedido } from '../formato';
-import Modal from '../paginas/pos/Modal';
+import Modal from '../componentes/Modal';
 import { equipoPreparado } from './almacen';
 import { comandasImpresas, faltaComanda, referencia, reintentar, subir, useVentasPorSubir, vigilarCola } from './cola';
 import { useCorte } from './red';

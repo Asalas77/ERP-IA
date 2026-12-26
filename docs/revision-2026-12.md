@@ -111,7 +111,13 @@ La base está sana. No hay hallazgos críticos de aislamiento entre empresas.
 
 ## Fase 3 — Experiencia de uso (alto impacto para la dueña y la cajera)
 
-> **Avance al 22-dic-2026** (con los hitos M1 a M6). Hecho: páginas cargadas por ruta (la primera descarga bajó de 1.244 a 321 kB), menú plegable, búsqueda con Ctrl+K, páginas de error, confirmaciones unificadas, aviso «sin permiso», título de cada pestaña y carrito del POS que sobrevive a una recarga. Pendiente: ventas sin conexión, `useMutation` con fábrica de claves, estados de carga y `scope` en las tablas.
+> **Avance al 22-dic-2026** (con los hitos M1 a M6). Hecho: páginas cargadas por ruta (la primera descarga bajó de 1.244 a 321 kB), menú plegable, búsqueda con Ctrl+K, páginas de error, confirmaciones unificadas, aviso «sin permiso», título de cada pestaña y carrito del POS que sobrevive a una recarga. Las ventas sin conexión se hicieron después (ver `diseno-caja-sin-conexion.md`).
+>
+> **Avance al 25-dic-2026:**
+> - **Lecturas que fallan:** un aviso común con «Reintentar» (`componentes/ErroresCarga.tsx`) aparece en cualquier página cuando algo no se pudo leer. Antes, varias tablas se veían vacías.
+> - **Datos al día:** cada cambio aceptado por la API marca como antiguo lo que quedó en memoria de las otras páginas (`alGuardarCambios`, en `main.tsx`). Con eso no se reescribieron los formularios con `useMutation`: no cambiaba nada para quien usa la app.
+> - **Tablas:** todos los encabezados con texto dicen si son de columna o de fila, y una regla de lint lo exige.
+> - **Código:** `Modal` está en `componentes/`; `Renta`, `Ajustes` e `Importacion` se dividieron por sección; la API usa un solo formato de pesos (`comun/pesos.ts`). `Pos.tsx` sigue grande a propósito: es la pantalla más delicada.
 
 - **División del código por ruta.** `App.tsx` importa unas 100 páginas sin `React.lazy`. La cajera descarga IFRS, Renta y Consolidación antes de ver el POS. **Arreglo:** cargar por módulo con `lazy` y `Suspense`, dejando POS y Login en un bloque liviano.
 - **Menú sobrecargado.** Tiene 71 opciones en 15 grupos y jerga como «Mapeo a estados» o «DJ 1879». **Arreglo:** perfiles por rol (Cajera / Dueña / Contador), con lo contable avanzado plegado en «Contador ▸», y una paleta Ctrl+K para buscar pantallas, productos, clientes y folios.

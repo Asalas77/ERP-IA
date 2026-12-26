@@ -7,7 +7,7 @@ import { fechaDia, fechaHora } from '../../formato';
 import type { ActivoDetalle } from '../activos/tipos';
 import { hoy, leerMonto, numeroAsiento } from '../contabilidad/tipos';
 import { ConfirmarEnLinea } from '../impuestos/comun-renta';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { AdvertenciasIfrs, finDeMes, leerDecimal, monto, NIVELES_VALOR_RAZONABLE, porcentaje, TIPOS_REVISION, valorPresente } from './comun';
 import type { RevisionActivo, RevisionesActivo as TipoRevisiones } from './tipos';
 
@@ -108,8 +108,8 @@ export function SeccionRevisiones({ activo, gestionar }: { activo: ActivoDetalle
               <table className="tabla compacta">
                 <thead>
                   <tr>
-                    <th>Fecha</th><th>Tipo</th><th className="numero">Libros antes</th><th className="numero">Valor nuevo</th><th className="numero">Diferencia</th>
-                    <th className="numero">A resultado</th><th className="numero">A superávit</th><th>Asiento</th><th />
+                    <th scope="col">Fecha</th><th scope="col">Tipo</th><th scope="col" className="numero">Libros antes</th><th scope="col" className="numero">Valor nuevo</th><th scope="col" className="numero">Diferencia</th>
+                    <th scope="col" className="numero">A resultado</th><th scope="col" className="numero">A superávit</th><th scope="col">Asiento</th><th />
                   </tr>
                 </thead>
                 <tbody>
@@ -189,7 +189,7 @@ function DetalleRevision({ revision: rev }: { revision: RevisionActivo }) {
       {rev.observacion && <p className="chico">{rev.observacion}</p>}
       {rev.componentes.length > 0 && (
         <table className="tabla compacta">
-          <thead><tr><th>Componente</th><th className="numero">Libros antes</th><th className="numero">Valor nuevo</th><th className="numero">Meses restantes</th><th className="numero">Valor residual</th></tr></thead>
+          <thead><tr><th scope="col">Componente</th><th scope="col" className="numero">Libros antes</th><th scope="col" className="numero">Valor nuevo</th><th scope="col" className="numero">Meses restantes</th><th scope="col" className="numero">Valor residual</th></tr></thead>
           <tbody>
             {rev.componentes.map((c) => (
               <tr key={c.componenteId}>
@@ -491,7 +491,7 @@ function DialogoVidaUtil({ activo, revisiones, alCerrar, alListo }: { activo: Ac
         <CampoMes id="vida-mes" valor={mes} alCambiar={setMes} minimo={activo.fechaAlta.slice(0, 7)} />
         <div className="tabla-desplazable">
           <table className="tabla compacta">
-            <thead><tr><th>Componente</th><th>Meses restantes</th><th>Valor residual ($)</th></tr></thead>
+            <thead><tr><th scope="col">Componente</th><th scope="col">Meses restantes</th><th scope="col">Valor residual ($)</th></tr></thead>
             <tbody>
               {filas.map((f, i) => (
                 <tr key={f.id}>

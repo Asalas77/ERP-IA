@@ -5,7 +5,7 @@ import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { fecha } from '../../formato';
 import type { Miembro, Rol } from '../../tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 
 interface InvitacionPendiente {
   id: string;
@@ -52,10 +52,10 @@ export default function ConfigUsuarios() {
         <table className="tabla">
           <thead>
             <tr>
-              <th>Persona</th>
-              <th>Rol</th>
-              <th>Acceso</th>
-              <th className="solo-escritorio">Desde</th>
+              <th scope="col">Persona</th>
+              <th scope="col">Rol</th>
+              <th scope="col">Acceso</th>
+              <th scope="col" className="solo-escritorio">Desde</th>
             </tr>
           </thead>
           <tbody>
@@ -182,10 +182,10 @@ function InvitacionesPendientes() {
       <table className="tabla">
         <thead>
           <tr>
-            <th>Persona</th>
-            <th>Rol</th>
-            <th className="solo-escritorio">Invitada</th>
-            <th><span className="visualmente-oculto">Acciones</span></th>
+            <th scope="col">Persona</th>
+            <th scope="col">Rol</th>
+            <th scope="col" className="solo-escritorio">Invitada</th>
+            <th scope="col"><span className="visualmente-oculto">Acciones</span></th>
           </tr>
         </thead>
         <tbody>

@@ -352,7 +352,7 @@ function VistaSimulacion({ cuerpo }: { cuerpo: ReturnType<typeof cuerpoDe> }) {
           <div className="tabla-desplazable precios-previa">
             <table className="tabla compacta">
               <caption className="visualmente-oculto">Productos que quedarían bajo el costo</caption>
-              <thead><tr><th>Producto</th><th className="numero">Sin IVA</th><th className="numero">Costo</th></tr></thead>
+              <thead><tr><th scope="col">Producto</th><th scope="col" className="numero">Sin IVA</th><th scope="col" className="numero">Costo</th></tr></thead>
               <tbody>
                 {bajoCosto.datos.map((p) => (
                   <tr key={p.id}><td>{p.nombre}</td><td className="numero texto-peligro">{formatearPesos(p.netoPorUnidad)}</td><td className="numero">{formatearPesos(p.costo)}</td></tr>

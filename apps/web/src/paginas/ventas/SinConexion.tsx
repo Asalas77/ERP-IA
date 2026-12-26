@@ -89,7 +89,7 @@ export default function SinConexion() {
         ) : (
           <table className="tabla">
             <thead>
-              <tr><th>Venta</th><th>Qué revisar</th><th className="numero">Total</th><th /></tr>
+              <tr><th scope="col">Venta</th><th scope="col">Qué revisar</th><th scope="col" className="numero">Total</th><th /></tr>
             </thead>
             <tbody>
               {lista.data?.datos.map((v) => (

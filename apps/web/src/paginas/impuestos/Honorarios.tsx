@@ -75,12 +75,12 @@ export default function Honorarios() {
         <h2 className="encabezado-tabla">Boletas de {nombreMes(periodo)}</h2>
         {libro.isLoading ? (
           <p className="vacio tenue">Cargando…</p>
-        ) : boletas.length === 0 ? (
+        ) : !libro.data ? null : boletas.length === 0 ? (
           <p className="vacio tenue">No hay boletas de honorarios aceptadas en {nombreMes(periodo)}.</p>
         ) : (
           <table className="tabla compacta">
             <thead>
-              <tr><th>Boleta</th><th>Fecha</th><th>Emisor</th><th className="numero">Bruto</th><th className="numero">Retención</th><th className="numero">Líquido</th></tr>
+              <tr><th scope="col">Boleta</th><th scope="col">Fecha</th><th scope="col">Emisor</th><th scope="col" className="numero">Bruto</th><th scope="col" className="numero">Retención</th><th scope="col" className="numero">Líquido</th></tr>
             </thead>
             <tbody>
               {boletas.map((b, i) => (
@@ -96,10 +96,10 @@ export default function Honorarios() {
             </tbody>
             <tfoot>
               <tr className="fila-total">
-                <th colSpan={3}>Total</th>
-                <th className="numero">{formatearPesos(bruto)}</th>
-                <th className="numero">{formatearPesos(retencion)}</th>
-                <th className="numero">{formatearPesos(bruto - retencion)}</th>
+                <th scope="row" colSpan={3}>Total</th>
+                <th role="cell" className="numero">{formatearPesos(bruto)}</th>
+                <th role="cell" className="numero">{formatearPesos(retencion)}</th>
+                <th role="cell" className="numero">{formatearPesos(bruto - retencion)}</th>
               </tr>
             </tfoot>
           </table>

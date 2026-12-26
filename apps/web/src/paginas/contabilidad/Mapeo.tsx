@@ -122,9 +122,9 @@ export default function Mapeo() {
             <table className="tabla compacta tabla-mapeo">
               <thead>
                 <tr>
-                  <th>Cuenta</th>
-                  <th className="numero">Saldo IFRS</th>
-                  {columnas.map((e) => <th key={e.valor}>{e.texto}</th>)}
+                  <th scope="col">Cuenta</th>
+                  <th scope="col" className="numero">Saldo IFRS</th>
+                  {columnas.map((e) => <th scope="col" key={e.valor}>{e.texto}</th>)}
                 </tr>
               </thead>
               <tbody>

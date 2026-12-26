@@ -10,7 +10,7 @@ import { fechaDia, MONEDAS_RESPALDO, siglaMoneda, type CodigoMoneda } from '../.
 import type { Sucursal } from '../../tipos';
 import { SelectorProveedor } from '../compras/SelectorProveedor';
 import type { Proveedor } from '../compras/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { CRITERIOS_PRORRATEO, ESTADOS_IMPORTACION, type CriterioProrrateo, type ImportacionResumen } from './tipos';
 
 /** Importaciones: cada una junta las facturas extranjeras de la mercadería, los gastos de internación y la DIN, y se costea al final. */
@@ -54,7 +54,7 @@ export default function Importaciones() {
         ) : (
           <table className="tabla">
             <thead>
-              <tr><th>Importación</th><th>Proveedor</th><th className="solo-escritorio">DIN</th><th className="numero solo-escritorio">Documentos</th><th className="numero">Costo total</th><th>Estado</th></tr>
+              <tr><th scope="col">Importación</th><th scope="col">Proveedor</th><th scope="col" className="solo-escritorio">DIN</th><th scope="col" className="numero solo-escritorio">Documentos</th><th scope="col" className="numero">Costo total</th><th scope="col">Estado</th></tr>
             </thead>
             <tbody>
               {datos?.map((i) => {

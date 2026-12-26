@@ -7,7 +7,7 @@ import { Aviso } from '../../componentes/Campos';
 import { useConfirmar } from '../../componentes/Confirmar';
 import { fechaDia, fechaHora } from '../../formato';
 import type { Sucursal } from '../../tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { Paginacion } from '../precios/Paginacion';
 import EntradaSeries from './EntradaSeries';
 import { ESTADO_SERIE, type Serie, type SerieDetalle } from './tipos';
@@ -86,7 +86,7 @@ export default function Series() {
         ) : (
           <div className="tabla-ancha">
             <table className="tabla">
-              <thead><tr><th>Serie</th><th>Producto</th><th>Estado</th><th>Venta</th><th>Garantía</th></tr></thead>
+              <thead><tr><th scope="col">Serie</th><th scope="col">Producto</th><th scope="col">Estado</th><th scope="col">Venta</th><th scope="col">Garantía</th></tr></thead>
               <tbody>
                 {r.datos.map((x) => (
                   <tr key={x.id}>
@@ -259,7 +259,7 @@ export function DetalleSerie() {
         <div className="tarjeta-titulo-relleno"><h2>Historia</h2></div>
         <div className="tabla-ancha">
           <table className="tabla compacta">
-            <thead><tr><th>Fecha</th><th>Qué pasó</th><th>Sucursal</th><th>Quién</th></tr></thead>
+            <thead><tr><th scope="col">Fecha</th><th scope="col">Qué pasó</th><th scope="col">Sucursal</th><th scope="col">Quién</th></tr></thead>
             <tbody>
               {x.historia.map((m) => (
                 <tr key={m.id}>

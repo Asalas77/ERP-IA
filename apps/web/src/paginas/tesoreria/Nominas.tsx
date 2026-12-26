@@ -8,7 +8,7 @@ import { Aviso } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';
 import { fechaDia, fechaHora, plural, rutVisible } from '../../formato';
 import { hoy, nombreCompra, type Compra, type CuentasPorPagar } from '../compras/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { SelectorCuentaTesoreria } from './comun';
 import { ESTADOS_NOMINA, type Nomina } from './tipos';
 
@@ -37,7 +37,7 @@ export default function Nominas() {
           <p className="vacio tenue">Todavía no hay nóminas.</p>
         ) : (
           <table className="tabla">
-            <thead><tr><th>Nómina</th><th>Cuenta</th><th className="numero">Total</th><th>Estado</th></tr></thead>
+            <thead><tr><th scope="col">Nómina</th><th scope="col">Cuenta</th><th scope="col" className="numero">Total</th><th scope="col">Estado</th></tr></thead>
             <tbody>
               {lista.data?.map((n) => {
                 const e = ESTADOS_NOMINA[n.estado] ?? { texto: n.estado, tono: 'neutra' as const };
@@ -136,7 +136,7 @@ function NuevaNomina({ alCerrar, alCrear }: { alCerrar(): void; alCrear(id: stri
         ) : (
           <div className="tabla-desplazable lista-nomina">
             <table className="tabla compacta">
-              <thead><tr><th /><th>Proveedor</th><th>Documento</th><th>Vence</th><th className="numero">Saldo</th></tr></thead>
+              <thead><tr><th /><th scope="col">Proveedor</th><th scope="col">Documento</th><th scope="col">Vence</th><th scope="col" className="numero">Saldo</th></tr></thead>
               <tbody>
                 {visibles.map((c) => (
                   <tr key={c.id}>

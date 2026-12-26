@@ -7,7 +7,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { fechaDia, plural } from '../../formato';
 import { hoy, numeroAsiento } from '../contabilidad/tipos';
 import { ConfirmarEnLinea } from '../impuestos/comun-renta';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { AdvertenciasIfrs, ESTADOS_ARRIENDO, monto, montoMoneda, nombreTipoArriendo, porcentaje, TRATAMIENTOS } from './comun';
 import { DialogoArrendamiento } from './FormArrendamiento';
 import { TablaAmortizacion } from './TablaAmortizacion';
@@ -128,7 +128,7 @@ export default function Arrendamiento() {
           <p className="vacio tenue">Aún no hay asientos registrados de este contrato.</p>
         ) : (
           <table className="tabla compacta">
-            <thead><tr><th>Asiento</th><th>Fecha</th><th>Glosa</th></tr></thead>
+            <thead><tr><th scope="col">Asiento</th><th scope="col">Fecha</th><th scope="col">Glosa</th></tr></thead>
             <tbody>
               {a.asientos.map((s) => (
                 <tr key={s.id}>

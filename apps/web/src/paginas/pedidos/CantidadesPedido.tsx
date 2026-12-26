@@ -28,7 +28,7 @@ export default function CantidadesPedido({ lineas, valor, alCambiar }: { lineas:
   return (
     <div className="tabla-ancha">
       <table className="tabla compacta">
-        <thead><tr><th>Producto</th><th className="numero">Falta entregar</th><th className="numero">En stock</th><th className="numero">Va ahora</th></tr></thead>
+        <thead><tr><th scope="col">Producto</th><th scope="col" className="numero">Falta entregar</th><th scope="col" className="numero">En stock</th><th scope="col" className="numero">Va ahora</th></tr></thead>
         <tbody>
           {lineas.filter((l) => l.pendiente > 0).map((l) => {
             const corto = l.stock !== null && (parsearCantidad(valor[l.linea] ?? '') ?? 0) > l.stock;

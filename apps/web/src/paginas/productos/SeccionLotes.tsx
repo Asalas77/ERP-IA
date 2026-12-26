@@ -8,7 +8,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { cantidad, fechaDia } from '../../formato';
 import type { ProductoDetalle } from '../../tipos';
 import { aCampo, textoVencimiento, type LotesProducto } from '../inventario/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 
 type Sucursal = LotesProducto['sucursales'][number];
 type Dialogo = { tipo: 'asignar'; sucursal: Sucursal } | { tipo: 'quitar'; sucursal: Sucursal; lote: Sucursal['lotes'][number] };
@@ -44,10 +44,10 @@ export default function SeccionLotes({ producto }: { producto: ProductoDetalle }
       ) : (
         <div className="tabla-ancha">
           <table className="tabla compacta">
-            <thead><tr><th>Lote</th><th>Vence</th><th className="numero">Cantidad</th>{editable && <th><span className="visualmente-oculto">Acciones</span></th>}</tr></thead>
+            <thead><tr><th scope="col">Lote</th><th scope="col">Vence</th><th scope="col" className="numero">Cantidad</th>{editable && <th scope="col"><span className="visualmente-oculto">Acciones</span></th>}</tr></thead>
             {sucursales.map((s) => (
               <tbody key={s.id}>
-                <tr className="fila-sucursal"><th scope="rowgroup" colSpan={2}>{s.nombre}</th><th className="numero">{cantidad(s.stock, u)}</th>{editable && <td />}</tr>
+                <tr className="fila-sucursal"><th scope="rowgroup" colSpan={2}>{s.nombre}</th><th role="cell" className="numero">{cantidad(s.stock, u)}</th>{editable && <td />}</tr>
                 {s.sinLote > 0 && (
                   <tr>
                     <td className="tenue" colSpan={2}>Sin lote</td>

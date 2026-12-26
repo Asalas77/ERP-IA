@@ -23,7 +23,7 @@ import SeriesLinea, { seriesDeLinea, seriesQuePide } from './SeriesLinea';
 import ElegirModificadores from './ElegirModificadores';
 import { leerBorrador, leerEspera } from './espera';
 import ImpresionComandas from './ImpresionComandas';
-import Modal from './Modal';
+import Modal from '../../componentes/Modal';
 import { cotizacionEnVenta, precioEnLista, preciarCarrito } from './precios';
 import SelectorCliente from './SelectorCliente';
 import type { ClienteVenta, CotizacionEnVenta, EstadoCaja, LineaCarrito, OpcionElegida, PagoCarrito, VentaEnEspera, VentaRegistrada } from './tipos';
@@ -714,7 +714,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
             ) : (
               <table className="tabla pos-tabla">
                 <thead>
-                  <tr><th>Producto</th><th className="numero">Cantidad</th><th className="numero">Precio</th><th className="numero">Total</th><th /></tr>
+                  <tr><th scope="col">Producto</th><th scope="col" className="numero">Cantidad</th><th scope="col" className="numero">Precio</th><th scope="col" className="numero">Total</th><th /></tr>
                 </thead>
                 <tbody>
                   {lineas.map((l, i) => {

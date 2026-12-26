@@ -42,7 +42,7 @@ export default function HojaOrden({ orden: o }: { orden: OrdenDetalle }) {
       {o.lineas.length > 0 && (
         <>
           <table className="tabla hoja-tabla">
-            <thead><tr><th>Descripción</th><th className="numero">Cantidad</th><th className="numero">Total</th></tr></thead>
+            <thead><tr><th scope="col">Descripción</th><th scope="col" className="numero">Cantidad</th><th scope="col" className="numero">Total</th></tr></thead>
             <tbody>
               {o.lineas.map((l) => (
                 <tr key={`${l.cubre} ${l.productoId}`}><td>{l.descripcion}</td><td className="numero">{l.cantidad.toLocaleString('es-CL')}</td><td className="numero">{l.cubre === 'garantia' ? 'Garantía' : formatearPesos(l.total)}</td></tr>

@@ -14,6 +14,7 @@ import { TrabajosWorker } from '../trabajos/trabajos.worker';
 import { comprasDelPeriodo, entradaF29, manualDe, ManualF29, PERIODO, ventasDelPeriodo } from './datos';
 import { calcularF29, EntradaF29, LineaF29, montoDe, periodoAnterior, porcentajeUsoComun } from './f29';
 import { Libro, libroCompras, libroCsv, libroVentas, TipoLibro } from './libros';
+import { pesos } from '../comun/pesos';
 
 const Fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Usa el formato AAAA-MM-DD');
 export const Periodo = z.string().regex(PERIODO, 'Usa el formato AAAA-MM');
@@ -57,7 +58,6 @@ const DOCUMENTOS_GUARDADOS = 50;
 /** Hora de Chile a la que corre la propuesta del día 1. */
 const HORA_F29 = 6;
 
-const pesos = (n: number) => `$${n.toLocaleString('es-CL')}`;
 const mesTexto = (periodo: string) => `${periodo.slice(5, 7)}-${periodo.slice(0, 4)}`;
 const periodoActual = () => hoyEnChile().slice(0, 7);
 

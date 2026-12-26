@@ -7,7 +7,7 @@ import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { fechaHora, plural } from '../../formato';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import {
   ESTADOS_VERIFICACION,
   hoy,
@@ -122,7 +122,7 @@ export default function Cierre() {
             <p className="vacio tenue">{periodos.isLoading ? 'Cargando…' : ''}</p>
           ) : (
             <table className="tabla compacta tabla-meses">
-              <thead><tr><th>Mes</th><th className="numero">Asientos</th><th>Estado</th></tr></thead>
+              <thead><tr><th scope="col">Mes</th><th scope="col" className="numero">Asientos</th><th scope="col">Estado</th></tr></thead>
               <tbody>
                 {periodos.data.map((p) => {
                   const elegido = p.mes === mes;

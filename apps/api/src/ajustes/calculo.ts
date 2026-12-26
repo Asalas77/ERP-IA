@@ -5,7 +5,7 @@ import { partidasPorCobrar } from '../cobranza/antiguedad';
 import { Q } from '../comun/db.service';
 import { diasEntre, fechaIso, sumarDias } from '../comun/fechas';
 import { politicaVigente, SIN_CIERRES } from '../contabilidad/estados.service';
-import { Determinacion, pesos } from '../contabilidad/motor';
+import { Determinacion } from '../contabilidad/motor';
 import { ClaveDeterminacion } from '../contabilidad/plan';
 import { enTransitoAl } from '../inventario/en-transito';
 import {
@@ -17,6 +17,7 @@ import { BaseVacaciones, calcularVacaciones, elegirBase, TrabajadorVacaciones } 
 import { calcularVnr, ProductoVnr, ProductoVnrCalculado } from './vnr';
 import { tasaIva } from '../impuestos/parametros';
 import { parametros } from '../parametros/parametros';
+import { pesos } from '../comun/pesos';
 
 /**
  * Datos y cálculo de los ajustes IFRS de un mes. Las fórmulas son funciones puras (un archivo por tipo); aquí se leen

@@ -77,7 +77,7 @@ export default function Repuestos({ orden, editable, alGuardar, alEditar }: { or
         ) : (
           <div className="tabla-ancha">
             <table className="tabla compacta">
-              <thead><tr><th>Descripción</th><th>Cantidad</th><th>Lo paga</th><th className="numero">Precio</th><th className="numero">Total</th>{editable && <th><span className="visualmente-oculto">Quitar</span></th>}</tr></thead>
+              <thead><tr><th scope="col">Descripción</th><th scope="col">Cantidad</th><th scope="col">Lo paga</th><th scope="col" className="numero">Precio</th><th scope="col" className="numero">Total</th>{editable && <th scope="col"><span className="visualmente-oculto">Quitar</span></th>}</tr></thead>
               <tbody>
                 {filas.map((f, i) => (
                   <tr key={f.uid}>

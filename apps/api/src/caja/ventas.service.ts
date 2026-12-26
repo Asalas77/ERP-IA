@@ -17,8 +17,9 @@ import { bloquearCotizacion, preciosCotizados } from './cotizaciones.service';
 import { cobrarGarantias, garantiasDeVenta, separarGarantias, totalGarantias } from './envases';
 import { guardarLineas, guardarPagos } from './guardar-venta';
 import { LineaSchema, prepararLineas, siguiente, totalesDe, validarCliente } from './lineas';
-import { PagoSchema, pesos, redondeoAlContado, revisarPagos } from './pagos';
+import { PagoSchema, redondeoAlContado, revisarPagos } from './pagos';
 import { tasaIva } from '../impuestos/parametros';
+import { pesos } from '../comun/pesos';
 
 export const VentaSchema = z.object({
   /** UUID generado por el POS: si la venta se reenvía, no se duplica. */

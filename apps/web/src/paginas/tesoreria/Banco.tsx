@@ -11,7 +11,7 @@ import { CampoTipoCambio } from '../monedas/comun';
 import { SelectorCuenta } from '../contabilidad/comun';
 import type { CuentaCorta } from '../contabilidad/tipos';
 import { hoy } from '../compras/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { aEntero, MontoConSigno, porcentaje, useCuentasTesoreria } from './comun';
 import ImportarCartola from './ImportarCartola';
 import { ESTADOS_MOVIMIENTO, nombreBanco, REGLAS_CALCE, TIPOS_REFERENCIA, type Candidato, type Movimiento, type PaginaMovimientos } from './tipos';
@@ -154,7 +154,7 @@ export default function Banco() {
           <div className="tabla-desplazable sin-marco">
             <table className="tabla tabla-movimientos">
               <thead>
-                <tr><th>Fecha</th><th>Glosa</th><th className="numero">Monto</th><th className="numero solo-escritorio">Saldo</th><th>Conciliación</th><th /></tr>
+                <tr><th scope="col">Fecha</th><th scope="col">Glosa</th><th scope="col" className="numero">Monto</th><th scope="col" className="numero solo-escritorio">Saldo</th><th scope="col">Conciliación</th><th /></tr>
               </thead>
               <tbody>
                 {lista.map((m) => (

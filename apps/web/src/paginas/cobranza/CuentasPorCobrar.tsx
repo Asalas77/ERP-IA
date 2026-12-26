@@ -56,9 +56,9 @@ export default function CuentasPorCobrar() {
             <table className="tabla">
               <thead>
                 <tr>
-                  <th>Cliente</th>
-                  {TRAMOS_COBRANZA.map((t) => <th key={t.clave} className="numero solo-escritorio">{t.texto}</th>)}
-                  <th className="numero">Total</th>
+                  <th scope="col">Cliente</th>
+                  {TRAMOS_COBRANZA.map((t) => <th scope="col" key={t.clave} className="numero solo-escritorio">{t.texto}</th>)}
+                  <th scope="col" className="numero">Total</th>
                 </tr>
               </thead>
               <tbody>
@@ -83,9 +83,9 @@ export default function CuentasPorCobrar() {
               {r && clientes.length > 1 && !filtro && (
                 <tfoot>
                   <tr>
-                    <th>Total</th>
-                    {TRAMOS_COBRANZA.map((t) => <th key={t.clave} className="numero solo-escritorio">{formatearPesos(r.totales[t.clave] ?? 0)}</th>)}
-                    <th className="numero">{formatearPesos(totalGeneral)}</th>
+                    <th scope="row">Total</th>
+                    {TRAMOS_COBRANZA.map((t) => <th role="cell" key={t.clave} className="numero solo-escritorio">{formatearPesos(r.totales[t.clave] ?? 0)}</th>)}
+                    <th role="cell" className="numero">{formatearPesos(totalGeneral)}</th>
                   </tr>
                 </tfoot>
               )}

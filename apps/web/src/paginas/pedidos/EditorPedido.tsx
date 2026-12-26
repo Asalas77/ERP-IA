@@ -8,7 +8,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import FormCliente from '../../componentes/FormCliente';
 import { cantidad, rutVisible } from '../../formato';
 import type { Cliente, Sucursal } from '../../tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { aCampo, BuscadorCliente, BuscadorProducto, Precio, refrescarVenta, Totales } from './comun';
 import { useConfirmarPedido } from './confirmarPedido';
 import type { LineaCalculada, PedidoDetalle, Totales as TTotales } from './tipos';
@@ -234,7 +234,7 @@ export default function EditorPedido({ pedido }: { pedido?: PedidoDetalle }) {
           <div className="tabla-ancha">
             <table className="tabla">
               <thead>
-                <tr><th>Producto</th><th className="numero">Disponible</th><th className="numero">Cantidad</th><th className="numero">Precio</th><th className="numero">Desc. %</th><th className="numero">Total</th><th><span className="visualmente-oculto">Acciones</span></th></tr>
+                <tr><th scope="col">Producto</th><th scope="col" className="numero">Disponible</th><th scope="col" className="numero">Cantidad</th><th scope="col" className="numero">Precio</th><th scope="col" className="numero">Desc. %</th><th scope="col" className="numero">Total</th><th scope="col"><span className="visualmente-oculto">Acciones</span></th></tr>
               </thead>
               <tbody>
                 {lineas.map((l, i) => {

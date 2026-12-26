@@ -5,7 +5,7 @@ import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { cantidad, fechaDia, fechaHora, nombreDocumento, plural, rutVisible } from '../../formato';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { Paginacion } from '../precios/Paginacion';
 import { NOMBRE_MOVIMIENTO, textoVencimiento, type LoteDetalle, type MovimientoLote } from './tipos';
 
@@ -99,7 +99,7 @@ export default function Lote() {
         ) : (
           <div className="tabla-ancha">
             <table className="tabla compacta">
-              <thead><tr><th>Fecha</th><th>Movimiento</th><th>De dónde o a quién</th><th className="numero">Cantidad</th></tr></thead>
+              <thead><tr><th scope="col">Fecha</th><th scope="col">Movimiento</th><th scope="col">De dónde o a quién</th><th scope="col" className="numero">Cantidad</th></tr></thead>
               <tbody>
                 {l.movimientos.map((m) => (
                   <tr key={m.id}>

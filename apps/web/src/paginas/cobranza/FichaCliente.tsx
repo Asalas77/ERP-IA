@@ -8,7 +8,7 @@ import { Aviso, Campo, CampoRut } from '../../componentes/Campos';
 import { useConfirmar } from '../../componentes/Confirmar';
 import { esPesos, fechaDia, formatearMoneda, rutVisible, textoTipoCambio } from '../../formato';
 import { hoy } from '../compras/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { aEntero } from '../tesoreria/comun';
 import { ESTADOS_CHEQUE, nombreBanco } from '../tesoreria/tipos';
 import CamposCredito, { cuerpoCredito, datosCreditoIniciales } from './CamposCredito';
@@ -111,7 +111,7 @@ export default function FichaCliente() {
           <p className="vacio tenue">{verPagadas ? 'El cliente no tiene ventas a crédito.' : 'No tiene facturas pendientes.'}</p>
         ) : (
           <table className="tabla">
-            <thead><tr><th>Documento</th><th>Vence</th><th className="numero">Atraso</th><th className="numero solo-escritorio">Total</th><th className="numero">Saldo</th><th>Estado</th><th /></tr></thead>
+            <thead><tr><th scope="col">Documento</th><th scope="col">Vence</th><th scope="col" className="numero">Atraso</th><th scope="col" className="numero solo-escritorio">Total</th><th scope="col" className="numero">Saldo</th><th scope="col">Estado</th><th /></tr></thead>
             <tbody>
               {ventas.map((v) => {
                 const e = ESTADOS_COBRO[v.estadoCobro] ?? { texto: v.estadoCobro, tono: 'neutra' as const };
@@ -160,7 +160,7 @@ export default function FichaCliente() {
         <section className="tarjeta sin-relleno">
           <div className="tarjeta-encabezado encabezado-tabla"><h2>Cheques</h2></div>
           <table className="tabla">
-            <thead><tr><th>Cheque</th><th>Para cobrar el</th><th className="numero">Monto</th><th>Estado</th></tr></thead>
+            <thead><tr><th scope="col">Cheque</th><th scope="col">Para cobrar el</th><th scope="col" className="numero">Monto</th><th scope="col">Estado</th></tr></thead>
             <tbody>
               {f.cheques.map((ch) => {
                 const e = ESTADOS_CHEQUE[ch.estado] ?? { texto: ch.estado, tono: 'neutra' as const };
@@ -185,7 +185,7 @@ export default function FichaCliente() {
           <p className="vacio tenue">Todavía no hay cobros a este cliente.</p>
         ) : (
           <table className="tabla">
-            <thead><tr><th>Cobro</th><th>Aplicado a</th><th className="numero">Monto</th><th /></tr></thead>
+            <thead><tr><th scope="col">Cobro</th><th scope="col">Aplicado a</th><th scope="col" className="numero">Monto</th><th /></tr></thead>
             <tbody>
               {f.cobros.map((co) => (
                 <tr key={co.id} className={co.estado === 'anulado' ? 'inactiva' : undefined}>
@@ -364,13 +364,13 @@ function DialogoIntereses({ clienteId, alCerrar, alEmitir }: { clienteId: string
         {p && (
           <>
             <table className="tabla compacta">
-              <thead><tr><th>Factura</th><th className="numero">Saldo</th><th className="numero">Días de atraso</th><th className="numero">Interés</th></tr></thead>
+              <thead><tr><th scope="col">Factura</th><th scope="col" className="numero">Saldo</th><th scope="col" className="numero">Días de atraso</th><th scope="col" className="numero">Interés</th></tr></thead>
               <tbody>
                 {p.ventas.map((v) => (
                   <tr key={v.id}><td>{nombreVenta(v)}</td><td className="numero">{formatearPesos(v.saldo)}</td><td className="numero">{v.diasAtraso}</td><td className="numero">{formatearPesos(v.interes)}</td></tr>
                 ))}
               </tbody>
-              <tfoot><tr><th colSpan={3}>Total calculado</th><th className="numero">{formatearPesos(p.monto)}</th></tr></tfoot>
+              <tfoot><tr><th scope="row" colSpan={3}>Total calculado</th><th role="cell" className="numero">{formatearPesos(p.monto)}</th></tr></tfoot>
             </table>
             <Campo etiqueta="Monto a cobrar (neto, sin IVA)" inputMode="numeric" valor={monto ?? String(p.monto)} alCambiar={setMonto} ayuda="Puedes rebajarlo si lo conversaste con el cliente" />
           </>

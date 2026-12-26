@@ -20,10 +20,15 @@ import './estilos-medida.css';
 import './estilos-asistente.css';
 import './estilos-servicio.css';
 import './estilos-navegacion.css';
+import { alGuardarCambios } from './api';
 import { ProveedorAuth } from './auth';
 import App from './App';
 
 const cliente = new QueryClient({ defaultOptions: { queries: { refetchOnWindowFocus: false, retry: 1 } } });
+
+// Un cambio puede tocar cualquier otra página (una venta mueve stock, caja y contabilidad): lo que quedó en memoria de las
+// que no están a la vista se vuelve a pedir al entrar. La página abierta refresca lo suyo, para no pisar lo que se escribe.
+alGuardarCambios(() => void cliente.invalidateQueries({ type: 'inactive', refetchType: 'none' }));
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

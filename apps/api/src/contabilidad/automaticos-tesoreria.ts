@@ -1,7 +1,8 @@
 import { type Moneda, redondearTipoCambio } from '@erpia/dominio';
 import { fechaIso } from '../comun/fechas';
 import type { Borrador, Contexto } from './automaticos';
-import { Partida, pesos } from './motor';
+import { Partida } from './motor';
+import { pesos } from '../comun/pesos';
 
 /** Fecha en Chile de una columna timestamptz, como AAAA-MM-DD. */
 const FECHA_CL = (columna: string) => `(${columna} AT TIME ZONE 'America/Santiago')::date::text`;

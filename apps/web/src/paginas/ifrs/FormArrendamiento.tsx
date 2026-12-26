@@ -4,7 +4,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { useSucursales } from '../activos/comun';
 import { SelectorAuxiliar, SelectorCuenta, useCentrosCosto, type Auxiliar } from '../contabilidad/comun';
 import { hoy, leerMonto, type CuentaCorta } from '../contabilidad/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { leerDecimal, montoMoneda, textoDecimal, TIPOS_ARRIENDO, TRATAMIENTOS } from './comun';
 import { TablaAmortizacion } from './TablaAmortizacion';
 import type { Arrendamiento, ArrendamientoResumen, CuerpoArrendamiento, MonedaArriendo, TablaArrendamiento, TratamientoArriendo } from './tipos';

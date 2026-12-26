@@ -70,7 +70,7 @@ export default function Proveedores() {
           <p className="vacio tenue">{buscar ? 'No hay proveedores que coincidan' : 'Todavía no hay proveedores'}</p>
         ) : (
           <table className="tabla">
-            <thead><tr><th>Proveedor</th><th className="solo-escritorio">Gasto habitual</th><th className="numero">Crédito</th><th /></tr></thead>
+            <thead><tr><th scope="col">Proveedor</th><th scope="col" className="solo-escritorio">Gasto habitual</th><th scope="col" className="numero">Crédito</th><th /></tr></thead>
             <tbody>
               {data?.map((p) => (
                 <tr key={p.id} className={p.activo ? undefined : 'inactiva'}>

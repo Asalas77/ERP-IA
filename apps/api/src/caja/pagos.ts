@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { calcularCobro } from '@erpia/dominio';
 import { z } from 'zod';
+import { pesos } from '../comun/pesos';
 
 export const PagoSchema = z.object({
   medio: z.enum(['efectivo', 'debito', 'credito', 'transferencia']),
@@ -9,8 +10,6 @@ export const PagoSchema = z.object({
   referencia: z.string().trim().max(60).optional(),
 });
 export type Pago = z.infer<typeof PagoSchema>;
-
-export const pesos = (n: number) => `$${n.toLocaleString('es-CL')}`;
 
 /** Lo que vale para cualquier cobro: un solo pago en efectivo, y solo él lleva monto recibido. */
 export function revisarPagos(pagos: Pago[]) {

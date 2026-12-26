@@ -11,7 +11,7 @@ import { SelectorProducto } from '../../componentes/SelectorProducto';
 import { useConfirmar } from '../../componentes/Confirmar';
 import { esPesos, fechaDia, formatearMoneda, textoTipoCambio } from '../../formato';
 import { aEntradas, aEscritos, errorLotes, LotesDeLinea, type LoteEscrito } from '../inventario/EditorLotes';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { SelectorClasificacion, useClasesActivo } from './SelectorClasificacion';
 import { ESTADOS_COMPRA, identificacionProveedor, MEDIOS_PAGO, nombreCompra, USOS_IVA, type CategoriaGasto, type CompraDetalle, type LineaCompra, type Orden } from './tipos';
 
@@ -207,7 +207,7 @@ export default function Compra() {
         </div>
         <table className="tabla">
           <thead>
-            <tr><th>Línea</th><th>Es</th><th className="numero">Cantidad</th><th className="numero">Costo unitario</th><th className="numero">Total</th></tr>
+            <tr><th scope="col">Línea</th><th scope="col">Es</th><th scope="col" className="numero">Cantidad</th><th scope="col" className="numero">Costo unitario</th><th scope="col" className="numero">Total</th></tr>
           </thead>
           <tbody>
             {lineas.map((l, i) => (
@@ -324,7 +324,7 @@ export default function Compra() {
             {c.cruce.cuadra ? <span className="insignia exito">Cuadra</span> : <span className="insignia practica">Revisar diferencias</span>}
           </div>
           <table className="tabla">
-            <thead><tr><th>Producto</th><th className="numero">Pedido</th><th className="numero">Recibido</th><th className="numero">Facturado</th><th>Observaciones</th></tr></thead>
+            <thead><tr><th scope="col">Producto</th><th scope="col" className="numero">Pedido</th><th scope="col" className="numero">Recibido</th><th scope="col" className="numero">Facturado</th><th scope="col">Observaciones</th></tr></thead>
             <tbody>
               {c.cruce.lineas.map((l) => (
                 <tr key={l.productoId}>

@@ -82,10 +82,10 @@ export default function Productos() {
           <table className="tabla filas-enlace">
             <thead>
               <tr>
-                <th>Producto</th>
-                <th className="solo-escritorio">Categoría</th>
-                <th className="numero">Precio</th>
-                <th className="numero">Stock</th>
+                <th scope="col">Producto</th>
+                <th scope="col" className="solo-escritorio">Categoría</th>
+                <th scope="col" className="numero">Precio</th>
+                <th scope="col" className="numero">Stock</th>
               </tr>
             </thead>
             <tbody>

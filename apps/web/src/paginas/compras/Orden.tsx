@@ -12,7 +12,7 @@ import Relacionados from '../../componentes/Relacionados';
 import { useConfirmar, type Confirmacion } from '../../componentes/Confirmar';
 import { cantidad as textoCantidad, fechaDia, fechaHora } from '../../formato';
 import { aEntradas, EditorLotes, errorLotes, type LoteEscrito } from '../inventario/EditorLotes';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { DetallePresupuestoOrden, textoControlOrden } from '../presupuestos/ControlOrden';
 import { ESTADOS_COMPRA, ESTADOS_ORDEN, identificacionProveedor, nombreCompra, type OrdenDetalle } from './tipos';
 
@@ -114,7 +114,7 @@ export default function Orden() {
 
       <section className="tarjeta sin-relleno">
         <table className="tabla">
-          <thead><tr><th>Producto</th><th className="numero">Pedido</th><th className="numero">Recibido</th><th className="numero">Costo neto</th><th className="numero">Total</th></tr></thead>
+          <thead><tr><th scope="col">Producto</th><th scope="col" className="numero">Pedido</th><th scope="col" className="numero">Recibido</th><th scope="col" className="numero">Costo neto</th><th scope="col" className="numero">Total</th></tr></thead>
           <tbody>
             {o.lineas.map((l) => (
               <tr key={l.linea}>
@@ -191,7 +191,7 @@ function FormRecepcion({ orden, alCancelar, alListo }: { orden: OrdenDetalle; al
       <p className="tenue">Cuenta lo que llegó. Entra al stock ahora, al costo de la orden{orden.impuestoCosto > 0 ? ' más el impuesto adicional' : ''}; si después la factura trae otro costo, el cruce lo muestra.</p>
       <form className="formulario" onSubmit={enviar}>
         <table className="tabla">
-          <thead><tr><th>Producto</th><th className="numero">Falta</th><th className="numero">Llegó</th></tr></thead>
+          <thead><tr><th scope="col">Producto</th><th scope="col" className="numero">Falta</th><th scope="col" className="numero">Llegó</th></tr></thead>
           <tbody>
             {pendientes.map((l) => (
               <tr key={l.productoId}>

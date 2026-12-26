@@ -8,6 +8,7 @@ import Franja from '../sin-conexion/Franja';
 import { hayCorte } from '../sin-conexion/red';
 import Buscador from './Buscador';
 import { useConfirmar } from './Confirmar';
+import ErroresCarga from './ErroresCarga';
 import { IconoEstrella, IconoFlecha, IconoMenu } from './Iconos';
 import { LimiteErrores } from './LimiteErrores';
 import { type ItemMenu, MENU, useMenu } from './menu';
@@ -235,6 +236,7 @@ export default function Layout() {
         </header>
         <Franja />
         <LineaCarga />
+        <ErroresCarga />
         <main className="contenido" ref={contenido}>
           <LimiteErrores clave={ubicacion.pathname}>
             <Suspense fallback={<div className="pagina"><p className="tenue" role="status">Cargando…</p></div>}>

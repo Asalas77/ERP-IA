@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { api, mensajeError } from '../../api';
 import { Aviso } from '../../componentes/Campos';
 import { descargarDesdeApi } from '../impuestos/comun';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import type { ConceptoXbrl } from './tipos';
 
 export const AVISO_XBRL = 'XBRL con la taxonomía IFRS completa: valida con el destinatario; la CMF y los bancos pueden exigir su propia extensión.';
@@ -37,7 +37,7 @@ export function DialogoConceptosXbrl({ alCerrar }: { alCerrar(): void }) {
             {extensiones > 0 && <p className="chico">{extensiones === 1 ? '1 línea usa' : `${extensiones} líneas usan`} un concepto de extensión.</p>}
             <div className="tabla-desplazable tabla-depreciacion-alta">
               <table className="tabla compacta">
-                <thead><tr><th>Línea</th><th>Concepto</th><th>Período</th></tr></thead>
+                <thead><tr><th scope="col">Línea</th><th scope="col">Concepto</th><th scope="col">Período</th></tr></thead>
                 <tbody>
                   {conceptos.length === 0 && <tr><td colSpan={3} className="tenue centrado">Sin conceptos.</td></tr>}
                   {conceptos.map((c) => (

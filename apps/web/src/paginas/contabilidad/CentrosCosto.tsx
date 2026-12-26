@@ -61,7 +61,7 @@ export default function CentrosCosto() {
           <p className="vacio tenue">Todavía no hay centros de costo.</p>
         ) : (
           <table className="tabla">
-            <thead><tr><th>Centro de costo</th><th className="solo-escritorio">Sucursal</th><th /></tr></thead>
+            <thead><tr><th scope="col">Centro de costo</th><th scope="col" className="solo-escritorio">Sucursal</th><th /></tr></thead>
             <tbody>
               {centros.data?.map((c) => (
                 <tr key={c.id} className={c.activo ? undefined : 'inactiva'}>

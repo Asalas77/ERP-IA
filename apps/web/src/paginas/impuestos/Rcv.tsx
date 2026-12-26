@@ -130,17 +130,17 @@ export default function Rcv() {
 
           <section className="tarjeta sin-relleno">
             <table className="tabla compacta">
-              <thead><tr><th /><th className="numero">Documentos</th><th className="numero">IVA</th><th className="numero">Total</th></tr></thead>
+              <thead><tr><th /><th scope="col" className="numero">Documentos</th><th scope="col" className="numero">IVA</th><th scope="col" className="numero">Total</th></tr></thead>
               <tbody>
                 <tr><td>Según el SII</td><td className="numero">{r.resumen.sii.cantidad.toLocaleString('es-CL')}</td><td className="numero">{formatearPesos(r.resumen.sii.iva)}</td><td className="numero">{formatearPesos(r.resumen.sii.total)}</td></tr>
                 <tr><td>Según ERP-IA</td><td className="numero">{r.resumen.erp.cantidad.toLocaleString('es-CL')}</td><td className="numero">{formatearPesos(r.resumen.erp.iva)}</td><td className="numero">{formatearPesos(r.resumen.erp.total)}</td></tr>
               </tbody>
               <tfoot>
                 <tr>
-                  <th>Diferencia</th>
-                  <th className="numero">{(r.resumen.sii.cantidad - r.resumen.erp.cantidad).toLocaleString('es-CL')}</th>
-                  <th className={`numero${r.resumen.sii.iva !== r.resumen.erp.iva ? ' texto-peligro' : ''}`}>{formatearPesos(r.resumen.sii.iva - r.resumen.erp.iva)}</th>
-                  <th className={`numero${r.resumen.sii.total !== r.resumen.erp.total ? ' texto-peligro' : ''}`}>{formatearPesos(r.resumen.sii.total - r.resumen.erp.total)}</th>
+                  <th scope="row">Diferencia</th>
+                  <th role="cell" className="numero">{(r.resumen.sii.cantidad - r.resumen.erp.cantidad).toLocaleString('es-CL')}</th>
+                  <th role="cell" className={`numero${r.resumen.sii.iva !== r.resumen.erp.iva ? ' texto-peligro' : ''}`}>{formatearPesos(r.resumen.sii.iva - r.resumen.erp.iva)}</th>
+                  <th role="cell" className={`numero${r.resumen.sii.total !== r.resumen.erp.total ? ' texto-peligro' : ''}`}>{formatearPesos(r.resumen.sii.total - r.resumen.erp.total)}</th>
                 </tr>
               </tfoot>
             </table>
@@ -187,7 +187,7 @@ function ListaSoloSii({ docs, compras }: { docs: RcvDoc[]; compras: boolean }) {
       </div>
       <div className="tabla-desplazable sin-marco">
         <table className="tabla compacta">
-          <thead><tr><th>Documento</th><th>Fecha</th><th>{compras ? 'Proveedor' : 'Cliente'}</th><th className="numero">IVA</th><th className="numero">Total</th></tr></thead>
+          <thead><tr><th scope="col">Documento</th><th scope="col">Fecha</th><th scope="col">{compras ? 'Proveedor' : 'Cliente'}</th><th scope="col" className="numero">IVA</th><th scope="col" className="numero">Total</th></tr></thead>
           <tbody>
             {docs.map((d, i) => (
               <tr key={i}>
@@ -221,7 +221,7 @@ function ListaSoloErp({ docs, compras }: { docs: DocErp[]; compras: boolean }) {
       </div>
       <div className="tabla-desplazable sin-marco">
         <table className="tabla compacta">
-          <thead><tr><th>Documento</th><th>Fecha</th><th>{compras ? 'Proveedor' : 'Cliente'}</th>{compras && <th>Estado</th>}<th className="numero">IVA</th><th className="numero">Total</th></tr></thead>
+          <thead><tr><th scope="col">Documento</th><th scope="col">Fecha</th><th scope="col">{compras ? 'Proveedor' : 'Cliente'}</th>{compras && <th scope="col">Estado</th>}<th scope="col" className="numero">IVA</th><th scope="col" className="numero">Total</th></tr></thead>
           <tbody>
             {docs.map((d, i) => (
               <tr key={`${d.id}-${i}`}>
@@ -263,7 +263,7 @@ function ListaDistintos({ items, compras }: { items: ResultadoCuadratura['distin
       </div>
       <div className="tabla-desplazable sin-marco">
         <table className="tabla compacta">
-          <thead><tr><th>Documento</th>{compras && <th>Estado en ERP-IA</th>}<th>Qué cambia</th><th className="numero">SII</th><th className="numero">ERP-IA</th></tr></thead>
+          <thead><tr><th scope="col">Documento</th>{compras && <th scope="col">Estado en ERP-IA</th>}<th scope="col">Qué cambia</th><th scope="col" className="numero">SII</th><th scope="col" className="numero">ERP-IA</th></tr></thead>
           <tbody>
             {items.map((x, i) =>
               (x.diferencias.length ? x.diferencias : [{ campo: '', sii: null, erp: null }]).map((dif, j) => (
@@ -300,9 +300,9 @@ function ComparacionBoletas({ boletas }: { boletas: ResultadoCuadratura['boletas
         <table className="tabla compacta">
           <thead>
             <tr>
-              <th>Tipo</th><th>Día</th>
-              <th className="numero">Cantidad SII</th><th className="numero">Cantidad ERP-IA</th>
-              <th className="numero">Total SII</th><th className="numero">Total ERP-IA</th><th className="numero">Diferencia</th>
+              <th scope="col">Tipo</th><th scope="col">Día</th>
+              <th scope="col" className="numero">Cantidad SII</th><th scope="col" className="numero">Cantidad ERP-IA</th>
+              <th scope="col" className="numero">Total SII</th><th scope="col" className="numero">Total ERP-IA</th><th scope="col" className="numero">Diferencia</th>
             </tr>
           </thead>
           <tbody>

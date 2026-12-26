@@ -2,7 +2,7 @@ import { type FormEvent, useState } from 'react';
 import { api, mensajeError } from '../../api';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { hoy } from '../compras/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import CantidadesPedido, { leerCantidades, todoLoPendiente } from './CantidadesPedido';
 import SeriesPedido, { agregarSeries, SIN_SERIES } from './SeriesPedido';
 import type { FacturaEmpresa, PedidoDetalle } from './tipos';

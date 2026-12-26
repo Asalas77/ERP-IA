@@ -6,7 +6,7 @@ import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
 import { fechaDia, formatearMoneda, plural, textoTipoCambio } from '../../formato';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { ESTADOS_DIFERENCIAS, TIPOS_PARTIDA, type PartidaDiferencia, type RespuestaDiferencias } from '../monedas/tipos';
 import { hoy, nombrePeriodo, numeroAsiento } from './tipos';
 
@@ -164,13 +164,13 @@ function TablaPartidas({ titulo, ayuda, partidas, fecha }: { titulo: string; ayu
         <table className="tabla compacta tabla-ajuste">
           <thead>
             <tr>
-              <th>Partida</th>
-              <th className="numero">Saldo en origen</th>
-              <th className="numero">Tipo de cambio</th>
-              <th className="numero">Valor al cierre</th>
-              <th className="numero">Saldo en pesos</th>
-              <th className="numero">Ajuste</th>
-              <th className="numero">Resultado</th>
+              <th scope="col">Partida</th>
+              <th scope="col" className="numero">Saldo en origen</th>
+              <th scope="col" className="numero">Tipo de cambio</th>
+              <th scope="col" className="numero">Valor al cierre</th>
+              <th scope="col" className="numero">Saldo en pesos</th>
+              <th scope="col" className="numero">Ajuste</th>
+              <th scope="col" className="numero">Resultado</th>
             </tr>
           </thead>
           <tbody>
@@ -193,7 +193,7 @@ function TablaPartidas({ titulo, ayuda, partidas, fecha }: { titulo: string; ayu
             ))}
           </tbody>
           {partidas.length > 1 && (
-            <tfoot><tr><th colSpan={6}>Total</th><th className="numero">{monto(total)}</th></tr></tfoot>
+            <tfoot><tr><th scope="row" colSpan={6}>Total</th><th role="cell" className="numero">{monto(total)}</th></tr></tfoot>
           )}
         </table>
       </div>

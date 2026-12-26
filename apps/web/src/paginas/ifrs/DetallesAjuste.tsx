@@ -17,8 +17,8 @@ export function DetalleArrendamientos({ detalle }: { detalle: DetalleAjusteArren
         <table className="tabla compacta tabla-ajuste">
           <thead>
             <tr>
-              <th>Contrato</th><th className="numero">Inicio</th><th className="numero">Depreciación</th><th className="numero">Interés</th><th className="numero">Reajuste</th>
-              <th className="numero">Cuota fuera del gasto</th><th className="numero">Término</th><th className="numero">A corriente</th><th className="numero">Pasivo final</th>
+              <th scope="col">Contrato</th><th scope="col" className="numero">Inicio</th><th scope="col" className="numero">Depreciación</th><th scope="col" className="numero">Interés</th><th scope="col" className="numero">Reajuste</th>
+              <th scope="col" className="numero">Cuota fuera del gasto</th><th scope="col" className="numero">Término</th><th scope="col" className="numero">A corriente</th><th scope="col" className="numero">Pasivo final</th>
             </tr>
           </thead>
           <tbody>
@@ -43,15 +43,15 @@ export function DetalleArrendamientos({ detalle }: { detalle: DetalleAjusteArren
           {contratos.length > 1 && (
             <tfoot>
               <tr>
-                <th>Total</th>
-                <th className="numero">{monto(suma('inicio'))}</th>
-                <th className="numero">{monto(suma('depreciacion'))}</th>
-                <th className="numero">{monto(suma('interes'))}</th>
-                <th className="numero">{monto(suma('reajuste'))}</th>
-                <th className="numero">{monto(suma('cuota'))}</th>
-                <th className="numero">{monto(suma('termino'))}</th>
-                <th className="numero">{monto(suma('reclasificacion'))}</th>
-                <th className="numero">{monto(suma('pasivoFinal'))}</th>
+                <th scope="row">Total</th>
+                <th role="cell" className="numero">{monto(suma('inicio'))}</th>
+                <th role="cell" className="numero">{monto(suma('depreciacion'))}</th>
+                <th role="cell" className="numero">{monto(suma('interes'))}</th>
+                <th role="cell" className="numero">{monto(suma('reajuste'))}</th>
+                <th role="cell" className="numero">{monto(suma('cuota'))}</th>
+                <th role="cell" className="numero">{monto(suma('termino'))}</th>
+                <th role="cell" className="numero">{monto(suma('reclasificacion'))}</th>
+                <th role="cell" className="numero">{monto(suma('pasivoFinal'))}</th>
               </tr>
             </tfoot>
           )}
@@ -86,7 +86,7 @@ export function DetalleIndemnizacion({ detalle }: { detalle: DetalleAjusteIndemn
       </div>
       <div className="tabla-desplazable">
         <table className="tabla compacta tabla-ajuste">
-          <thead><tr><th>Trabajador</th><th className="numero">Obligación</th></tr></thead>
+          <thead><tr><th scope="col">Trabajador</th><th scope="col" className="numero">Obligación</th></tr></thead>
           <tbody>
             {trabajadores.length === 0 && <tr><td colSpan={2} className="tenue centrado">No hay trabajadores con indemnización.</td></tr>}
             {trabajadores.map((t) => (
@@ -96,7 +96,7 @@ export function DetalleIndemnizacion({ detalle }: { detalle: DetalleAjusteIndemn
               </tr>
             ))}
           </tbody>
-          {trabajadores.length > 0 && <tfoot><tr><th>Total</th><th className="numero">{monto(detalle.obligacion)}</th></tr></tfoot>}
+          {trabajadores.length > 0 && <tfoot><tr><th scope="row">Total</th><th role="cell" className="numero">{monto(detalle.obligacion)}</th></tr></tfoot>}
         </table>
       </div>
     </>

@@ -78,7 +78,7 @@ export default function RecepcionTraslado({ traslado: t, alRecibir }: { traslado
       </div>
       <div className="tabla-ancha">
         <table className="tabla">
-          <thead><tr><th>Producto</th><th className="numero">Se envió</th><th className="numero">Llegó</th><th>Falta</th></tr></thead>
+          <thead><tr><th scope="col">Producto</th><th scope="col" className="numero">Se envió</th><th scope="col" className="numero">Llegó</th><th scope="col">Falta</th></tr></thead>
           <tbody>
             {t.lineas.map((l) => {
               const problema = problemaDe(l);

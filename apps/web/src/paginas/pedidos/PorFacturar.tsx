@@ -7,7 +7,7 @@ import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { ESTADOS_DOCUMENTO, fechaDia, plural, rutVisible } from '../../formato';
 import { hoy } from '../compras/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { DocumentoTributario, refrescarVenta } from './comun';
 import type { FacturaEmpresa, GrupoPorFacturar } from './tipos';
 
@@ -89,7 +89,7 @@ function Grupo({ grupo: g, alFacturar }: { grupo: GrupoPorFacturar; alFacturar(v
       </div>
       <div className="tabla-ancha">
         <table className="tabla compacta">
-          <thead><tr><th>Guía</th><th>Fecha</th><th>Pedido</th><th className="numero">Total</th></tr></thead>
+          <thead><tr><th scope="col">Guía</th><th scope="col">Fecha</th><th scope="col">Pedido</th><th scope="col" className="numero">Total</th></tr></thead>
           <tbody>
             {g.guias.map((x) => (
               <tr key={x.id}>

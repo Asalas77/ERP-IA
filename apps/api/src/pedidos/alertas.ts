@@ -3,10 +3,9 @@ import type { Q } from '../comun/db.service';
 import type { Alerta } from '../reportes/alertas';
 import { diaEnPalabras, mesEnPalabras, plazoFactura } from './plazos';
 import { parametros } from '../parametros/parametros';
+import { pesos } from '../comun/pesos';
 
 const cuantas = (n: number, una: string, varias: string) => `${n} ${n === 1 ? una : varias}`;
-const pesos = (n: number) => `$${n.toLocaleString('es-CL')}`;
-
 /** Avisos sobre las guías de meses ya terminados que siguen sin factura. Función pura: `meses` va del más antiguo al más nuevo. */
 export function alertasGuias(
   meses: { mes: string; guias: number; total: number }[], hoy: string, p: Pick<Parametros, 'guiasDiaLimite' | 'avisoGuiasDia'>,

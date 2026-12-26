@@ -10,7 +10,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { type Confirmacion, useConfirmar } from '../../componentes/Confirmar';
 import { fechaDia, fechaHora, rutVisible } from '../../formato';
 import { hoy } from '../contabilidad/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { aEntero, SelectorCuentaTesoreria } from '../tesoreria/comun';
 import { nombreCompra, USOS_IVA, type TipoCompra, type UsoIva } from '../compras/tipos';
 import { EncabezadoImpresion, EnlaceDocumento } from './comun';
@@ -196,7 +196,7 @@ export default function F29() {
               {d.devolucionAnticipo.reembolsos.length > 0 && (
                 <div className="tabla-ancha">
                   <table className="tabla compacta">
-                    <thead><tr><th>Fecha</th><th>Cuenta</th><th className="numero">Recibido</th><th className="numero">Reajuste</th><th /></tr></thead>
+                    <thead><tr><th scope="col">Fecha</th><th scope="col">Cuenta</th><th scope="col" className="numero">Recibido</th><th scope="col" className="numero">Reajuste</th><th /></tr></thead>
                     <tbody>
                       {d.devolucionAnticipo.reembolsos.map((r) => (
                         <tr key={r.id}>
@@ -224,10 +224,10 @@ export default function F29() {
                 <table className="tabla compacta tabla-f29">
                   <thead>
                     <tr>
-                      <th className="col-codigo">Código</th>
-                      <th>Glosa</th>
-                      <th className="numero col-cantidad">Cantidad</th>
-                      <th className="numero col-monto">Monto</th>
+                      <th scope="col" className="col-codigo">Código</th>
+                      <th scope="col">Glosa</th>
+                      <th scope="col" className="numero col-cantidad">Cantidad</th>
+                      <th scope="col" className="numero col-monto">Monto</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -318,10 +318,10 @@ function DetalleLinea({ linea, periodo }: { linea: LineaF29; periodo: string }) 
       <table className="tabla compacta">
         <thead>
           <tr>
-            <th>Documento</th>
-            {conFecha && <th>Fecha</th>}
-            {conContraparte && <th>Cliente o proveedor</th>}
-            <th className="numero">Monto</th>
+            <th scope="col">Documento</th>
+            {conFecha && <th scope="col">Fecha</th>}
+            {conContraparte && <th scope="col">Cliente o proveedor</th>}
+            <th scope="col" className="numero">Monto</th>
           </tr>
         </thead>
         <tbody>
@@ -339,8 +339,8 @@ function DetalleLinea({ linea, periodo }: { linea: LineaF29; periodo: string }) 
         {documentos.length > 1 && (
           <tfoot>
             <tr>
-              <th colSpan={1 + (conFecha ? 1 : 0) + (conContraparte ? 1 : 0)}>{documentos.length.toLocaleString('es-CL')} documentos</th>
-              <th className="numero">{formatearPesos(suma)}</th>
+              <th scope="row" colSpan={1 + (conFecha ? 1 : 0) + (conContraparte ? 1 : 0)}>{documentos.length.toLocaleString('es-CL')} documentos</th>
+              <th role="cell" className="numero">{formatearPesos(suma)}</th>
             </tr>
           </tfoot>
         )}
@@ -481,7 +481,7 @@ function DialogoUsoIva({ periodo, lineas, alCerrar, alListo }: { periodo: string
         {!!consulta.data?.length && (
           <div className="tabla-ancha">
             <table className="tabla compacta">
-              <thead><tr><th>Documento</th><th className="numero">IVA</th><th>Se usa para</th></tr></thead>
+              <thead><tr><th scope="col">Documento</th><th scope="col" className="numero">IVA</th><th scope="col">Se usa para</th></tr></thead>
               <tbody>
                 {consulta.data.map((c) => (
                   <tr key={c.id}>

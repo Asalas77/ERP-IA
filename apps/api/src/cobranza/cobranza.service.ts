@@ -13,9 +13,10 @@ import { FacturacionService } from '../facturacion/facturacion.service';
 import { cuentaOBanco } from '../tesoreria/cuentas';
 import { CobrosService } from './cobros.service';
 import { partidasPorCobrar, Tramo, TRAMOS, tramoDe } from './antiguedad';
-import { deudaCliente, pesos, PROTESTO_PENDIENTE_SQL } from './credito';
+import { deudaCliente, PROTESTO_PENDIENTE_SQL } from './credito';
 import { tasaIva } from '../impuestos/parametros';
 import { parametros } from '../parametros/parametros';
+import { pesos } from '../comun/pesos';
 
 const Fecha = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 

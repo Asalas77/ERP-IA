@@ -82,7 +82,7 @@ export default function Ordenes() {
         ) : (
           <div className="tabla-ancha">
             <table className="tabla filas-enlace">
-              <thead><tr><th>Orden</th><th>Equipo</th><th>Cliente</th><th className="solo-escritorio">Para el</th><th>Estado</th><th className="numero">Total</th></tr></thead>
+              <thead><tr><th scope="col">Orden</th><th scope="col">Equipo</th><th scope="col">Cliente</th><th scope="col" className="solo-escritorio">Para el</th><th scope="col">Estado</th><th scope="col" className="numero">Total</th></tr></thead>
               <tbody>
                 {lista.data.datos.map((o) => (
                   <tr key={o.id} onClick={() => navegar(`/servicio/${o.id}`)}>

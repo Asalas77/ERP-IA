@@ -6,7 +6,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { abrirPdf, api, mensajeError } from '../api';
 import { useAuth } from '../auth';
 import { fechaDia, nombreDocumento } from '../formato';
-import Modal from '../paginas/pos/Modal';
+import Modal from './Modal';
 import { Aviso } from './Campos';
 import { IconoLupa } from './Iconos';
 import { useMenu } from './menu';

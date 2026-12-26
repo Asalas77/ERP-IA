@@ -7,7 +7,7 @@ import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
 import { fechaDia, fechaHora, leerDecimalMoneda, MONEDAS_RESPALDO, plural, siglaMoneda, textoTipoCambio } from '../../formato';
 import { hoy, nombrePeriodo } from '../contabilidad/tipos';
-import Modal from '../pos/Modal';
+import Modal from '../../componentes/Modal';
 import { useMonedas } from '../monedas/comun';
 import {
   FUENTES_TIPO_CAMBIO,
@@ -153,7 +153,7 @@ export default function Monedas() {
         {valores.data && dias.length > 0 && (
           <div className="tabla-desplazable sin-marco">
             <table className="tabla compacta">
-              <thead><tr><th>Fecha</th><th className="numero">Pesos por {siglaMoneda(codigo)}</th><th>Fuente</th><th className="solo-escritorio">Actualizado</th></tr></thead>
+              <thead><tr><th scope="col">Fecha</th><th scope="col" className="numero">Pesos por {siglaMoneda(codigo)}</th><th scope="col">Fuente</th><th scope="col" className="solo-escritorio">Actualizado</th></tr></thead>
               <tbody>
                 {dias.map((dia) => (
                   <FilaValor key={dia} moneda={moneda} fecha={dia} valor={porFecha.get(dia)} editable={editable} alError={setError} alGuardar={refrescar} />
@@ -298,7 +298,7 @@ function DialogoPegar({ moneda, alCerrar, alListo }: { moneda: DatosMoneda; alCe
             </p>
             <div className="tabla-desplazable">
               <table className="tabla compacta">
-                <thead><tr><th className="numero">Línea</th><th>Fecha</th><th className="numero">Valor</th><th>Revisión</th></tr></thead>
+                <thead><tr><th scope="col" className="numero">Línea</th><th scope="col">Fecha</th><th scope="col" className="numero">Valor</th><th scope="col">Revisión</th></tr></thead>
                 <tbody>
                   {filas.length === 0 && <tr><td colSpan={4} className="tenue centrado">El texto no tiene líneas.</td></tr>}
                   {filas.map((f) => (

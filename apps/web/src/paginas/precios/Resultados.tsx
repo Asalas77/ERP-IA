@@ -45,8 +45,8 @@ export default function ResultadosPromocion({ id }: { id: string }) {
               <caption className="visualmente-oculto">Resultados por producto</caption>
               <thead>
                 <tr>
-                  <th>Producto</th><th className="numero">Unidades</th><th className="numero">Vendido sin IVA</th><th className="numero">Descuento</th>
-                  {conCosto && <th className="numero">Margen</th>}<th className="numero">Por día: antes</th><th className="numero">Durante</th>
+                  <th scope="col">Producto</th><th scope="col" className="numero">Unidades</th><th scope="col" className="numero">Vendido sin IVA</th><th scope="col" className="numero">Descuento</th>
+                  {conCosto && <th scope="col" className="numero">Margen</th>}<th scope="col" className="numero">Por día: antes</th><th scope="col" className="numero">Durante</th>
                 </tr>
               </thead>
               <tbody>

@@ -8,9 +8,10 @@ import { fechaIso, hoyEnChile } from '../comun/fechas';
 import {
   CuentaMapeable, esDeResultado, EstadoEeff, LINEAS_EEFF, LineaEeff, lineaEeff, Mapeo, mapeoPorDefecto, NOMBRE_ESTADO, revisarLinea, SECCIONES_SITUACION,
 } from './eeff-lineas';
-import { pesos, prorratear } from './motor';
+import { prorratear } from './motor';
 import { asegurarPlan } from './plan';
 import { presupuestoAcumuladoPorCuenta } from '../presupuestos/datos';
+import { pesos } from '../comun/pesos';
 
 const Fecha = z
   .string()

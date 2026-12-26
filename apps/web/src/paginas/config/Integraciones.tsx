@@ -356,7 +356,7 @@ function EventosConexion({ sistema }: { sistema: Sistema }) {
       <h3>Enviados</h3>
       {enviados.data?.length ? (
         <table className="tabla compacta">
-          <thead><tr><th>Evento</th><th>Creado</th><th>Estado</th><th className="numero">Intentos</th><th>Último error</th></tr></thead>
+          <thead><tr><th scope="col">Evento</th><th scope="col">Creado</th><th scope="col">Estado</th><th scope="col" className="numero">Intentos</th><th scope="col">Último error</th></tr></thead>
           <tbody>
             {enviados.data.map((e) => (
               <tr key={e.id}>
@@ -375,7 +375,7 @@ function EventosConexion({ sistema }: { sistema: Sistema }) {
       <h3>Recibidos</h3>
       {recibidos.data?.length ? (
         <table className="tabla compacta">
-          <thead><tr><th>Evento</th><th>Recibido</th><th>Resultado</th><th>Detalle</th></tr></thead>
+          <thead><tr><th scope="col">Evento</th><th scope="col">Recibido</th><th scope="col">Resultado</th><th scope="col">Detalle</th></tr></thead>
           <tbody>
             {recibidos.data.map((r) => (
               <tr key={r.eventoId}>
@@ -446,7 +446,7 @@ function SeccionLlaves({ llaves }: { llaves: Llave[] }) {
       {llaves.length ? (
         <table className="tabla">
           <thead>
-            <tr><th>Nombre</th><th>Sistema</th><th>Llave</th><th className="solo-escritorio">Permisos</th><th>Último uso</th><th>Estado</th><th /></tr>
+            <tr><th scope="col">Nombre</th><th scope="col">Sistema</th><th scope="col">Llave</th><th scope="col" className="solo-escritorio">Permisos</th><th scope="col">Último uso</th><th scope="col">Estado</th><th /></tr>
           </thead>
           <tbody>
             {llaves.map((l) => (

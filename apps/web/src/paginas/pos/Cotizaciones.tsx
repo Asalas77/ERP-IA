@@ -4,7 +4,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { fechaDia } from '../../formato';
 import type { Cotizacion, CotizacionResumen } from '../../tipos';
-import Modal from './Modal';
+import Modal from '../../componentes/Modal';
 import { useParametros } from '../../parametros';
 
 /** Abre la cotización lista para imprimir o guardar como PDF, en otra pestaña. */

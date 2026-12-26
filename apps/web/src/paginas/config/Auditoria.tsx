@@ -68,10 +68,10 @@ export default function ConfigAuditoria() {
         <table className="tabla">
           <thead>
             <tr>
-              <th>Cuándo</th>
-              <th>Quién</th>
-              <th>Qué pasó</th>
-              <th className="solo-escritorio">Detalle</th>
+              <th scope="col">Cuándo</th>
+              <th scope="col">Quién</th>
+              <th scope="col">Qué pasó</th>
+              <th scope="col" className="solo-escritorio">Detalle</th>
             </tr>
           </thead>
           <tbody>

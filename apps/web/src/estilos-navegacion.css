@@ -133,6 +133,18 @@ button.menu-titulo[aria-expanded='false'] svg {
   animation: linea-carga 1.1s 0.2s infinite linear;
 }
 
+.errores-carga {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--peligro);
+  background: var(--peligro-suave);
+  color: var(--peligro);
+}
+
 @keyframes linea-carga {
   from {
     background-position: -70% 0;

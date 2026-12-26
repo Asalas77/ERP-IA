@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { alPedirAutorizacion, api, mensajeError, type PedidoAutorizacion } from '../api';
-import Modal from '../paginas/pos/Modal';
+import Modal from './Modal';
 import { Aviso } from './Campos';
 import { useParametros } from '../parametros';
 
