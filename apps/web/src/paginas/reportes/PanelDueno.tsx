@@ -1,6 +1,8 @@
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
+import type { Area } from '../../componentes/menu';
+import enOrden from '../../ilustraciones/en-orden.svg';
 import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { Aviso } from '../../componentes/Campos';
@@ -52,6 +54,8 @@ function ErrorBloque({ mensaje }: { mensaje: string }) {
 }
 
 interface PropsCifra {
+  /** Color de la tarjeta: el del área a la que pertenece la cifra. */
+  area: Area;
   rotulo: string;
   bloque: unknown;
   valor?: ReactNode;
@@ -60,9 +64,9 @@ interface PropsCifra {
   enlace?: { a: string; texto: string };
 }
 
-function Cifra({ rotulo, bloque, valor, negativo, contexto, enlace }: PropsCifra) {
+function Cifra({ area, rotulo, bloque, valor, negativo, contexto, enlace }: PropsCifra) {
   return (
-    <div className="cifra-clave">
+    <div className="cifra-clave" data-area={area}>
       <span className="cifra-rotulo">{rotulo}</span>
       {esError(bloque) ? (
         <ErrorBloque mensaje={bloque.error} />
@@ -134,6 +138,7 @@ export default function PanelDueno() {
 
       <section className="cifras-clave" aria-label="Cifras clave">
         <Cifra
+          area="tesoreria"
           rotulo="Caja disponible hoy"
           bloque={caja}
           valor={c && formatearPesos(c.total)}
@@ -147,6 +152,7 @@ export default function PanelDueno() {
           enlace={{ a: '/tesoreria', texto: 'Bancos y cuentas' }}
         />
         <Cifra
+          area="ventas"
           rotulo="Ventas del mes"
           bloque={ventas}
           valor={v && formatearPesos(v.mes)}
@@ -154,6 +160,7 @@ export default function PanelDueno() {
         />
         {conMargen && (
           <Cifra
+            area="precios"
             rotulo="Margen bruto del mes"
             bloque={margen}
             valor={m && formatearPesos(m.margen)}
@@ -174,6 +181,7 @@ export default function PanelDueno() {
           />
         )}
         <Cifra
+          area="impuestos"
           rotulo="IVA estimado del mes"
           bloque={iva}
           valor={i && formatearPesos(i.ivaEstimado)}
@@ -188,6 +196,7 @@ export default function PanelDueno() {
           enlace={{ a: '/impuestos', texto: 'IVA y PPM (F29)' }}
         />
         <Cifra
+          area="contabilidad"
           rotulo="Resultado del mes"
           bloque={resultado}
           valor={r && formatearPesos(r.mes)}
@@ -296,7 +305,7 @@ function Alertas({ bloque }: { bloque: Bloque<AlertaPanel[]> | undefined }) {
         <span className="tenue chico">{lista.length ? plural(lista.length, 'alerta') : 'Todo en orden'}</span>
       </div>
       {lista.length === 0 ? (
-        <p className="tenue chico">No hay nada urgente que revisar.</p>
+        <p className="todo-en-orden"><img src={enOrden} alt="" width={56} height={56} /> No hay nada urgente que revisar.</p>
       ) : (
         <ul className="lista-alertas">
           {lista.map((a, i) => (

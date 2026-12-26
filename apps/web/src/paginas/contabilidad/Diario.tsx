@@ -48,7 +48,7 @@ export default function Diario() {
         {d && d.asientos.length === 0 ? (
           <p className="vacio tenue">No hay asientos en esas fechas.</p>
         ) : !d ? (
-          !consulta.error && <p className="vacio tenue">Cargando…</p>
+          !consulta.error && <p className="cargando tenue">Cargando…</p>
         ) : (
           <div className="tabla-desplazable sin-marco">
             <table className="tabla compacta tabla-libro">

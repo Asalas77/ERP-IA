@@ -148,7 +148,7 @@ export default function Monedas() {
           {valores.data && <span className="tenue chico">{plural(valores.data.length, 'día con valor', 'días con valor')}</span>}
         </div>
         {valores.error && <Aviso tipo="error">{mensajeError(valores.error)}</Aviso>}
-        {valores.isLoading && <p className="tenue vacio">Cargando…</p>}
+        {valores.isLoading && <p className="cargando tenue">Cargando…</p>}
         {dias.length === 0 && <p className="vacio tenue">Este mes todavía no empieza.</p>}
         {valores.data && dias.length > 0 && (
           <div className="tabla-desplazable sin-marco">

@@ -80,7 +80,7 @@ export default function Series() {
       {consulta.error && <Aviso tipo="error">{mensajeError(consulta.error)}</Aviso>}
       <section className="tarjeta sin-relleno">
         {!r ? (
-          !consulta.error && <p className="vacio tenue">Cargando…</p>
+          !consulta.error && <p className="cargando tenue">Cargando…</p>
         ) : r.datos.length === 0 ? (
           <p className="vacio tenue">{filtrado ? 'Ningún número coincide con la búsqueda.' : 'Todavía no hay números de serie.'}</p>
         ) : (

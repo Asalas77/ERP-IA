@@ -114,7 +114,7 @@ export default function Mayor() {
       ) : (
         <section className="tarjeta sin-relleno">
           {!m ? (
-            <p className="vacio tenue">{consulta.isLoading ? 'Cargando…' : ''}</p>
+            <p className="cargando tenue">{consulta.isLoading ? 'Cargando…' : ''}</p>
           ) : (
             <div className="tabla-desplazable sin-marco">
               <table className="tabla compacta tabla-libro">

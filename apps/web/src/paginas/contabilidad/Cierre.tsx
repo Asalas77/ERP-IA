@@ -119,7 +119,7 @@ export default function Cierre() {
       <div className="cierre-columnas">
         <section className="tarjeta sin-relleno">
           {!periodos.data ? (
-            <p className="vacio tenue">{periodos.isLoading ? 'Cargando…' : ''}</p>
+            <p className="cargando tenue">{periodos.isLoading ? 'Cargando…' : ''}</p>
           ) : (
             <table className="tabla compacta tabla-meses">
               <thead><tr><th scope="col">Mes</th><th scope="col" className="numero">Asientos</th><th scope="col">Estado</th></tr></thead>

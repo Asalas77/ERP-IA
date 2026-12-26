@@ -57,7 +57,7 @@ export default function Promociones() {
       </section>
       {promociones.error && <Aviso tipo="error">{mensajeError(promociones.error)}</Aviso>}
       <section className="tarjeta sin-relleno">
-        {promociones.isLoading && <p className="vacio tenue">Cargando…</p>}
+        {promociones.isLoading && <p className="cargando tenue">Cargando…</p>}
         {datos?.length === 0 && <p className="vacio tenue">{buscar ? 'No hay promociones que coincidan.' : estado.vacio}</p>}
         {!!datos?.length && (
           <div className="tabla-desplazable">

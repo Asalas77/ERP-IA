@@ -1,6 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { api } from '../api';
+import perdida from '../ilustraciones/perdida.svg';
+import sinAcceso from '../ilustraciones/sin-acceso.svg';
 import { useAuth } from '../auth';
 import type { PermisoCatalogo } from '../tipos';
 
@@ -15,6 +17,7 @@ export function SinPermiso({ permisos }: { permisos: string[] }) {
         <h1>No tienes acceso a esta página</h1>
       </header>
       <section className="tarjeta pagina-borde">
+        <img src={sinAcceso} alt="" width={160} height={120} />
         <p>
           Tu rol en {yo?.empresa.nombreFantasia || yo?.empresa.razonSocial} es <strong>{yo?.rol.nombre}</strong> y no incluye{' '}
           {nombres.length === 1 ? 'este permiso' : 'ninguno de estos permisos'}:
@@ -34,6 +37,7 @@ export function NoEncontrada() {
         <h1>Esta página no existe</h1>
       </header>
       <section className="tarjeta pagina-borde">
+        <img src={perdida} alt="" width={160} height={120} />
         <p>Puede que el enlace esté incompleto o que la página haya cambiado de lugar. Con <kbd>Ctrl</kbd> + <kbd>K</kbd> buscas cualquier página, producto, cliente o documento.</p>
         <Link to="/" className="boton secundario">Ir al inicio</Link>
       </section>

@@ -92,7 +92,7 @@ export default function OrdenesProduccion() {
 
       {lista.error && <Aviso tipo="error">{mensajeError(lista.error)}</Aviso>}
       <section className="tarjeta sin-relleno">
-        {lista.isLoading && <p className="vacio tenue">Cargando…</p>}
+        {lista.isLoading && <p className="cargando tenue">Cargando…</p>}
         {filas && filas.length === 0 && (
           <div className="vacio">
             <p className="tenue">{estado === 'abiertas' ? 'No hay órdenes abiertas.' : 'No hay órdenes con esos filtros.'}</p>

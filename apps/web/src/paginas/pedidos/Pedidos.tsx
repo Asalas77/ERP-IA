@@ -61,7 +61,7 @@ export default function Pedidos() {
       {lista.error && <Aviso tipo="error">{mensajeError(lista.error)}</Aviso>}
       <section className="tarjeta sin-relleno">
         {!lista.data ? (
-          !lista.error && <p className="vacio tenue">Cargando…</p>
+          !lista.error && <p className="cargando tenue">Cargando…</p>
         ) : lista.data.datos.length === 0 ? (
           <p className="vacio tenue">{filtrado ? 'No hay pedidos con estos filtros.' : 'Todavía no hay pedidos.'}</p>
         ) : (

@@ -101,7 +101,7 @@ export default function Activos() {
 
       <section className="tarjeta sin-relleno">
         {!lista.data ? (
-          <p className="vacio tenue">{lista.isLoading ? 'Cargando…' : ''}</p>
+          <p className="cargando tenue">{lista.isLoading ? 'Cargando…' : ''}</p>
         ) : filas.length === 0 ? (
           <p className="vacio tenue">{hayFiltros ? 'No hay activos con esos filtros.' : 'Todavía no hay activos fijos.'}</p>
         ) : (

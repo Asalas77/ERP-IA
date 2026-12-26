@@ -74,7 +74,7 @@ export default function Honorarios() {
       <section className="tarjeta sin-relleno">
         <h2 className="encabezado-tabla">Boletas de {nombreMes(periodo)}</h2>
         {libro.isLoading ? (
-          <p className="vacio tenue">Cargando…</p>
+          <p className="cargando tenue">Cargando…</p>
         ) : !libro.data ? null : boletas.length === 0 ? (
           <p className="vacio tenue">No hay boletas de honorarios aceptadas en {nombreMes(periodo)}.</p>
         ) : (

@@ -9,7 +9,7 @@ import { fechaDia, nombreDocumento } from '../formato';
 import Modal from './Modal';
 import { Aviso } from './Campos';
 import { IconoLupa } from './Iconos';
-import { useMenu } from './menu';
+import { buscarPaginas, useMenu } from './menu';
 import { RECIENTES, useListaPersistente } from './persistente';
 
 type Tipo = 'producto' | 'cliente' | 'proveedor' | 'pedido' | 'documento' | 'guia' | 'cotizacion' | 'compra' | 'orden_compra' | 'traslado' | 'orden_servicio';
@@ -50,8 +50,6 @@ const TIPOS: Record<Tipo, { grupo: string; texto(r: Resultado): string; a?(id: s
   orden_compra: { grupo: 'Órdenes de compra', texto: conNumero('Orden de compra'), a: (id) => `/ordenes-compra/${id}` },
   traslado: { grupo: 'Traslados', texto: conNumero('Traslado'), a: (id) => `/inventario/traslados/${id}` },
 };
-
-const palabrasDe = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
 
 /** Buscador de la barra superior y de Ctrl+K: páginas, productos, clientes y documentos. */
 export default function Buscador() {
@@ -109,24 +107,8 @@ function Dialogo({ clave, alCerrar }: { clave: string; alCerrar(): void }) {
   /** Lo que se ve todavía es de lo que se había escrito antes. */
   const pendiente = busca && (consulta !== limpio || datos.isFetching) && !datos.isError;
 
-  const paginas = (): Opcion[] => {
-    const escritas = palabrasDe(limpio);
-    if (!escritas.length) return [];
-    const calza = (donde: string[]) => escritas.every((w) => donde.some((p) => p.startsWith(w)));
-    // Los sinónimos esperan tres letras: con dos, casi cualquier cosa calza y taparía a los productos.
-    const porSinonimo = limpio.length >= 3;
-    return menu
-      .flatMap((g) => g.items.map((it) => ({ it, grupo: g.grupo ?? '' })))
-      .map(({ it, grupo }) => {
-        const titulo = palabrasDe(it.texto);
-        const orden = calza(titulo) ? (titulo[0].startsWith(escritas[0]) ? 0 : 1) : porSinonimo && calza([...titulo, ...palabrasDe(grupo), ...palabrasDe(it.palabras ?? '')]) ? 2 : null;
-        return { orden, opcion: { grupo: 'Páginas', texto: it.texto, detalle: grupo, a: it.a } };
-      })
-      .filter((x) => x.orden !== null)
-      .sort((a, b) => a.orden! - b.orden!)
-      .slice(0, 6)
-      .map((x) => x.opcion);
-  };
+  const paginas = (): Opcion[] =>
+    buscarPaginas(menu, limpio).slice(0, 6).map(({ it, grupo }) => ({ grupo: 'Páginas', texto: it.texto, detalle: grupo, a: it.a }));
   const deDato = (r: Resultado): Opcion => {
     const t = TIPOS[r.tipo];
     const texto = t.texto(r);

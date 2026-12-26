@@ -20,6 +20,7 @@ import './estilos-medida.css';
 import './estilos-asistente.css';
 import './estilos-servicio.css';
 import './estilos-navegacion.css';
+import './estilos-color.css';
 import { alGuardarCambios } from './api';
 import { ProveedorAuth } from './auth';
 import App from './App';

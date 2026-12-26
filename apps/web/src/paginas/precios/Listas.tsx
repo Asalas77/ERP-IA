@@ -31,7 +31,7 @@ export default function Listas() {
       {mensaje && <Aviso tipo="exito">{mensaje}</Aviso>}
       {listas.error && <Aviso tipo="error">{mensajeError(listas.error)}</Aviso>}
       <section className="tarjeta sin-relleno">
-        {listas.isLoading && <p className="vacio tenue">Cargando…</p>}
+        {listas.isLoading && <p className="cargando tenue">Cargando…</p>}
         {listas.data?.length === 0 && (
           <div className="vacio">
             <p className="tenue">Todavía no hay listas: todos pagan el precio de góndola. Crea una, por ejemplo «Mayorista», y asígnala a un cliente o a una sucursal.</p>

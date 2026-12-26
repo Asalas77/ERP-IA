@@ -61,7 +61,7 @@ export default function Grupos() {
       {exito && <Aviso tipo="exito">{exito}</Aviso>}
 
       <section className="tarjeta sin-relleno">
-        {lista.isLoading && <p className="vacio tenue">Cargando…</p>}
+        {lista.isLoading && <p className="cargando tenue">Cargando…</p>}
         {lista.data && lista.data.length === 0 && (
           <div className="vacio">
             <p className="tenue">{matriz} no tiene grupos de empresas.</p>

@@ -71,7 +71,7 @@ export default function Traslados() {
           {lista.error && <Aviso tipo="error">{mensajeError(lista.error)}</Aviso>}
           <section className="tarjeta sin-relleno">
             {!lista.data ? (
-              !lista.error && <p className="vacio tenue">Cargando…</p>
+              !lista.error && <p className="cargando tenue">Cargando…</p>
             ) : lista.data.datos.length === 0 ? (
               <p className="vacio tenue">{estado || sucursalId ? 'No hay traslados con estos filtros.' : 'Todavía no hay traslados.'}</p>
             ) : (

@@ -61,7 +61,7 @@ export default function Inversiones() {
 
       <section className="tarjeta sin-relleno">
         {!consulta.data ? (
-          <p className="vacio tenue">{consulta.isLoading ? 'Cargando…' : ''}</p>
+          <p className="cargando tenue">{consulta.isLoading ? 'Cargando…' : ''}</p>
         ) : lista.length === 0 ? (
           <p className="vacio tenue">{todas.length ? 'No hay inversiones vigentes.' : 'Aún no hay inversiones a valor razonable.'}</p>
         ) : (

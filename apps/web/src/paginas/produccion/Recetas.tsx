@@ -90,7 +90,7 @@ export default function Recetas() {
       {lista.data && lista.data.length > 0 && <CifrasRecetas recetas={lista.data} umbral={umbralValido ? umbralNum : null} filtrado={filtrado} />}
 
       <section className="tarjeta sin-relleno">
-        {lista.isLoading && <p className="vacio tenue">Cargando…</p>}
+        {lista.isLoading && <p className="cargando tenue">Cargando…</p>}
         {lista.data && lista.data.length === 0 && (
           <div className="vacio">
             {filtrado ? (

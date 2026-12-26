@@ -41,8 +41,19 @@ export interface ItemMenu {
   palabras?: string;
 }
 
-export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
+/** Cada área tiene su color y su dibujo (estilos-color.css): ayudan a ubicarse, pero el nombre siempre está escrito. */
+export type Area =
+  | 'inicio' | 'reportes' | 'ventas' | 'empresas' | 'precios' | 'compras' | 'produccion' | 'tesoreria' | 'cobranza' | 'impuestos' | 'contabilidad' | 'inventario' | 'configuracion';
+
+export interface GrupoMenu {
+  grupo?: string;
+  area: Area;
+  items: ItemMenu[];
+}
+
+export const MENU: GrupoMenu[] = [
   {
+    area: 'inicio',
     items: [
       { a: '/', texto: 'Inicio', icono: <IconoInicio />, palabras: 'panel resumen tablero principal' },
       { a: '/asistente', texto: 'Asistente', icono: <IconoAsistente />, permiso: 'asistente.usar', exacto: false, palabras: 'ia inteligencia artificial preguntar chat' },
@@ -50,6 +61,7 @@ export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
   },
   {
     grupo: 'Reportes',
+    area: 'reportes',
     items: [
       { a: '/reportes/indicadores', texto: 'Indicadores', icono: <IconoBalanza />, permiso: 'reportes.ver', palabras: 'kpi razones liquidez rentabilidad' },
       { a: '/reportes/margen', texto: 'Margen por producto', icono: <IconoEtiqueta />, permiso: 'reportes.ver', palabras: 'ganancia utilidad costo rentabilidad' },
@@ -60,6 +72,7 @@ export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
   },
   {
     grupo: 'Ventas',
+    area: 'ventas',
     items: [
       { a: '/pos', texto: 'Punto de venta', icono: <IconoCarro />, permiso: 'ventas.crear', palabras: 'pos caja vender cobrar boleta turno' },
       { a: '/cocina', texto: 'Pantalla de cocina', icono: <IconoPlato />, permiso: 'ventas.crear', rubros: ['restaurante'], palabras: 'comandas platos' },
@@ -73,6 +86,7 @@ export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
   },
   {
     grupo: 'Venta a empresas',
+    area: 'empresas',
     items: [
       { a: '/pedidos', texto: 'Pedidos', icono: <IconoLibro />, permiso: 'pedidos.ver', exacto: false, palabras: 'orden de venta nota de venta reserva' },
       { a: '/despachos', texto: 'Guías de despacho', icono: <IconoCamion />, permiso: 'pedidos.ver', exacto: false, palabras: 'despacho entrega transporte chofer patente' },
@@ -81,6 +95,7 @@ export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
   },
   {
     grupo: 'Precios',
+    area: 'precios',
     items: [
       { a: '/precios/promociones', texto: 'Promociones', icono: <IconoEtiqueta />, permiso: 'precios.editar', exacto: false, palabras: 'oferta 3x2 2x1 descuento liquidacion' },
       { a: '/precios/listas', texto: 'Listas de precios', icono: <IconoLibro />, permiso: 'precios.editar', exacto: false, palabras: 'mayorista precio especial tarifa' },
@@ -88,6 +103,7 @@ export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
   },
   {
     grupo: 'Compras',
+    area: 'compras',
     items: [
       { a: '/compras', texto: 'Documentos de proveedores', icono: <IconoHistorial />, permiso: 'compras.ver', exacto: false, palabras: 'facturas recibidas aceptar reclamar gasto' },
       { a: '/ordenes-compra', texto: 'Órdenes de compra', icono: <IconoCarro />, permiso: 'compras.ver', exacto: false, palabras: 'oc pedir recepcion' },
@@ -98,6 +114,7 @@ export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
   },
   {
     grupo: 'Producción',
+    area: 'produccion',
     items: [
       { a: '/recetas', texto: 'Recetas', icono: <IconoPlato />, permiso: 'recetas.ver', exacto: false, palabras: 'costo insumos ingredientes' },
       { a: '/produccion', texto: 'Órdenes de producción', icono: <IconoCaja />, permiso: 'produccion.ver', exacto: false, palabras: 'elaborar fabricar' },
@@ -107,6 +124,7 @@ export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
   },
   {
     grupo: 'Tesorería',
+    area: 'tesoreria',
     items: [
       { a: '/tesoreria', texto: 'Bancos y cuentas', icono: <IconoCaja />, permiso: 'tesoreria.ver', exacto: false, palabras: 'cartola conciliacion saldo' },
       { a: '/tesoreria/flujo', texto: 'Flujo de caja', icono: <IconoCalendario />, permiso: 'tesoreria.ver', palabras: 'proyeccion liquidez' },
@@ -118,6 +136,7 @@ export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
   },
   {
     grupo: 'Cobranza',
+    area: 'cobranza',
     items: [
       { a: '/cobranza', texto: 'Cuentas por cobrar', icono: <IconoCaja />, permiso: 'cobranza.ver', exacto: false, palabras: 'fiado deuda morosos credito' },
       { a: '/cobranza/cobros', texto: 'Cobros', icono: <IconoHistorial />, permiso: 'cobranza.ver', palabras: 'pagos recibidos abono' },
@@ -125,6 +144,7 @@ export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
   },
   {
     grupo: 'Impuestos',
+    area: 'impuestos',
     items: [
       { a: '/impuestos', texto: 'IVA y PPM (F29)', icono: <IconoCalendario />, permiso: 'impuestos.ver', exacto: false, palabras: 'formulario 29 declaracion mensual impuesto' },
       { a: '/impuestos/libros', texto: 'Libros de compras y ventas', icono: <IconoLibro />, permiso: 'impuestos.ver', palabras: 'iva' },
@@ -138,6 +158,7 @@ export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
   },
   {
     grupo: 'Contabilidad',
+    area: 'contabilidad',
     items: [
       { a: '/contabilidad', texto: 'Resumen', icono: <IconoInicio />, permiso: 'contabilidad.ver' },
       { a: '/contabilidad/asientos', texto: 'Asientos', icono: <IconoHistorial />, permiso: 'contabilidad.ver', exacto: false, palabras: 'comprobante voucher manual recurrente reversa' },
@@ -165,12 +186,14 @@ export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
   },
   {
     grupo: 'Consolidación',
+    area: 'contabilidad',
     items: [
       { a: '/consolidacion', texto: 'Grupos de empresas', icono: <IconoEmpresa />, permiso: 'consolidacion.ver', exacto: false, palabras: 'matriz filial' },
     ],
   },
   {
     grupo: 'Presupuestos',
+    area: 'reportes',
     items: [
       { a: '/presupuestos', texto: 'Presupuestos', icono: <IconoCalendario />, permiso: 'presupuestos.ver', exacto: false, palabras: 'meta plan anual' },
       { a: '/presupuestos/control', texto: 'Real contra presupuesto', icono: <IconoBalanza />, permiso: 'presupuestos.ver' },
@@ -178,6 +201,7 @@ export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
   },
   {
     grupo: 'Activo fijo',
+    area: 'contabilidad',
     items: [
       { a: '/activos', texto: 'Activos', icono: <IconoCaja />, permiso: 'contabilidad.ver', exacto: false, palabras: 'maquinaria vehiculos muebles' },
       { a: '/activos/depreciacion', texto: 'Depreciación', icono: <IconoCalendario />, permiso: 'contabilidad.ver' },
@@ -186,6 +210,7 @@ export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
   },
   {
     grupo: 'Inventario',
+    area: 'inventario',
     items: [
       { a: '/productos', texto: 'Productos', icono: <IconoCaja />, exacto: false, palabras: 'stock catalogo precio articulo sku' },
       { a: '/productos/categorias', texto: 'Categorías', icono: <IconoEtiqueta /> },
@@ -198,6 +223,7 @@ export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
   },
   {
     grupo: 'Configuración',
+    area: 'configuracion',
     items: [
       { a: '/configuracion/empresa', texto: 'Empresa', icono: <IconoEmpresa />, palabras: 'rut giro razon social reglas autorizacion tope descuento monto aprobacion compras' },
       { a: '/configuracion/sucursales', texto: 'Sucursales y cajas', icono: <IconoSucursal />, palabras: 'local bodega' },
@@ -214,6 +240,33 @@ export const MENU: { grupo?: string; items: ItemMenu[] }[] = [
     ],
   },
 ];
+
+/** El área de una ruta: la de la página del menú que más se le parece («/compras/:id» es de Compras). */
+export function areaDe(ruta: string): Area {
+  const candidatas = MENU.flatMap((g) => g.items.map((it) => ({ a: it.a, area: g.area }))).filter(({ a }) => a !== '/' && (ruta === a || ruta.startsWith(`${a}/`)));
+  return candidatas.sort((x, y) => y.a.length - x.a.length)[0]?.area ?? 'inicio';
+}
+
+const palabrasDe = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+
+/** Páginas del menú que calzan con lo escrito, sin importar tildes ni orden; primero las que empiezan así. */
+export function buscarPaginas(menu: GrupoMenu[], texto: string): { it: ItemMenu; grupo: string; area: Area }[] {
+  const escritas = palabrasDe(texto);
+  if (!escritas.length) return [];
+  const calza = (donde: string[]) => escritas.every((w) => donde.some((p) => p.startsWith(w)));
+  // Los sinónimos esperan tres letras: con dos, casi cualquier cosa calza.
+  const porSinonimo = texto.trim().length >= 3;
+  return menu
+    .flatMap((g) => g.items.map((it) => ({ it, grupo: g.grupo ?? '', area: g.area })))
+    .map((x) => {
+      const titulo = palabrasDe(x.it.texto);
+      const orden = calza(titulo) ? (titulo[0].startsWith(escritas[0]) ? 0 : 1) : porSinonimo && calza([...titulo, ...palabrasDe(x.grupo), ...palabrasDe(x.it.palabras ?? '')]) ? 2 : 3;
+      return { ...x, orden };
+    })
+    .filter((x) => x.orden < 3)
+    .sort((a, b) => a.orden - b.orden)
+    .map(({ it, grupo, area }) => ({ it, grupo, area }));
+}
 
 /** El menú de esta persona en la empresa activa: lo comparten la barra lateral y la búsqueda. */
 export function useMenu() {

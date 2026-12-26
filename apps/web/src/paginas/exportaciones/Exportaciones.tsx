@@ -42,7 +42,7 @@ export default function Exportaciones() {
       {lista.error && <Aviso tipo="error">{mensajeError(lista.error)}</Aviso>}
       <section className="tarjeta sin-relleno">
         {lista.isLoading ? (
-          <p className="vacio tenue">Cargando exportaciones…</p>
+          <p className="cargando tenue">Cargando exportaciones…</p>
         ) : lista.data && lista.data.length === 0 ? (
           <p className="vacio tenue">{estadoCobro ? 'No hay exportaciones con ese filtro.' : 'Todavía no hay exportaciones.'}</p>
         ) : (

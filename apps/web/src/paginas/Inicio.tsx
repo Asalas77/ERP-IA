@@ -113,9 +113,9 @@ export default function Inicio() {
 
   return (
     <div className={`pagina${conPanel ? ' pagina-ancha' : ''}`}>
-      <header className="pagina-encabezado">
+      <header className={`portada portada-${empresa.rubro}`}>
         <h1>Hola, {primerNombre(yo.usuario.nombre)}</h1>
-        <p className="tenue">
+        <p>
           {empresa.nombreFantasia || empresa.razonSocial} · {nombreRubro(empresa.rubro)} · tu rol: {yo.rol.nombre}
         </p>
       </header>

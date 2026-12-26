@@ -41,7 +41,7 @@ export default function SeccionSeries({ producto }: { producto: ProductoDetalle 
       {consulta.error ? (
         <div className="tarjeta-titulo-relleno"><Aviso tipo="error">{mensajeError(consulta.error)}</Aviso></div>
       ) : !consulta.data ? (
-        <p className="vacio tenue">Cargando…</p>
+        <p className="cargando tenue">Cargando…</p>
       ) : sucursales.length === 0 ? (
         <p className="vacio tenue">Sin stock todavía. Ingresa la mercadería y después anota sus números.</p>
       ) : (

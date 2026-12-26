@@ -31,7 +31,7 @@ export default function LibroGuias() {
       {(error || consulta.error) && <Aviso tipo="error">{error || mensajeError(consulta.error)}</Aviso>}
       <section className="tarjeta sin-relleno">
         {!l ? (
-          !consulta.error && <p className="vacio tenue">Cargando…</p>
+          !consulta.error && <p className="cargando tenue">Cargando…</p>
         ) : l.datos.length === 0 ? (
           <p className="vacio tenue">No hay guías en este mes.</p>
         ) : (

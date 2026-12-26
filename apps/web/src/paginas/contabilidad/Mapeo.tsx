@@ -114,7 +114,7 @@ export default function Mapeo() {
 
       <section className="tarjeta sin-relleno">
         {!d ? (
-          <p className="vacio tenue">{consulta.isLoading ? 'Cargando…' : ''}</p>
+          <p className="cargando tenue">{consulta.isLoading ? 'Cargando…' : ''}</p>
         ) : cuentas.length === 0 ? (
           <p className="vacio tenue">{d.cuentas.length ? 'Ninguna cuenta coincide con los filtros.' : 'No hay cuentas imputables.'}</p>
         ) : (

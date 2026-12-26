@@ -48,7 +48,7 @@ export default function Importaciones() {
       {lista.error && <Aviso tipo="error">{mensajeError(lista.error)}</Aviso>}
       <section className="tarjeta sin-relleno">
         {lista.isLoading ? (
-          <p className="vacio tenue">Cargando importaciones…</p>
+          <p className="cargando tenue">Cargando importaciones…</p>
         ) : datos && datos.length === 0 ? (
           <p className="vacio tenue">{estado ? 'No hay importaciones con ese estado.' : 'Todavía no hay importaciones.'}</p>
         ) : (

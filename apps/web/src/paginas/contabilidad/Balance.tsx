@@ -96,7 +96,7 @@ export default function Balance() {
         {b && b.filas.length === 0 ? (
           <p className="vacio tenue">No hay movimientos en esas fechas.</p>
         ) : !b ? (
-          !consulta.error && <p className="vacio tenue">Cargando…</p>
+          !consulta.error && <p className="cargando tenue">Cargando…</p>
         ) : (
           <div className="tabla-desplazable sin-marco">
             <table className="tabla compacta tabla-balance">

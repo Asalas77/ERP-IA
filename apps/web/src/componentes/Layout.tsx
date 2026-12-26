@@ -1,4 +1,4 @@
-import { Fragment, type RefObject, Suspense, useEffect, useRef, useState } from 'react';
+import { Fragment, type KeyboardEvent as TeclaReact, type RefObject, Suspense, useEffect, useRef, useState } from 'react';
 import { useIsFetching } from '@tanstack/react-query';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router';
 import { useAuth } from '../auth';
@@ -9,9 +9,9 @@ import { hayCorte } from '../sin-conexion/red';
 import Buscador from './Buscador';
 import { useConfirmar } from './Confirmar';
 import ErroresCarga from './ErroresCarga';
-import { IconoEstrella, IconoFlecha, IconoMenu } from './Iconos';
+import { IconoEstrella, IconoFlecha, IconoLupa, IconoMenu } from './Iconos';
 import { LimiteErrores } from './LimiteErrores';
-import { type ItemMenu, MENU, useMenu } from './menu';
+import { type Area, areaDe, buscarPaginas, type ItemMenu, MENU, useMenu } from './menu';
 import Notificaciones from './Notificaciones';
 import { useListaPersistente } from './persistente';
 
@@ -39,6 +39,34 @@ function MenuLateral({ usuarioId }: { usuarioId: string }) {
   const [fijados, setFijados] = useListaPersistente<string>(`erpia.menu.fijados.${usuarioId}`, []);
   const alternar = (lista: string[], valor: string) => (lista.includes(valor) ? lista.filter((x) => x !== valor) : [...lista, valor]);
 
+  const navegar = useNavigate();
+  const [texto, setTexto] = useState('');
+  const buscando = texto.trim() !== '';
+  const encontradas = buscarPaginas(grupos, texto);
+  const resultados = useRef<HTMLUListElement>(null);
+  useEffect(() => setTexto(''), [pathname]);
+  /** Enter abre la primera; las flechas pasan del campo a la lista y vuelven. */
+  const teclas = (e: TeclaReact) => {
+    const enlaces = [...(resultados.current?.querySelectorAll<HTMLElement>('.menu-item') ?? [])];
+    const actual = enlaces.indexOf(document.activeElement as HTMLElement);
+    if (e.key === 'Escape' && buscando) {
+      e.stopPropagation();
+      setTexto('');
+      campo.current?.focus();
+    } else if (e.key === 'Enter' && actual < 0 && e.target === campo.current && encontradas[0]) {
+      e.preventDefault();
+      // Si ya se está en esa página la ruta no cambia: igual se limpia.
+      setTexto('');
+      navegar(encontradas[0].it.a);
+    } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && enlaces.length) {
+      e.preventDefault();
+      const destino = actual + (e.key === 'ArrowDown' ? 1 : -1);
+      if (destino < 0) campo.current?.focus();
+      else enlaces[Math.min(destino, enlaces.length - 1)].focus();
+    }
+  };
+  const campo = useRef<HTMLInputElement>(null);
+
   // Al llegar a una página (por la búsqueda, un enlace o el menú) se abre su grupo; después se puede volver a plegar.
   const actual = grupos.find((g) => g.items.some((it) => esActual(it, pathname)))?.grupo;
   useEffect(() => {
@@ -55,15 +83,18 @@ function MenuLateral({ usuarioId }: { usuarioId: string }) {
     const caja = nav.current.getBoundingClientRect();
     const { top, bottom } = marcada.getBoundingClientRect();
     if (top < caja.top || bottom > caja.bottom) nav.current.scrollTop += top - caja.top - caja.height / 2;
-  }, [pathname, grupoAbierto]);
+  }, [pathname, grupoAbierto, buscando]);
 
-  const item = (it: ItemMenu) => {
+  const item = (it: ItemMenu, area: Area, grupo?: string) => {
     const fijo = fijados.includes(it.a);
     return (
-      <li key={it.a} className="menu-fila">
+      <li key={it.a} className="menu-fila" data-area={area}>
         <NavLink to={it.a} end={it.exacto ?? true} className={() => `menu-item${esActual(it, pathname) ? ' active' : ''}`}>
           {it.icono}
-          <span>{it.texto}</span>
+          <span>
+            {it.texto}
+            {grupo && <small>{grupo}</small>}
+          </span>
         </NavLink>
         {it.a !== '/' && (
           <button
@@ -77,34 +108,52 @@ function MenuLateral({ usuarioId }: { usuarioId: string }) {
     );
   };
   // En el orden en que se fijaron; una página sin permiso en esta empresa no se muestra, pero se recuerda.
-  const favoritos = fijados.flatMap((a) => grupos.flatMap((g) => g.items).find((it) => it.a === a) ?? []);
+  const favoritos = fijados.flatMap((a) => grupos.flatMap((g) => g.items.map((it) => ({ it, area: g.area }))).find(({ it }) => it.a === a) ?? []);
 
   return (
-    <nav aria-label="Páginas" ref={nav}>
-      {grupos.map((g, i) => {
-        const id = `menu-grupo-${i}`;
-        const abierto = !g.grupo || abiertos.includes(g.grupo);
-        return (
-          <Fragment key={g.grupo ?? 'principal'}>
-            <div className="menu-grupo">
-              {g.grupo && (
-                <button type="button" className="menu-titulo" aria-expanded={abierto} aria-controls={id} onClick={() => setAbiertos(alternar(abiertos, g.grupo!))}>
-                  {g.grupo}
-                  <IconoFlecha tam={14} />
-                </button>
-              )}
-              <ul id={id} hidden={!abierto}>{g.items.map(item)}</ul>
-            </div>
-            {!g.grupo && favoritos.length > 0 && (
-              <div className="menu-grupo">
-                <div className="menu-titulo">Favoritos</div>
-                <ul>{favoritos.map(item)}</ul>
+    <>
+      <div className="menu-buscar" onKeyDown={teclas}>
+        <IconoLupa tam={16} />
+        <input
+          ref={campo} type="search" value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Buscar en el menú" aria-label="Buscar en el menú" aria-controls="menu-paginas"
+          autoComplete="off" spellCheck={false} maxLength={40}
+        />
+        <span className="visualmente-oculto" role="status">{buscando ? plural(encontradas.length, 'página encontrada', 'páginas encontradas') : ''}</span>
+      </div>
+      <nav aria-label="Páginas" id="menu-paginas" ref={nav} onKeyDown={buscando ? teclas : undefined}>
+        {buscando && (
+          encontradas.length > 0 ? (
+            <ul className="menu-resultados" ref={resultados}>{encontradas.map((x) => item(x.it, x.area, x.grupo))}</ul>
+          ) : (
+            <p className="menu-nada">Ninguna página calza con «{texto.trim()}». Para productos, clientes o documentos usa Buscar, arriba.</p>
+          )
+        )}
+        {!buscando && grupos.map((g, i) => {
+          const id = `menu-grupo-${i}`;
+          const abierto = !g.grupo || abiertos.includes(g.grupo);
+          return (
+            <Fragment key={g.grupo ?? 'principal'}>
+              <div className="menu-grupo" data-area={g.area}>
+                {g.grupo && (
+                  <button type="button" className="menu-titulo" aria-expanded={abierto} aria-controls={id} onClick={() => setAbiertos(alternar(abiertos, g.grupo!))}>
+                    <span className="menu-punto" aria-hidden="true" />
+                    <span>{g.grupo}</span>
+                    <IconoFlecha tam={14} />
+                  </button>
+                )}
+                <ul id={id} hidden={!abierto}>{g.items.map((it) => item(it, g.area))}</ul>
               </div>
-            )}
-          </Fragment>
-        );
-      })}
-    </nav>
+              {!g.grupo && favoritos.length > 0 && (
+                <div className="menu-grupo">
+                  <div className="menu-titulo">Favoritos</div>
+                  <ul>{favoritos.map(({ it, area }) => item(it, area))}</ul>
+                </div>
+              )}
+            </Fragment>
+          );
+        })}
+      </nav>
+    </>
   );
 }
 
@@ -169,7 +218,7 @@ export default function Layout() {
   const enPractica = empresa.ambienteSii === 'certificacion';
 
   return (
-    <div className={`marco${menuAbierto ? ' menu-abierto' : ''}`}>
+    <div className={`marco${menuAbierto ? ' menu-abierto' : ''}`} data-area={areaDe(ubicacion.pathname)}>
       <aside className="lateral" aria-label="Menú principal">
         <Link to="/" className="marca">
           <span className="marca-logo" aria-hidden="true">E</span>

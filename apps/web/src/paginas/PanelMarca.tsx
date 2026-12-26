@@ -1,3 +1,4 @@
+import calle from '../ilustraciones/calle.svg';
 import { IconoCheck } from '../componentes/Iconos';
 
 /** Columna de presentación de las pantallas de acceso. */
@@ -15,6 +16,7 @@ export default function PanelMarca() {
         <li><IconoCheck tam={18} /> Boletas y facturas electrónicas del SII</li>
         <li><IconoCheck tam={18} /> Stock, caja y reportes sin planillas</li>
       </ul>
+      <img className="acceso-ilustracion" src={calle} alt="" width={640} height={214} />
     </section>
   );
 }

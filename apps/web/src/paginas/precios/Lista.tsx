@@ -212,7 +212,7 @@ function Productos({ listaId }: { listaId: string }) {
         </label>
       </div>
       {productos.error && <Aviso tipo="error">{mensajeError(productos.error)}</Aviso>}
-      {productos.isLoading && <p className="vacio tenue">Cargando…</p>}
+      {productos.isLoading && <p className="cargando tenue">Cargando…</p>}
       {productos.data && !datos.length && (
         <p className="vacio tenue">{buscar || categoriaId || soloPropios ? 'No hay productos que coincidan.' : 'Todavía no hay productos activos.'}</p>
       )}

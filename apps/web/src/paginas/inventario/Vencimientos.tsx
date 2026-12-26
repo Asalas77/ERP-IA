@@ -116,7 +116,7 @@ export default function Vencimientos() {
       {consulta.error && <Aviso tipo="error">{mensajeError(consulta.error)}</Aviso>}
       <section className="tarjeta sin-relleno">
         {!r ? (
-          !consulta.error && <p className="vacio tenue">Cargando…</p>
+          !consulta.error && <p className="cargando tenue">Cargando…</p>
         ) : r.datos.length === 0 ? (
           <p className="vacio tenue">{estado === 'vencidos' ? 'No hay lotes vencidos en stock.' : estado === 'por_vencer' ? 'Ningún lote vence en ese plazo.' : 'No hay lotes con fecha de vencimiento en stock.'}</p>
         ) : (

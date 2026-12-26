@@ -50,7 +50,7 @@ export default function Alertas() {
       {lista.error && <Aviso tipo="error">{mensajeError(lista.error)}</Aviso>}
       {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
       <section className="tarjeta sin-relleno">
-        {lista.isLoading && <p className="vacio tenue">Cargando…</p>}
+        {lista.isLoading && <p className="cargando tenue">Cargando…</p>}
         {lista.data?.datos.length === 0 && (
           <div className="vacio">
             <p className="tenue">No tienes alertas. Abre un reporte y pulsa «Avísame cuando…»: por ejemplo, cuando un producto deje menos de 10 % de margen.</p>

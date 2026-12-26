@@ -66,7 +66,7 @@ export default function Clases() {
 
       <section className="tarjeta sin-relleno">
         {!clases.data ? (
-          <p className="vacio tenue">{clases.isLoading ? 'Cargando…' : ''}</p>
+          <p className="cargando tenue">{clases.isLoading ? 'Cargando…' : ''}</p>
         ) : (
           <div className="tabla-desplazable sin-marco">
             <table className="tabla compacta tabla-clases">

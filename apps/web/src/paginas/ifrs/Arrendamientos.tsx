@@ -66,7 +66,7 @@ export default function Arrendamientos() {
 
       <section className="tarjeta sin-relleno">
         {!consulta.data ? (
-          <p className="vacio tenue">{consulta.isLoading ? 'Cargando…' : ''}</p>
+          <p className="cargando tenue">{consulta.isLoading ? 'Cargando…' : ''}</p>
         ) : lista.length === 0 ? (
           <p className="vacio tenue">{todos.length ? 'No hay contratos vigentes.' : 'Aún no hay contratos de arriendo.'}</p>
         ) : (

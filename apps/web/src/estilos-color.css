@@ -1,0 +1,413 @@
+/* Color por área e ilustraciones. El verde oscuro es la marca (menú, portada y pantallas de acceso); cada área del menú suma un
+   color y un dibujo para ubicarse. El color nunca va solo: el nombre del área siempre está escrito. */
+
+:root {
+  --marca: #0d3b37;
+  --marca-alta: #164f49;
+  --sobre-marca: #d5ece8;
+  --sobre-marca-tenue: #a3cdc5;
+}
+
+/* --area: texto e iconos sobre fondo claro; --area-suave: fondos; --area-clara: iconos sobre el verde de la marca. */
+[data-area='inicio'] {
+  --area: #0f766e;
+  --area-suave: #e3f4f1;
+  --area-clara: #6fdccb;
+  --ilustracion: url('./ilustraciones/area-inicio.svg');
+}
+
+[data-area='reportes'] {
+  --area: #4338ca;
+  --area-suave: #edebff;
+  --area-clara: #b9b3ff;
+  --ilustracion: url('./ilustraciones/area-reportes.svg');
+}
+
+[data-area='ventas'] {
+  --area: #b93c0b;
+  --area-suave: #ffeee4;
+  --area-clara: #ffab7d;
+  --ilustracion: url('./ilustraciones/area-ventas.svg');
+}
+
+[data-area='empresas'] {
+  --area: #a34a08;
+  --area-suave: #ffedd8;
+  --area-clara: #ffbf80;
+  --ilustracion: url('./ilustraciones/area-empresas.svg');
+}
+
+[data-area='precios'] {
+  --area: #b5174f;
+  --area-suave: #fde9f0;
+  --area-clara: #ff9fc4;
+  --ilustracion: url('./ilustraciones/area-precios.svg');
+}
+
+[data-area='compras'] {
+  --area: #1d4ed8;
+  --area-suave: #e6efff;
+  --area-clara: #9fc3ff;
+  --ilustracion: url('./ilustraciones/area-compras.svg');
+}
+
+[data-area='produccion'] {
+  --area: #46700c;
+  --area-suave: #eef7da;
+  --area-clara: #bfe56e;
+  --ilustracion: url('./ilustraciones/area-produccion.svg');
+}
+
+[data-area='tesoreria'] {
+  --area: #0b6b85;
+  --area-suave: #dff3f9;
+  --area-clara: #7fdcf1;
+  --ilustracion: url('./ilustraciones/area-tesoreria.svg');
+}
+
+[data-area='cobranza'] {
+  --area: #15713a;
+  --area-suave: #e2f6e9;
+  --area-clara: #83e0a5;
+  --ilustracion: url('./ilustraciones/area-cobranza.svg');
+}
+
+[data-area='impuestos'] {
+  --area: #7e22ce;
+  --area-suave: #f4e9fe;
+  --area-clara: #dab3ff;
+  --ilustracion: url('./ilustraciones/area-impuestos.svg');
+}
+
+[data-area='contabilidad'] {
+  --area: #3b4f8f;
+  --area-suave: #e8ecf9;
+  --area-clara: #b3c3ff;
+  --ilustracion: url('./ilustraciones/area-contabilidad.svg');
+}
+
+[data-area='inventario'] {
+  --area: #8a5a06;
+  --area-suave: #fdf1cd;
+  --area-clara: #ffd566;
+  --ilustracion: url('./ilustraciones/area-inventario.svg');
+}
+
+[data-area='configuracion'] {
+  --area: #475569;
+  --area-suave: #e9eef3;
+  --area-clara: #c8d4df;
+  --ilustracion: url('./ilustraciones/area-configuracion.svg');
+}
+
+/* ---------- Menú lateral ---------- */
+
+.lateral {
+  border-right: 0;
+  background: var(--marca);
+  color: var(--sobre-marca);
+}
+
+.lateral nav {
+  scrollbar-color: #3b7069 transparent;
+}
+
+.lateral :focus-visible {
+  outline-color: #ffc94d;
+}
+
+.lateral .marca {
+  padding-bottom: 14px;
+  color: #fff;
+}
+
+.lateral .marca-logo {
+  background: #ffc94d;
+  color: var(--marca);
+}
+
+.menu-buscar {
+  position: relative;
+  margin-bottom: 12px;
+}
+
+.menu-buscar svg {
+  position: absolute;
+  top: 11px;
+  left: 11px;
+  color: var(--sobre-marca-tenue);
+  pointer-events: none;
+}
+
+.menu-buscar input:not([type='checkbox']):not([type='radio']) {
+  height: 38px;
+  padding-left: 34px;
+  border-color: #3b7069;
+  background: var(--marca-alta);
+  color: #fff;
+}
+
+.menu-buscar input::placeholder {
+  color: var(--sobre-marca-tenue);
+  opacity: 1;
+}
+
+.menu-buscar input:not([type='checkbox']):not([type='radio']):focus {
+  border-color: #ffc94d;
+  box-shadow: 0 0 0 1px #ffc94d;
+}
+
+.menu-buscar input::-webkit-search-cancel-button {
+  filter: invert(1) brightness(1.6);
+}
+
+.menu-resultados {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.menu-item small {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.3;
+}
+
+.menu-nada {
+  margin: 0;
+  padding: 6px 10px;
+  color: var(--sobre-marca-tenue);
+  font-size: 13px;
+}
+
+.lateral .menu-titulo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sobre-marca-tenue);
+  font-size: 12px;
+}
+
+.lateral button.menu-titulo svg {
+  margin-left: auto;
+}
+
+.menu-punto {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 3px;
+  background: var(--area-clara);
+}
+
+.lateral .menu-item {
+  color: var(--sobre-marca);
+}
+
+.lateral .menu-item svg {
+  color: var(--area-clara);
+}
+
+.lateral button.menu-titulo:hover,
+.lateral .menu-item:hover {
+  background: var(--marca-alta);
+  color: #fff;
+}
+
+.lateral .menu-item.active {
+  background: #fff;
+  color: var(--marca);
+  font-weight: 600;
+}
+
+.lateral .menu-item.active svg {
+  color: var(--area);
+}
+
+.lateral .menu-fijar {
+  color: var(--sobre-marca);
+}
+
+.lateral .menu-fijar:hover,
+.lateral .menu-fijar.fijo {
+  color: #ffc94d;
+}
+
+.lateral .menu-item.active + .menu-fijar {
+  color: var(--area);
+}
+
+.lateral-pie {
+  border-top-color: #2b625b;
+}
+
+.lateral-empresa strong {
+  color: #fff;
+}
+
+.lateral-empresa small {
+  color: var(--sobre-marca-tenue);
+}
+
+/* ---------- Encabezado de cada página ---------- */
+
+.contenido .pagina > .pagina-encabezado {
+  min-height: 84px;
+  padding: 14px 18px 14px 92px;
+  border-radius: 14px;
+  background: var(--area-suave) var(--ilustracion) 16px 50% / 60px 60px no-repeat;
+}
+
+.contenido .pagina > .pagina-encabezado:not(.con-accion) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.contenido .pagina > .pagina-encabezado.con-accion {
+  align-items: center;
+}
+
+.contenido .pagina > .pagina-encabezado .tenue {
+  color: #4a5561;
+}
+
+.contenido .pagina > .pagina-encabezado .boton.fantasma {
+  color: var(--area);
+}
+
+/* ---------- Tarjetas, tablas y listas vacías ---------- */
+
+.contenido .tabla th {
+  background: color-mix(in srgb, var(--area-suave) 45%, #fff);
+  color: #4a5561;
+}
+
+.contenido .vacio::before {
+  width: 88px;
+  height: 88px;
+  margin-bottom: 8px;
+  background: var(--ilustracion) center / contain no-repeat;
+  content: '';
+}
+
+.cifras-clave {
+  grid-template-columns: repeat(auto-fit, minmax(168px, 1fr));
+}
+
+.contenido .cifra-clave[data-area] {
+  border-color: transparent;
+  background: var(--area-suave);
+  box-shadow: none;
+}
+
+.contenido .cifra-clave[data-area] :is(.cifra-rotulo, .cifra-enlace) {
+  color: var(--area);
+}
+
+.contenido .cifra-clave .tenue {
+  color: #4a5561;
+}
+
+.todo-en-orden {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 0;
+}
+
+.pagina-borde img {
+  align-self: flex-start;
+}
+
+.avatar {
+  background: #ffc94d;
+  color: var(--marca);
+}
+
+.rubro:nth-of-type(1) .rubro-icono { background: #e3f4f1; color: #0f766e; }
+.rubro:nth-of-type(2) .rubro-icono { background: #f1e8fd; color: #7440bd; }
+.rubro:nth-of-type(3) .rubro-icono { background: #ffeee4; color: #b93c0b; }
+.rubro:nth-of-type(4) .rubro-icono { background: #fde9f0; color: #b5174f; }
+
+/* ---------- Portada del inicio: el local de cada rubro ---------- */
+
+.portada {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 176px;
+  padding: 24px 380px 24px 28px;
+  border-radius: 16px;
+  background: var(--marca) right 20px bottom / auto 156px no-repeat;
+  color: var(--sobre-marca);
+}
+
+.portada-minimarket { background-image: url('./ilustraciones/local-minimarket.svg'); }
+.portada-botilleria { background-image: url('./ilustraciones/local-botilleria.svg'); }
+.portada-ferreteria { background-image: url('./ilustraciones/local-ferreteria.svg'); }
+.portada-restaurante { background-image: url('./ilustraciones/local-restaurante.svg'); }
+
+.portada h1 {
+  margin: 0 0 6px;
+  color: #fff;
+  font-size: 30px;
+  letter-spacing: -0.02em;
+}
+
+.portada p {
+  margin: 0;
+}
+
+.acceso-ilustracion {
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+  margin-top: 12px;
+}
+
+@media (max-width: 900px) {
+  .contenido .pagina > .pagina-encabezado {
+    padding: 14px 16px 14px 74px;
+    background-position: 12px 16px;
+    background-size: 48px 48px;
+  }
+
+  .contenido .pagina > .pagina-encabezado.con-accion {
+    align-items: flex-start;
+  }
+
+  .acceso-ilustracion {
+    max-width: 340px;
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 700px) {
+  .portada {
+    min-height: 0;
+    padding: 20px 20px 136px;
+    background-position: right 12px bottom;
+    background-size: auto 124px;
+  }
+
+  .portada h1 {
+    font-size: 25px;
+  }
+}
+
+@media print {
+  .contenido .pagina > .pagina-encabezado {
+    min-height: 0;
+    padding: 0;
+    background: none;
+  }
+
+  .contenido .tabla th {
+    background: none;
+  }
+}

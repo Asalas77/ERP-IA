@@ -64,7 +64,7 @@ export default function F29Lista() {
 
       <section className="tarjeta sin-relleno">
         {lista.isLoading ? (
-          <p className="vacio tenue">Cargando…</p>
+          <p className="cargando tenue">Cargando…</p>
         ) : lista.data && lista.data.length === 0 ? (
           <p className="vacio tenue">Todavía no hay meses para mostrar.</p>
         ) : (

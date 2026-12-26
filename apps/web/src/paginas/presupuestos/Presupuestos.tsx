@@ -55,7 +55,7 @@ export default function Presupuestos() {
 
       {lista.error && <Aviso tipo="error">{mensajeError(lista.error)}</Aviso>}
       <section className="tarjeta sin-relleno">
-        {lista.isLoading && <p className="vacio tenue">Cargando…</p>}
+        {lista.isLoading && <p className="cargando tenue">Cargando…</p>}
         {lista.data && lista.data.length === 0 && (
           <div className="vacio">
             <p className="tenue">No hay presupuestos para {anio}.</p>

@@ -125,7 +125,7 @@ export default function Depreciacion() {
         <div className="tarjeta-encabezado"><h2>Meses generados</h2></div>
         {generados.error && <Aviso tipo="error">{mensajeError(generados.error)}</Aviso>}
         {!generados.data ? (
-          <p className="vacio tenue">{generados.isLoading ? 'Cargando…' : ''}</p>
+          <p className="cargando tenue">{generados.isLoading ? 'Cargando…' : ''}</p>
         ) : generados.data.datos.length === 0 ? (
           <p className="vacio tenue">Todavía no se ha generado ninguna depreciación.</p>
         ) : (
