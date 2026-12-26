@@ -190,9 +190,9 @@ export class TrabajosWorker implements OnApplicationBootstrap, OnModuleDestroy {
   /** Toma el trabajo más antiguo vencido: pendiente o en curso con el arrendamiento vencido. */
   private async reclamar(excluirTipos: string[]): Promise<TrabajoTomado | null> {
     const [t] = await this.db.query<TrabajoTomado>(
-      `UPDATE jobs SET estado = 'en_curso', bloqueado_en = now(), bloqueado_por = $1,
-              bloqueado_hasta = now() + make_interval(secs => $2), intentos = intentos + 1
-        WHERE id IN (
+      // MATERIALIZED: como subconsulta de un IN, con la tabla casi vacía PostgreSQL la repite por cada fila y toma varios
+      // trabajos en vez de uno; los demás quedarían en curso sin que nadie los ejecute hasta que venza su arrendamiento.
+      `WITH elegido AS MATERIALIZED (
           SELECT id FROM jobs
            WHERE ((estado = 'pendiente' AND ejecutar_en <= now())
                   OR (estado = 'en_curso' AND COALESCE(bloqueado_hasta, bloqueado_en + interval '5 minutes') < now()))
@@ -200,6 +200,9 @@ export class TrabajosWorker implements OnApplicationBootstrap, OnModuleDestroy {
            ORDER BY ejecutar_en, id
            LIMIT 1
            FOR UPDATE SKIP LOCKED)
+       UPDATE jobs SET estado = 'en_curso', bloqueado_en = now(), bloqueado_por = $1,
+              bloqueado_hasta = now() + make_interval(secs => $2), intentos = intentos + 1
+        WHERE id IN (SELECT id FROM elegido)
         RETURNING id, tenant_id, tipo, payload, intentos, max_intentos, bloqueado_por`,
       [randomUUID(), this.arriendoSegundos, excluirTipos],
     );

@@ -164,14 +164,16 @@ export class EntregasService {
     // con otro anterior sin entregar del mismo recurso espera: el otro sistema los recibe en orden.
     const { eventos, conexiones, rut } = await this.db.tx(tenantId, async (q) => {
       const eventos = await q<EventoTomado>(
-        `UPDATE outbox_eventos o SET proximo_intento_en = now() + interval '2 minutes'
-          WHERE o.id IN (
+        // MATERIALIZED por la misma razón que en la cola de trabajos: que el límite se cumpla con cualquier plan.
+        `WITH elegidos AS MATERIALIZED (
             SELECT e.id FROM outbox_eventos e
               JOIN conexiones_integracion c ON c.sistema = e.sistema_destino AND c.activa
              WHERE e.estado = 'pendiente' AND e.proximo_intento_en <= now() AND ${SIN_ANTERIOR_PENDIENTE}
              ORDER BY e.proximo_intento_en, e.secuencia
              LIMIT $1
              FOR UPDATE OF e SKIP LOCKED)
+         UPDATE outbox_eventos o SET proximo_intento_en = now() + interval '2 minutes'
+          WHERE o.id IN (SELECT id FROM elegidos)
           RETURNING o.id, o.sistema_destino, o.evento, o.cuerpo, o.idempotencia, o.intentos, o.creado_en,
                     COALESCE(o.reactivado_en, o.creado_en) < now() - make_interval(hours => $2) AS vencido`,
         [limite, HORAS_PARA_MUERTO],

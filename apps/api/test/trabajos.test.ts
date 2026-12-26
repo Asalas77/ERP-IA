@@ -265,6 +265,21 @@ describe('cola de trabajos', () => {
     expect(quedan).toEqual([ids[2]]);
   });
 
+  it('con la tabla casi vacía toma los trabajos de a uno y no deja ninguno sin ejecutar', async () => {
+    await ctx.db.pg.query(`DELETE FROM jobs`);
+    let hechos = 0;
+    ctx.worker.registrar('prueba.varios', async () => {
+      hechos++;
+    });
+    const encolar = () => ctx.db.tx(empresa.tenantId, (q) => servicio.encolar(q, empresa.tenantId, { tipo: 'prueba.varios' }));
+    await encolar();
+    // Con estas estadísticas PostgreSQL elige un plan que repite la búsqueda del trabajo por cada fila.
+    await ctx.db.pg.query(`ANALYZE jobs`);
+    for (let i = 0; i < 5; i++) await encolar();
+    expect(await ctx.worker.procesarPendientes(50)).toBe(6);
+    expect(hechos).toBe(6);
+  });
+
   it('espera cada vez el doble, hasta 30 minutos', () => {
     expect([1, 2, 3, 4].map(esperaReintento)).toEqual([30, 60, 120, 240]);
     expect(esperaReintento(20)).toBe(1800);
