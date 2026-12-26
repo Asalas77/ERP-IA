@@ -5,6 +5,7 @@ export interface ComandaImprimible {
   estacion: 'cocina' | 'bar';
   pedido: number;
   pedidoSerie?: string | null;
+  mesa?: string | null;
   creadaEn: string;
   lineas: { descripcion: string; cantidad: number; modificadores: string[]; nota: string | null }[];
 }
@@ -19,6 +20,7 @@ export default function ImpresionComandas({ comandas }: { comandas: ComandaImpri
         <div key={i} className="comprobante comanda">
           <strong className="centro">{NOMBRE_ESTACION[c.estacion]}</strong>
           <div className="centro pedido">Pedido {textoPedido(c.pedido, c.pedidoSerie)}</div>
+          {c.mesa && <div className="centro pedido">Mesa {c.mesa}</div>}
           <div className="centro">{fechaHora(c.creadaEn)}</div>
           <hr />
           {c.lineas.map((l, j) => (

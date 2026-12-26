@@ -43,6 +43,8 @@ export const ORIGENES = [
   'venta_tardia',
   // Garantía de envases devuelta al cliente.
   'garantia_devuelta',
+  // Propinas entregadas al personal.
+  'propina_entregada',
 ] as const;
 export type Origen = (typeof ORIGENES)[number];
 
@@ -233,6 +235,19 @@ async function deGarantiaDevuelta(ctx: Contexto, id: string): Promise<Borrador |
   return { fecha: g.fecha, glosa: 'Garantía de envases devuelta a un cliente', partida: p };
 }
 
+/** Propinas entregadas al personal: Debe propinas por pagar / Haber la caja o el banco. */
+async function dePropinaEntregada(ctx: Contexto, id: string): Promise<Borrador | null> {
+  const [e] = await ctx.q<{ total: string; cuenta_id: string | null; fecha: string }>(
+    `SELECT e.total, ct.cuenta_id, ${FECHA_CL('e.creada_en')} AS fecha FROM propinas_entregas e LEFT JOIN cuentas_tesoreria ct ON ct.id = e.cuenta_tesoreria_id WHERE e.id = $1 AND e.estado = 'vigente'`,
+    [id],
+  );
+  if (!e) return null;
+  const p = ctx.partida();
+  await p.debe('propinas', Number(e.total));
+  await p.haber(e.cuenta_id ? { cuentaId: e.cuenta_id } : 'caja', Number(e.total));
+  return { fecha: e.fecha, glosa: 'Propinas entregadas al personal', partida: p };
+}
+
 /** Ventas afectas netas repartidas entre las cuentas de las categorías, en proporción a lo vendido en cada una. */
 async function agregarIngresos(ctx: Contexto, p: Partida, neto: number, porCategoria: { categoriaId: string | null; peso: number }[], centroCostoId: string | null, signo: 1 | -1) {
   if (!neto) return;
@@ -386,10 +401,10 @@ async function deVentaTardia(ctx: Contexto, id: string): Promise<Borrador | null
 /** Retiro de efectivo: Debe efectivo en tránsito / Haber caja. Ingreso: al revés. */
 async function deMovimientoCaja(ctx: Contexto, id: string): Promise<Borrador | null> {
   const [m] = await ctx.q<{ tipo: string; monto: string; motivo: string; devolucion_id: string | null; fecha: string }>(
-    `SELECT m.tipo, m.monto, m.motivo, COALESCE(m.devolucion_id, m.garantia_id) AS devolucion_id, ${FECHA_CL('m.creado_en')} AS fecha FROM movimientos_caja m WHERE m.id = $1::bigint`,
+    `SELECT m.tipo, m.monto, m.motivo, COALESCE(m.devolucion_id, m.garantia_id, m.propina_id) AS devolucion_id, ${FECHA_CL('m.creado_en')} AS fecha FROM movimientos_caja m WHERE m.id = $1::bigint`,
     [id],
   );
-  // El efectivo de una devolución o de una garantía devuelta ya está en su asiento.
+  // El efectivo de una devolución, de una garantía devuelta o de una entrega de propinas ya está en su asiento.
   if (!m || m.devolucion_id) return null;
   const p = ctx.partida();
   const monto = Number(m.monto);
@@ -692,6 +707,7 @@ const CONSTRUCTORES: Record<Origen, (ctx: Contexto, id: string) => Promise<Borra
   despacho: deDespacho,
   venta_tardia: deVentaTardia,
   garantia_devuelta: deGarantiaDevuelta,
+  propina_entregada: dePropinaEntregada,
 };
 
 /* ------------------------------------------------------------------------------------------------ pendientes */
@@ -715,7 +731,9 @@ export const HECHOS_SQL = `
   UNION ALL
   SELECT 'venta_tardia', x.venta_id::text, x.fecha_contable FROM ventas_sin_conexion x WHERE x.cuadre_antes IS NOT NULL
   UNION ALL
-  SELECT 'movimiento_caja', m.id::text, ${FECHA_CL('m.creado_en')}::date FROM movimientos_caja m WHERE m.devolucion_id IS NULL AND m.garantia_id IS NULL
+  SELECT 'movimiento_caja', m.id::text, ${FECHA_CL('m.creado_en')}::date FROM movimientos_caja m WHERE m.devolucion_id IS NULL AND m.garantia_id IS NULL AND m.propina_id IS NULL
+  UNION ALL
+  SELECT 'propina_entregada', e.id::text, ${FECHA_CL('e.creada_en')}::date FROM propinas_entregas e WHERE e.estado = 'vigente'
   UNION ALL
   SELECT 'garantia_devuelta', g.id::text, ${FECHA_CL('g.creada_en')}::date FROM garantias_envases g WHERE g.tipo = 'devolucion'
   UNION ALL

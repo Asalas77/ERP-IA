@@ -86,10 +86,11 @@ export class EmpresasService {
     await t.fijarTenant(empresa.id);
 
     let rolDuenoId = '';
-    for (const rol of ROLES_PREDETERMINADOS) {
+    const esRestaurante = datos.rubro === 'restaurante';
+    for (const rol of ROLES_PREDETERMINADOS.filter((r) => esRestaurante || !r.soloRestaurante)) {
       const [fila] = await t.q<{ id: string }>(
         `INSERT INTO roles (tenant_id, nombre, es_dueno, predeterminado, permisos) VALUES ($1,$2,$3,true,$4) RETURNING id`,
-        [empresa.id, rol.nombre, rol.esDueno, rol.permisos],
+        [empresa.id, rol.nombre, rol.esDueno, [...rol.permisos, ...(esRestaurante ? (rol.enRestaurante ?? []) : [])]],
       );
       if (rol.esDueno) rolDuenoId = fila.id;
     }

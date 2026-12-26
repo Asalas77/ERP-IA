@@ -77,7 +77,9 @@ export const MENU: GrupoMenu[] = [
     area: 'ventas',
     items: [
       { a: '/pos', texto: 'Punto de venta', icono: <IconoCarro />, permiso: 'ventas.crear', palabras: 'pos caja vender cobrar boleta turno' },
+      { a: '/mesas', texto: 'Mesas', icono: <IconoPlato />, permiso: 'mesas.atender', exacto: false, rubros: ['restaurante'], palabras: 'mozo garzon comensal pedido qr cuenta aprobar' },
       { a: '/cocina', texto: 'Pantalla de cocina', icono: <IconoPlato />, permiso: 'ventas.crear', rubros: ['restaurante'], palabras: 'comandas platos' },
+      { a: '/propinas', texto: 'Propinas', icono: <IconoUsuarios />, permiso: 'propinas.entregar', rubros: ['restaurante'], palabras: 'mozo garzon reparto entregar repartir personal' },
       { a: '/cotizaciones', texto: 'Cotizaciones', icono: <IconoEtiqueta />, permiso: 'ventas.crear', exacto: false, rubros: ['ferreteria', 'minimarket', 'botilleria'], palabras: 'presupuesto para cliente' },
       { a: '/servicio', texto: 'Servicio técnico', icono: <IconoTuerca />, permiso: 'servicio.gestionar', exacto: false, rubros: ['ferreteria', 'minimarket'], palabras: 'reparacion taller garantia equipo postventa' },
       { a: '/documentos', texto: 'Documentos', icono: <IconoHistorial />, permiso: 'documentos.leer', palabras: 'boletas facturas notas de credito sii pdf folio' },
@@ -229,6 +231,7 @@ export const MENU: GrupoMenu[] = [
     items: [
       { a: '/configuracion/empresa', texto: 'Empresa', icono: <IconoEmpresa />, palabras: 'rut giro razon social reglas autorizacion tope descuento monto aprobacion compras' },
       { a: '/configuracion/sucursales', texto: 'Sucursales y cajas', icono: <IconoSucursal />, palabras: 'local bodega' },
+      { a: '/configuracion/mesas', texto: 'Mesas y QR', icono: <IconoPlato />, permiso: 'configuracion.editar', rubros: ['restaurante'], palabras: 'codigo qr carta celular mozo comensal imprimir' },
       { a: '/configuracion/monedas', texto: 'Monedas y tipos de cambio', icono: <IconoEtiqueta />, palabras: 'dolar uf euro utm indicadores mindicador banco central' },
       { a: '/configuracion/facturacion', texto: 'Facturación electrónica', icono: <IconoEscudo />, permiso: 'configuracion.editar', palabras: 'certificado digital caf folios sii' },
       { a: '/configuracion/asistente', texto: 'Asistente con IA', icono: <IconoAsistente />, permiso: 'configuracion.editar' },

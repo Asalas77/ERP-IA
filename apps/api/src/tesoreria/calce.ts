@@ -15,7 +15,7 @@ export interface MovimientoCalce {
   monto: number;
 }
 
-export type TipoDocumentoCalce = 'pago_proveedor' | 'cobro' | 'deposito_cheque' | 'cheque_girado' | 'movimiento_caja' | 'reembolso_anticipo';
+export type TipoDocumentoCalce = 'pago_proveedor' | 'cobro' | 'deposito_cheque' | 'cheque_girado' | 'movimiento_caja' | 'reembolso_anticipo' | 'propina';
 
 /** Algo registrado que mueve el banco, con el signo con que debería aparecer en la cartola. */
 export interface DocumentoCalce {

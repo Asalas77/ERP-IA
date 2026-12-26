@@ -25,6 +25,8 @@ const CATALOGO = {
   servicioCobroDias: { grupo: 'Caja y autorizaciones', nombre: 'Cobro del servicio técnico', ayuda: 'Cuánto valen en la caja los precios de una orden de servicio enviada a cobrar', unidad: 'días', inicial: 30, minimo: 1, maximo: 90 },
   cocinaMinutosAtencion: { grupo: 'Caja y autorizaciones', nombre: 'Pedido por apurar en la cocina', ayuda: 'Desde cuántos minutos de espera la pantalla de cocina lo muestra en amarillo', unidad: 'minutos', inicial: 8, minimo: 1, maximo: 120 },
   cocinaMinutosAtraso: { grupo: 'Caja y autorizaciones', nombre: 'Pedido atrasado en la cocina', ayuda: 'Desde cuántos minutos de espera lo muestra en rojo', unidad: 'minutos', inicial: 15, minimo: 1, maximo: 240 },
+  propinaPorcentaje: { grupo: 'Caja y autorizaciones', nombre: 'Propina sugerida', ayuda: 'La que propone la caja de un restaurante. El cliente puede cambiarla o no dejarla. La ley pide sugerir al menos 10 %', unidad: '%', inicial: 10, minimo: 10, maximo: 30 },
+  mesaPedidosPendientes: { grupo: 'Caja y autorizaciones', nombre: 'Pedidos por aprobar en una mesa', ayuda: 'Cuántos pedidos desde el QR puede tener una mesa esperando al mozo', unidad: 'pedidos', inicial: 6, minimo: 1, maximo: 30 },
 
   compraToleranciaCosto: { grupo: 'Compras e inventario', nombre: 'Diferencia de costo aceptada', ayuda: 'Una factura avisa si su costo se aleja más que esto del de la orden de compra', unidad: '%', inicial: 2, minimo: 0, maximo: 50, decimales: 1 },
   coberturaDias: { grupo: 'Compras e inventario', nombre: 'Días de venta a cubrir', ayuda: 'Los que se proponen al sugerir compras y traslados', unidad: 'días', inicial: 14, minimo: 1, maximo: 120 },

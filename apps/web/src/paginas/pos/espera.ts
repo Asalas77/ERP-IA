@@ -33,11 +33,13 @@ function leerVenta(v: unknown): VentaEnEspera | null {
   if (!esObjeto(v) || !esTexto(v.id) || !esTexto(v.creada) || Number.isNaN(Date.parse(v.creada)) || !Array.isArray(v.lineas) || !v.lineas.length) return null;
   const lineas = v.lineas.map(leerLinea).filter((l) => l !== null);
   if (lineas.length !== v.lineas.length) return null;
-  const { cliente = null, cotizacion = null } = v;
+  const { cliente = null, cotizacion = null, mesa = null } = v;
   if (cliente !== null && !(esObjeto(cliente) && esTexto(cliente.id) && esTexto(cliente.razonSocial))) return null;
   if (cotizacion !== null && !esCotizacion(cotizacion)) return null;
+  if (mesa !== null && !(esObjeto(mesa) && esTexto(mesa.cuentaId) && esTexto(mesa.nombre) && Array.isArray(mesa.pedidoIds) && mesa.pedidoIds.every(esTexto))) return null;
   return {
     id: v.id, creada: v.creada, lineas, cotizacion,
+    mesa: mesa && { cuentaId: mesa.cuentaId as string, nombre: mesa.nombre as string, pedidoIds: mesa.pedidoIds as string[] },
     cliente: cliente && { id: cliente.id as string, razonSocial: cliente.razonSocial as string },
     tipoDocumento: v.tipoDocumento === 'factura' && cliente ? 'factura' : 'boleta',
     total: esNumero(v.total, 0) ? v.total : totalDeGondola(lineas),

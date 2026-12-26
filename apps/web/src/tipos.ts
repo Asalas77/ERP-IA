@@ -119,6 +119,8 @@ export interface Producto {
   sku: string;
   nombre: string;
   descripcion: string | null;
+  /** Id de su foto, si tiene. */
+  foto?: string | null;
   categoria: { id: string; nombre: string | null } | null;
   tipo: TipoProducto;
   unidad: Unidad;
@@ -304,7 +306,9 @@ export interface Comanda {
   id: string;
   pedido: number;
   pedidoSerie: string | null;
-  venta: number;
+  /** Sin número, si es de una mesa que todavía no paga. */
+  venta: number | null;
+  mesa: string | null;
   estado: 'pendiente' | 'lista';
   creadaEn: string;
   listaEn: string | null;

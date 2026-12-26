@@ -17,6 +17,10 @@ const Presentacion = lazy(() => import('./paginas/presentacion/Presentacion'));
 const Registro = lazy(() => import('./paginas/Registro'));
 const Recuperar = lazy(() => import('./paginas/Recuperar'));
 const Restablecer = lazy(() => import('./paginas/Restablecer'));
+const Propinas = lazy(() => import('./paginas/ventas/Propinas'));
+const Mesas = lazy(() => import('./paginas/mesas/Mesas'));
+const Comensal = lazy(() => import('./paginas/mesas/Comensal'));
+const ConfigMesas = lazy(() => import('./paginas/config/Mesas'));
 const Cocina = lazy(() => import('./paginas/pos/Cocina'));
 const Pos = lazy(() => import('./paginas/pos/Pos'));
 const Categorias = lazy(() => import('./paginas/productos/Categorias'));
@@ -154,6 +158,8 @@ type Pagina = [ruta: string, pagina: ComponentType, ...permisos: string[]];
 const PANTALLA_COMPLETA: Pagina[] = [
   ['pos', Pos, 'ventas.crear'],
   ['cocina', Cocina, 'ventas.crear'],
+  ['mesas', Mesas, 'mesas.atender'],
+  ['mesas/:cuentaId', Mesas, 'mesas.atender'],
 ];
 
 const PAGINAS: Pagina[] = [
@@ -194,6 +200,7 @@ const PAGINAS: Pagina[] = [
   ['inventario/series/:id', DetalleSerie, 'ventas.crear', 'stock.ajustar'],
   ['inventario/lotes/:id', Lote, 'stock.ajustar'],
   ['clientes', Clientes],
+  ['propinas', Propinas, 'propinas.entregar'],
   ['pedidos', Pedidos, 'pedidos.ver'],
   ['pedidos/nuevo', Pedido, 'pedidos.crear'],
   ['pedidos/:id', Pedido, 'pedidos.ver'],
@@ -286,6 +293,7 @@ const PAGINAS: Pagina[] = [
   ['configuracion/asistente', ConfigAsistente, 'configuracion.editar'],
   ['configuracion/empresa', ConfigEmpresa],
   ['configuracion/sucursales', ConfigSucursales],
+  ['configuracion/mesas', ConfigMesas, 'configuracion.editar'],
   // Los tipos de cambio se leen con sesión; editarlos exige configurar la contabilidad.
   ['configuracion/monedas', ConfigMonedas],
   ['configuracion/usuarios', ConfigUsuarios, 'usuarios.gestionar'],
@@ -322,6 +330,9 @@ export default function App() {
 function Rutas() {
   const { yo, cargando, puede } = useAuth();
   const { pathname } = useLocation();
+  // El QR de una mesa abre la carta a cualquiera, tenga o no una sesión en este celular.
+  const mesa = /^\/m\/([A-Za-z0-9]+)\/?$/.exec(pathname);
+  if (mesa) return <Comensal codigo={mesa[1].toUpperCase()} />;
   if (cargando) return CARGANDO;
 
   if (!yo) {

@@ -83,6 +83,7 @@ export default function Cocina() {
             <article key={c.id} className={`comanda-tarjeta ${estado}`}>
               <header>
                 <strong>Pedido {textoPedido(c.pedido, c.pedidoSerie)}</strong>
+                {c.mesa && <span className="comanda-mesa">Mesa {c.mesa}</span>}
                 <span className="chico">{espera ? `hace ${espera} min` : 'recién'}{estado === 'atrasada' && ' · atrasado'}</span>
               </header>
               <ul>
@@ -101,7 +102,7 @@ export default function Cocina() {
             </article>
           );
         })}
-        {comandas.data && pendientes.length === 0 && <p className="vacio tenue">Cuando el POS cobre un pedido con productos {estacion === 'cocina' ? 'de la cocina' : 'del bar'}, aparecerá aquí.</p>}
+        {comandas.data && pendientes.length === 0 && <p className="vacio tenue">Cuando la caja cobre, o un mozo apruebe, un pedido con productos {estacion === 'cocina' ? 'de la cocina' : 'del bar'}, aparecerá aquí.</p>}
       </main>
       {listas.length > 0 && (
         <footer className="cocina-listas">
@@ -109,7 +110,7 @@ export default function Cocina() {
           {listas.map((c) => <span key={c.id} className="insignia exito">{textoPedido(c.pedido, c.pedidoSerie)}</span>)}
         </footer>
       )}
-      {imprimir && <ImpresionComandas comandas={[{ estacion, pedido: imprimir.pedido, pedidoSerie: imprimir.pedidoSerie, creadaEn: imprimir.creadaEn, lineas: imprimir.lineas }]} />}
+      {imprimir && <ImpresionComandas comandas={[{ estacion, pedido: imprimir.pedido, pedidoSerie: imprimir.pedidoSerie, mesa: imprimir.mesa, creadaEn: imprimir.creadaEn, lineas: imprimir.lineas }]} />}
     </div>
   );
 }

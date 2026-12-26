@@ -1,9 +1,10 @@
 import { FormEvent, type KeyboardEvent as EventoTeclado, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AxiosError } from 'axios';
-import { Link } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { formatearPesos, leerEtiquetaBalanza, momentoEnChile, parsearCantidad, unidadAdmiteDecimales } from '@erpia/dominio';
 import { useTasaIva } from '../../impuestos';
+import { useParametros } from '../../parametros';
 import { abrirPdf, api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { fechaDia, nombreDocumento, plural, textoPedido, cantidad as textoCantidad } from '../../formato';
@@ -14,6 +15,7 @@ import Franja from '../../sin-conexion/Franja';
 import { conCopia, ESPERA, esCorte, hayCorte, marcarCorte, useCorte } from '../../sin-conexion/red';
 import { AbrirTurno, CerrarTurno, MovimientoCaja } from './Caja';
 import { useCatalogoPos, usePreciosPos } from './catalogo';
+import CobrarMesa, { leerCuenta, porCobrar } from './CobrarMesa';
 import Cobro, { type CreditoCliente } from './Cobro';
 import Comprobante from './Comprobante';
 import { abrirCotizacion, BuscarCotizacion, GuardarCotizacion } from './Cotizaciones';
@@ -23,10 +25,12 @@ import SeriesLinea, { seriesDeLinea, seriesQuePide } from './SeriesLinea';
 import ElegirModificadores from './ElegirModificadores';
 import { leerBorrador, leerEspera } from './espera';
 import ImpresionComandas from './ImpresionComandas';
+import Foto from '../../componentes/Foto';
 import Modal from '../../componentes/Modal';
 import { cotizacionEnVenta, precioEnLista, preciarCarrito } from './precios';
+import type { CuentaMesa } from '../mesas/tipos';
 import SelectorCliente from './SelectorCliente';
-import type { ClienteVenta, CotizacionEnVenta, EstadoCaja, LineaCarrito, OpcionElegida, PagoCarrito, VentaEnEspera, VentaRegistrada } from './tipos';
+import type { ClienteVenta, CotizacionEnVenta, EstadoCaja, LineaCarrito, MesaEnVenta, OpcionElegida, PagoCarrito, VentaEnEspera, VentaRegistrada } from './tipos';
 
 const CLAVE_CAJA = 'erpia.caja';
 /** Colores de categoría en estilos-pos-color.css. */
@@ -166,7 +170,7 @@ export default function Pos() {
 }
 
 type Pendiente = { producto: Producto; cantidad: number; paso: 'alcohol' | 'envase' | 'modificadores' };
-type Dialogo = null | 'cobro' | 'cantidad' | 'descuento' | 'espera' | 'movimiento' | 'cerrar' | 'exito' | 'cliente' | 'devolucion' | 'cotizar' | 'cotizaciones' | 'cotizada' | 'cliente-venta' | 'envases';
+type Dialogo = null | 'cobro' | 'cantidad' | 'descuento' | 'espera' | 'movimiento' | 'cerrar' | 'exito' | 'cliente' | 'devolucion' | 'cotizar' | 'cotizaciones' | 'cotizada' | 'cliente-venta' | 'envases' | 'mesas';
 
 function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alCambiarCaja(): void; alRefrescar(): void }) {
   const { yo, puede } = useAuth();
@@ -215,6 +219,8 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
   const [enEspera, setEnEspera] = useState<VentaEnEspera[]>(() => leerEspera(localStorage.getItem(claveEspera)));
   // Mesón: cotización que se está vendiendo (sus precios se respetan) y la recién guardada.
   const [cotizacion, setCotizacion] = useState<CotizacionEnVenta | null>(borrador?.cotizacion ?? null);
+  // Restaurante: la mesa que se está cobrando.
+  const [mesa, setMesa] = useState<MesaEnVenta | null>(borrador?.mesa ?? null);
   const [cotizada, setCotizada] = useState<Cotizacion | null>(null);
   const [imprimirComandas, setImprimirComandas] = useState(false);
   // Venta a crédito rechazada por límite o bloqueo: se guarda el intento para reenviarlo autorizado.
@@ -233,6 +239,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
   const deEstaCaja = porSubir.filter((v) => v.cuerpo.cajaId === estado.caja.id);
   const precios = usePreciosPos(estado.caja.sucursal.id, cliente?.id ?? null);
   const tasaIva = useTasaIva();
+  const { propinaPorcentaje } = useParametros();
   const datosPrecios = useMemo(
     () => ({
       contexto: precios.contexto, productos: catalogo.porId, cotizacion, documento: tipoDocumento, tasaIva, garantiaEnvases: estado.configuracion.garantiaEnvases,
@@ -381,14 +388,17 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
   };
 
   const quitar = (i: number) => {
-    if (lineas.length === 1) setCotizacion(null);
+    if (lineas.length === 1) {
+      setCotizacion(null);
+      setMesa(null);
+    }
     setLineas((ls) => ls.filter((_, j) => j !== i));
     setSeleccion((s) => Math.min(s, lineas.length - 2));
   };
 
   /** La venta del carrito tal como se guarda en espera: con su cliente, documento y cotización. */
   const ventaActual = (): VentaEnEspera => ({
-    id: ventaId, creada: new Date().toISOString(), lineas, total: carrito.aCobrar, tipoDocumento, cotizacion,
+    id: ventaId, creada: new Date().toISOString(), lineas, total: carrito.aCobrar, tipoDocumento, cotizacion, mesa,
     cliente: cliente && { id: cliente.id, razonSocial: cliente.razonSocial },
   });
 
@@ -413,6 +423,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     setCliente(v.cliente);
     setTipoDocumento(v.tipoDocumento);
     setCotizacion(v.cotizacion);
+    setMesa(v.mesa ?? null);
     setDialogo(null);
     enfocar();
   };
@@ -436,6 +447,44 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     enfocar();
   };
 
+  /** Restaurante: carga la cuenta de una mesa para cobrarla. Lo que hubiera en el carrito queda en espera. */
+  const cargarMesa = (c: CuentaMesa) => {
+    if (lineas.length && mesa?.cuentaId !== c.id) dejarEnEspera();
+    const pedidos = porCobrar(c);
+    const nuevas = new Map<string, LineaCarrito>();
+    const faltan: string[] = [];
+    for (const l of pedidos.flatMap((p) => p.lineas)) {
+      const producto = catalogo.porId.get(l.productoId);
+      if (!producto) {
+        faltan.push(l.descripcion);
+        continue;
+      }
+      // Lo mismo pedido dos veces va en una sola línea de la boleta.
+      const clave = [l.productoId, ...l.modificadores.map((m) => m.id).sort(), l.nota ?? ''].join('|');
+      const ya = nuevas.get(clave);
+      if (ya) ya.cantidad += l.cantidad;
+      else nuevas.set(clave, { uid: crypto.randomUUID(), producto, cantidad: l.cantidad, descuentoPorcentaje: 0, ...(l.modificadores.length ? { modificadores: l.modificadores } : {}), ...(l.nota ? { nota: l.nota } : {}) });
+    }
+    setLineas([...nuevas.values()]);
+    setSeleccion(nuevas.size - 1);
+    setCotizacion(null);
+    setMesa({ cuentaId: c.id, nombre: c.mesa.nombre, pedidoIds: pedidos.map((p) => p.id) });
+    // El mozo ya la verificó al aprobar el pedido.
+    setEdadVerificada(true);
+    setDialogo(null);
+    avisar(faltan.length ? `Mesa ${c.mesa.nombre} cargada sin: ${faltan.join(', ')} (inactivos)` : `Mesa ${c.mesa.nombre} cargada: revisa y cobra`);
+    enfocar();
+  };
+
+  // Desde la pantalla de mesas se llega con la que se va a cobrar: se carga una vez, cuando ya están los productos.
+  const [consulta, setConsulta] = useSearchParams();
+  const mesaPedida = consulta.get('mesa');
+  useEffect(() => {
+    if (!mesaPedida || catalogo.cargando || !catalogo.productos.length) return;
+    setConsulta({}, { replace: true });
+    leerCuenta(mesaPedida).then(cargarMesa, (e) => avisar(e instanceof Error && !('response' in e) ? e.message : mensajeError(e)));
+  }, [mesaPedida, catalogo.cargando, catalogo.productos.length]);
+
   const cuerpoLineas = () =>
     lineas.map((l, i) => ({
       productoId: l.producto.id, cantidad: l.cantidad, descuentoPorcentaje: carrito.lineas[i].garantia ? 0 : l.descuentoPorcentaje,
@@ -451,6 +500,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     setTipoDocumento('boleta');
     setCliente(null);
     setCotizacion(null);
+    setMesa(null);
   };
 
   /** Las ventas que faltan por subir son de este turno: si se cierra antes, el cuadre saldría con diferencia. */
@@ -462,7 +512,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
 
   const abrirCobro = (actuales = lineas) => {
     if (!puedeCobrar) return;
-    if (corte && (cotizacion || tipoDocumento === 'factura')) return avisar(`Sin conexión no se puede vender una ${cotizacion ? 'cotización' : 'factura'}: déjala en espera (F8) hasta que vuelva`);
+    if (corte && (cotizacion || mesa || tipoDocumento === 'factura')) return avisar(`Sin conexión no se puede ${mesa ? 'cobrar una mesa' : `vender una ${cotizacion ? 'cotización' : 'factura'}`}: déjala en espera (F8) hasta que vuelva`);
     const incompleta = actuales.find((l) => seriesDeLinea(l).length < seriesQuePide(l));
     if (incompleta) return setPidiendoSeries({ uid: incompleta.uid, cobrar: true });
     setErrorCobro('');
@@ -536,7 +586,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
     setErrorCobro('');
     setRechazoCredito(null);
     // Lo que esta caja puede vender aunque el servidor no conteste.
-    const seGuarda = estado.caja.sinConexion && tipoDocumento === 'boleta' && !cotizacion && !aCredito;
+    const seGuarda = estado.caja.sinConexion && tipoDocumento === 'boleta' && !cotizacion && !mesa && !aCredito;
     try {
       if (seGuarda && hayCorte()) return setErrorCobro(await registrarSinConexion(pagos, propina));
       const { data } = await api.post<VentaRegistrada>('/ventas', {
@@ -549,6 +599,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         ...(propina ? { propina } : {}),
         ...(cliente ? { clienteId: cliente.id } : {}),
         ...(cotizacion ? { cotizacionId: cotizacion.id } : {}),
+        ...(mesa ? { mesa: { cuentaId: mesa.cuentaId, pedidoIds: mesa.pedidoIds } } : {}),
         ...(aCredito ? { condicion: 'credito', ...(autorizar ? { autorizarSobreLimite: true } : {}) } : {}),
       }, seGuarda ? { timeout: ESPERA } : {});
       setUltima(data);
@@ -581,7 +632,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
   useEffect(() => {
     if (lineas.length) localStorage.setItem(claveBorrador, JSON.stringify(ventaActual()));
     else localStorage.removeItem(claveBorrador);
-  }, [claveBorrador, lineas, cliente, tipoDocumento, cotizacion, ventaId]);
+  }, [claveBorrador, lineas, cliente, tipoDocumento, cotizacion, mesa, ventaId]);
 
   // Al volver: si el cobro alcanzó a registrarse y solo se perdió la respuesta, no se ofrece cobrarla otra vez.
   useEffect(() => {
@@ -652,6 +703,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         {yo?.empresa.ambienteSii === 'certificacion' && <span className="insignia practica">Modo práctica</span>}
         <div className="espaciador" />
         {!esRestaurante && <button className="boton fantasma chico" disabled={corte} onClick={() => setDialogo('cotizaciones')}>Vender cotización</button>}
+        {esRestaurante && puede('mesas.atender') && <button className="boton fantasma chico" disabled={corte} onClick={() => setDialogo('mesas')}>Cobrar una mesa</button>}
         {esRestaurante && <Link to="/cocina" target="_blank" className="boton fantasma chico">Pantalla de cocina</Link>}
         <button className="boton fantasma chico" disabled={corte} onClick={() => setDialogo('devolucion')}>Devolución</button>
         {estado.configuracion.recibeEnvases && <button className="boton fantasma chico" disabled={corte} onClick={() => setDialogo('envases')}>Recibir envases</button>}
@@ -797,6 +849,12 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
                 <button className="boton fantasma chico" onClick={limpiarCarrito}>Descartar</button>
               </div>
             )}
+            {mesa && (
+              <div className="fila chico">
+                <span className="comanda-mesa">Mesa {mesa.nombre}</span>
+                <button className="boton fantasma chico" onClick={() => { limpiarCarrito(); setVentaId(crypto.randomUUID()); }}>Dejarla para después</button>
+              </div>
+            )}
             <div className="fila tenue"><span>Neto</span><span>{formatearPesos(totales.neto)}</span></div>
             <div className="fila tenue"><span>IVA</span><span>{formatearPesos(totales.iva)}</span></div>
             {!!totales.impuestoAdicional && <div className="fila tenue"><span>Impuesto adicional (ILA)</span><span>{formatearPesos(totales.impuestoAdicional)}</span></div>}
@@ -822,6 +880,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
           <div className={`pos-grilla${esRestaurante ? ' grande' : ''}`}>
             {grilla.map((p) => (
               <button key={p.id} data-tono={tono(p.categoria?.id)} className="pos-producto" onClick={() => agregar(p)}>
+                <Foto id={p.foto} />
                 <span>{p.nombre}</span>
                 {esMeson && p.stock !== null && <span className={`chico ${p.stock <= 0 ? 'texto-peligro' : 'tenue'}`}>Stock {textoCantidad(p.stock, p.unidad)}</span>}
                 <strong>{formatearPesos(precioEnLista(p, precios.contexto))}{p.tipo === 'pesable' ? `/${p.unidad.toLowerCase()}` : ''}</strong>
@@ -927,7 +986,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
             {enEspera.map((v) => (
               <li key={v.id}>
                 <span>
-                  {new Date(v.creada).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })} · {v.cliente ? `${v.cliente.razonSocial} · ` : ''}{plural(v.lineas.length, 'producto')} ·{' '}
+                  {new Date(v.creada).toLocaleTimeString('es-CL', { hour: '2-digit', minute: '2-digit' })} · {v.mesa ? `Mesa ${v.mesa.nombre} · ` : ''}{v.cliente ? `${v.cliente.razonSocial} · ` : ''}{plural(v.lineas.length, 'producto')} ·{' '}
                   {formatearPesos(v.total)}
                 </span>
                 <button className="boton primario chico" onClick={() => recuperar(v)}>Recuperar</button>
@@ -936,10 +995,11 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
           </ul>
         </Modal>
       )}
+      {dialogo === 'mesas' && <CobrarMesa sucursalId={estado.caja.sucursal.id} alElegir={cargarMesa} alCerrar={() => { setDialogo(null); enfocar(); }} />}
       {dialogo === 'cobro' && (
         <Cobro
           total={totalACobrar}
-          propinaSugerida={esRestaurante ? Math.round(totales.total / 10) : undefined}
+          propinaSugerida={esRestaurante ? Math.round((totales.total * propinaPorcentaje) / 100) : undefined}
           enviando={enviando}
           sinConexion={corte}
           error={errorCobro}

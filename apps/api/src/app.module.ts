@@ -8,6 +8,7 @@ import { CategoriasController, CategoriasService } from './catalogo/categorias';
 import { ImportacionService } from './catalogo/importacion.service';
 import { ProductosController } from './catalogo/productos.controller';
 import { ProductosService } from './catalogo/productos.service';
+import { FotosController, FotosService } from './catalogo/fotos';
 import { StockController } from './stock/stock.controller';
 import { StockService } from './stock/stock.service';
 import { CajaController } from './caja/caja.controller';
@@ -120,11 +121,13 @@ import * as autorizaciones from './autorizaciones';
 import * as buscador from './buscador';
 import * as inventario from './inventario';
 import * as servicio from './servicio';
+import * as mesas from './mesas';
+import * as propinas from './propinas';
 import * as pedidos from './pedidos';
 import * as precios from './precios';
 import * as reportesMedida from './reportes-medida';
 
-const areas = [precios, inventario, servicio, pedidos, reportesMedida, asistente, buscador, autorizaciones, adjuntos, relacionados, camposPropios];
+const areas = [mesas, propinas, precios, inventario, servicio, pedidos, reportesMedida, asistente, buscador, autorizaciones, adjuntos, relacionados, camposPropios];
 
 @Module({
   imports: [JwtModule.register({})],
@@ -139,6 +142,7 @@ const areas = [precios, inventario, servicio, pedidos, reportesMedida, asistente
     AuditoriaController,
     CategoriasController,
     ProductosController,
+    FotosController,
     StockController,
     CajaController,
     ClientesController,
@@ -193,6 +197,7 @@ const areas = [precios, inventario, servicio, pedidos, reportesMedida, asistente
     TrabajosWorker,
     CategoriasService,
     ProductosService,
+    FotosService,
     ImportacionService,
     StockService,
     TurnosService,

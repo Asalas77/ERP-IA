@@ -15,6 +15,9 @@ export const CATALOGO_PERMISOS = [
   { clave: 'caja.abrir', grupo: 'Caja', descripcion: 'Abrir su turno de caja' },
   { clave: 'caja.cerrar', grupo: 'Caja', descripcion: 'Cerrar su turno de caja' },
   { clave: 'caja.retirar', grupo: 'Caja', descripcion: 'Hacer retiros de caja' },
+  { clave: 'mesas.atender', grupo: 'Restaurante', descripcion: 'Atender mesas: abrirlas, tomar pedidos y aprobar los de los comensales' },
+  { clave: 'mesas.todas', grupo: 'Restaurante', descripcion: 'Atender también las mesas de otros mozos' },
+  { clave: 'propinas.entregar', grupo: 'Restaurante', descripcion: 'Ver las propinas de todos y anotar su entrega' },
   { clave: 'productos.editar', grupo: 'Inventario', descripcion: 'Crear y editar productos' },
   { clave: 'precios.editar', grupo: 'Inventario', descripcion: 'Cambiar precios, listas de precios y promociones' },
   { clave: 'stock.ajustar', grupo: 'Inventario', descripcion: 'Ingresar mercadería y ajustar stock' },
@@ -93,11 +96,20 @@ export function permisosEfectivos(a: Autorizacion): Permiso[] {
 }
 
 /** Roles con que nace cada empresa. Se pueden editar, salvo Dueño. */
-export const ROLES_PREDETERMINADOS: { nombre: string; esDueno: boolean; permisos: Permiso[] }[] = [
+export const ROLES_PREDETERMINADOS: {
+  nombre: string;
+  esDueno: boolean;
+  permisos: Permiso[];
+  /** Permisos que suma en un restaurante. */
+  enRestaurante?: Permiso[];
+  /** Solo nace en los restaurantes. */
+  soloRestaurante?: boolean;
+}[] = [
   { nombre: 'Dueño', esDueno: true, permisos: [] },
   {
     nombre: 'Encargado',
     esDueno: false,
+    enRestaurante: ['mesas.atender', 'mesas.todas', 'propinas.entregar'],
     permisos: [
       'ventas.crear', 'ventas.anular', 'descuentos.aplicar', 'descuentos.sobre_tope', 'devoluciones.crear',
       'caja.abrir', 'caja.cerrar', 'caja.retirar', 'stock.ajustar', 'clientes.editar', 'documentos.leer', 'reportes.ver',
@@ -106,7 +118,8 @@ export const ROLES_PREDETERMINADOS: { nombre: string; esDueno: boolean; permisos
       'stock.trasladar', 'pedidos.ver', 'pedidos.crear', 'despachos.emitir', 'pedidos.facturar', 'reportes.disenar', 'asistente.usar', 'servicio.gestionar',
     ],
   },
-  { nombre: 'Cajero', esDueno: false, permisos: ['ventas.crear', 'descuentos.aplicar', 'caja.abrir', 'caja.cerrar', 'clientes.editar', 'cobranza.ver'] },
+  { nombre: 'Mozo', esDueno: false, soloRestaurante: true, permisos: ['mesas.atender'] },
+  { nombre: 'Cajero', esDueno: false, enRestaurante: ['mesas.atender', 'mesas.todas'], permisos: ['ventas.crear', 'descuentos.aplicar', 'caja.abrir', 'caja.cerrar', 'clientes.editar', 'cobranza.ver'] },
   {
     nombre: 'Bodega',
     esDueno: false,

@@ -21,6 +21,10 @@ const SIN_RLS: Record<string, string> = {
 const POLITICAS_SIN_TENANT: Record<string, string> = {
   // 008_integraciones.sql: solo deja leer la llave cuyo hash fijó en la transacción quien ya tiene la llave completa.
   'llaves_integracion.buscar_por_hash': 'autenticación con llave antes de conocer la empresa (app.llave_hash)',
+  // 050_mesas.sql: quien escanea el QR trae el código completo, y con él solo se lee esa mesa.
+  'mesas.buscar_por_codigo': 'QR de la mesa antes de conocer la empresa (app.mesa_codigo)',
+  // 051_fotos_productos.sql: una etiqueta <img> no lleva sesión; con el id completo solo se lee esa foto.
+  'producto_fotos.buscar_por_id': 'foto pedida por su id antes de conocer la empresa (app.foto_id)',
   // 022_cuentas.sql: la persona invitada ve y acepta sus invitaciones antes de pertenecer a la empresa.
   'invitaciones.invitado': 'la persona invitada ve sus invitaciones (app.usuario_id)',
 };

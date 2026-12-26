@@ -149,7 +149,7 @@ export class TurnosService {
             usado: async () => {
               const [r] = await q<{ total: string }>(
                 `SELECT COALESCE(sum(monto), 0) AS total FROM movimientos_caja
-                  WHERE turno_id = $1 AND usuario_id = $2 AND tipo = 'retiro' AND devolucion_id IS NULL AND garantia_id IS NULL AND autorizado_por IS NULL`,
+                  WHERE turno_id = $1 AND usuario_id = $2 AND tipo = 'retiro' AND devolucion_id IS NULL AND garantia_id IS NULL AND propina_id IS NULL AND autorizado_por IS NULL`,
                 [turnoId, s.usuarioId],
               );
               return Number(r.total);

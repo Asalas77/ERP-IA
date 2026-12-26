@@ -76,7 +76,13 @@ Quien llega a la dirección de la web sin haber entrado ve la presentación, con
 - `WEB_PRESENTACION=no` la quita y la web parte en el ingreso: sirve si la instalación es para una sola empresa.
 - Ambas se fijan al construir la imagen de la web: si cambian, repite `up -d --build`.
 
-### Correo
+### QR de las mesas
+
+- Los QR de Configuración › Mesas y QR llevan a `WEB_URL/m/<código>` (o a la primera dirección de `CORS_ORIGIN`). Define la dirección
+  pública definitiva **antes de imprimirlos**: si cambia el dominio, los impresos dejan de servir.
+- Los celulares de los clientes deben poder abrir esa dirección por https. Diseño: [diseno-mesas.md](diseno-mesas.md).
+
+## Correo
 
 Sirve para que cada persona recupere su contraseña con un enlace. Sin configurarlo, la app lo dice y la contraseña la
 restablece un administrador de la empresa.

@@ -9,6 +9,7 @@ import { hoy } from '../compras/tipos';
 import { Aviso, Campo } from '../../componentes/Campos';
 import CamposPropios from '../../componentes/CamposPropios';
 import { SelectorProducto } from '../../componentes/SelectorProducto';
+import FotoProducto from './FotoProducto';
 import type { Categoria, GrupoModificadores, ProductoDetalle, TipoProducto, Unidad } from '../../tipos';
 import PanelStock from './PanelStock';
 import SeccionLotes from './SeccionLotes';
@@ -35,6 +36,7 @@ export default function Producto() {
         {!nuevo && <p className="tenue">{detalle.data!.sku}{detalle.data!.activo ? '' : ' · Inactivo'}</p>}
         {!nuevo && <EnlaceReceta producto={detalle.data!} verRecetas={puede('recetas.ver')} editarRecetas={puede('recetas.editar')} />}
       </header>
+      {!nuevo && <FotoProducto id={detalle.data!.id} foto={detalle.data!.foto} editable={puede('productos.editar')} />}
       <div className={nuevo ? '' : 'dos-columnas'}>
         <Formulario key={detalle.data?.id ?? 'nuevo'} producto={detalle.data} />
         {!nuevo && detalle.data!.tipo !== 'servicio' && <PanelStock producto={detalle.data!} />}
@@ -79,6 +81,7 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
 
   const [f, setF] = useState({
     nombre: producto?.nombre ?? '',
+    descripcion: producto?.descripcion ?? '',
     sku: producto?.sku ?? '',
     categoriaId: producto?.categoria?.id ?? '',
     tipo: (producto?.tipo ?? 'simple') as TipoProducto,
@@ -131,6 +134,7 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
     }
     const cuerpo = {
       nombre: f.nombre,
+      descripcion: f.descripcion.trim() || null,
       ...(f.sku.trim() ? { sku: f.sku.trim() } : {}),
       categoriaId: f.categoriaId || null,
       tipo: f.tipo,
@@ -180,6 +184,7 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
       <fieldset disabled={!editable} className="sin-borde">
         <div className="rejilla-2">
           <Campo etiqueta="Nombre" required minLength={2} maxLength={120} valor={f.nombre} alCambiar={(nombre) => cambiar({ nombre })} error={errores.nombre} placeholder="Cerveza lager lata 470 cc" />
+          <Campo etiqueta="Descripción" maxLength={500} valor={f.descripcion} alCambiar={(descripcion) => cambiar({ descripcion })} error={errores.descripcion} ayuda={esRestaurante ? 'Qué lleva el plato. Se ve en la carta del QR.' : 'Opcional'} />
           <Campo etiqueta="Código interno (SKU)" maxLength={40} valor={f.sku} alCambiar={(sku) => cambiar({ sku })} error={errores.sku} placeholder={producto ? '' : 'Automático'} />
           <Campo
             etiqueta="Precio de venta (con IVA)"

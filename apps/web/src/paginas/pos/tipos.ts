@@ -29,6 +29,13 @@ export interface CotizacionEnVenta {
   precios: Record<string, { precio: number; promocion: string | null }>;
 }
 
+/** Restaurante: la mesa que se está cobrando y los pedidos cargados. Si llega otro, la API pide volver a cargarla. */
+export interface MesaEnVenta {
+  cuentaId: string;
+  nombre: string;
+  pedidoIds: string[];
+}
+
 export interface PagoCarrito {
   medio: MedioPago;
   monto: number;
@@ -45,6 +52,7 @@ export interface VentaEnEspera {
   cliente: Pick<ClienteVenta, 'id' | 'razonSocial'> | null;
   tipoDocumento: 'boleta' | 'factura';
   cotizacion: CotizacionEnVenta | null;
+  mesa?: MesaEnVenta | null;
 }
 
 export interface EstadoCaja {

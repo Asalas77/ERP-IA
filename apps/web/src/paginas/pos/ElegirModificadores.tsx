@@ -16,7 +16,7 @@ export default function ElegirModificadores({
   alAceptar,
   alCerrar,
 }: {
-  producto: Producto;
+  producto: Pick<Producto, 'nombre' | 'gruposModificadores'>;
   /** El de la lista de precios que corresponde, sin extras. */
   precio: number;
   grupos: GrupoModificadores[];

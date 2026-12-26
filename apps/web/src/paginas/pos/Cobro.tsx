@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { calcularCobro, formatearPesos, MEDIOS_PAGO, MedioPago, parsearMonto } from '@erpia/dominio';
 import { fechaDia } from '../../formato';
+import { useParametros } from '../../parametros';
 import Modal from '../../componentes/Modal';
 import type { PagoCarrito } from './tipos';
 
@@ -50,7 +51,8 @@ export default function Cobro({
   const [aCredito, setACredito] = useState(false);
   const [medioAbono, setMedioAbono] = useState<MedioPago>('efectivo');
   const [abonoTexto, setAbonoTexto] = useState('');
-  // Si el total cambia, la propina del 10 % lo sigue y «Sin propina» se mantiene.
+  // Si el total cambia, la propina sugerida lo sigue y «Sin propina» se mantiene.
+  const { propinaPorcentaje } = useParametros();
   const [modoPropina, setModoPropina] = useState<'sugerida' | 'sin' | 'otra'>('sugerida');
   const [propinaTexto, setPropinaTexto] = useState('');
   const propina = modoPropina === 'sugerida' ? (propinaSugerida ?? 0) : modoPropina === 'sin' ? 0 : Math.min(Math.max(parsearMonto(propinaTexto) ?? 0, 0), totalVenta);
@@ -118,7 +120,7 @@ export default function Cobro({
             <div className="segmentos" role="radiogroup" aria-label="Propina">
               <button type="button" role="radio" aria-checked={modoPropina === 'sugerida'} className={modoPropina === 'sugerida' ? 'activo' : ''}
                 onClick={() => { setModoPropina('sugerida'); setOtros([]); }}>
-                Propina 10 % ({formatearPesos(propinaSugerida)})
+                Propina {propinaPorcentaje} % ({formatearPesos(propinaSugerida)})
               </button>
               <button type="button" role="radio" aria-checked={modoPropina === 'sin'} className={modoPropina === 'sin' ? 'activo' : ''}
                 onClick={() => { setModoPropina('sin'); setOtros([]); }}>

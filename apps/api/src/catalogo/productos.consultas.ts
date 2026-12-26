@@ -26,6 +26,7 @@ export interface FilaProducto {
   vida_util_dias: number | null;
   control_series: boolean;
   garantia_meses: number | null;
+  foto_id: string | null;
 }
 
 export const CODIGO_BARRA = /^[0-9A-Za-z.-]{1,40}$/;

@@ -111,10 +111,43 @@ Cada venta de restaurante recibe un número de pedido, y sus platos llegan solos
 
 1. Toca el plato. Si tiene opciones, como el punto de la carne, elígelas y agrega una nota si hace falta.
 2. Presiona **Agregar**.
-3. Al cobrar, elige la propina: la sugerida, ninguna u otro monto.
+3. Al cobrar, elige la propina: la sugerida ({{propinaPorcentaje}} %), ninguna u otro monto. No va en la boleta, y el cierre del turno la muestra aparte.
 4. Entrega al cliente su número de pedido, que aparece en grande.
 
 Las opciones de cada plato se crean en **Inventario › Modificadores**.
+
+### Preparar las mesas y sus QR
+
+1. En **Configuración › Mesas y QR**, crea las mesas: de la 1 a la 12, por ejemplo.
+2. Elige cómo se atiende: si pagan **al final** o **al pedir**, si cada mozo atiende **cualquier** mesa o **solo las suyas**, y si el comensal puede pedir o solo ver la carta.
+3. Presiona **Imprimir todos los QR** y pon cada uno en su mesa.
+4. Invita a tus mozos con el rol **Mozo**. Ellos entran desde su celular y abren **Ventas › Mesas**.
+
+Si alguien se lleva la foto de un QR, **Cambiar QR** deja sin efecto el anterior.
+
+### Atender una mesa
+
+1. Toca una mesa libre y presiona **Abrir mesa**.
+2. El comensal escanea el QR, elige en su celular y envía su pedido. También puedes anotarlo tú, con **Tomar pedido**.
+3. La mesa cambia de color y suena un aviso. Ábrela, revisa el pedido y presiona **Aprobar**, **Corregir** o **Rechazar**.
+4. Lo aprobado llega a la pantalla de cocina con el número de la mesa. Si pagan al pedir, llega cuando la caja lo cobra.
+5. Para cobrar, en la caja presiona **Cobrar una mesa**, elígela y cobra como siempre.
+
+- **Nada llega a la cocina sin que alguien del local lo apruebe.**
+- Si un plato se acaba, en **Tomar pedido** presiona **Se acabó**: sale de la carta hasta que presiones **Volvió**.
+- Un pedido que la cocina ya tiene lo anula solo quien puede anular ventas.
+- Al pagar al pedir, la mesa queda abierta: usa **Liberar mesa** cuando se vayan.
+
+### Repartir las propinas
+
+La caja cobra la propina junto con la cuenta, y la app anota de quién es: del mozo de la mesa o, en el mostrador, de quien vendió.
+
+1. En **Ventas › Propinas** elige cómo se reparten: **A quien atendió** o en un **Fondo común**. En el fondo común puedes incluir a la cocina.
+2. Presiona **Entregar propinas** y revisa los montos.
+3. Elige **Efectivo de la caja**, que se descuenta del turno abierto, o **Transferencia**, que haces en tu banco.
+4. Presiona **Anotar entrega**.
+
+Cada mozo ve sus propinas del día en **Ventas › Mesas**. Una entrega en efectivo se puede anular mientras su turno siga abierto.
 
 ### Usar la pantalla de cocina
 
@@ -157,6 +190,10 @@ Las ventas que no calzan con el sistema, por ejemplo por un precio que cambió, 
 En la ficha también puedes activar lotes con vencimiento, números de serie, garantía y stock mínimo.
 
 ![Ficha de un producto, con sus datos a la izquierda y el stock a la derecha](producto)
+
+### Poner fotos
+
+Abre el producto y presiona **Subir foto**. La app la achica sola. Se ve en la caja y, en un restaurante, en la carta que abren los clientes con el QR.
 
 ### Mover el stock
 
@@ -287,6 +324,7 @@ Una empresa nueva trae estos roles, que puedes ajustar en **Roles y permisos**:
 | --- | --- |
 | Dueño | Todo |
 | Encargado | Vender, autorizar descuentos, devolver, comprar, producir y ver reportes |
+| Mozo | Atender mesas y aprobar pedidos (solo en restaurantes) |
 | Cajero | Vender, abrir y cerrar su turno, y crear clientes |
 | Bodega | Productos, stock, traslados, producción y despachos |
 | Contador | Contabilidad, impuestos, bancos y presupuestos |

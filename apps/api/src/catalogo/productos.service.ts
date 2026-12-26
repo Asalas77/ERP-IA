@@ -113,6 +113,8 @@ export class ProductosService {
       sku: f.sku,
       nombre: f.nombre,
       descripcion: f.descripcion,
+      /** Id de la foto: la imagen está en GET /fotos/:id. */
+      foto: f.foto_id,
       categoria: f.categoria_id ? { id: f.categoria_id, nombre: (f.categoria_nombre as string) ?? null } : null,
       tipo: f.tipo,
       unidad: f.unidad,

@@ -5,6 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
+import Foto from '../../componentes/Foto';
 import { IconoMas } from '../../componentes/Iconos';
 import { cantidad } from '../../formato';
 import type { Categoria, Producto } from '../../tipos';
@@ -94,6 +95,7 @@ export default function Productos() {
                 return (
                   <tr key={p.id} className={p.activo ? '' : 'inactiva'} onClick={() => navegar(`/productos/${p.id}`)}>
                     <td>
+                      <Foto id={p.foto} clase="foto-fila" />
                       <Link to={`/productos/${p.id}`} className="enlace-fila">{p.nombre}</Link>
                       <div className="tenue chico">
                         {p.sku}

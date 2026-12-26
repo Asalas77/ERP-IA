@@ -10,6 +10,7 @@
 // Los RUT son de prueba (11.111.111-1, 22.222.222-2, 33.333.333-3, 44.444.444-4): válidos en formato, no de empresas reales.
 
 import { randomUUID } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 
 const API = process.env.API_URL ?? 'http://localhost:3110/api';
 const CLAVE = 'demo-erpia-2026';
@@ -164,6 +165,30 @@ async function cargarProductos(token, lista) {
       exigir(await llamar('POST', '/stock/movimientos', { token, cuerpo }), 201, `Stock de ${nombre}`);
     }
   }
+}
+
+/** Fotos de licencia libre para los productos de la demo que todavía no tienen. Autores y licencias: fotos-demo/creditos.json. */
+async function cargarFotos(token) {
+  const fotos = JSON.parse(readFileSync(new URL('./fotos-demo/creditos.json', import.meta.url), 'utf8'));
+  const { datos } = exigir(await llamar('GET', '/productos?limite=200', { token }), 200, 'Productos');
+  let n = 0;
+  for (const p of datos) {
+    const foto = fotos.find((f) => f.producto === p.nombre);
+    if (!foto || p.foto) continue;
+    const archivoBase64 = readFileSync(new URL(`./fotos-demo/${foto.archivo}`, import.meta.url)).toString('base64');
+    exigir(await llamar('PUT', `/productos/${p.id}/foto`, { token, cuerpo: { archivoBase64 } }), 200, `Foto de ${p.nombre}`);
+    n++;
+  }
+  return `${n} fotos`;
+}
+
+/** Ocho mesas con su QR, si el restaurante no tiene ninguna. */
+async function cargarMesas(token) {
+  if (exigir(await llamar('GET', '/mesas/configuracion', { token }), 200, 'Mesas').mesas.length) return 'ya tenía mesas';
+  const [sucursal] = exigir(await llamar('GET', '/sucursales', { token }), 200, 'Sucursales');
+  const nombres = ['1', '2', '3', '4', '5', '6', 'Terraza 1', 'Terraza 2'];
+  exigir(await llamar('POST', '/mesas', { token, cuerpo: { sucursalId: sucursal.id, nombres } }), 201, 'Mesas');
+  return `${nombres.length} mesas`;
 }
 
 /** Conecta la facturación con la API_SII configurada en la API (la simulada, en desarrollo). */
@@ -368,7 +393,7 @@ async function main() {
     resumen.push(`Minimarket Demo SpA (${PRODUCTOS.length} productos, ${await conectarFacturacion(token)})`);
   }
 
-  resumen.push(`minimarket: ${await cargarPreciosYBodega(token)}`);
+  resumen.push(`minimarket: ${await cargarPreciosYBodega(token)}, ${await cargarFotos(token)}`);
 
   // Ferretería (POS en modo mesón, con cotizaciones).
   const ferreteria = await empresaDe(token, FERRETERIA);
@@ -387,7 +412,7 @@ async function main() {
     resumen.push('Ferretería Demo Ltda (ya tenía productos)');
   }
 
-  resumen.push(`ferretería: ${await cargarVentaEmpresas(ferreteria.token)}`);
+  resumen.push(`ferretería: ${await cargarVentaEmpresas(ferreteria.token)}, ${await cargarFotos(ferreteria.token)}`);
 
   // Restaurante (POS en modo restaurante, con modificadores, comandas y propina).
   const restaurante = await empresaDe(token, RESTAURANTE);
@@ -395,7 +420,7 @@ async function main() {
     const grupos = exigir(await llamar('GET', '/modificadores', { token: restaurante.token }), 200, 'Modificadores');
     const lista = PRODUCTOS_RESTAURANTE.map(([nombre, categoria, precio, deGrupos]) => [
       nombre, categoria, precio, null, RECETAS_RESTAURANTE.some(([n, modo]) => n === nombre && modo === 'venta') ? 'simple' : 'servicio', 'UN', 0,
-      { gruposModificadores: deGrupos.map((g) => grupos.find((x) => x.nombre === g).id) },
+      { gruposModificadores: deGrupos.map((g) => grupos.find((x) => x.nombre === g).id), esAlcohol: nombre.startsWith('Schop') },
     ]);
     await cargarProductos(restaurante.token, lista);
     resumen.push(`Restaurante Demo SpA (${lista.length} productos, ${await conectarFacturacion(restaurante.token)})`);
@@ -403,6 +428,7 @@ async function main() {
     resumen.push('Restaurante Demo SpA (ya tenía productos)');
   }
   resumen.push(`recetas del restaurante: ${await cargarRecetas(restaurante.token)}`);
+  resumen.push(`restaurante: ${await cargarMesas(restaurante.token)}, ${await cargarFotos(restaurante.token)}`);
 
   console.log(`Listo. Empresas: ${resumen.join('; ')}.`);
   console.log(`Usuarios: ${DUENA.email} (dueña) y ${CAJERO.email} (cajero del minimarket). La clave está en apps/api/scripts/seed-demo.mjs`);

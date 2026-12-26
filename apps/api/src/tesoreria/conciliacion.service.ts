@@ -16,7 +16,7 @@ export const ConfirmarSchema = z.object({ ids: z.array(z.string().uuid()).min(1)
 export const ConciliarSchema = z.union([
   z.object({
     referencia: z.object({
-      tipo: z.enum(['pago_proveedor', 'cobro', 'deposito_cheque', 'cheque_girado', 'movimiento_caja', 'reembolso_anticipo']),
+      tipo: z.enum(['pago_proveedor', 'cobro', 'deposito_cheque', 'cheque_girado', 'movimiento_caja', 'reembolso_anticipo', 'propina']),
       id: z.string().trim().min(1).max(80),
     }),
   }),
@@ -161,11 +161,16 @@ async function documentosDe(q: Q, cuentaId: string, desde: string, hasta: string
     [cuentaId, desde, hasta],
   );
   docs.push(...reembolsos.map(aReembolso));
+  const propinas = await q<Record<string, any>>(
+    `${SELECT_PROPINAS} AND e.cuenta_tesoreria_id = $1 AND (e.creada_en AT TIME ZONE 'America/Santiago')::date BETWEEN $2 AND $3 AND ${SIN_CONCILIACION('propina', 'l.id')}`,
+    [cuentaId, desde, hasta],
+  );
+  docs.push(...propinas.map(aPropina));
   if (cuenta.tipo === 'banco') {
     const retiros = await q<Record<string, any>>(
       `SELECT m.id::text AS id, (m.creado_en AT TIME ZONE 'America/Santiago')::date::text AS fecha, m.monto, m.motivo, c.nombre AS caja
          FROM movimientos_caja m JOIN turnos_caja t ON t.id = m.turno_id JOIN cajas c ON c.id = t.caja_id
-        WHERE m.tipo = 'retiro' AND m.devolucion_id IS NULL AND m.garantia_id IS NULL
+        WHERE m.tipo = 'retiro' AND m.devolucion_id IS NULL AND m.garantia_id IS NULL AND m.propina_id IS NULL
           AND (m.creado_en AT TIME ZONE 'America/Santiago')::date BETWEEN $1 AND $2 AND ${SIN_CONCILIACION('movimiento_caja', 'm.id')}`,
       [desde, hasta],
     );
@@ -180,11 +185,16 @@ const aReembolso = (r: Record<string, any>): DocumentoCalce => ({
   tipo: 'reembolso_anticipo', id: r.id, fecha: r.fecha, monto: Number(r.monto), texto: `Reembolso del IVA anticipado, F29 de ${r.periodo.slice(5, 7)}-${r.periodo.slice(0, 4)}`, claves: [],
 });
 
+/** Cada persona recibe su propia transferencia: el documento es la línea de la entrega. */
+const SELECT_PROPINAS = `SELECT l.id, (e.creada_en AT TIME ZONE 'America/Santiago')::date::text AS fecha, l.monto, l.nombre
+  FROM propinas_entrega_lineas l JOIN propinas_entregas e ON e.id = l.entrega_id WHERE e.estado = 'vigente' AND e.medio = 'transferencia'`;
+const aPropina = (p: Record<string, any>): DocumentoCalce => ({ tipo: 'propina', id: p.id, fecha: p.fecha, monto: -Number(p.monto), texto: `Propinas de ${p.nombre}`, claves: [] });
+
 async function documentoPorId(q: Q, tipo: TipoDocumentoCalce, id: string): Promise<DocumentoCalce | null> {
   if (tipo === 'movimiento_caja') {
     if (!/^\d+$/.test(id)) return null;
     const [r] = await q<Record<string, any>>(
-      `SELECT m.id::text AS id, m.tipo, COALESCE(m.devolucion_id, m.garantia_id) AS devolucion_id, (m.creado_en AT TIME ZONE 'America/Santiago')::date::text AS fecha, m.monto, m.motivo, c.nombre AS caja
+      `SELECT m.id::text AS id, m.tipo, COALESCE(m.devolucion_id, m.garantia_id, m.propina_id) AS devolucion_id, (m.creado_en AT TIME ZONE 'America/Santiago')::date::text AS fecha, m.monto, m.motivo, c.nombre AS caja
          FROM movimientos_caja m JOIN turnos_caja t ON t.id = m.turno_id JOIN cajas c ON c.id = t.caja_id WHERE m.id = $1::bigint`,
       [id],
     );
@@ -210,6 +220,10 @@ async function documentoPorId(q: Q, tipo: TipoDocumentoCalce, id: string): Promi
   if (tipo === 'reembolso_anticipo') {
     const [r] = await q<Record<string, any>>(`SELECT id, periodo, fecha::text AS fecha, monto FROM reembolsos_anticipo WHERE id = $1 AND estado = 'vigente'`, [id]);
     return r ? aReembolso(r) : null;
+  }
+  if (tipo === 'propina') {
+    const [p] = await q<Record<string, any>>(`${SELECT_PROPINAS} AND l.id = $1`, [id]);
+    return p ? aPropina(p) : null;
   }
   if (tipo === 'cobro') {
     const [c] = await q<Record<string, any>>(

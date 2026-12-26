@@ -7,6 +7,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service';
 import { exposicionCliente, problemaDeCredito } from '../cobranza/credito';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
+import { bloquearCuenta, cerrarCobro, compararConPedido } from '../mesas/comun';
 import { crearComandas } from '../restaurante/comandas';
 import { contabilizar } from '../contabilidad/automaticos';
 import { FacturacionService } from '../facturacion/facturacion.service';
@@ -30,6 +31,8 @@ export const VentaSchema = z.object({
   clienteId: z.string().uuid().optional(),
   /** Venta de una cotización vigente: se respetan sus precios y descuentos. */
   cotizacionId: z.string().uuid().optional(),
+  /** Cuenta de una mesa y los pedidos que la caja tiene a la vista: se cobran juntos. */
+  mesa: z.object({ cuentaId: z.string().uuid(), pedidoIds: z.array(z.string().uuid()).min(1).max(300) }).optional(),
   /** Propina (restaurante): se cobra junto con la venta, pero no va en la boleta. */
   propina: z.number().int().min(0).max(10_000_000).default(0),
   lineas: z.array(LineaSchema).min(1).max(300),
@@ -73,6 +76,7 @@ export class VentasService {
       );
       if (!turno) throw new ConflictException('La caja no tiene un turno abierto');
 
+      const mesa = d.mesa ? await bloquearCuenta(q, { ...d.mesa, sucursalId: turno.sucursal_id }) : null;
       if (d.cotizacionId) await bloquearCotizacion(q, d.cotizacionId);
       const cotizados = d.cotizacionId ? await preciosCotizados(q, d.cotizacionId) : undefined;
       const { productos, garantias } = await separarGarantias(q, s.tenantId, d.lineas);
@@ -106,16 +110,19 @@ export class VentasService {
       }
 
       const numero = await siguiente(q, s.tenantId, 'venta');
-      const pedido = turno.modo_pos === 'restaurante' ? await siguiente(q, s.tenantId, `pedido:${turno.sucursal_id}:${hoyEnChile()}`) : null;
+      // De una mesa solo falta mandar a la cocina lo que no se mandó al aprobarlo, y lo que se agregó en la caja.
+      const comparada = mesa && compararConPedido(lineas, mesa);
+      const aCocina = comparada ? comparada.porEnviar : lineas;
+      const pedido = (mesa ? aCocina.some((l) => l.producto.estacion) : turno.modo_pos === 'restaurante') ? await siguiente(q, s.tenantId, `pedido:${turno.sucursal_id}:${hoyEnChile()}`) : null;
       await q(
         `INSERT INTO ventas (id, tenant_id, numero, sucursal_id, caja_id, turno_id, vendedor_id, tipo_documento, descuento, neto, exento, iva, total, redondeo,
                              cliente_id, propina, pedido, cotizacion_id, condicion, vencimiento, saldo, estado_cobro,
-                             impuesto_adicional, detalle_adicional, garantias)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)`,
+                             impuesto_adicional, detalle_adicional, garantias, mozo_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)`,
         [
           d.id, s.tenantId, numero, turno.sucursal_id, d.cajaId, turno.id, s.usuarioId, d.tipoDocumento, totales.descuento, totales.neto, totales.exento,
           totales.iva, totales.total, redondeo, d.clienteId ?? null, d.propina, pedido, d.cotizacionId ?? null, d.condicion, credito?.vencimiento ?? null,
-          credito?.saldo ?? 0, credito?.estadoCobro ?? null, totales.impuestoAdicional, JSON.stringify(totales.adicionales), garantia,
+          credito?.saldo ?? 0, credito?.estadoCobro ?? null, totales.impuestoAdicional, JSON.stringify(totales.adicionales), garantia, mesa?.mozoId ?? null,
         ],
       );
       await guardarLineas(
@@ -141,9 +148,18 @@ export class VentasService {
       await cobrarGarantias(q, { tenantId: s.tenantId, sucursalId: turno.sucursal_id, ventaId: d.id, turnoId: turno.id, usuarioId: s.usuarioId, numero }, garantias);
       if (pedido !== null) {
         await crearComandas(
-          q, { tenantId: s.tenantId, ventaId: d.id, sucursalId: turno.sucursal_id, pedido },
-          lineas.map((l) => ({ estacion: l.producto.estacion, descripcion: l.producto.nombre, cantidad: l.cantidad, modificadores: l.opciones.map((o) => o.nombre), nota: l.nota ?? null })),
+          q, { tenantId: s.tenantId, ventaId: d.id, sucursalId: turno.sucursal_id, pedido, mesa: mesa?.mesa },
+          aCocina.map((l) => ({ estacion: l.producto.estacion, descripcion: l.producto.nombre, cantidad: l.cantidad, modificadores: l.opciones.map((o) => o.nombre), nota: l.nota ?? null })),
         );
+      }
+      if (mesa && comparada) {
+        await cerrarCobro(q, { cuentaId: d.mesa!.cuentaId, ventaId: d.id, cobro: mesa });
+        // Quitar de la cuenta algo que se pidió queda a la vista.
+        if (comparada.quitadas.length) {
+          await this.auditoria.registrar(q, {
+            tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'mesa', entidadId: d.mesa!.cuentaId, accion: 'cobrar_mesa_sin', cambios: { mesa: mesa.mesa, venta: numero, quitadas: comparada.quitadas }, ip: s.ip,
+          });
+        }
       }
       if (d.cotizacionId) await q(`UPDATE cotizaciones SET estado = 'vendida', venta_id = $2 WHERE id = $1`, [d.cotizacionId, d.id]);
       // La factura tiene su propio asiento; las boletas se contabilizan resumidas al cerrar el turno.

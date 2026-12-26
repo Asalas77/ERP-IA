@@ -225,6 +225,7 @@ export const ORIGENES: Record<string, string> = {
   venta: 'Venta',
   devolucion: 'Devolución',
   garantia_devuelta: 'Garantía de envases devuelta',
+  propina_entregada: 'Propinas entregadas',
   movimiento_caja: 'Movimiento de caja',
   movimiento_stock: 'Movimiento de stock',
   compra: 'Compra',
