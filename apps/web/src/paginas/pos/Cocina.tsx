@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { api, mensajeError } from '../../api';
 import { textoPedido } from '../../formato';
+import { useParametros } from '../../parametros';
 import type { Comanda, Sucursal } from '../../tipos';
 import ImpresionComandas from './ImpresionComandas';
 
@@ -15,6 +16,7 @@ const minutos = (iso: string) => Math.max(0, Math.floor((Date.now() - new Date(i
  */
 export default function Cocina() {
   const qc = useQueryClient();
+  const { cocinaMinutosAtencion, cocinaMinutosAtraso } = useParametros();
   const guardado = JSON.parse(localStorage.getItem(CLAVE) ?? '{}') as { sucursalId?: string; estacion?: 'cocina' | 'bar' };
   const [sucursalId, setSucursalId] = useState(guardado.sucursalId ?? '');
   const [estacion, setEstacion] = useState<'cocina' | 'bar'>(guardado.estacion ?? 'cocina');
@@ -54,7 +56,7 @@ export default function Cocina() {
   const listas = comandas.data?.filter((c) => c.estado === 'lista') ?? [];
 
   return (
-    <div className="cocina">
+    <div className={`cocina cocina-${estacion}`}>
       <header className="pos-barra">
         <Link to="/" className="marca"><span className="marca-logo">E</span><span className="solo-escritorio">ERP-IA</span></Link>
         <div className="segmentos" role="radiogroup" aria-label="Estación">
@@ -70,17 +72,18 @@ export default function Cocina() {
           </select>
         )}
         <div className="espaciador" />
-        <span className="tenue">{pendientes.length ? `${pendientes.length} por preparar` : 'Sin pedidos pendientes'}</span>
+        <span className={pendientes.length ? 'cocina-cuenta' : 'tenue'}>{pendientes.length ? `${pendientes.length} por preparar` : 'Sin pedidos pendientes'}</span>
       </header>
       {(error || comandas.error) && <div className="aviso aviso-error">{error || mensajeError(comandas.error)}</div>}
       <main className="cocina-tablero">
         {pendientes.map((c) => {
           const espera = minutos(c.creadaEn);
+          const estado = espera >= cocinaMinutosAtraso ? 'atrasada' : espera >= cocinaMinutosAtencion ? 'atencion' : '';
           return (
-            <article key={c.id} className={`comanda-tarjeta${espera >= 15 ? ' atrasada' : ''}`}>
+            <article key={c.id} className={`comanda-tarjeta ${estado}`}>
               <header>
                 <strong>Pedido {textoPedido(c.pedido, c.pedidoSerie)}</strong>
-                <span className="chico">{espera ? `hace ${espera} min` : 'recién'}</span>
+                <span className="chico">{espera ? `hace ${espera} min` : 'recién'}{estado === 'atrasada' && ' · atrasado'}</span>
               </header>
               <ul>
                 {c.lineas.map((l, i) => (

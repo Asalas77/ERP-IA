@@ -23,6 +23,8 @@ const CATALOGO = {
   cajaHorasSinConexion: { grupo: 'Caja y autorizaciones', nombre: 'Ventas sin conexión tardías', ayuda: 'Una venta sin conexión que tarda más que esto en subir queda por revisar', unidad: 'horas', inicial: 24, minimo: 1, maximo: 168 },
   cotizacionDias: { grupo: 'Caja y autorizaciones', nombre: 'Vigencia de las cotizaciones', ayuda: 'La que se propone; en cada cotización se puede cambiar', unidad: 'días', inicial: 15, minimo: 1, maximo: 90 },
   servicioCobroDias: { grupo: 'Caja y autorizaciones', nombre: 'Cobro del servicio técnico', ayuda: 'Cuánto valen en la caja los precios de una orden de servicio enviada a cobrar', unidad: 'días', inicial: 30, minimo: 1, maximo: 90 },
+  cocinaMinutosAtencion: { grupo: 'Caja y autorizaciones', nombre: 'Pedido por apurar en la cocina', ayuda: 'Desde cuántos minutos de espera la pantalla de cocina lo muestra en amarillo', unidad: 'minutos', inicial: 8, minimo: 1, maximo: 120 },
+  cocinaMinutosAtraso: { grupo: 'Caja y autorizaciones', nombre: 'Pedido atrasado en la cocina', ayuda: 'Desde cuántos minutos de espera lo muestra en rojo', unidad: 'minutos', inicial: 15, minimo: 1, maximo: 240 },
 
   compraToleranciaCosto: { grupo: 'Compras e inventario', nombre: 'Diferencia de costo aceptada', ayuda: 'Una factura avisa si su costo se aleja más que esto del de la orden de compra', unidad: '%', inicial: 2, minimo: 0, maximo: 50, decimales: 1 },
   coberturaDias: { grupo: 'Compras e inventario', nombre: 'Días de venta a cubrir', ayuda: 'Los que se proponen al sugerir compras y traslados', unidad: 'días', inicial: 14, minimo: 1, maximo: 120 },

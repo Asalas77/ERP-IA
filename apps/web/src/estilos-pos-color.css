@@ -1,0 +1,283 @@
+/* Color del punto de venta y de la pantalla de cocina. Aquí el color ayuda a encontrar rápido: cada categoría tiene el suyo en
+   su botón y en sus productos, y lo más fuerte de la pantalla es el total y «Cobrar». No cambia tamaños ni lugares. */
+
+[data-tono='0'] { --tono: #b93c0b; --tono-suave: #ffeee4; }
+[data-tono='1'] { --tono: #1d4ed8; --tono-suave: #e6efff; }
+[data-tono='2'] { --tono: #15713a; --tono-suave: #e2f6e9; }
+[data-tono='3'] { --tono: #7e22ce; --tono-suave: #f4e9fe; }
+[data-tono='4'] { --tono: #8a5a06; --tono-suave: #fdf1cd; }
+[data-tono='5'] { --tono: #b5174f; --tono-suave: #fde9f0; }
+[data-tono='6'] { --tono: #0b6b85; --tono-suave: #dff3f9; }
+[data-tono='7'] { --tono: #4338ca; --tono-suave: #edebff; }
+
+/* ---------- Barra ---------- */
+
+.pos-barra {
+  border-bottom: 0;
+  background: var(--marca);
+  color: #fff;
+}
+
+.pos-barra .marca {
+  color: #fff;
+}
+
+.pos-barra .marca-logo {
+  background: #ffc94d;
+  color: var(--marca);
+}
+
+.pos-barra .tenue {
+  color: var(--sobre-marca-tenue);
+}
+
+.pos-barra .boton.fantasma {
+  color: var(--sobre-marca);
+}
+
+.pos-barra .boton.fantasma:hover:not(:disabled) {
+  background: var(--marca-alta);
+  color: #fff;
+}
+
+.pos-barra :focus-visible {
+  outline-color: #ffc94d;
+}
+
+/* ---------- Venta ---------- */
+
+.pos-buscador input:not([type='checkbox']):not([type='radio']) {
+  border: 2px solid var(--acento);
+}
+
+.pos .vacio::before {
+  width: 96px;
+  height: 96px;
+  margin-bottom: 6px;
+  background: url('./ilustraciones/area-ventas.svg') center / contain no-repeat;
+  content: '';
+}
+
+.pos-tabla th {
+  background: #e3f4f1;
+  color: #35524e;
+}
+
+.pos-total {
+  align-items: center;
+  margin: 6px -16px 0;
+  padding: 10px 16px;
+  border-top: 0;
+  background: var(--marca);
+  color: var(--sobre-marca);
+  font-weight: 600;
+}
+
+.pos-total strong {
+  color: #fff;
+}
+
+.pos-totales {
+  overflow: hidden;
+}
+
+.boton.primario.pos-cobrar {
+  margin-top: 6px;
+  background: #ffc94d;
+  color: var(--marca);
+  font-weight: 700;
+}
+
+.boton.primario.pos-cobrar:hover:not(:disabled) {
+  background: #ffbb1f;
+}
+
+.boton.pos-cobrar:disabled {
+  background: #e9eef0;
+  color: #5b6673;
+  opacity: 1;
+}
+
+.pos-cobrar .tecla {
+  background: rgba(13, 59, 55, 0.14);
+}
+
+/* ---------- Categorías y productos ---------- */
+
+.pos-categorias button[data-tono] {
+  border-color: transparent;
+  background: var(--tono-suave);
+  color: var(--tono);
+}
+
+.pos-categorias button[data-tono]:hover {
+  border-color: var(--tono);
+}
+
+.pos-categorias button[data-tono].activo {
+  border-color: var(--tono);
+  background: var(--tono);
+  color: #fff;
+}
+
+.pos-producto[data-tono] {
+  border-color: transparent;
+  background: var(--tono-suave);
+}
+
+.pos-producto[data-tono] strong {
+  color: var(--tono);
+  font-size: 15px;
+}
+
+.pos-producto[data-tono] .tenue {
+  color: #4a5561;
+}
+
+.pos-producto[data-tono]:hover {
+  border-color: var(--tono);
+}
+
+.pos-producto[data-tono]:active {
+  background: color-mix(in srgb, var(--tono-suave) 80%, var(--tono));
+}
+
+.pos-atajos {
+  border-top: 0;
+  background: #e3f4f1;
+  color: #35524e;
+}
+
+/* ---------- Diálogos de cobro ---------- */
+
+.cobro-total:has(> span) {
+  align-items: center;
+  padding: 10px 14px;
+  border-radius: var(--radio-chico);
+  background: var(--marca);
+  color: var(--sobre-marca);
+}
+
+.cobro-total:has(> span) strong {
+  color: #fff;
+}
+
+.pedido-grande {
+  padding: 14px;
+  border-radius: var(--radio);
+  background: #fff1c9;
+  color: #6b4700;
+}
+
+.pedido-grande .tenue {
+  color: inherit;
+}
+
+/* ---------- Elegir caja y abrir turno: el local al fondo ---------- */
+
+.pos-fondo {
+  padding-bottom: 220px;
+  background-color: var(--marca);
+  background-position: center bottom;
+  background-size: auto 200px;
+  background-repeat: no-repeat;
+}
+
+.pos-fondo > .tenue,
+.pos-fondo > .acciones-linea .boton.fantasma,
+.pos-fondo > .acciones-linea a {
+  color: var(--sobre-marca);
+}
+
+.pos-fondo > .acciones-linea .boton.fantasma:hover:not(:disabled) {
+  background: var(--marca-alta);
+  color: #fff;
+}
+
+/* ---------- Pantalla de cocina ---------- */
+
+.cocina {
+  background: #dcebe8;
+}
+
+.cocina .segmentos {
+  background: var(--marca-alta);
+}
+
+.cocina .segmentos button {
+  color: var(--sobre-marca);
+}
+
+.cocina .segmentos button.activo {
+  color: #fff;
+}
+
+.cocina-cocina .segmentos button.activo { background: #b93c0b; }
+.cocina-bar .segmentos button.activo { background: #7e22ce; }
+
+.cocina-cuenta {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #ffc94d;
+  color: var(--marca);
+  font-weight: 700;
+}
+
+.comanda-tarjeta {
+  --estado: #0f766e;
+  overflow: hidden;
+  padding-top: 0;
+  border: 1px solid var(--estado);
+  box-shadow: var(--sombra-alta);
+}
+
+.comanda-tarjeta.atencion { --estado: #ffc94d; }
+.comanda-tarjeta.atrasada { --estado: #b42318; }
+
+.comanda-tarjeta header {
+  flex-wrap: wrap;
+  gap: 0 10px;
+  margin: 0 -14px;
+  padding: 10px 14px;
+  background: var(--estado);
+  color: #fff;
+}
+
+.comanda-tarjeta header strong {
+  white-space: nowrap;
+}
+
+.comanda-tarjeta.atencion header {
+  color: #3d2a00;
+}
+
+.cocina-tablero > .vacio {
+  grid-column: 1 / -1;
+  align-self: center;
+  color: #35524e;
+}
+
+.cocina-tablero > .vacio::before {
+  width: 150px;
+  height: 150px;
+  margin-bottom: 8px;
+  background: url('./ilustraciones/area-produccion.svg') center / contain no-repeat;
+  content: '';
+}
+
+.cocina-listas {
+  border-top: 0;
+}
+
+@media (max-width: 700px) {
+  .pos-fondo {
+    padding-bottom: 170px;
+    background-size: auto 150px;
+  }
+}
+
+@media print {
+  .pos-fondo {
+    background: none;
+  }
+}

@@ -29,6 +29,8 @@ import SelectorCliente from './SelectorCliente';
 import type { ClienteVenta, CotizacionEnVenta, EstadoCaja, LineaCarrito, OpcionElegida, PagoCarrito, VentaEnEspera, VentaRegistrada } from './tipos';
 
 const CLAVE_CAJA = 'erpia.caja';
+/** Colores de categoría en estilos-pos-color.css. */
+const TONOS = 8;
 const redondear3 = (n: number) => Math.round(n * 1000) / 1000;
 /** Hoy más n días, AAAA-MM-DD en hora de Chile. */
 const sumarDias = (n: number) => new Date(Date.now() + n * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' });
@@ -108,7 +110,7 @@ export default function Pos() {
 
   if (!valida) {
     return (
-      <div className="pos-fondo">
+      <div className={`pos-fondo portada-${yo.empresa.rubro}`}>
         <div className="tarjeta pos-centro">
           <h2>¿En qué caja vas a vender?</h2>
           <p className="tenue">Este equipo recordará la caja elegida.</p>
@@ -131,7 +133,7 @@ export default function Pos() {
   const datos = estado.data;
   if (!datos) {
     return (
-      <div className="pos-fondo">
+      <div className={`pos-fondo portada-${yo.empresa.rubro}`}>
         <div className="tarjeta pos-centro">
           <h2>No pudimos abrir la caja</h2>
           <p className="tenue">{mensajeError(estado.error)}</p>
@@ -145,7 +147,7 @@ export default function Pos() {
   }
   if (!datos.turno) {
     return (
-      <div className="pos-fondo">
+      <div className={`pos-fondo portada-${yo.empresa.rubro}`}>
         <Franja />
         {corte && <p className="tenue">El turno se abre con conexión.</p>}
         {puede('caja.abrir') ? (
@@ -633,6 +635,12 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
   const lineaSeleccionada = seleccion >= 0 ? lineas[seleccion] : undefined;
   const nombreEmpresa = yo?.empresa.nombreFantasia || yo?.empresa.razonSocial || '';
 
+  /** Cada categoría mantiene su color, en el orden en que están configuradas. */
+  const tono = (id: string | undefined) => {
+    const i = categorias.data?.findIndex((c) => c.id === id) ?? -1;
+    return i < 0 ? undefined : i % TONOS;
+  };
+
   return (
     <div className="pos">
       <header className="pos-barra">
@@ -804,15 +812,15 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
               </button>
             )}
           </div>
-          <div className="pos-categorias">
+          <div className="pos-categorias" role="group" aria-label="Categorías">
             <button className={!categoria ? 'activo' : ''} onClick={() => setCategoria('')}>Todos</button>
             {categorias.data?.filter((c) => c.activa && c.productos > 0 && categoriasConVenta.has(c.id)).map((c) => (
-              <button key={c.id} className={categoria === c.id ? 'activo' : ''} onClick={() => setCategoria(c.id)}>{c.nombre}</button>
+              <button key={c.id} data-tono={tono(c.id)} className={categoria === c.id ? 'activo' : ''} onClick={() => setCategoria(c.id)}>{c.nombre}</button>
             ))}
           </div>
           <div className={`pos-grilla${esRestaurante ? ' grande' : ''}`}>
             {grilla.map((p) => (
-              <button key={p.id} className="pos-producto" onClick={() => agregar(p)}>
+              <button key={p.id} data-tono={tono(p.categoria?.id)} className="pos-producto" onClick={() => agregar(p)}>
                 <span>{p.nombre}</span>
                 {esMeson && p.stock !== null && <span className={`chico ${p.stock <= 0 ? 'texto-peligro' : 'tenue'}`}>Stock {textoCantidad(p.stock, p.unidad)}</span>}
                 <strong>{formatearPesos(precioEnLista(p, precios.contexto))}{p.tipo === 'pesable' ? `/${p.unidad.toLowerCase()}` : ''}</strong>
