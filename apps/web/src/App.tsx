@@ -12,6 +12,7 @@ import { SubirVentas } from './sin-conexion/Franja';
 // Cada página se descarga la primera vez que se abre: el punto de venta no carga la contabilidad, ni al revés.
 const Inicio = lazy(() => import('./paginas/Inicio'));
 const NuevaEmpresa = lazy(() => import('./paginas/NuevaEmpresa'));
+const Presentacion = lazy(() => import('./paginas/presentacion/Presentacion'));
 const Registro = lazy(() => import('./paginas/Registro'));
 const Recuperar = lazy(() => import('./paginas/Recuperar'));
 const Restablecer = lazy(() => import('./paginas/Restablecer'));
@@ -298,6 +299,9 @@ const REDIRECCIONES: [string, string][] = [
   ['config/monedas', '/configuracion/monedas'],
 ];
 
+/** La página pública de presentación. Una instalación para una sola empresa puede quitarla y partir en el ingreso. */
+const CON_PRESENTACION = import.meta.env.VITE_PRESENTACION !== 'no';
+
 export default function App() {
   return (
     <LimiteErrores>
@@ -320,6 +324,7 @@ function Rutas() {
   if (!yo) {
     return (
       <Routes>
+        {CON_PRESENTACION && <Route index element={<Presentacion />} />}
         <Route path="/login" element={<Login />} />
         <Route path="/registro" element={<Registro />} />
         <Route path="/recuperar" element={<Recuperar />} />

@@ -1,0 +1,433 @@
+/* Página de presentación. Misma marca que la app (verde oscuro, amarillo y los locales); aquí el color ocupa zonas completas. */
+
+.pres {
+  --ancho: 1180px;
+  --margen: max(24px, calc((100vw - var(--ancho)) / 2));
+  --rotulo: 'Bricolage Grotesque Variable', var(--fuente);
+  overflow-x: clip;
+  background: #fff;
+  font-size: 17px;
+}
+
+.pres ::selection {
+  background: #ffc94d;
+  color: var(--marca);
+}
+
+.pres h1,
+.pres h2,
+.pres h3 {
+  margin: 0;
+  font-family: var(--rotulo);
+  letter-spacing: -0.018em;
+  text-wrap: balance;
+}
+
+.pres h2 {
+  font-size: clamp(30px, 4vw, 46px);
+  font-weight: 750;
+  line-height: 1.08;
+}
+
+.pres p {
+  margin: 0;
+  max-width: 62ch;
+  text-wrap: pretty;
+}
+
+.pres img {
+  display: block;
+  height: auto;
+}
+
+/* ---------- Barra y portada ---------- */
+
+.pres-barra,
+.pres-portada,
+.pres-calle {
+  background: var(--marca);
+  color: var(--sobre-marca);
+}
+
+.pres-barra {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px var(--margen);
+}
+
+.pres-marca {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: #fff;
+  font-family: var(--rotulo);
+  font-size: 21px;
+  font-weight: 750;
+}
+
+.pres-marca span {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: #ffc94d;
+  color: var(--marca);
+}
+
+.pres-barra a {
+  padding: 10px 0 10px 14px;
+  color: #fff;
+  font-weight: 600;
+  text-underline-offset: 4px;
+}
+
+.pres :is(.pres-barra, .pres-portada, .pres-calle, .pres-final) :focus-visible {
+  outline: 3px solid #ffc94d;
+  outline-offset: 3px;
+}
+
+.pres-portada {
+  display: grid;
+  justify-items: center;
+  gap: 22px;
+  padding: clamp(36px, 6vh, 76px) var(--margen) clamp(36px, 6vh, 64px);
+  text-align: center;
+}
+
+.pres-portada h1 {
+  max-width: 17ch;
+  color: #fff;
+  font-size: clamp(38px, 6.4vw, 76px);
+  font-weight: 800;
+  line-height: 1;
+}
+
+.pres-portada p {
+  max-width: 54ch;
+  font-size: clamp(17px, 1.6vw, 20px);
+  text-wrap: balance;
+}
+
+.pres-botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: center;
+}
+
+.pres-boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 54px;
+  padding: 0 26px;
+  border: 2px solid #7fb3aa;
+  border-radius: 12px;
+  color: #fff;
+  font-size: 18px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.pres-boton:hover {
+  border-color: #fff;
+  background: var(--marca-alta);
+}
+
+.pres-boton.principal {
+  border-color: #ffc94d;
+  background: #ffc94d;
+  color: var(--marca);
+}
+
+.pres-boton.principal:hover {
+  border-color: #ffd97f;
+  background: #ffd97f;
+}
+
+/* ---------- La calle: cada local es un botón que enciende sus luces ---------- */
+
+.pres-calle {
+  padding-inline: var(--margen);
+}
+
+.pres-calle h2 {
+  margin-bottom: 20px;
+  color: #fff;
+  font-size: 24px;
+  text-align: center;
+}
+
+.pres-locales {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: end;
+}
+
+.pres-locales button {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 8px;
+  padding: 10px 0 0;
+  border: 0;
+  background: none;
+  color: var(--sobre-marca);
+  font: 700 18px var(--rotulo);
+  cursor: pointer;
+}
+
+.pres-locales span {
+  align-self: center;
+  padding: 7px 16px;
+  border-radius: 999px;
+  transition: background 0.25s, color 0.25s;
+}
+
+.pres-locales img {
+  width: 100%;
+  filter: brightness(0.5) saturate(0.7);
+  transform-origin: 50% 100%;
+  transition: filter 0.45s cubic-bezier(0.16, 1, 0.3, 1), transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pres-locales button:hover img {
+  filter: brightness(0.8) saturate(0.9);
+}
+
+.pres-locales [aria-selected='true'] img {
+  filter: none;
+  transform: scale(1.09);
+}
+
+.pres-locales [aria-selected='true'] span {
+  background: #ffc94d;
+  color: var(--marca);
+}
+
+/* La vereda. */
+.pres-rubro {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+  align-items: center;
+  gap: clamp(28px, 5vw, 72px);
+  padding: clamp(48px, 7vw, 88px) var(--margen) clamp(64px, 9vw, 120px);
+  border-top: 14px solid #1c5650;
+}
+
+.pres-rubro ul,
+.pres-contador ul {
+  display: grid;
+  gap: 14px;
+  margin: 26px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pres-rubro li {
+  padding-top: 14px;
+  border-top: 1px solid var(--borde-fuerte);
+}
+
+.pres-rubro > img,
+.pres-dueno > img {
+  width: 100%;
+  border: 1px solid var(--borde-fuerte);
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(13, 59, 55, 0.2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pres-rubro > img {
+    animation: pres-luz 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  @keyframes pres-luz {
+    from {
+      filter: brightness(0.55) saturate(0.7);
+    }
+  }
+}
+
+/* ---------- El día: el cielo avanza de la mañana a la noche ---------- */
+
+.pres-dia > h2 {
+  padding: 0 var(--margen) 32px;
+}
+
+.pres-dia ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pres-dia li {
+  padding: 0 var(--margen);
+}
+
+.pres-dia li > div {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 4fr) minmax(0, 5fr);
+  align-items: baseline;
+  gap: 8px 32px;
+  padding: 30px 0;
+}
+
+.pres-hora {
+  font: 750 44px/1 var(--rotulo);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+}
+
+.pres-dia h3 {
+  color: inherit;
+  font-size: 25px;
+  font-weight: 700;
+}
+
+.pres-dia small {
+  display: block;
+  margin-top: 6px;
+  font-size: 14px;
+}
+
+.pres-dia li:nth-child(1) { background: #d3eef7; color: #0b3c49; }
+.pres-dia li:nth-child(2) { background: #fdeeb8; color: #4a3200; }
+.pres-dia li:nth-child(3) { background: #ffd58a; color: #452b00; }
+.pres-dia li:nth-child(4) { background: #ff9f66; color: #43170a; }
+.pres-dia li:nth-child(5) { background: #4a2d6b; color: #f3e8ff; }
+.pres-dia li:nth-child(6) { background: var(--marca); color: #e4f4f1; }
+
+/* ---------- Dueño y contador ---------- */
+
+.pres-dueno {
+  display: grid;
+  gap: 40px;
+  padding: clamp(64px, 9vw, 120px) var(--margen);
+}
+
+.pres-dueno > div {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  align-items: end;
+  gap: 20px 56px;
+}
+
+.pres-contador {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  gap: 32px 72px;
+  padding: clamp(56px, 8vw, 100px) var(--margen);
+  background: #ffc94d;
+  color: #2b2100;
+}
+
+.pres-contador h2 {
+  color: var(--marca);
+}
+
+.pres-contador li {
+  padding-top: 14px;
+  border-top: 1px solid #a87b12;
+  font-weight: 600;
+}
+
+/* ---------- Preguntas y cierre ---------- */
+
+.pres-preguntas {
+  display: grid;
+  grid-template-columns: minmax(0, 4fr) minmax(0, 7fr);
+  gap: 32px 72px;
+  padding: clamp(64px, 9vw, 112px) var(--margen);
+}
+
+.pres-preguntas details {
+  border-bottom: 1px solid var(--borde-fuerte);
+}
+
+.pres-preguntas summary {
+  padding: 18px 0;
+  font-size: 19px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.pres-preguntas summary::marker {
+  color: var(--acento);
+}
+
+.pres-preguntas details p {
+  padding: 0 0 22px 18px;
+  color: #414c58;
+}
+
+.pres-final {
+  display: grid;
+  justify-items: center;
+  gap: 20px;
+  padding: clamp(56px, 8vw, 96px) var(--margen) 0;
+  background: var(--marca);
+  color: var(--sobre-marca);
+  text-align: center;
+}
+
+.pres-final h2 {
+  color: #fff;
+  font-size: clamp(34px, 5.4vw, 62px);
+}
+
+.pres-final img {
+  width: min(480px, 100%);
+  margin-top: 28px;
+}
+
+.pres-pie {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px var(--margen);
+  background: #1c5650;
+  color: #e4f4f1;
+  font-size: 15px;
+}
+
+.pres-pie a {
+  color: #fff;
+}
+
+@media (max-width: 860px) {
+  .pres-locales {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px 6px;
+  }
+
+  .pres-locales [aria-selected='true'] img {
+    transform: none;
+  }
+
+  .pres-rubro,
+  .pres-dueno > div,
+  .pres-contador,
+  .pres-preguntas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .pres-dia li > div {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 24px 0;
+  }
+
+  .pres-hora {
+    font-size: 36px;
+  }
+
+  .pres-botones {
+    width: 100%;
+  }
+
+  .pres-boton {
+    flex: 1 1 260px;
+  }
+}

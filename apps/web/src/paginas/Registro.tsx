@@ -1,16 +1,19 @@
 import { FormEvent, useState } from 'react';
-import { Link, useNavigate } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { esRutValido, LARGO_MINIMO_CLAVE } from '@erpia/dominio';
 import { erroresDeCampos, esRutRepetido, mensajeError } from '../api';
 import { useAuth } from '../auth';
 import { Aviso, Campo } from '../componentes/Campos';
 import { aDatosEmpresa, BorradorEmpresa, CamposEmpresa, EMPRESA_VACIA, RutRepetido } from '../componentes/FormEmpresa';
+import { RUBROS } from '../formato';
 import PanelMarca from './PanelMarca';
 
 export default function Registro() {
   const { registrar } = useAuth();
   const navegar = useNavigate();
-  const [empresa, setEmpresa] = useState<BorradorEmpresa>(EMPRESA_VACIA);
+  // Desde la presentación llega el rubro que la persona miraba.
+  const elegido = useSearchParams()[0].get('rubro');
+  const [empresa, setEmpresa] = useState<BorradorEmpresa>({ ...EMPRESA_VACIA, rubro: RUBROS.find((r) => r.valor === elegido)?.valor ?? '' });
   const [usuario, setUsuario] = useState({ nombre: '', email: '', password: '' });
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [error, setError] = useState('');

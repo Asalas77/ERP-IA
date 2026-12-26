@@ -14,6 +14,9 @@ RUN npm ci --no-audit --no-fund --workspace @erpia/web --workspace @erpia/domini
   && npm rebuild esbuild
 COPY packages/dominio packages/dominio
 COPY apps/web apps/web
+# Página de presentación: WhatsApp de contacto (56912345678) y VITE_PRESENTACION=no para partir en el ingreso.
+ARG VITE_WHATSAPP=
+ARG VITE_PRESENTACION=
 RUN npm run build -w @erpia/dominio && npm run build -w @erpia/web
 
 FROM nginx:1.27-alpine

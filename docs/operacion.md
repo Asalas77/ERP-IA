@@ -56,6 +56,14 @@ de intentos del login (`LIMITES_AUTH`) y las IP permitidas de las llaves de inte
 - Balanceador + nginx: `TRUST_PROXY=2`, o la lista de IP de los proxies.
 - Nunca `true` si la API es alcanzable directamente desde Internet: cualquiera podría falsear `X-Forwarded-For`.
 
+### Página de presentación
+
+Quien llega a la dirección de la web sin haber entrado ve la presentación, con botones para crear su empresa o iniciar sesión.
+
+- `WEB_WHATSAPP` (por ejemplo `56912345678`) agrega el botón para escribir por WhatsApp. Sin él, el botón no aparece.
+- `WEB_PRESENTACION=no` la quita y la web parte en el ingreso: sirve si la instalación es para una sola empresa.
+- Ambas se fijan al construir la imagen de la web: si cambian, repite `up -d --build`.
+
 ### Correo
 
 Sirve para que cada persona recupere su contraseña con un enlace. Sin configurarlo, la app lo dice y la contraseña la
