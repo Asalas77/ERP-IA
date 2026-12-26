@@ -166,6 +166,13 @@ export const IconoCamion = (p: Props) => (
   </Base>
 );
 
+export const IconoAyuda = (p: Props) => (
+  <Base {...p}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M9.3 9.3a2.8 2.8 0 1 1 4 2.6c-.9.4-1.3 1-1.3 1.9M12 17h.01" />
+  </Base>
+);
+
 export const IconoCampana = (p: Props) => (
   <Base {...p}>
     <path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15z" />

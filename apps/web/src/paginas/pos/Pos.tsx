@@ -658,6 +658,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         <button className="boton fantasma chico" disabled={corte} onClick={() => setDialogo('movimiento')}>Ingreso / retiro</button>
         {puede('caja.cerrar') && <button className="boton fantasma chico" disabled={corte} onClick={cerrarTurno}>Cerrar turno</button>}
         <button className="boton fantasma chico" onClick={alCambiarCaja}>Cambiar caja</button>
+        <Link to={`/ayuda/${corte ? 'vender-sin-conexion' : 'vender-en-la-caja'}`} target="_blank" className="boton fantasma chico">Ayuda</Link>
       </header>
       <Franja />
 

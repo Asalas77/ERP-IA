@@ -1,0 +1,156 @@
+/* Manual de uso dentro de la app. */
+
+.ayuda-cuerpo {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+
+.ayuda-indice {
+  position: sticky;
+  top: 76px;
+}
+
+.ayuda-indice ul {
+  display: grid;
+  gap: 2px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ayuda-indice a {
+  display: block;
+  padding: 8px 12px;
+  border-radius: 8px;
+  color: var(--texto);
+  text-decoration: none;
+}
+
+.ayuda-indice a:hover {
+  background: var(--area-suave);
+}
+
+.ayuda-indice a[aria-current] {
+  background: var(--area-suave);
+  color: var(--area);
+  font-weight: 700;
+}
+
+.ayuda-contenido {
+  display: grid;
+  gap: 16px;
+}
+
+.ayuda-seccion {
+  gap: 26px;
+  padding: 28px 32px;
+}
+
+.ayuda-seccion h2 {
+  font-size: 24px;
+}
+
+.ayuda-seccion h3 {
+  margin: 0 0 10px;
+  color: var(--area);
+  font-size: 18px;
+}
+
+.ayuda-contenido .asistente-texto li {
+  margin-bottom: 6px;
+}
+
+.ayuda-contenido :is(.asistente-texto, .ayuda-imagen) + :is(.asistente-texto, .ayuda-imagen) {
+  margin-top: 16px;
+}
+
+.ayuda-imagen {
+  display: block;
+  width: 100%;
+  max-width: 860px;
+  height: auto;
+  border: 1px solid var(--borde-fuerte);
+  border-radius: 10px;
+}
+
+.ayuda-imagen.chica {
+  max-width: 480px;
+}
+
+.ayuda-contenido details {
+  padding: 12px 0;
+  border-top: 1px solid var(--borde);
+}
+
+.ayuda-contenido summary {
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ayuda-contenido details[open] summary {
+  margin-bottom: 12px;
+}
+
+@media (max-width: 900px) {
+  .ayuda-cuerpo {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .ayuda-indice {
+    position: static;
+  }
+
+  .ayuda-indice ul {
+    grid-auto-flow: column;
+    grid-auto-columns: max-content;
+    overflow-x: auto;
+  }
+
+  .ayuda-seccion {
+    padding: 20px 18px;
+  }
+
+  .ayuda-seguir .boton {
+    height: auto;
+    min-height: 40px;
+    padding-block: 8px;
+    white-space: normal;
+  }
+}
+
+/* En el teléfono la barra no da para otro botón: la ayuda está en el menú. */
+@media (max-width: 480px) {
+  .barra-ayuda {
+    display: none;
+  }
+}
+
+@media print {
+  .ayuda-cuerpo {
+    display: block;
+  }
+
+  .ayuda-seccion {
+    padding: 0 0 24px;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .ayuda-seccion :is(h2, h3) {
+    break-after: avoid;
+  }
+
+  .ayuda-seccion :is(img, tr, li) {
+    break-inside: avoid;
+  }
+
+  .ayuda-imagen {
+    max-width: 130mm;
+  }
+
+  .ayuda-imagen.chica {
+    max-width: 80mm;
+  }
+}

@@ -22,6 +22,7 @@ import './estilos-servicio.css';
 import './estilos-navegacion.css';
 import './estilos-color.css';
 import './estilos-pos-color.css';
+import './estilos-ayuda.css';
 import { alGuardarCambios } from './api';
 import { ProveedorAuth } from './auth';
 import App from './App';

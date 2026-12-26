@@ -9,7 +9,8 @@ import { hayCorte } from '../sin-conexion/red';
 import Buscador from './Buscador';
 import { useConfirmar } from './Confirmar';
 import ErroresCarga from './ErroresCarga';
-import { IconoEstrella, IconoFlecha, IconoLupa, IconoMenu } from './Iconos';
+import { seccionDeAyuda } from '../paginas/ayuda/secciones';
+import { IconoAyuda, IconoEstrella, IconoFlecha, IconoLupa, IconoMenu } from './Iconos';
 import { LimiteErrores } from './LimiteErrores';
 import { type Area, areaDe, buscarPaginas, type ItemMenu, MENU, useMenu } from './menu';
 import Notificaciones from './Notificaciones';
@@ -259,6 +260,11 @@ export default function Layout() {
           )}
           <Buscador />
           <div className="espaciador" />
+          <Link to={`/ayuda/${seccionDeAyuda(ubicacion.pathname)}`} className="boton fantasma barra-ayuda" title="Cómo se usa esta parte">
+            <IconoAyuda />
+            <span className="solo-escritorio">Ayuda</span>
+            <span className="visualmente-oculto"> sobre esta parte</span>
+          </Link>
           <Notificaciones />
           {yo.invitacionesPendientes > 0 && (
             <Link to="/invitaciones" className="insignia aviso-invitaciones" title="Otras empresas te invitaron a trabajar con ellas">

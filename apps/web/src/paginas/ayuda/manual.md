@@ -1,0 +1,342 @@
+## Primeros pasos
+
+ERP-IA se usa desde el navegador, en computador, tablet o teléfono. Lo que ves depende del rubro de tu empresa y de tu rol: si una opción de este manual no aparece, tu rol no la incluye.
+
+### Crear tu empresa
+
+1. En la pantalla de ingreso, elige **Crea tu empresa**.
+2. Escribe el RUT, la razón social y el rubro: minimarket, botillería, ferretería o restaurante.
+3. Escribe tu nombre, tu correo y una contraseña de al menos {{claveMinima}} caracteres.
+4. Presiona **Crear empresa**. Quedas como dueño, con todos los permisos.
+
+La empresa parte en **modo práctica**: puedes configurar y probar, pero los documentos aún no tienen validez tributaria.
+
+### Dejar todo listo para vender
+
+En **Inicio**, abajo, está **Puesta en marcha** con lo que falta. El orden recomendado es:
+
+1. Revisar tus sucursales y cajas.
+2. Cargar tus productos.
+3. Invitar a tu equipo.
+4. Conectar la facturación electrónica.
+
+### Entrar
+
+- **Con una invitación:** entra con tu correo y la contraseña temporal que te entregaron. La app te pide cambiarla la primera vez.
+- **Si ya tenías cuenta:** entra como siempre y acepta la invitación en **Invitaciones**.
+- **Si olvidaste la contraseña:** elige **¿Olvidaste tu contraseña?**. Si tu instalación no envía correos, un administrador puede darte una temporal.
+- **Si trabajas en varias empresas:** cámbiate con el selector de arriba a la izquierda.
+
+## Conocer la pantalla
+
+El menú está a la izquierda, agrupado por área. Cada área tiene su color y su dibujo, que se repiten en el encabezado de sus páginas.
+
+![Pantalla de inicio con el menú a la izquierda, las cifras del negocio y las alertas](inicio)
+
+| Quiero… | Dónde |
+| --- | --- |
+| Encontrar una página | **Buscar en el menú**, arriba del menú. Enter abre la primera |
+| Encontrar un producto, cliente o documento | **Buscar**, en la barra de arriba, o Ctrl + K |
+| Dejar una página a mano | La estrella junto a su nombre: queda en **Favoritos** |
+| Ver los avisos | La campana, arriba a la derecha |
+| Cambiar mi contraseña o mi PIN | Tu nombre › **Mi cuenta y contraseña** |
+
+![Buscador del menú: al escribir «cuentas» quedan solo las páginas que calzan](menu)
+
+En el teléfono, el menú se abre con el botón de las tres líneas.
+
+Si aparece **Una parte de esta página no se pudo cargar**, presiona **Reintentar**. Lo que ya guardaste está a salvo.
+
+## Vender en la caja
+
+Se vende en **Ventas › Punto de venta**. La primera vez eliges qué caja es este equipo, y la app lo recuerda.
+
+### Abrir el turno
+
+1. Cuenta el efectivo con que parte la caja.
+2. Escríbelo en **Fondo inicial**.
+3. Presiona **Abrir turno**.
+
+### Hacer una venta
+
+![Punto de venta con cuatro productos, el total y las categorías de colores](caja)
+
+1. Agrega los productos: escanea el código, búscalos por nombre o tócalos a la derecha. Cada categoría tiene su color.
+2. Para vender varios o por peso, escribe la cantidad, un asterisco y el código. Con 2,5 y un asterisco vendes 2,5 kilos o metros.
+3. Presiona **Cobrar** o F12.
+4. Elige cómo paga: efectivo, débito, crédito o transferencia. En efectivo, escribe lo recibido y verás el vuelto.
+5. Presiona **Confirmar venta** o Enter.
+
+![Ventana de cobro en efectivo con el vuelto calculado](cobro)
+
+Si el cliente paga con dos medios, usa **Pago parcial**. Con tarjeta, cobra primero en la máquina y confirma solo si la aprobó.
+
+La caja pregunta sola cuando hace falta: la edad al vender alcohol, el envase en los productos retornables y el número de serie en los productos que lo llevan. Las promociones y los precios especiales también se aplican solos.
+
+### Atajos de teclado
+
+| Tecla | Qué hace |
+| --- | --- |
+| F2 | Buscar un producto |
+| F4 | Cambiar la cantidad de la línea elegida |
+| F6 | Aplicar un descuento |
+| F7 | Guardar como cotización (cajas de mesón) |
+| F8 | Dejar la venta en espera |
+| F9 | Recuperar una venta en espera |
+| F10 | Hacer factura (con facturación electrónica conectada) |
+| F12 | Cobrar |
+| Supr | Quitar la línea elegida |
+
+### Devoluciones, retiros y envases
+
+Están en la barra de arriba de la caja:
+
+- **Devolución:** busca la venta por su número, elige qué vuelve y escribe el motivo. Con documentos electrónicos, emite la nota de crédito.
+- **Ingreso / retiro:** anota el efectivo que entra o sale de la caja sin ser una venta.
+- **Recibir envases:** devuelve la garantía a quien trae envases retornables.
+
+Si una operación supera lo que tu rol permite, la caja pide autorización. Un encargado escribe su PIN ahí mismo o la aprueba desde su propia sesión, en **Autorizaciones**.
+
+### Cerrar el turno
+
+1. Presiona **Cerrar turno**.
+2. Cuenta lo que hay y anota cada medio de pago.
+3. Confirma. Ahí verás la diferencia entre lo esperado y lo contado.
+
+## Restaurante y cocina
+
+Cada venta de restaurante recibe un número de pedido, y sus platos llegan solos a la pantalla de la cocina o del bar.
+
+### Tomar un pedido
+
+1. Toca el plato. Si tiene opciones, como el punto de la carne, elígelas y agrega una nota si hace falta.
+2. Presiona **Agregar**.
+3. Al cobrar, elige la propina: la sugerida, ninguna u otro monto.
+4. Entrega al cliente su número de pedido, que aparece en grande.
+
+Las opciones de cada plato se crean en **Inventario › Modificadores**.
+
+### Usar la pantalla de cocina
+
+Se abre en **Ventas › Pantalla de cocina**, en un equipo aparte. Arriba eliges **Cocina** o **Bar**. Se actualiza sola cada 5 segundos.
+
+![Pantalla de cocina con un pedido atrasado, uno por apurar y uno reciente](cocina)
+
+| Color del pedido | Significa |
+| --- | --- |
+| Verde | Recién llegado |
+| Amarillo | Lleva {{cocinaMinutosAtencion}} minutos o más |
+| Rojo | Lleva {{cocinaMinutosAtraso}} minutos o más: atrasado |
+
+Cuando el pedido está preparado, presiona **Listo**. Los minutos se cambian en **Configuración › Parámetros**.
+
+## Vender sin conexión
+
+Si se corta internet, una caja preparada sigue vendiendo y sube las ventas sola cuando vuelve. Por ahora está disponible solo para empresas que aún no emiten boletas electrónicas.
+
+**Para prepararla:** en **Configuración › Sucursales y cajas**, presiona **Permitir vender sin conexión** en esa caja. Después abre el punto de venta con internet una vez, para que guarde los productos y precios.
+
+**Durante el corte**, una franja arriba muestra cuántas ventas faltan por subir.
+
+- Puedes vender, cobrar e imprimir el comprobante.
+- No puedes abrir o cerrar turno, devolver, cotizar ni registrar retiros.
+- En restaurante, los pedidos llevan una letra, como A1, y las comandas se imprimen en la caja: la pantalla de cocina no los recibe.
+- Revisa en el banco las transferencias antes de entregar.
+
+**No borres los datos del navegador ni cambies de equipo mientras queden ventas por subir:** están guardadas solo ahí.
+
+Las ventas que no calzan con el sistema, por ejemplo por un precio que cambió, quedan en **Ventas › Ventas sin conexión** para revisarlas.
+
+## Productos, stock y precios
+
+### Crear productos
+
+- **Uno a uno:** en **Inventario › Productos**, presiona **Nuevo producto**. Bastan el nombre y el precio con IVA; el código de barras permite escanearlo.
+- **Muchos a la vez:** presiona **Importar planilla** y sube un Excel o CSV. La app muestra cómo leyó cada columna y no guarda nada hasta que presiones **Importar**.
+
+En la ficha también puedes activar lotes con vencimiento, números de serie, garantía y stock mínimo.
+
+![Ficha de un producto, con sus datos a la izquierda y el stock a la derecha](producto)
+
+### Mover el stock
+
+Las ventas y compras mueven el stock solas. Para lo demás, abre el producto y usa **Mover stock**:
+
+| Movimiento | Cuándo usarlo |
+| --- | --- |
+| Ingreso | Llegó mercadería sin orden de compra |
+| Merma | Se rompió, venció o se perdió |
+| Conteo | Contaste y quieres dejar la cantidad real |
+| Ajuste | Hay que sumar o restar una diferencia |
+
+El **Kardex** de la ficha muestra cada movimiento.
+
+### Entre sucursales
+
+En **Inventario › Traslados**, crea el traslado y envíalo. La mercadería queda en camino hasta que la otra sucursal la recibe. Lo que no llega queda como merma de quien recibe.
+
+### Precios especiales y promociones
+
+- **Precios › Promociones:** descuentos en porcentaje, precio fijo o lleva y paga (3x2), con fechas, días y horas.
+- **Precios › Listas de precios:** precios distintos para ciertos clientes o sucursales, como mayoristas.
+
+La caja aplica en cada producto lo que más le conviene al cliente.
+
+## Clientes, pedidos y cobranza
+
+### Clientes
+
+Se crean en **Ventas › Clientes** o en la misma caja. Para facturarle a alguien necesitas su giro, dirección y comuna.
+
+### Cotizaciones
+
+1. En una caja de mesón, arma la venta y presiona F7.
+2. Imprime la cotización o guárdala en PDF.
+3. Cuando el cliente vuelva, presiona **Vender cotización** en la caja. Se respetan los precios de ese día mientras esté vigente.
+
+### Venta a empresas
+
+Sirve para vender con despacho y factura, sin pasar por la caja:
+
+1. En **Venta a empresas › Pedidos**, crea el pedido y presiona **Confirmar pedido**. La mercadería queda reservada.
+2. Presiona **Despachar** para emitir la guía. Puedes entregar por partes.
+3. Factura desde el pedido, o junta varias guías en **Guías por facturar**. Lo entregado en un mes se factura hasta el día {{guiasDiaLimite}} del siguiente.
+4. Registra el pago del cliente en **Cobranza**.
+
+![Pedido confirmado, con los pasos que siguen: entregar, facturar y cobrar](pedido)
+
+### Vender a crédito y cobrar
+
+El límite y el plazo se fijan en la ficha del cliente, con **Condiciones de crédito**. Después, al cobrarle una factura en la caja aparece la opción **A crédito**.
+
+En **Cobranza › Cuentas por cobrar** ves quién debe y hace cuánto. Para anotar un pago, entra al cliente y presiona **Registrar cobro**: se aplica primero a las facturas más antiguas.
+
+### Servicio técnico
+
+En ferretería y minimarket, **Ventas › Servicio técnico** sigue cada equipo desde que lo recibes hasta que lo entregas. Con **Enviar a la caja**, la reparación se cobra como una cotización.
+
+## Compras, proveedores y recetas
+
+### Comprar
+
+1. En **Compras › Órdenes de compra**, crea la orden con sus productos y costos. Si supera tu tope, alguien con permiso debe aprobarla.
+2. Cuando llegue la mercadería, abre la orden y presiona **Recibir mercadería**. El stock sube con lo recibido.
+3. Revisa la factura en **Documentos de proveedores** y presiona **Aceptar documento**, o **Reclamar** si no corresponde. El reclamo se informa al SII y no se puede deshacer.
+4. Paga en **Cuentas por pagar**.
+
+Con la facturación electrónica conectada, las facturas de proveedores se traen con **Traer del SII**. Registra una a mano solo si no aparece.
+
+**Producción › Compras sugeridas** calcula qué comprar según lo que vendes y lo que queda.
+
+### Recetas y producción
+
+Una receta dice qué insumos lleva un plato o un elaborado, y cuánto cuesta. Al vender el plato, los insumos salen solos del stock.
+
+Para lo que preparas por adelantado, como una salsa, crea una **Orden de producción** y presiona **Terminar** con la cantidad que salió. **Estándar contra real** muestra dónde gastaste más de lo previsto.
+
+## Bancos, impuestos y contabilidad
+
+La contabilidad se arma sola con las ventas, compras, cobros y pagos. Esta parte es para el dueño y el contador.
+
+### Bancos
+
+En **Tesorería › Bancos y cuentas**, abre el banco y presiona **Importar cartola**. La app propone con qué calza cada movimiento:
+
+| Color | Significa |
+| --- | --- |
+| Verde | Conciliado |
+| Amarillo | Hay una propuesta que revisar |
+| Blanco | Falta encontrar con qué calza |
+
+**Flujo de caja** proyecta la plata que tendrás según lo que vence.
+
+### IVA y PPM (F29)
+
+1. El día 1, la app calcula la propuesta del mes anterior en **Impuestos › IVA y PPM (F29)**.
+2. Revísala con tu contador. Al abrir una línea ves sus documentos.
+3. Preséntala en sii.cl: ERP-IA no la presenta por ti.
+4. Vuelve y usa **Marcar como presentada** y **Registrar pago**.
+
+### Cerrar el mes
+
+En **Contabilidad › Cierre de mes** hay una lista de verificación. Lo rojo impide cerrar; lo amarillo es solo un aviso. Con el mes cerrado no se puede registrar nada con fecha en él.
+
+Los estados financieros, los activos fijos, los presupuestos y la consolidación de empresas tienen sus propias páginas en el menú.
+
+## Reportes, alertas y asistente
+
+**Inicio** resume el negocio: caja disponible, ventas, margen, IVA estimado y resultado del mes. Debajo están las alertas, con lo urgente primero.
+
+- **Reportes › Margen por producto:** qué productos dejan más y cuáles menos.
+- **Reportes › Reportes a medida:** elige qué ver, cómo agruparlo y el período. Puedes guardarlo y exportarlo a Excel.
+- **Reportes › Mis alertas:** la app revisa un reporte por ti y te avisa en la campana cuando se cumple lo que pediste.
+- **Asistente:** pregunta con tus palabras, por ejemplo «¿qué vendí más esta semana?». Solo lee lo que tú puedes ver y no cambia nada. Aparece si tu instalación lo tiene habilitado y la empresa lo activó.
+
+## Configurar la empresa
+
+### Invitar a tu equipo
+
+1. En **Configuración › Usuarios**, completa **Invitar a una persona** con su nombre, correo, rol y una contraseña temporal.
+2. Entrégale esa contraseña en persona.
+
+![Página de usuarios con el formulario para invitar a una persona](usuarios)
+
+Una empresa nueva trae estos roles, que puedes ajustar en **Roles y permisos**:
+
+| Rol | Para qué |
+| --- | --- |
+| Dueño | Todo |
+| Encargado | Vender, autorizar descuentos, devolver, comprar, producir y ver reportes |
+| Cajero | Vender, abrir y cerrar su turno, y crear clientes |
+| Bodega | Productos, stock, traslados, producción y despachos |
+| Contador | Contabilidad, impuestos, bancos y presupuestos |
+
+### Decidir qué necesita autorización
+
+En **Configuración › Empresa**, sección **Reglas de autorización**, fijas el descuento máximo y hasta qué monto se puede retirar, devolver o comprar sin pedir permiso. Con 0, siempre se pide.
+
+![Reglas de autorización de la empresa](reglas)
+
+Para autorizar en la caja, cada encargado crea su PIN en **Mi cuenta**. Lo que autorice queda a su nombre, así que no debe compartirlo.
+
+### Conectar la facturación electrónica
+
+En **Configuración › Facturación electrónica**, sigue los cuatro pasos en orden:
+
+1. Datos del emisor, como aparecen en el SII.
+2. Conexión con el servicio de emisión.
+3. Certificado digital del firmante (.pfx o .p12) y su contraseña.
+4. Archivos de folios (CAF) descargados del SII.
+
+### Otros ajustes
+
+- **Sucursales y cajas:** cada caja tiene su modo de venta: rápido, mesón o restaurante.
+- **Parámetros:** plazos, topes y avisos de toda la empresa.
+- **Monedas y tipos de cambio:** el dólar, el euro, la UF y la UTM se descargan solos cada día desde un portal de indicadores. Puedes corregir un valor a mano: ese ya no cambia.
+- **Campos propios:** datos que quieras agregar a tus fichas.
+- **Auditoría:** quién hizo qué y cuándo. No se puede borrar.
+
+## Problemas frecuentes
+
+| Qué pasa | Qué hacer |
+| --- | --- |
+| No veo una opción del menú | Tu rol no la incluye. Pídesela al dueño o a quien administra los usuarios |
+| El lector pita y no agrega el producto | Ese código no está en el catálogo. Agrégalo en la ficha del producto |
+| La caja no me deja abrir turno | Necesitas conexión y el permiso para abrir caja |
+| Un encargado olvidó su PIN | Lo cambia en **Mi cuenta** con su contraseña |
+| Una boleta aparece sin folio | Revisa en **Facturación electrónica** si quedan folios y si el certificado está vigente |
+| No puedo registrar algo con fecha de un mes anterior | Ese mes está cerrado. Quien tenga permiso puede reabrirlo en **Cierre de mes** |
+| Aparece **Sin conexión** en la caja | Sigue vendiendo si la caja está preparada, y no borres los datos del navegador |
+
+## Palabras que conviene conocer
+
+| Palabra | Significa |
+| --- | --- |
+| CAF | Archivo del SII que autoriza un rango de folios |
+| Folio | Número oficial de una boleta, factura, guía o nota |
+| F29 | Declaración mensual de IVA y PPM |
+| PPM | Pago mensual a cuenta del impuesto a la renta |
+| ILA | Impuesto adicional a bebidas y alcoholes |
+| Kardex | Historia de los movimientos de un producto |
+| Conciliar | Calzar los movimientos del banco con lo registrado en la app |
+| Comanda | Pedido que recibe la cocina o el bar |

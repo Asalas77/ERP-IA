@@ -12,6 +12,7 @@ import { SubirVentas } from './sin-conexion/Franja';
 // Cada página se descarga la primera vez que se abre: el punto de venta no carga la contabilidad, ni al revés.
 const Inicio = lazy(() => import('./paginas/Inicio'));
 const NuevaEmpresa = lazy(() => import('./paginas/NuevaEmpresa'));
+const Ayuda = lazy(() => import('./paginas/ayuda/Ayuda'));
 const Presentacion = lazy(() => import('./paginas/presentacion/Presentacion'));
 const Registro = lazy(() => import('./paginas/Registro'));
 const Recuperar = lazy(() => import('./paginas/Recuperar'));
@@ -158,6 +159,8 @@ const PANTALLA_COMPLETA: Pagina[] = [
 const PAGINAS: Pagina[] = [
   ['nueva-empresa', NuevaEmpresa],
   ['mi-cuenta', MiCuenta],
+  ['ayuda', Ayuda],
+  ['ayuda/:seccion', Ayuda],
   ['autorizaciones', Autorizaciones, ...PERMISOS_AUTORIZABLES],
   ['invitaciones', Invitaciones],
   ['reportes/indicadores', Indicadores, 'reportes.ver'],

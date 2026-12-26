@@ -5,6 +5,7 @@ import { PERMISOS_AUTORIZABLES } from './Autorizacion';
 import { consultaBandeja } from '../paginas/reportes/consultas';
 import {
   IconoAsistente,
+  IconoAyuda,
   IconoBalanza,
   IconoCaja,
   IconoCalendario,
@@ -57,6 +58,7 @@ export const MENU: GrupoMenu[] = [
     items: [
       { a: '/', texto: 'Inicio', icono: <IconoInicio />, palabras: 'panel resumen tablero principal' },
       { a: '/asistente', texto: 'Asistente', icono: <IconoAsistente />, permiso: 'asistente.usar', exacto: false, palabras: 'ia inteligencia artificial preguntar chat' },
+      { a: '/ayuda', texto: 'Ayuda', icono: <IconoAyuda />, exacto: false, palabras: 'manual instrucciones como se usa guia tutorial soporte' },
     ],
   },
   {
@@ -227,7 +229,7 @@ export const MENU: GrupoMenu[] = [
     items: [
       { a: '/configuracion/empresa', texto: 'Empresa', icono: <IconoEmpresa />, palabras: 'rut giro razon social reglas autorizacion tope descuento monto aprobacion compras' },
       { a: '/configuracion/sucursales', texto: 'Sucursales y cajas', icono: <IconoSucursal />, palabras: 'local bodega' },
-      { a: '/configuracion/monedas', texto: 'Monedas y tipos de cambio', icono: <IconoEtiqueta />, palabras: 'dolar uf euro' },
+      { a: '/configuracion/monedas', texto: 'Monedas y tipos de cambio', icono: <IconoEtiqueta />, palabras: 'dolar uf euro utm indicadores mindicador banco central' },
       { a: '/configuracion/facturacion', texto: 'Facturación electrónica', icono: <IconoEscudo />, permiso: 'configuracion.editar', palabras: 'certificado digital caf folios sii' },
       { a: '/configuracion/asistente', texto: 'Asistente con IA', icono: <IconoAsistente />, permiso: 'configuracion.editar' },
       { a: '/configuracion/usuarios', texto: 'Usuarios', icono: <IconoUsuarios />, permiso: 'usuarios.gestionar', palabras: 'cajeros invitar equipo clave' },

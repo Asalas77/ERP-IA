@@ -7,7 +7,7 @@ import { Aviso } from '../../componentes/Campos';
 import GraficoReporte from '../medida/GraficoReporte';
 import TablaReporte from '../medida/TablaReporte';
 import { darFormato, enlaceReporte, textoOperador } from '../medida/tipos';
-import Texto from './Texto';
+import Texto from '../../componentes/Texto';
 import type { Parte, Propuesta } from './tipos';
 
 /** Una respuesta: su texto, lo que consultó y lo que propone, en el orden en que llegó. */
