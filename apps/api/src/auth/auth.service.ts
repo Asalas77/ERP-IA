@@ -8,8 +8,9 @@ import { costoBcrypt } from '../comun/entorno';
 import { cargarSesion } from '../comun/sesion';
 import { EmpresasService } from '../empresas/empresas.service';
 import { permisosEfectivos } from '../permisos/catalogo';
+import { NuevaEmpresa } from '../empresas/empresas.esquemas';
 import { Login, Registro } from './auth.esquemas';
-import { CuentaService } from './cuenta.service';
+import { CuentaService, validarClaveNueva } from './cuenta.service';
 import { TokensService } from './tokens.service';
 import { parametrosTributarios } from '../impuestos/parametros';
 import { parametros } from '../parametros/parametros';
@@ -34,6 +35,7 @@ export class AuthService {
    * que el controlador aplica antes de llegar aquí).
    */
   async registrar(datos: Registro, ip?: string) {
+    validarClaveNueva(datos.usuario.password, { email: datos.usuario.email, campo: 'usuario.password' });
     const hash = await bcrypt.hash(datos.usuario.password, costoBcrypt());
     const { usuarioId, tenantId } = await this.db.transaccion(async (t) => {
       const [existe] = await t.q(`SELECT 1 FROM usuarios WHERE email = $1`, [datos.usuario.email]);
@@ -59,7 +61,10 @@ export class AuthService {
     // Primer ingreso de una cuenta creada por una invitación: la invitación se acepta al entrar con la clave temporal.
     if (u.debe_cambiar_clave) await this.cuenta.aceptarInvitacionesDeCuentaNueva(u.id, ip);
     const empresas = await this.empresasActivas(u.id);
-    if (!empresas.length) throw new UnauthorizedException('Tu usuario no tiene acceso a ninguna empresa activa');
+    if (!empresas.length) {
+      // Se identificó bien, pero no hay dónde abrir la sesión: puede aceptar una invitación o crear su empresa.
+      return { sinEmpresa: true as const, pase: await this.tokens.emitirPase(u.id, u.version_token), invitaciones: await this.cuenta.misInvitaciones(u.id) };
+    }
     const tenantId = datos.tenantId && empresas.includes(datos.tenantId) ? datos.tenantId : empresas[0];
 
     await this.db.tx(tenantId, (q) =>
@@ -67,6 +72,25 @@ export class AuthService {
     );
     // debeCambiarClave: la web lleva a la pantalla de cambio; la API rechaza el resto hasta que se cambie.
     return { ...(await this.tokens.emitir(u.id, tenantId, u.version_token)), debeCambiarClave: u.debe_cambiar_clave };
+  }
+
+  /** Acepta (y entra a la empresa) o rechaza una invitación con el pase del login. */
+  async responderConPase(pase: string, invitacionId: string, aceptar: boolean, ip?: string) {
+    const u = await this.tokens.leerPase(pase);
+    const { tenantId } = await this.cuenta.responder(u.usuarioId, invitacionId, aceptar, ip);
+    if (!aceptar) return { invitaciones: await this.cuenta.misInvitaciones(u.usuarioId) };
+    // Ya era parte de la empresa, con el acceso desactivado: aceptar no lo devuelve.
+    if (!(await cargarSesion(this.db, u.usuarioId, tenantId))) {
+      throw new ForbiddenException('Tu acceso a esa empresa está desactivado: pide a un administrador que lo active');
+    }
+    return { ...(await this.tokens.emitirParaUsuario(u.usuarioId, tenantId)), debeCambiarClave: u.debeCambiarClave };
+  }
+
+  /** Crea una empresa propia con el pase del login y entra a ella. */
+  async crearEmpresaConPase(pase: string, empresa: NuevaEmpresa, ip?: string) {
+    const u = await this.tokens.leerPase(pase);
+    const tenantId = await this.empresas.crearAdicional({ usuarioId: u.usuarioId, ip }, empresa);
+    return { ...(await this.tokens.emitirParaUsuario(u.usuarioId, tenantId)), debeCambiarClave: u.debeCambiarClave };
   }
 
   /** Rota el token de refresco: el recibido queda usado y se emite uno nuevo de la misma familia. */

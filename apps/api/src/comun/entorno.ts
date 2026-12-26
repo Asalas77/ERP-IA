@@ -1,5 +1,6 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { urlWeb } from '../correo/correo.service';
 
 /** Carga apps/api/.env sin pisar las variables que ya vienen del entorno. */
 export function cargarEntorno(archivo = path.resolve(__dirname, '..', '..', '.env')): void {
@@ -56,11 +57,24 @@ export function validarEntorno(entorno: NodeJS.ProcessEnv = process.env): void {
       errores.push('FACTURACION_MASTER_KEY es un valor de ejemplo o de pruebas: genera una al azar para producción');
     }
   }
+  if (entorno.SMTP_URL) {
+    if (!/^smtps?:\/\/[^/]/i.test(entorno.SMTP_URL)) errores.push('SMTP_URL debe ser smtp://usuario:clave@servidor:puerto (o smtps://)');
+    if (!entorno.CORREO_REMITENTE) errores.push('Con SMTP_URL también hace falta CORREO_REMITENTE');
+    const web = urlWeb(entorno);
+    if (!/^https?:\/\//i.test(web)) errores.push('Con SMTP_URL también hace falta WEB_URL (o CORS_ORIGIN): los correos llevan enlaces a la web');
+    else if (produccion && !/^https:/i.test(web)) errores.push('WEB_URL debe ser https en producción: los enlaces de los correos dan acceso a la cuenta');
+  }
   if (errores.length) {
     throw new Error(
       `Configuración inválida (ver apps/api/.env.example). Genera secretos con: node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"\n- ${errores.join('\n- ')}`,
     );
   }
+}
+
+/** Minutos que sirve el enlace para recuperar la contraseña (60; entre 5 y un día). */
+export function minutosRecuperacion(): number {
+  const n = Number(process.env.RECUPERACION_MINUTOS || 60);
+  return Number.isInteger(n) && n >= 5 && n <= 1440 ? n : 60;
 }
 
 /** Costo de bcrypt. Las pruebas usan uno bajo para ser rápidas. */

@@ -3,7 +3,10 @@ import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Get, HttpCode, Ip, Param, Post, UnauthorizedException } from '@nestjs/common';
 import { PermiteClavePendiente, Publico, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
-import { CambiarClaveSchema, CambiarEmpresaSchema, LoginSchema, RefrescarSchema, RegistroSchema } from './auth.esquemas';
+import {
+  CambiarClaveSchema, CambiarEmpresaSchema, EmpresaConPaseSchema, LoginSchema, PaseSchema, RecuperarSchema, RefrescarSchema, RegistroSchema, RestablecerSchema,
+} from './auth.esquemas';
+import { RecuperacionService } from './recuperacion.service';
 import { AuthService } from './auth.service';
 import { ClaveActualIncorrecta, CuentaService } from './cuenta.service';
 import { LimitesAuth } from './limites-auth';
@@ -15,6 +18,7 @@ export class AuthController {
     private readonly auth: AuthService,
     private readonly limites: LimitesAuth,
     private readonly cuenta: CuentaService,
+    private readonly recuperacion: RecuperacionService,
   ) {}
 
   @Publico()
@@ -26,6 +30,10 @@ export class AuthController {
     return this.auth.registrar(datos, ip);
   }
 
+  /**
+   * Entrega los tokens de la sesión. Si la persona no tiene ninguna empresa activa responde `sinEmpresa: true`, sus
+   * invitaciones y un `pase` de 15 minutos para las rutas /auth/sin-empresa.
+   */
   @Publico()
   @HttpCode(200)
   @Post('login')
@@ -41,6 +49,69 @@ export class AuthController {
       if (e instanceof UnauthorizedException) this.limites.loginFallido(datos.email);
       throw e;
     }
+  }
+
+  /** Acepta una invitación con el pase del login y devuelve los tokens de la sesión en esa empresa. */
+  @Publico()
+  @HttpCode(200)
+  @Post('sin-empresa/invitaciones/:id/aceptar')
+  @Cuerpo(PaseSchema)
+  aceptarConPase(@Param('id') id: string, @Body() cuerpo: unknown, @Ip() ip: string) {
+    this.limites.antesDeRefrescar(ip);
+    return this.auth.responderConPase(PaseSchema.parse(cuerpo).pase, parsearId(id), true, ip);
+  }
+
+  /** Rechaza una invitación con el pase del login y devuelve las que quedan. */
+  @Publico()
+  @HttpCode(200)
+  @Post('sin-empresa/invitaciones/:id/rechazar')
+  @Cuerpo(PaseSchema)
+  rechazarConPase(@Param('id') id: string, @Body() cuerpo: unknown, @Ip() ip: string) {
+    this.limites.antesDeRefrescar(ip);
+    return this.auth.responderConPase(PaseSchema.parse(cuerpo).pase, parsearId(id), false, ip);
+  }
+
+  /** Crea una empresa propia con el pase del login y devuelve los tokens de la sesión en ella. */
+  @Publico()
+  @Post('sin-empresa/empresa')
+  @Cuerpo(EmpresaConPaseSchema)
+  crearEmpresaConPase(@Body() cuerpo: unknown, @Ip() ip: string) {
+    const datos = EmpresaConPaseSchema.parse(cuerpo);
+    this.limites.antesDeRefrescar(ip);
+    return this.auth.crearEmpresaConPase(datos.pase, datos.empresa, ip);
+  }
+
+  /** Si esta instalación puede enviar el correo para recuperar la contraseña, y cuántos minutos sirve el enlace. */
+  @Publico()
+  @Get('recuperacion')
+  estadoRecuperacion() {
+    return this.recuperacion.estado();
+  }
+
+  /** Envía un enlace para elegir otra contraseña. Responde lo mismo exista o no una cuenta con ese correo. */
+  @Publico()
+  @HttpCode(202)
+  @Post('recuperar')
+  @Cuerpo(RecuperarSchema)
+  recuperar(@Body() cuerpo: unknown, @Ip() ip: string) {
+    const { email } = RecuperarSchema.parse(cuerpo);
+    this.limites.antesDeRecuperar(ip);
+    if (this.limites.puedeEnviarRecuperacion(email)) this.recuperacion.solicitar(email);
+    return { mensaje: 'Si ese correo tiene una cuenta, te enviamos un enlace para elegir otra contraseña' };
+  }
+
+  /** Cambia la contraseña con el valor que trae el enlace del correo. Cierra todas las sesiones de la persona. */
+  @Publico()
+  @HttpCode(200)
+  @Post('restablecer')
+  @Cuerpo(RestablecerSchema)
+  async restablecer(@Body() cuerpo: unknown, @Ip() ip: string) {
+    const datos = RestablecerSchema.parse(cuerpo);
+    this.limites.antesDeRecuperar(ip);
+    const { email } = await this.recuperacion.restablecer(datos, ip);
+    // Demostró que la cuenta es suya: los intentos fallidos con la contraseña olvidada ya no cuentan.
+    this.limites.loginCorrecto(email);
+    return { email };
   }
 
   @Publico()

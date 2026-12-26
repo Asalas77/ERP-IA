@@ -48,6 +48,8 @@ export class SesionGuard implements CanActivate {
       throw new UnauthorizedException('La sesión expiró o no es válida');
     }
 
+    // Un pase (login sin empresa activa) lleva la misma firma, pero no es una sesión.
+    if (!payload.tid) throw new UnauthorizedException('La sesión expiró o no es válida');
     const sesion = await cargarSesion(this.db, payload.sub, payload.tid);
     if (!sesion || sesion.versionToken !== payload.tv) throw new UnauthorizedException('La sesión ya no es válida');
     const { versionToken: _version, debeCambiarClave, ...datos } = sesion;

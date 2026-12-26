@@ -83,11 +83,8 @@ La base está sana. No hay hallazgos críticos de aislamiento entre empresas.
 > - La barra del punto de venta ya cabe en un teléfono.
 >
 > - Verificación del RUT de la empresa (migración 046, 25-dic): lo prueba el SII al aceptar un documento, o el operador con `npm run verificar-rut`. Ver `operacion.md`.
->
-> **Pendientes:**
-> - Recuperación de contraseña por correo (no hay servicio de correo).
-> - El registro sigue aceptando claves de 8 caracteres.
-> - Quien tiene invitaciones pero ninguna empresa activa no puede entrar a aceptarlas.
+> - Acceso a la cuenta (migración 048, 25-dic): recuperación de contraseña por correo si se configura SMTP (ver `operacion.md`),
+>   10 caracteres también en el registro, y quien no tiene una empresa activa puede entrar a aceptar una invitación o crear la suya.
 
 - **CI con Postgres 16 real**, más pruebas de concurrencia con `Promise.all` sobre dos ventas, o una venta y un cierre. Hoy PGlite pone todo en fila, así que los puntos 1 a 3 son invisibles para la suite.
 - **Índices que faltan:** `documentos(tenant_id, api_sii_id)` (el seguimiento de DTE recorre la tabla entera hasta 200 veces por ciclo), `devoluciones(tenant_id, venta_id)` y `comandas(tenant_id, venta_id)`. También conviene reemplazar `to_char(fecha)` y `extract(month)` por rangos de fechas.

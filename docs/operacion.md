@@ -39,6 +39,7 @@ curl -fsS http://localhost:8080/api/salud/lista
 | `FACTURACION_MASTER_KEY` | api | 32 bytes en base64. Cifra las keys de API_SII y los secretos de integraciones. |
 | `ANTHROPIC_API_KEY`, `ASISTENTE_MODELO` | api | Asistente con IA. Opcionales: ver [Asistente con IA](#asistente-con-ia). |
 | `CORS_ORIGIN` | api | URL pública de la web. |
+| `SMTP_URL`, `CORREO_REMITENTE`, `WEB_URL`, `RECUPERACION_MINUTOS` | api | Correo para recuperar la contraseña. Opcionales: ver [Correo](#correo). |
 | `TRUST_PROXY` | api | Ver abajo. Compose usa `1` (el nginx de la web). |
 | `LIMITES_AUTH` | api | Límites de intentos de login, registro y refresco. Activos por defecto; no los apagues en producción. |
 | `WORKER_ENABLED` | api | `false` en réplicas que no deben procesar la cola. Varias réplicas con worker son seguras (SKIP LOCKED). |
@@ -54,6 +55,18 @@ de intentos del login (`LIMITES_AUTH`) y las IP permitidas de las llaves de inte
 - Solo el nginx de la web delante: `TRUST_PROXY=1`.
 - Balanceador + nginx: `TRUST_PROXY=2`, o la lista de IP de los proxies.
 - Nunca `true` si la API es alcanzable directamente desde Internet: cualquiera podría falsear `X-Forwarded-For`.
+
+### Correo
+
+Sirve para que cada persona recupere su contraseña con un enlace. Sin configurarlo, la app lo dice y la contraseña la
+restablece un administrador de la empresa.
+
+- Funciona con cualquier proveedor que ofrezca SMTP: `SMTP_URL=smtps://usuario:clave@servidor:465` (o `smtp://…:587`) y
+  `CORREO_REMITENTE`. Los símbolos de la clave van codificados (`@` es `%40`).
+- El enlace usa `WEB_URL` o, si falta, la primera dirección de `CORS_ORIGIN`. En producción la API no arranca si no es https.
+- El dominio del remitente necesita SPF y DKIM, que entrega el proveedor; sin ellos los correos llegan como no deseados.
+- El enlace sirve una vez, durante `RECUPERACION_MINUTOS` (60). Al usarlo se cierran todas las sesiones y se avisa por correo.
+- Si un envío falla queda en el log «No se pudo enviar el correo de recuperación», con el código y sin la dirección.
 
 ### Asistente con IA
 

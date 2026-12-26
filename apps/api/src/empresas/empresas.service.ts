@@ -141,7 +141,7 @@ export class EmpresasService {
   }
 
   /** Otra empresa para un usuario que ya tiene cuenta (por ejemplo, un segundo RUT del mismo dueño). */
-  crearAdicional(s: Sesion, datos: NuevaEmpresa): Promise<string> {
+  crearAdicional(s: Pick<Sesion, 'usuarioId' | 'ip'>, datos: NuevaEmpresa): Promise<string> {
     return this.db.transaccion((t) => this.crearEnTransaccion(t, datos, s.usuarioId, s.ip));
   }
 

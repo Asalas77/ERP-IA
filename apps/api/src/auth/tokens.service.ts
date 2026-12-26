@@ -10,6 +10,7 @@ export interface Tokens {
 }
 
 const DURACION_ACCESO = '15m';
+const USO_PASE = 'sin-empresa';
 const DIAS_REFRESCO = 7;
 
 /** Fila de sesiones_refresco que se acaba de canjear. */
@@ -76,6 +77,27 @@ export class TokensService implements OnApplicationBootstrap, OnModuleDestroy {
     return { accessToken, refreshToken };
   }
 
+  /**
+   * Pase para quien se identificó pero no tiene ninguna empresa activa. No es una sesión: solo sirve para responder sus
+   * invitaciones o crear su empresa. Dura lo mismo que un token de acceso y no se renueva.
+   */
+  emitirPase(usuarioId: string, versionToken: number): Promise<string> {
+    return this.jwt.signAsync({ sub: usuarioId, tv: versionToken, uso: USO_PASE }, { secret: process.env.JWT_ACCESS_SECRET, expiresIn: DURACION_ACCESO });
+  }
+
+  /** El usuario de un pase vigente. */
+  async leerPase(pase: string): Promise<{ usuarioId: string; debeCambiarClave: boolean }> {
+    const vencido = () => new UnauthorizedException('Pasó mucho tiempo: vuelve a iniciar sesión');
+    const p = await this.jwt.verifyAsync<{ sub: string; tv: number; uso?: string }>(pase, { secret: process.env.JWT_ACCESS_SECRET }).catch(() => null);
+    if (p?.uso !== USO_PASE) throw vencido();
+    const [u] = await this.db.query<{ debe_cambiar_clave: boolean }>(
+      `SELECT debe_cambiar_clave FROM usuarios WHERE id = $1 AND activo AND version_token = $2`,
+      [p.sub, p.tv],
+    );
+    if (!u) throw vencido();
+    return { usuarioId: p.sub, debeCambiarClave: u.debe_cambiar_clave };
+  }
+
   async emitirParaUsuario(usuarioId: string, tenantId: string): Promise<Tokens> {
     const [u] = await this.db.query<{ version_token: number }>(`SELECT version_token FROM usuarios WHERE id = $1 AND activo`, [usuarioId]);
     if (!u) throw new UnauthorizedException('La sesión ya no es válida');
@@ -130,8 +152,9 @@ export class TokensService implements OnApplicationBootstrap, OnModuleDestroy {
     await this.db.query(`UPDATE sesiones_refresco SET revocado_en = now() WHERE usuario_id = $1 AND revocado_en IS NULL`, [usuarioId]);
   }
 
-  /** Borra los tokens vencidos: pasado su vencimiento ya no sirven ni para detectar una reutilización. */
+  /** Borra los enlaces de recuperación y los tokens vencidos: pasado su vencimiento ya no sirven ni para detectar una reutilización. */
   async purgarVencidos(): Promise<number> {
+    await this.db.query(`DELETE FROM recuperaciones_clave WHERE expira_en < now()`);
     const filas = await this.db.query(`DELETE FROM sesiones_refresco WHERE expira_en < now() RETURNING 1`);
     return filas.length;
   }

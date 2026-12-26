@@ -10,6 +10,8 @@ const MINUTO = 60_000;
  * - refrescar y cerrar sesión: 30 por minuto por IP;
  * - cambiar la contraseña: 5 intentos con la contraseña actual incorrecta cada 15 minutos por usuario (con un token
  *   robado no se puede adivinar la contraseña para quedarse con la cuenta).
+ * - recuperar la contraseña: 10 por hora por IP, y 3 correos por hora a la misma dirección (los demás no se envían, sin
+ *   decirlo). Usar el enlace cuenta en el límite por IP.
  * Se desactivan con LIMITES_AUTH=off (las pruebas hacen muchos logins); las pruebas de límites los activan con `activo`.
  */
 @Injectable()
@@ -20,6 +22,8 @@ export class LimitesAuth {
   registroPorIp = new LimitadorVentana(5, 60 * MINUTO);
   refrescoPorIp = new LimitadorVentana(30, MINUTO);
   cambioClavePorUsuario = new LimitadorVentana(5, 15 * MINUTO);
+  recuperacionPorIp = new LimitadorVentana(10, 60 * MINUTO);
+  recuperacionPorCorreo = new LimitadorVentana(3, 60 * MINUTO);
 
   antesDeLogin(ip: string, email: string): void {
     if (!this.activo) return;
@@ -54,6 +58,18 @@ export class LimitesAuth {
     if (s) throw new DemasiadosIntentos('Demasiadas peticiones de sesión: espera un momento', s);
   }
 
+  /** Pedir o usar un enlace de recuperación. */
+  antesDeRecuperar(ip: string): void {
+    if (!this.activo) return;
+    const s = this.recuperacionPorIp.consumir(ip);
+    if (s) throw new DemasiadosIntentos('Demasiados intentos de recuperación desde esta conexión: inténtalo más tarde', s);
+  }
+
+  /** ¿Se le puede enviar otro correo a esta dirección? Evita que alguien le llene la bandeja a otra persona. */
+  puedeEnviarRecuperacion(email: string): boolean {
+    return !this.activo || !this.recuperacionPorCorreo.consumir(email);
+  }
+
   antesDeCambiarClave(usuarioId: string): void {
     if (!this.activo) return;
     const s = this.cambioClavePorUsuario.espera(usuarioId);
@@ -66,6 +82,6 @@ export class LimitesAuth {
 
   /** Vacía todas las cuentas (pruebas). */
   reiniciar(): void {
-    for (const l of [this.loginPorIp, this.fallidosPorCorreo, this.registroPorIp, this.refrescoPorIp, this.cambioClavePorUsuario]) l.reiniciar();
+    for (const l of [this.loginPorIp, this.fallidosPorCorreo, this.registroPorIp, this.refrescoPorIp, this.cambioClavePorUsuario, this.recuperacionPorIp, this.recuperacionPorCorreo]) l.reiniciar();
   }
 }

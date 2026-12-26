@@ -21,10 +21,20 @@ export interface DatosRegistro {
   usuario: { nombre: string; email: string; password: string };
 }
 
+/** Respuesta del ingreso de quien no tiene ninguna empresa activa: el pase sirve 15 minutos para aceptar una invitación o crear su empresa. */
+export interface AccesoSinEmpresa {
+  sinEmpresa: true;
+  pase: string;
+  invitaciones: { id: string; empresa: string; rol: string; invitadoPor: string | null }[];
+}
+
 interface ContextoAuth {
   yo: Yo | undefined;
   cargando: boolean;
-  iniciarSesion(email: string, password: string): Promise<void>;
+  /** Entra, o devuelve el acceso limitado de quien no tiene ninguna empresa activa. */
+  iniciarSesion(email: string, password: string): Promise<AccesoSinEmpresa | null>;
+  /** Abre la sesión con tokens que ya entregó la API. */
+  entrarCon(t: Tokens): Promise<void>;
   registrar(datos: DatosRegistro): Promise<void>;
   crearEmpresa(datos: DatosEmpresa): Promise<void>;
   cambiarEmpresa(tenantId: string): Promise<void>;
@@ -66,8 +76,12 @@ export function ProveedorAuth({ children }: { children: ReactNode }) {
     yo,
     cargando: sesion > 0 && isLoading,
     async iniciarSesion(email, password) {
-      await nuevaSesion((await api.post<Tokens>('/auth/login', { email, password })).data);
+      const { data } = await api.post<Tokens | AccesoSinEmpresa>('/auth/login', { email, password });
+      if ('sinEmpresa' in data) return data;
+      await nuevaSesion(data);
+      return null;
     },
+    entrarCon: nuevaSesion,
     async registrar(datos) {
       await nuevaSesion((await api.post<Tokens>('/auth/registro', datos)).data);
     },

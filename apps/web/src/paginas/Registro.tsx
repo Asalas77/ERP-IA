@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
-import { esRutValido } from '@erpia/dominio';
+import { esRutValido, LARGO_MINIMO_CLAVE } from '@erpia/dominio';
 import { erroresDeCampos, esRutRepetido, mensajeError } from '../api';
 import { useAuth } from '../auth';
 import { Aviso, Campo } from '../componentes/Campos';
@@ -59,11 +59,11 @@ export default function Registro() {
               type="password"
               autoComplete="new-password"
               required
-              minLength={8}
+              minLength={LARGO_MINIMO_CLAVE}
               valor={usuario.password}
               alCambiar={(password) => setUsuario({ ...usuario, password })}
               error={errores['usuario.password']}
-              ayuda="Al menos 8 caracteres"
+              ayuda={`Al menos ${LARGO_MINIMO_CLAVE} caracteres. Que no sea tu correo.`}
             />
           </div>
 

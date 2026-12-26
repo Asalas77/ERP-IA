@@ -14,6 +14,11 @@ const ACCIONES: Record<string, string> = {
   adjuntar: 'Adjuntó un archivo a',
   quitar_adjunto: 'Eliminó un archivo de',
   cerrar_sesiones: 'Cerró todas sus sesiones',
+  cambiar_clave: 'Cambió su contraseña',
+  recuperar_clave: 'Recuperó su contraseña por correo',
+  restablecer_clave: 'Restableció la contraseña de',
+  aceptar_invitacion: 'Aceptó la invitación',
+  rechazar_invitacion: 'Rechazó la invitación',
   tasa_guardada: 'Guardó una tasa de',
   tasa_quitada: 'Quitó una tasa de',
 };
@@ -22,8 +27,11 @@ const ENTIDADES: Record<string, string> = {
   compra: 'una compra', orden_compra: 'una orden de compra', proveedor: 'un proveedor', cliente: 'un cliente', pedido: 'un pedido', asiento: 'un asiento', activo: 'un activo fijo', campo_propio: 'un campo propio', impuesto: 'un impuesto', parametros: 'los parámetros',
 };
 
+/** Lo que la persona hace con su propia cuenta: la frase ya está completa. */
+const SOBRE_SI = new Set(['iniciar_sesion', 'cerrar_sesiones', 'cambiar_clave', 'recuperar_clave', 'aceptar_invitacion', 'rechazar_invitacion']);
+
 function descripcion(e: EntradaAuditoria): string {
-  if (e.accion === 'iniciar_sesion' || e.accion === 'cerrar_sesiones') return ACCIONES[e.accion];
+  if (SOBRE_SI.has(e.accion)) return ACCIONES[e.accion];
   return `${ACCIONES[e.accion] ?? e.accion} ${ENTIDADES[e.entidad] ?? e.entidad}`;
 }
 

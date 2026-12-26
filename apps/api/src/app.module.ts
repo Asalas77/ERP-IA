@@ -49,6 +49,8 @@ import { SinConexionService } from './caja/sin-conexion.service';
 import { VentasService } from './caja/ventas.service';
 import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
+import { RecuperacionService } from './auth/recuperacion.service';
+import { CorreoService } from './correo/correo.service';
 import { CuentaService } from './auth/cuenta.service';
 import { LimitesAuth } from './auth/limites-auth';
 import { TokensService } from './auth/tokens.service';
@@ -180,6 +182,8 @@ const areas = [precios, inventario, servicio, pedidos, reportesMedida, asistente
     TokensService,
     LimitesAuth,
     AuthService,
+    CorreoService,
+    RecuperacionService,
     CuentaService,
     EmpresasService,
     UsuariosService,

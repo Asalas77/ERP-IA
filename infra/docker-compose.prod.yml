@@ -61,6 +61,11 @@ services:
       WORKER_ENABLED: ${WORKER_ENABLED:-true}
       DB_POOL_MAX: ${DB_POOL_MAX:-10}
       ADJUNTOS_MAX_MB: ${ADJUNTOS_MAX_MB:-1024}
+      # Correo para recuperar la contraseña: sin SMTP_URL queda apagado.
+      SMTP_URL: ${SMTP_URL:-}
+      CORREO_REMITENTE: ${CORREO_REMITENTE:-}
+      WEB_URL: ${WEB_URL:-}
+      RECUPERACION_MINUTOS: ${RECUPERACION_MINUTOS:-60}
       # Asistente con IA: sin clave queda apagado.
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       ASISTENTE_MODELO: ${ASISTENTE_MODELO:-}

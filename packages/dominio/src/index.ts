@@ -1,4 +1,5 @@
 export * from './formato';
+export * from './cuentas';
 export * from './rut';
 export * from './dinero';
 export * from './numeros';

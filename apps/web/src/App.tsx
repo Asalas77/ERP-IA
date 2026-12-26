@@ -1,5 +1,5 @@
 import { type ComponentType, lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router';
+import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useAuth } from './auth';
 import { DialogoAutorizacion, PERMISOS_AUTORIZABLES } from './componentes/Autorizacion';
 import { ProveedorConfirmar } from './componentes/Confirmar';
@@ -13,6 +13,8 @@ import { SubirVentas } from './sin-conexion/Franja';
 const Inicio = lazy(() => import('./paginas/Inicio'));
 const NuevaEmpresa = lazy(() => import('./paginas/NuevaEmpresa'));
 const Registro = lazy(() => import('./paginas/Registro'));
+const Recuperar = lazy(() => import('./paginas/Recuperar'));
+const Restablecer = lazy(() => import('./paginas/Restablecer'));
 const Cocina = lazy(() => import('./paginas/pos/Cocina'));
 const Pos = lazy(() => import('./paginas/pos/Pos'));
 const Categorias = lazy(() => import('./paginas/productos/Categorias'));
@@ -312,6 +314,7 @@ export default function App() {
 
 function Rutas() {
   const { yo, cargando, puede } = useAuth();
+  const { pathname } = useLocation();
   if (cargando) return CARGANDO;
 
   if (!yo) {
@@ -319,11 +322,15 @@ function Rutas() {
       <Routes>
         <Route path="/login" element={<Login />} />
         <Route path="/registro" element={<Registro />} />
+        <Route path="/recuperar" element={<Recuperar />} />
+        <Route path="/restablecer" element={<Restablecer />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     );
   }
 
+  // El enlace del correo sirve aunque en este navegador haya una sesión abierta (puede ser de otra persona).
+  if (pathname === '/restablecer') return <Restablecer />;
   // Con una contraseña temporal, la única pantalla es la de cambiarla (la API tampoco atiende nada más).
   if (yo.usuario.debeCambiarClave) return <CambioObligatorio />;
 
@@ -344,6 +351,7 @@ function Rutas() {
         {/* Quien ya entró y vuelve a /login no se perdió. */}
         <Route path="login" element={<Navigate to="/" replace />} />
         <Route path="registro" element={<Navigate to="/" replace />} />
+        <Route path="recuperar" element={<Navigate to="/mi-cuenta" replace />} />
         <Route path="*" element={<NoEncontrada />} />
       </Route>
     </Routes>

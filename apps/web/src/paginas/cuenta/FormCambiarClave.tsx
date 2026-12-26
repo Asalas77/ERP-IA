@@ -1,10 +1,8 @@
 import { FormEvent, useState } from 'react';
+import { LARGO_MINIMO_CLAVE } from '@erpia/dominio';
 import { erroresDeCampos, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
-
-/** Largo mínimo de una contraseña, igual que en la API. */
-export const LARGO_MINIMO_CLAVE = 10;
 
 /**
  * Formulario para cambiar la contraseña con la actual. Al cambiarla, las sesiones abiertas en otros dispositivos se

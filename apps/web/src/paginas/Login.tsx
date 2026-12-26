@@ -1,10 +1,11 @@
 import { FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { mensajeError } from '../api';
-import { useAuth } from '../auth';
+import { type AccesoSinEmpresa, useAuth } from '../auth';
 import { Aviso, Campo } from '../componentes/Campos';
 import { DEMO_CAJERO, DEMO_DUENA, DEMO_HABILITADA } from '../demo';
 import PanelMarca from './PanelMarca';
+import SinEmpresa from './SinEmpresa';
 
 export default function Login() {
   const { iniciarSesion } = useAuth();
@@ -13,13 +14,16 @@ export default function Login() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  const [sinEmpresa, setSinEmpresa] = useState<AccesoSinEmpresa | null>(null);
 
   const entrar = async (correo: string, clave: string) => {
     setOcupado(true);
     setError('');
     try {
-      await iniciarSesion(correo, clave);
-      navegar('/');
+      const limitado = await iniciarSesion(correo, clave);
+      setPassword('');
+      if (limitado) setSinEmpresa(limitado);
+      else navegar('/');
     } catch (err) {
       setError(mensajeError(err, 'No pudimos iniciar tu sesión'));
     } finally {
@@ -36,6 +40,17 @@ export default function Login() {
     entrar(cuenta.email, cuenta.password);
   };
 
+  if (sinEmpresa) {
+    return (
+      <div className="pagina-acceso">
+        <PanelMarca />
+        <div className="acceso-formulario">
+          <SinEmpresa acceso={sinEmpresa} alSalir={() => setSinEmpresa(null)} />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="pagina-acceso">
       <PanelMarca />
@@ -48,6 +63,9 @@ export default function Login() {
           <button className="boton primario ancho" disabled={ocupado}>
             {ocupado ? 'Entrando…' : 'Entrar'}
           </button>
+          <p className="tenue centrado">
+            <Link to="/recuperar" state={{ email }}>¿Olvidaste tu contraseña?</Link>
+          </p>
           {DEMO_HABILITADA && (
             <>
               <button type="button" className="boton secundario ancho" disabled={ocupado} onClick={() => demo(DEMO_DUENA)}>
