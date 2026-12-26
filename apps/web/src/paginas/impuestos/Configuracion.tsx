@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router';
 import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
@@ -145,7 +146,7 @@ function TablaUtm({ gestionar }: { gestionar: boolean }) {
       <div className="tarjeta-encabezado encabezado-tabla">
         <div>
           <h2>Unidad Tributaria Mensual (UTM)</h2>
-          <p className="tenue chico">Se usa para reajustar el remanente de crédito de un mes al siguiente. Los valores los publica el SII.</p>
+          <p className="tenue chico">Se usa para reajustar el remanente de crédito de un mes al siguiente. Los valores los publica el SII y se descargan solos desde el portal de indicadores (<Link to="/configuracion/monedas">Monedas</Link>); uno ingresado a mano no se cambia.</p>
         </div>
         <div className="acciones-linea selector-anio">
           <button className="boton fantasma chico" onClick={() => setAnio(anio - 1)} aria-label="Año anterior">←</button>

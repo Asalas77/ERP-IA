@@ -11,7 +11,7 @@ import { parametros } from '../parametros/parametros';
  */
 
 export type MonedaExtranjera = Exclude<Moneda, 'CLP'>;
-export type FuenteTipoCambio = 'manual' | 'cmf' | 'importado';
+export type FuenteTipoCambio = 'manual' | 'cmf' | 'importado' | 'mindicador';
 
 export interface ValorTipoCambio {
   fecha: string;

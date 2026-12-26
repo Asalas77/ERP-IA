@@ -331,7 +331,7 @@ describe('impuestos mensuales (hito C4)', () => {
     it('con la UTM, el remanente se reajusta y todos los códigos cuadran al peso', async () => {
       await ok('PUT', '/impuestos/utm', { periodo: A, valor: 66000 });
       await ok('PUT', '/impuestos/utm', { periodo: P, valor: 66660 });
-      expect((await ok('GET', '/impuestos/utm')).datos).toEqual([{ periodo: P, valor: 66660 }, { periodo: A, valor: 66000 }]);
+      expect((await ok('GET', '/impuestos/utm')).datos).toEqual([{ periodo: P, valor: 66660, fuente: 'manual' }, { periodo: A, valor: 66000, fuente: 'manual' }]);
       f29 = await ok('POST', `/impuestos/f29/${P}/calcular`);
       const l = f29.lineas;
       const esperado: Record<number, number> = {

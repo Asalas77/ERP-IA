@@ -493,15 +493,15 @@ export class ImpuestosService implements OnApplicationBootstrap {
   }
 
   async utm(s: Sesion) {
-    const filas = await this.db.tx(s.tenantId, (q) => q<{ periodo: string; valor: string }>(`SELECT periodo, valor FROM utm_empresa ORDER BY periodo DESC`));
-    return { datos: filas.map((f) => ({ periodo: f.periodo, valor: Number(f.valor) })) };
+    const filas = await this.db.tx(s.tenantId, (q) => q<{ periodo: string; valor: string; fuente: 'manual' | 'mindicador' }>(`SELECT periodo, valor, fuente FROM utm_empresa ORDER BY periodo DESC`));
+    return { datos: filas.map((f) => ({ periodo: f.periodo, valor: Number(f.valor), fuente: f.fuente })) };
   }
 
   guardarUtm(s: Sesion, d: z.infer<typeof UtmSchema>) {
     return this.db.tx(s.tenantId, async (q) => {
       await q(
         `INSERT INTO utm_empresa (tenant_id, periodo, valor, actualizado_por) VALUES ($1,$2,$3,$4)
-         ON CONFLICT (tenant_id, periodo) DO UPDATE SET valor = EXCLUDED.valor, actualizado_por = EXCLUDED.actualizado_por, actualizado_en = now()`,
+         ON CONFLICT (tenant_id, periodo) DO UPDATE SET valor = EXCLUDED.valor, fuente = 'manual', actualizado_por = EXCLUDED.actualizado_por, actualizado_en = now()`,
         [s.tenantId, d.periodo, d.valor, s.usuarioId],
       );
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'utm', entidadId: null, accion: 'guardar', cambios: d, ip: s.ip });

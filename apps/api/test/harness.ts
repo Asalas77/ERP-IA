@@ -18,6 +18,8 @@ process.env.WORKER_ENABLED = 'false';
 // Las pruebas hacen muchos logins: los límites de intentos se prueban aparte (test/auth-seguridad.test.ts).
 process.env.LIMITES_AUTH = 'off';
 process.env.FACTURACION_MASTER_KEY = Buffer.alloc(32, 7).toString('base64');
+// Las pruebas no salen a internet: el portal de indicadores se simula en test/indicadores.test.ts.
+process.env.INDICADORES_URL = 'off';
 process.env.API_SII_PLATAFORMA_KEY = 'plataforma-de-prueba';
 
 /** Contraseña de las cuentas que crean las pruebas. */

@@ -14,6 +14,8 @@ describe('cola de trabajos', () => {
     servicio = ctx.app.get(TrabajosService);
     empresa = await registrarEmpresa(ctx);
     otra = await registrarEmpresa(ctx);
+    // Al crear una empresa queda encolada la descarga de indicadores: aquí la cola parte vacía.
+    await ctx.db.pg.query(`DELETE FROM jobs`);
   });
   afterAll(() => ctx.cerrar());
 

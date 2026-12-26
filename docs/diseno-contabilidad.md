@@ -479,7 +479,7 @@ Las tres brechas se agregan a API_SII como parte de los hitos C3 y C4. Mientras 
 - **Limitaciones:** no hay notas de crédito ni de débito de exportación (112 y 111), así que una factura de exportación emitida no se anula; no se exportan servicios; las líneas 20 y 535 del F29 quedan por validar con el contador.
 
 **Notas del hito C7.1, para revisar con el contador:**
-- **Tipos de cambio:** por empresa, como la UTM. Se ingresan a mano, se pegan desde Excel o se descargan desde la API de la CMF si existe la variable `CMF_API_KEY`; la descarga no sobrescribe un valor manual. Una operación usa el valor de su fecha o el último anterior; con más de 5 días de antigüedad, avisa.
+- **Tipos de cambio:** por empresa, como la UTM. Se ingresan a mano, se pegan desde Excel o se descargan solos cada día desde mindicador.cl o desde la API de la CMF, si existe la variable `CMF_API_KEY`; la descarga no sobrescribe un valor manual. Una operación usa el valor de su fecha o el último anterior; con más de 5 días de antigüedad, avisa.
 - **Criterio tributario:** las diferencias de cambio, realizadas y no realizadas, y el reajuste de la UF van hoy a los dos libros. El contador debe revisar el tratamiento en el libro tributario (art. 41 de la LIR y régimen Pro Pyme); si corresponde, el ajuste mensual pasará a ir solo al libro IFRS.
 - **Valor registrado de un documento:** el valor de origen al tipo del documento, menos lo pagado y más los ajustes mensuales vigentes. Al pagar se rebaja ese valor, y la diferencia con lo que sale de la tesorería es la diferencia realizada; así no se cuenta dos veces.
 - **Proveedores extranjeros:** no tienen RUT y nunca entran al RCV, al libro de compras del SII ni al F29. Sus documentos son «factura extranjera» o «sin documento», sin IVA.

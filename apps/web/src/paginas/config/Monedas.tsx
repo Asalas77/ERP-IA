@@ -11,6 +11,8 @@ import Modal from '../../componentes/Modal';
 import { useMonedas } from '../monedas/comun';
 import {
   FUENTES_TIPO_CAMBIO,
+  type ConexionIndicadores,
+  type FuentePortal,
   type MonedaExtranjera,
   type ResultadoActualizacion,
   type ResultadoImportacion,
@@ -35,7 +37,7 @@ function diasDelMes(periodo: string): string[] {
   return dias;
 }
 
-/** Monedas y tipos de cambio: una pestaña por moneda con los valores del mes, edición en línea, pegado desde Excel y descarga desde la CMF. */
+/** Monedas y tipos de cambio: una pestaña por moneda con los valores del mes, edición en línea, pegado desde Excel y conexión con un portal de indicadores. */
 export default function Monedas() {
   const { puede } = useAuth();
   const editable = puede('contabilidad.configurar');
@@ -75,7 +77,7 @@ export default function Monedas() {
     await qc.invalidateQueries({ queryKey: ['monedas'] });
   };
 
-  const actualizarCmf = async () => {
+  const actualizarAhora = async () => {
     setError('');
     setExito('');
     setActualizando(true);
@@ -84,11 +86,15 @@ export default function Monedas() {
       const guardados = data.monedas.reduce((t, m) => t + m.guardados, 0);
       const respetados = data.monedas.reduce((t, m) => t + m.respetados, 0);
       const fallas = data.monedas.filter((m) => m.error);
-      setExito(
-        `${plural(guardados, 'valor descargado', 'valores descargados')} desde la CMF para ${nombrePeriodo(Number(data.periodo.slice(0, 4)), Number(data.periodo.slice(5, 7))).toLowerCase()}.` +
-          (respetados ? ` Se respetaron ${plural(respetados, 'valor manual', 'valores manuales')}.` : ''),
+      const portales = [...new Set(data.monedas.flatMap((x) => (x.fuente ? [FUENTES_TIPO_CAMBIO[x.fuente].texto] : [])))].join(' y ');
+      if (portales) setExito(
+        `${plural(guardados, 'valor descargado', 'valores descargados')} desde ${portales} para ${nombrePeriodo(Number(data.periodo.slice(0, 4)), Number(data.periodo.slice(5, 7))).toLowerCase()}.` +
+          (respetados ? ` No se ${respetados === 1 ? 'cambió' : 'cambiaron'} ${plural(respetados, 'valor ingresado a mano', 'valores ingresados a mano')}.` : '') +
+          (data.utm?.guardados ? ' También se actualizó la UTM.' : ''),
       );
-      if (fallas.length) setError(fallas.map((m) => `${nombre(m.moneda)}: ${m.error}`).join(' · '));
+      const errores = [...fallas.map((m) => `${nombre(m.moneda)}: ${m.error}`), ...(data.utm?.error ? [`UTM: ${data.utm.error}`] : [])];
+      if (errores.length) setError(errores.join(' · '));
+      await qc.invalidateQueries({ queryKey: ['impuestos', 'utm'] });
       await refrescar();
     } catch (e) {
       setError(mensajeError(e));
@@ -112,7 +118,7 @@ export default function Monedas() {
         {editable && (
           <div className="acciones-linea">
             {catalogo.data?.descargaAutomatica && (
-              <button className="boton secundario" onClick={actualizarCmf} disabled={actualizando}>{actualizando ? 'Actualizando…' : 'Actualizar desde la CMF'}</button>
+              <button className="boton secundario" onClick={actualizarAhora} disabled={actualizando}>{actualizando ? 'Descargando…' : 'Descargar ahora'}</button>
             )}
             <button className="boton primario" onClick={() => setPegando(true)}>Pegar desde Excel</button>
           </div>
@@ -127,6 +133,8 @@ export default function Monedas() {
       )}
       {error && <Aviso tipo="error">{error}</Aviso>}
       {exito && <Aviso tipo="exito">{exito}</Aviso>}
+
+      {catalogo.data && <Portal key={JSON.stringify(catalogo.data.indicadores)} conexion={catalogo.data.indicadores} editable={editable} alGuardar={refrescar} />}
 
       <section className="tarjeta filtros">
         <div className="segmentos pestanas" role="tablist" aria-label="Moneda">
@@ -143,7 +151,7 @@ export default function Monedas() {
       </section>
 
       <section className="tarjeta sin-relleno" role="tabpanel" aria-label={`Valores del ${moneda.nombre}`}>
-        <div className="tarjeta-encabezado">
+        <div className="tarjeta-encabezado encabezado-tabla">
           <h2>{moneda.nombre} · {nombrePeriodo(a, m)}</h2>
           {valores.data && <span className="tenue chico">{plural(valores.data.length, 'día con valor', 'días con valor')}</span>}
         </div>
@@ -177,6 +185,82 @@ export default function Monedas() {
         />
       )}
     </div>
+  );
+}
+
+/** La conexión con el portal de indicadores: cómo va y cómo se configura. */
+function Portal({ conexion: c, editable, alGuardar }: { conexion: ConexionIndicadores; editable: boolean; alGuardar(): Promise<void> }) {
+  const [editando, setEditando] = useState(false);
+  const [f, setF] = useState({ automatico: c.automatico, fuente: c.fuente, hora: c.hora });
+  const [error, setError] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const disponibles = c.portales.filter((p) => p.disponible);
+  const nombre = c.portales.find((p) => p.codigo === c.fuente)!.nombre;
+  const hora = `${String(c.hora).padStart(2, '0')}:00`;
+
+  const guardar = async (e: FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setEnviando(true);
+    try {
+      await api.put('/monedas/indicadores', f);
+      await alGuardar();
+      setEditando(false);
+    } catch (err) {
+      setError(mensajeError(err));
+    } finally {
+      setEnviando(false);
+    }
+  };
+
+  if (!disponibles.length) return null;
+  return (
+    <section className="tarjeta">
+      <div className="tarjeta-encabezado">
+        <div>
+          <h2>
+            Portal de indicadores{' '}
+            {!c.automatico ? <span className="insignia neutra">Apagado</span> : c.error ? <span className="insignia practica">Revisar</span> : c.ultimaEn ? <span className="insignia exito">Conectado</span> : <span className="insignia neutra">Primera descarga pendiente</span>}
+          </h2>
+          <p className="tenue">
+            {c.automatico
+              ? `Cada día a las ${hora} se descargan el dólar observado, el euro, la UF y la UTM desde ${nombre}. Lo que ingresas a mano no se cambia.`
+              : 'Los valores se ingresan a mano, se pegan desde Excel o se bajan con «Descargar ahora».'}
+            {c.ultimaEn && ` Última descarga: ${fechaHora(c.ultimaEn)}`}
+          </p>
+        </div>
+        {editable && !editando && <button type="button" className="boton secundario chico" onClick={() => setEditando(true)}>Configurar</button>}
+      </div>
+      {c.automatico && c.error && <Aviso tipo="practica">{c.error}</Aviso>}
+      {editando && (
+        <form className="formulario" onSubmit={guardar}>
+          <label className="casilla">
+            <input type="checkbox" checked={f.automatico} onChange={(e) => setF({ ...f, automatico: e.target.checked })} />
+            Descargar sola cada día
+          </label>
+          <div className="rejilla-2">
+            <div className="campo">
+              <label htmlFor="portal-fuente">Portal</label>
+              <select id="portal-fuente" value={f.fuente} onChange={(e) => setF({ ...f, fuente: e.target.value as FuentePortal })}>
+                {c.portales.map((p) => <option key={p.codigo} value={p.codigo} disabled={!p.disponible}>{p.nombre}{p.disponible ? '' : ' (falta su clave en el servidor)'}</option>)}
+              </select>
+              <small className="campo-ayuda">{disponibles.length > 1 ? 'Si no contesta, se usa el otro.' : 'mindicador.cl es público y republica los valores del Banco Central.'}</small>
+            </div>
+            <div className="campo">
+              <label htmlFor="portal-hora">Hora</label>
+              <select id="portal-hora" value={f.hora} disabled={!f.automatico} onChange={(e) => setF({ ...f, hora: Number(e.target.value) })}>
+                {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{String(h).padStart(2, '0')}:00</option>)}
+              </select>
+            </div>
+          </div>
+          {error && <Aviso tipo="error">{error}</Aviso>}
+          <div className="acciones">
+            <button type="button" className="boton secundario" disabled={enviando} onClick={() => { setF({ automatico: c.automatico, fuente: c.fuente, hora: c.hora }); setEditando(false); setError(''); }}>Cancelar</button>
+            <button className="boton primario" disabled={enviando}>{enviando ? 'Guardando…' : 'Guardar'}</button>
+          </div>
+        </form>
+      )}
+    </section>
   );
 }
 

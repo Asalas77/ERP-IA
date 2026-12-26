@@ -41,6 +41,7 @@ const CATALOGO = {
   bancoConfianza: { grupo: 'Cobranza y bancos', nombre: 'Confianza para confirmar en bloque', ayuda: 'Las conciliaciones propuestas con esta confianza o más se pueden confirmar juntas', unidad: '%', inicial: 90, minimo: 50, maximo: 100 },
 
   tipoCambioDias: { grupo: 'Contabilidad y presupuesto', nombre: 'Tipo de cambio antiguo', ayuda: 'Desde cuántos días sin un valor nuevo se advierte (los arriendos en UF o dólares no se calculan)', unidad: 'días', inicial: 5, minimo: 0, maximo: 31 },
+  tipoCambioSalto: { grupo: 'Contabilidad y presupuesto', nombre: 'Salto del tipo de cambio', ayuda: 'Un valor descargado que cambia más que esto de un día al siguiente no se guarda: se avisa para que lo confirmes a mano', unidad: '%', inicial: 10, minimo: 1, maximo: 100, decimales: 1 },
   presupuestoAtencion: { grupo: 'Contabilidad y presupuesto', nombre: 'Aviso del presupuesto', ayuda: 'Desde qué parte del presupuesto usado el semáforo pide atención', unidad: '%', inicial: 90, minimo: 1, maximo: 100 },
   deterioroMeses: { grupo: 'Contabilidad y presupuesto', nombre: 'Historia de deudas incobrables', ayuda: 'Meses hacia atrás con que se calculan las tasas del deterioro de clientes', unidad: 'meses', inicial: 24, minimo: 6, maximo: 60 },
   deterioroMesesMinimo: { grupo: 'Contabilidad y presupuesto', nombre: 'Historia mínima del deterioro', ayuda: 'Con menos meses que estos se usan las tasas por defecto', unidad: 'meses', inicial: 6, minimo: 1, maximo: 24 },

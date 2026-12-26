@@ -3,7 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { Consulta, Cuerpo } from '../comun/documentacion';
 import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
 import {
-  ActualizarTiposCambioSchema, GuardarTiposCambioSchema, ImportarTiposCambioSchema, ListarTiposCambioSchema, MonedasService, VigenteSchema,
+  ActualizarTiposCambioSchema, GuardarTiposCambioSchema, ImportarTiposCambioSchema, IndicadoresSchema, ListarTiposCambioSchema, MonedasService, VigenteSchema,
 } from './monedas.service';
 
 /** Monedas y tipos de cambio (hito C7.1). Leer pide sesión; escribir, configurar la contabilidad. */
@@ -16,6 +16,14 @@ export class MonedasController {
   @Get('monedas')
   catalogo(@SesionActual() s: Sesion) {
     return this.monedas.catalogo(s);
+  }
+
+  /** Conexión con el portal de indicadores: cuál, a qué hora y si descarga sola cada día. */
+  @Requiere('contabilidad.configurar')
+  @Put('monedas/indicadores')
+  @Cuerpo(IndicadoresSchema)
+  configurarIndicadores(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.monedas.configurarIndicadores(s, IndicadoresSchema.parse(cuerpo));
   }
 
   @SoloSesion()

@@ -56,6 +56,18 @@ de intentos del login (`LIMITES_AUTH`) y las IP permitidas de las llaves de inte
 - Balanceador + nginx: `TRUST_PROXY=2`, o la lista de IP de los proxies.
 - Nunca `true` si la API es alcanzable directamente desde Internet: cualquiera podría falsear `X-Forwarded-For`.
 
+### Portal de indicadores
+
+El dólar observado, el euro, la UF y la UTM se descargan solos cada día desde [mindicador.cl](https://mindicador.cl), que es público y no
+pide clave. El servidor necesita salida a Internet por HTTPS.
+
+- No se envía ningún dato de las empresas: solo el nombre del indicador y el año. Una respuesta se comparte entre las empresas.
+- `CMF_API_KEY` agrega la API oficial de la CMF. Cada empresa elige su portal en Monedas y, si falla, se usa el otro (la UTM solo está en mindicador.cl).
+- `INDICADORES_URL=off` desconecta la instalación de mindicador.cl.
+- mindicador.cl es un servicio de terceros, sin garantía. Por eso un valor que cambia más que el tope de Parámetros (10 %) no se guarda y se avisa,
+  y si el portal falla se reintenta cada 30 minutos.
+- La descarga la hace el worker: con `WORKER_ENABLED=false` en todas las réplicas no corre.
+
 ### Página de presentación
 
 Quien llega a la dirección de la web sin haber entrado ve la presentación, con botones para crear su empresa o iniciar sesión.

@@ -1,6 +1,7 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { normalizarRut } from '@erpia/dominio';
 import { AuditoriaService } from '../auditoria/auditoria.service';
+import { TrabajosService } from '../trabajos/trabajos.service';
 import { DbService, Transaccion } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { crearPlanInicial } from '../contabilidad/plan';
@@ -59,6 +60,7 @@ export class EmpresasService {
   constructor(
     private readonly db: DbService,
     private readonly auditoria: AuditoriaService,
+    private readonly trabajos: TrabajosService,
   ) {}
 
   /**
@@ -114,6 +116,8 @@ export class EmpresasService {
     // Tasas de impuestos con que parte la empresa; después se cambian en Impuestos › Configuración.
     await t.q(`SELECT sembrar_parametros_tributarios($1)`, [empresa.id]);
     await t.q(`SELECT sembrar_codigos_ila($1)`, [empresa.id]);
+    // Tipos de cambio y UTM del año, desde el portal de indicadores.
+    await this.trabajos.encolar(t.q, empresa.id, { tipo: 'monedas.indicadores', claveUnica: 'monedas-indicadores', maxIntentos: 20 });
     // Plan de cuentas del rubro, determinación de cuentas y centro de costo de la casa matriz.
     await crearPlanInicial(t.q, empresa.id, datos.rubro);
     for (const g of MODIFICADORES_POR_RUBRO[datos.rubro] ?? []) {

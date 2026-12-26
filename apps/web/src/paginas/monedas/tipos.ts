@@ -6,11 +6,26 @@ export type MonedaExtranjera = Exclude<Moneda, 'CLP'>;
 
 type Tono = 'exito' | 'neutra' | 'practica' | 'peligro';
 
+export type FuentePortal = 'mindicador' | 'cmf';
+
+/** Conexión con el portal de indicadores en internet. */
+export interface ConexionIndicadores {
+  automatico: boolean;
+  fuente: FuentePortal;
+  /** Hora de Chile de la descarga diaria. */
+  hora: number;
+  /** Última descarga completa. */
+  ultimaEn: string | null;
+  error: string | null;
+  portales: { codigo: FuentePortal; nombre: string; disponible: boolean }[];
+}
+
 /** GET /monedas */
 export interface RespuestaMonedas {
   monedas: DatosMoneda[];
-  /** Hay CMF_API_KEY: se muestra el botón «Actualizar desde la CMF». */
+  /** Hay un portal de indicadores disponible: se puede descargar. */
   descargaAutomatica: boolean;
+  indicadores: ConexionIndicadores;
   /** Monedas extranjeras usadas por proveedores, compras, cuentas de tesorería o créditos. */
   enUso: MonedaExtranjera[];
   /** De las en uso, las que no tienen valor con la fecha de hoy. */
@@ -18,10 +33,11 @@ export interface RespuestaMonedas {
   hoy: string;
 }
 
-export type FuenteTipoCambio = 'manual' | 'cmf' | 'importado';
+export type FuenteTipoCambio = 'manual' | 'cmf' | 'importado' | 'mindicador';
 
 export const FUENTES_TIPO_CAMBIO: Record<FuenteTipoCambio, { texto: string; tono: Tono }> = {
   manual: { texto: 'Manual', tono: 'neutra' },
+  mindicador: { texto: 'mindicador.cl', tono: 'exito' },
   cmf: { texto: 'CMF', tono: 'exito' },
   importado: { texto: 'Importado', tono: 'neutra' },
 };
@@ -66,10 +82,19 @@ export interface ResultadoImportacion {
   respetados: number;
 }
 
+export interface ResultadoIndicador {
+  fuente: FuentePortal | null;
+  recibidos: number;
+  guardados: number;
+  respetados: number;
+  error: string | null;
+}
+
 /** POST /tipos-cambio/actualizar */
 export interface ResultadoActualizacion {
   periodo: string;
-  monedas: { moneda: MonedaExtranjera; recibidos: number; guardados: number; respetados: number; error: string | null }[];
+  monedas: ({ moneda: MonedaExtranjera } & ResultadoIndicador)[];
+  utm: ResultadoIndicador | null;
 }
 
 /* ------------------------------------------------------------------ diferencias de cambio */
