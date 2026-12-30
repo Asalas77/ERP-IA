@@ -10,11 +10,11 @@ import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores
 import { parsearId } from '../comun/id';
 import { RutSchema } from '../empresas/empresas.esquemas';
 import { GLOSA_PAIS } from '../exportacion/tablas';
-import { clienteIntegracion } from '../integracion/formas';
-import { OutboxService } from '../integracion/outbox.service';
+import { anotarEvento } from '../integracion/anotar';
 import { tienePermiso } from '../permisos/catalogo';
 import { cambioDeLista } from '../precios/comun';
 import { parcial } from '../comun/parcial';
+import { ConVersion, exigirVersion, resumenDe, VersionLeida } from '../comun/version';
 
 const textoOpcional = (max: number) => z.string().trim().max(max).nullish().transform((v) => (v ? v : null));
 
@@ -103,6 +103,11 @@ export const aCliente = (c: Record<string, any>, deuda = 0, saldoAFavor = 0) => 
   saldoAFavor,
   /** Lo que se le puede vender a crédito: límite menos deuda, más su saldo a favor. */
   disponible: Math.max(0, Number(c.limite_credito ?? 0) - deuda + saldoAFavor),
+  /** De lo que se edita en la ficha: ni su deuda ni sus avisos de cobranza cuentan. */
+  version: resumenDe([
+    c.razon_social, c.pais, c.identificador_fiscal, c.giro, c.direccion, c.comuna, c.ciudad, c.email, c.telefono, Number(c.limite_credito ?? 0), Number(c.dias_credito ?? 30), Boolean(c.bloqueado),
+    c.motivo_bloqueo, c.activo !== false, Boolean(c.revende), c.lista_precio_id,
+  ]),
 });
 
 /** Clientes con su deuda vigente. */
@@ -118,13 +123,7 @@ export class ClientesService {
   constructor(
     private readonly db: DbService,
     private readonly auditoria: AuditoriaService,
-    private readonly outbox: OutboxService,
   ) {}
-
-  /** Avisa a los sistemas conectados (CRMV, RRHH, INVENTARIO) que el cliente cambió. */
-  private async avisar(q: Q, tenantId: string, id: string) {
-    await this.outbox.encolarEvento(q, tenantId, { evento: 'cliente.guardado', recursoId: id, cuerpo: await clienteIntegracion(q, id) });
-  }
 
   async buscar(s: Sesion, texto: string) {
     const rut = parsearRut(texto);
@@ -187,16 +186,17 @@ export class ClientesService {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'cliente', entidadId: c.id, accion: 'crear',
         cambios: { rut: d.rut ? normalizarRut(d.rut) : null, razonSocial: d.razonSocial, ...(d.extranjero ? { extranjero: true, pais: d.pais } : {}), ...lista }, ip: s.ip,
       });
-      await this.avisar(q, s.tenantId, c.id);
+      anotarEvento(q, 'cliente.guardado', c.id);
       return aCliente(c, 0);
     });
   }
 
-  actualizar(s: Sesion, id: string, d: z.infer<typeof ActualizarClienteSchema>) {
+  actualizar(s: Sesion, id: string, d: z.infer<typeof ActualizarClienteSchema>, version?: string) {
     return this.db.tx(s.tenantId, async (q) => {
       this.exigirPermisoCredito(s, d);
       const [antes] = await q(`SELECT * FROM clientes WHERE id = $1 FOR UPDATE`, [id]);
       if (!antes) throw new NotFoundException('El cliente no existe');
+      await exigirVersion(q, { leida: version, entidad: 'cliente', id, actual: async () => (await conDeuda(q, [antes]))[0] });
       const { listaPrecioId, ...datos } = d;
       const lista = await cambioDeLista(q, s, antes.lista_precio_id, listaPrecioId);
       const columnas: Record<string, unknown> = {
@@ -214,7 +214,7 @@ export class ClientesService {
       const cambios = { ...this.auditoria.diferencias(aCliente(antes), datos), ...lista };
       if (Object.keys(cambios).length) {
         await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'cliente', entidadId: id, accion: 'editar', cambios, ip: s.ip });
-        await this.avisar(q, s.tenantId, id);
+        anotarEvento(q, 'cliente.guardado', id);
       }
       return (await conDeuda(q, [despues]))[0];
     });
@@ -255,7 +255,8 @@ export class ClientesController {
   @Requiere('clientes.editar')
   @Patch(':id')
   @Cuerpo(ActualizarClienteSchema)
-  actualizar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
-    return this.clientes.actualizar(s, parsearId(id), ActualizarClienteSchema.parse(cuerpo));
+  @ConVersion()
+  actualizar(@SesionActual() s: Sesion, @Param('id') id: string, @VersionLeida() version: string | undefined, @Body() cuerpo: unknown) {
+    return this.clientes.actualizar(s, parsearId(id), ActualizarClienteSchema.parse(cuerpo), version);
   }
 }

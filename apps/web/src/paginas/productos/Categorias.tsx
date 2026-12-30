@@ -1,9 +1,10 @@
-import { FormEvent, useState } from 'react';
+import { FormEvent, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
+import { useGuardarFicha } from '../../componentes/EdicionSimultanea';
 import { plural } from '../../formato';
 import type { Categoria } from '../../tipos';
 
@@ -57,14 +58,38 @@ export default function Categorias() {
 }
 
 function FilaCategoria({ categoria, editable, conEstacion, alCambiar }: { categoria: Categoria; editable: boolean; conEstacion: boolean; alCambiar(): Promise<void> }) {
-  const [editando, setEditando] = useState(false);
+  const guardarFicha = useGuardarFicha();
+  /** La categoría como estaba al presionar «Renombrar». */
+  const [abierta, setAbierta] = useState<Categoria | null>(null);
   const [nombre, setNombre] = useState(categoria.nombre);
   const [error, setError] = useState('');
-  const guardar = async (cambios: Partial<Pick<Categoria, 'nombre' | 'activa' | 'estacion'>>) => {
+  const [ocupado, setOcupado] = useState(false);
+  const botonRenombrar = useRef<HTMLButtonElement>(null);
+  const cerrar = () => {
+    setAbierta(null);
+    setTimeout(() => botonRenombrar.current?.focus());
+  };
+  const renombrar = async () => {
+    setError('');
+    setOcupado(true);
+    try {
+      const r = await guardarFicha<Categoria>({
+        que: 'esta categoría', metodo: 'patch', ruta: `/categorias/${categoria.id}`, cuerpo: { nombre }, abierta: abierta!, campos: [{ dato: 'Nombre', en: (c) => c.nombre, mio: nombre, claves: ['nombre'] }],
+      });
+      if (r.fin === 'pendiente') return;
+      await alCambiar();
+      cerrar();
+    } catch (err) {
+      setError(mensajeError(err));
+    } finally {
+      setOcupado(false);
+    }
+  };
+  // Un solo dato, elegido mirando la lista: no pisa nada de lo que otra persona haya cambiado en los demás.
+  const guardar = async (cambios: Partial<Pick<Categoria, 'activa' | 'estacion'>>) => {
     setError('');
     try {
       await api.patch(`/categorias/${categoria.id}`, cambios);
-      setEditando(false);
       await alCambiar();
     } catch (err) {
       setError(mensajeError(err));
@@ -72,11 +97,11 @@ function FilaCategoria({ categoria, editable, conEstacion, alCambiar }: { catego
   };
   return (
     <li className={categoria.activa ? '' : 'inactiva'}>
-      {editando ? (
-        <form className="fila-entrada" onSubmit={(e) => { e.preventDefault(); guardar({ nombre }); }}>
+      {abierta ? (
+        <form className="fila-entrada" onSubmit={(e) => { e.preventDefault(); void renombrar(); }}>
           <input aria-label="Nombre de la categoría" required maxLength={60} value={nombre} onChange={(e) => setNombre(e.target.value)} autoFocus />
-          <button className="boton primario chico">Guardar</button>
-          <button type="button" className="boton fantasma chico" onClick={() => { setEditando(false); setNombre(categoria.nombre); }}>Cancelar</button>
+          <button className="boton primario chico" disabled={ocupado}>Guardar</button>
+          <button type="button" className="boton fantasma chico" onClick={cerrar}>Cancelar</button>
         </form>
       ) : (
         <>
@@ -97,7 +122,7 @@ function FilaCategoria({ categoria, editable, conEstacion, alCambiar }: { catego
                   <option value="bar">Comanda al bar</option>
                 </select>
               )}
-              <button className="boton fantasma chico" onClick={() => setEditando(true)}>Renombrar</button>
+              <button ref={botonRenombrar} className="boton fantasma chico" onClick={() => { setNombre(categoria.nombre); setAbierta(categoria); }}>Renombrar</button>
               <button className="boton fantasma chico" onClick={() => guardar({ activa: !categoria.activa })}>{categoria.activa ? 'Desactivar' : 'Activar'}</button>
             </div>
           )}

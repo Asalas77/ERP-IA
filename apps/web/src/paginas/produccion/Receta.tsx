@@ -5,6 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
+import { type AvisoFicha, FichaRecargada, useGuardarFicha, useRehacer } from '../../componentes/EdicionSimultanea';
 import { IconoMas } from '../../componentes/Iconos';
 import { cantidad, fechaHora, plural } from '../../formato';
 import type { Producto, Unidad } from '../../tipos';
@@ -59,6 +60,7 @@ function EditorReceta({ productoId }: { productoId: string }) {
   const qc = useQueryClient();
   const [mensaje, setMensaje] = useState<{ tipo: 'exito' | 'error'; texto: string } | null>(null);
   const [desactivando, setDesactivando] = useState(false);
+  const { vuelta, aviso, rehacer } = useRehacer();
   const detalle = useQuery({
     queryKey: ['receta', productoId],
     queryFn: async () => (await api.get<RecetaDetalle>(`/recetas/${productoId}`)).data,
@@ -106,9 +108,15 @@ function EditorReceta({ productoId }: { productoId: string }) {
         <Aviso tipo="info">Los {p.tipo === 'pack' ? 'packs' : 'servicios'} no llevan receta{p.tipo === 'pack' ? ': se descuentan como su producto base' : ''}.</Aviso>
       ) : (
         <FormularioReceta
-          key={d.receta?.id ?? 'nueva'}
+          key={`${d.receta?.id ?? 'nueva'}-${vuelta}`}
           detalle={d}
           editable={editable}
+          aviso={mensaje ? null : aviso}
+          alDescartar={async (por) => {
+            setMensaje(null);
+            await qc.invalidateQueries({ queryKey: ['receta', productoId] });
+            rehacer(por);
+          }}
           alGuardar={async (nuevo) => {
             qc.setQueryData(['receta', productoId], nuevo);
             setMensaje({ tipo: 'exito', texto: `Se guardó la versión ${nuevo.receta?.version ?? ''} con un costo estándar de ${pesosUnitarios(nuevo.receta?.costoEstandar ?? 0)} por ${cantidad(1, p.unidad)}.` });
@@ -163,8 +171,13 @@ let siguienteClave = 0;
 const nuevaClave = () => `l${++siguienteClave}`;
 
 /** El editor: cabecera (modo y rendimiento), insumos con sus costos en vivo y el resumen del costo y el margen. */
-function FormularioReceta({ detalle: d, editable, alGuardar }: { detalle: RecetaDetalle; editable: boolean; alGuardar(nuevo: RecetaDetalle): Promise<void> }) {
+function FormularioReceta({ detalle: d, editable, aviso, alGuardar, alDescartar }: {
+  detalle: RecetaDetalle; editable: boolean; aviso: AvisoFicha | null; alGuardar(nuevo: RecetaDetalle): Promise<void>; alDescartar(por: AvisoFicha): Promise<void>;
+}) {
   const qc = useQueryClient();
+  const guardarFicha = useGuardarFicha();
+  // La receta con que se llenó el editor: al guardar se crea otra versión, y el editor se arma de nuevo.
+  const [abierta] = useState(d);
   const p = d.producto;
   const r = d.receta;
   const [modo, setModo] = useState<ModoReceta>(r?.modo ?? 'venta');
@@ -260,21 +273,37 @@ function FormularioReceta({ detalle: d, editable, alGuardar }: { detalle: Receta
     setError('');
     setEnviando(true);
     try {
-      const { data } = await api.put<RecetaDetalle>(`/recetas/${p.id}`, {
-        modo,
-        rendimiento: rend,
-        insumos: calculadas.map((l) => ({ productoId: l.producto.id, cantidad: l.cant, mermaPct: l.merma })),
-        nota: nota.trim() || undefined,
+      const enTexto = (i: { producto: ProductoCorto; cantidad: number; mermaPct: number }) => `${cantidad(i.cantidad, i.producto.unidad)} de ${i.producto.nombre}${i.mermaPct ? ` (merma ${porcentaje(i.mermaPct)})` : ''}`;
+      const res = await guardarFicha<RecetaDetalle>({
+        que: 'esta receta', metodo: 'put', ruta: `/recetas/${p.id}`, abierta,
+        cuerpo: {
+          modo,
+          rendimiento: rend,
+          insumos: calculadas.map((l) => ({ productoId: l.producto.id, cantidad: l.cant, mermaPct: l.merma })),
+          nota: nota.trim() || undefined,
+        },
+        campos: [
+          { dato: 'Modo', en: ({ receta }) => receta && MODOS_RECETA[receta.modo].texto, mio: MODOS_RECETA[modo].texto, claves: ['modo'] },
+          { dato: 'Rendimiento', en: ({ receta }) => receta && cantidad(receta.rendimiento, p.unidad), mio: cantidad(rend, p.unidad), claves: ['rendimiento'] },
+          { dato: 'Insumos', en: ({ receta }) => receta?.insumos.map(enTexto) ?? [], mio: calculadas.map((l) => enTexto({ producto: l.producto, cantidad: l.cant, mermaPct: l.merma })), claves: ['insumos'] },
+          // La nota es de la versión que se crea: nunca es la que ya estaba.
+          { dato: 'Nota de la versión', en: () => null, mio: nota, claves: ['nota'] },
+        ],
+        completo: ({ receta }) => ({ modo: receta!.modo, rendimiento: receta!.rendimiento, insumos: receta!.insumos.map((i) => ({ productoId: i.producto.id, cantidad: i.cantidad, mermaPct: i.mermaPct })) }),
+        sinBase: ({ receta }) => (receta ? null : 'La receta se desactivó. Si guardas lo tuyo, se crea de nuevo con todo lo que ves aquí.'),
       });
-      await alGuardar(data);
+      if (res.fin === 'guardada') await alGuardar(res.datos);
+      else if (res.fin === 'descartada') await alDescartar(res.aviso);
     } catch (err) {
       setError(mensajeError(err, 'No pudimos guardar la receta'));
+    } finally {
       setEnviando(false);
     }
   };
 
   return (
     <form onSubmit={guardar} className="formulario">
+      {aviso && <FichaRecargada aviso={aviso} />}
       <section className="tarjeta">
         <fieldset disabled={!editable} className="sin-borde">
           <div className="cabecera-receta">

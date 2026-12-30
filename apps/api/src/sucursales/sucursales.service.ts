@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
+import { exigirVersion, resumenDe } from '../comun/version';
 import { crearCentrosDeSucursales } from '../contabilidad/plan';
 import { MODOS_POS } from '../empresas/rubros';
 import { cambioDeLista } from '../precios/comun';
@@ -59,6 +60,8 @@ interface FilaCaja {
 
 const aSucursal = (f: FilaSucursal) => ({
   id: f.id, nombre: f.nombre, direccion: f.direccion, comuna: f.comuna, codigoSii: f.codigo_sii, listaPrecioId: f.lista_precio_id, activa: f.activa,
+  /** Sus cajas se editan aparte: no cuentan. */
+  version: resumenDe([f.nombre, f.direccion, f.comuna, f.codigo_sii, f.lista_precio_id, f.activa]),
 });
 const aCaja = (f: FilaCaja) => ({ id: f.id, sucursalId: f.sucursal_id, nombre: f.nombre, modoPos: f.modo_pos, activa: f.activa, sinConexion: f.sin_conexion, seriePedido: f.serie_pedido });
 
@@ -105,10 +108,14 @@ export class SucursalesService {
     });
   }
 
-  actualizar(s: Sesion, id: string, datos: z.infer<typeof ActualizarSucursalSchema>) {
+  actualizar(s: Sesion, id: string, datos: z.infer<typeof ActualizarSucursalSchema>, version?: string) {
     return this.db.tx(s.tenantId, async (q) => {
       const [antes] = await q<FilaSucursal>(`SELECT * FROM sucursales WHERE id = $1 FOR UPDATE`, [id]);
       if (!antes) throw new NotFoundException('La sucursal no existe');
+      await exigirVersion(q, {
+        leida: version, entidad: 'sucursal', id,
+        actual: async () => ({ ...aSucursal(antes), cajas: (await q<FilaCaja>(`SELECT * FROM cajas WHERE sucursal_id = $1 ORDER BY activa DESC, nombre`, [id])).map(aCaja) }),
+      });
       if (datos.activa === false && antes.activa) {
         const camino = await q<{ numero: string }>(`SELECT numero FROM traslados WHERE destino_id = $1 AND estado = 'en_transito' ORDER BY numero`, [id]);
         if (camino.length) {

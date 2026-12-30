@@ -1,4 +1,4 @@
-/* Configuración › Integraciones: conexiones con CRMV, RRHH e INVENTARIO y llaves de integración. */
+/* Configuración › Integraciones: conexiones con CRMV, RRHH e INVENTARIO, webhooks y llaves. */
 
 .integraciones {
   display: grid;
@@ -68,8 +68,158 @@
   font-size: 13px;
 }
 
-.form-llave {
-  margin-bottom: 16px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid var(--borde);
+/* ---------- Webhooks y llaves ---------- */
+
+.panel-integraciones {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.panel-integraciones > .integraciones {
+  margin-bottom: 0;
+}
+
+.panel-integraciones p {
+  margin: 0;
+}
+
+.integraciones-intro {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.integraciones-intro p {
+  max-width: 72ch;
+}
+
+.integraciones-nombre {
+  min-width: 0;
+}
+
+.integraciones-nombre p {
+  overflow-wrap: anywhere;
+}
+
+.integraciones-eventos {
+  margin: 0;
+  padding-left: 18px;
+}
+
+details > .integraciones-eventos {
+  margin-top: 6px;
+}
+
+.datos-integracion summary {
+  cursor: pointer;
+}
+
+/* El nombre técnico, para quien programa: debajo del que se entiende. */
+.integraciones-clave {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.grupo-permisos > .enlace-boton {
+  align-self: flex-start;
+  font-size: 13px;
+}
+
+.acciones-tarjeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.entregas {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
+}
+
+.entregas-filtro {
+  max-width: 220px;
+}
+
+.lista-entregas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lista-entregas > li {
+  border-top: 1px solid var(--borde);
+}
+
+.lista-entregas summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 10px 4px;
+  cursor: pointer;
+}
+
+.lista-entregas summary:hover {
+  background: var(--gris-suave);
+}
+
+.entrega-nombre {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.entrega-nombre small {
+  display: block;
+  font-size: 12px;
+}
+
+.entrega-detalle {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 4px 4px 14px;
+}
+
+.entrega-detalle pre {
+  max-height: 320px;
+  margin: 0;
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-chico);
+  background: var(--fondo);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (max-width: 760px) {
+  .integraciones {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .integraciones-intro {
+    flex-direction: column;
+  }
+
+  .datos-integracion {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+
+  .datos-integracion dd {
+    margin-bottom: 8px;
+  }
+}
+
+/* En el teléfono, las insignias de aviso van con mayúsculas iniciales por la de «Modo práctica»: aquí son frases. */
+.panel-integraciones .insignia.practica {
+  text-transform: none;
 }

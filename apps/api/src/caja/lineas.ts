@@ -1,6 +1,6 @@
 import { exigirPermiso } from '../autorizaciones/exigir';
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { calcularTotales, ImpuestoLinea, ModoPrecio, preciar, unidadAdmiteDecimales } from '@erpia/dominio';
+import { calcularTotales, ImpuestoLinea, ModoPrecio, preciar, redondear, unidadAdmiteDecimales } from '@erpia/dominio';
 import { z } from 'zod';
 import { Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
@@ -21,7 +21,11 @@ export const LineaSchema = z.object({
   /** Un número por unidad, si el producto los lleva. Solo se usan al vender. */
   series: SeriesSchema.default([]),
 });
-export type LineaEntrada = Omit<z.infer<typeof LineaSchema>, 'series'> & { series?: string[] };
+export type LineaEntrada = Omit<z.infer<typeof LineaSchema>, 'series'> & {
+  series?: string[];
+  /** Precio unitario con IVA ya acordado fuera de la app (una tienda en línea, por la API): reemplaza a la lista y a las promociones. */
+  precioAcordado?: number;
+};
 
 interface FilaProductoLinea {
   id: string;
@@ -99,18 +103,16 @@ export async function prepararLineas(q: Q, s: Sesion, entrada: LineaEntrada[], o
 
   const cotizada = (v: (typeof validadas)[number]) => (v.opciones.length ? undefined : o.cotizados?.get(v.producto.id));
   const contexto = await cargarContextoPrecios(q, { sucursalId: o.sucursalId, clienteId: o.clienteId, productoIds: ids });
-  const precios = preciar(
-    validadas.map((v) => ({
-      productoId: v.producto.id, categoriaId: v.producto.categoria_id, precio: Number(v.producto.precio),
-      extras: v.opciones.reduce((t, x) => t + x.precioExtra, 0), cantidad: v.entrada.cantidad, porUnidad: !unidadAdmiteDecimales(v.producto.unidad),
-      descuentoPorcentaje: v.entrada.descuentoPorcentaje, precioOfrecido: cotizada(v)?.precio,
-    })),
-    contexto,
-    o.modo,
-  );
+  const porPreciar = validadas.map((v) => ({
+    productoId: v.producto.id, categoriaId: v.producto.categoria_id, precio: Number(v.producto.precio),
+    extras: v.opciones.reduce((t, x) => t + x.precioExtra, 0), cantidad: v.entrada.cantidad, porUnidad: !unidadAdmiteDecimales(v.producto.unidad),
+    descuentoPorcentaje: v.entrada.descuentoPorcentaje, precioOfrecido: cotizada(v)?.precio,
+  }));
+  const acordado = (i: number) => validadas[i].entrada.precioAcordado;
+  const precios = preciar(porPreciar.map((l, i) => ({ ...l, precioOfrecido: acordado(i) ?? l.precioOfrecido })), contexto, o.modo);
   const lineas = validadas.map((v, i): LineaPreparada => {
     const { precioUnitario, precioBase, listaId, promocion, descuentoPromocion, descuentoPorcentaje } = precios[i];
-    const ofrecida = cotizada(v);
+    const ofrecida = acordado(i) === undefined ? cotizada(v) : undefined;
     return {
       ...v.entrada, producto: v.producto, opciones: v.opciones, descripcion: v.descripcion, precio: precioUnitario, precioBase, descuentoPromocion, descuentoPorcentaje,
       impuesto: contexto.impuestos?.[v.producto.id] ?? null,
@@ -124,8 +126,18 @@ export async function prepararLineas(q: Q, s: Sesion, entrada: LineaEntrada[], o
   const tope = Number(empresa.tope_descuento);
   // El descuento manual que se pidió, aunque una promoción mejor lo haya reemplazado. El ofrecido en una cotización vigente
   // ya lo autorizó quien la hizo.
-  const propios = entrada.filter((l) => l.descuentoPorcentaje > (o.cotizados?.get(l.productoId)?.descuentoPorcentaje ?? 0));
-  const maximo = Math.max(0, ...propios.map((l) => l.descuentoPorcentaje));
+  const propios = entrada.filter((l) => l.precioAcordado === undefined && l.descuentoPorcentaje > (o.cotizados?.get(l.productoId)?.descuentoPorcentaje ?? 0));
+  let maximo = Math.max(0, ...propios.map((l) => l.descuentoPorcentaje));
+  if (entrada.some((l) => l.precioAcordado !== undefined)) {
+    // Un precio acordado bajo el que rige es un descuento, con las mismas reglas.
+    const vigentes = preciar(porPreciar.map((l, i) => (acordado(i) === undefined ? l : { ...l, descuentoPorcentaje: 0 })), contexto, o.modo);
+    const pagan = (p: (typeof vigentes)[number], cantidad: number) => redondear(cantidad * p.precioUnitario) * (1 - p.descuentoPorcentaje / 100) - p.descuentoPromocion;
+    entrada.forEach((l, i) => {
+      if (l.precioAcordado === undefined) return;
+      const [cobrado, vigente] = [pagan(precios[i], l.cantidad), pagan(vigentes[i], l.cantidad)];
+      if (vigente > 0 && cobrado < vigente) maximo = Math.max(maximo, Math.round((1 - cobrado / vigente) * 10_000) / 100);
+    });
+  }
   if (maximo > 0 && !tienePermiso(s, 'descuentos.aplicar')) throw new ForbiddenException('No tienes permiso para aplicar descuentos');
   if (maximo > tope) {
     await exigirPermiso(q, s, 'descuentos.sobre_tope', {

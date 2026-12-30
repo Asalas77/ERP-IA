@@ -4,6 +4,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { parcial } from '../comun/parcial';
+import { anotarEvento } from '../integracion/anotar';
 import { esFecha } from '../reportes-medida/definicion';
 import { claveDeCampo } from './en-reportes';
 import { ENTIDADES, EntidadConCampos, exigirCampos } from './entidades';
@@ -149,9 +150,29 @@ export class CamposPropiosService {
           );
         }
       }
-      if (Object.keys(cambios).length) await this.anotar(q, s, d.entidad, d.entidadId, 'editar', cambios);
+      if (Object.keys(cambios).length) {
+        await this.anotar(q, s, d.entidad, d.entidadId, 'editar', cambios);
+        const { tabla, marca } = ENTIDADES[d.entidad];
+        if (marca) await q(`UPDATE ${tabla} SET actualizado_en = now() WHERE id = $1`, [d.entidadId]);
+        if (d.entidad === 'producto' || d.entidad === 'cliente') anotarEvento(q, `${d.entidad}.guardado`, d.entidadId);
+      }
       return this.leer(q, d);
     });
+  }
+
+  /** Lo mismo, con los campos por su nombre (sin importar mayúsculas) o por su id: así los escribe otro sistema. */
+  async guardarPorNombre(q: Q, s: Sesion, entidad: EntidadConCampos, entidadId: string, valores: Record<string, unknown>): Promise<void> {
+    if (!Object.keys(valores).length) return;
+    const campos = await q<{ id: string; nombre: string }>(`SELECT id, nombre FROM campos_propios WHERE entidad = $1 AND activo ORDER BY creado_en, id`, [entidad]);
+    const porId: Record<string, unknown> = {};
+    const errores: Record<string, string[]> = {};
+    for (const [clave, valor] of Object.entries(valores)) {
+      const c = campos.find((x) => x.id === clave || x.nombre.toLowerCase() === clave.trim().toLowerCase());
+      if (c) porId[c.id] = valor;
+      else errores[`camposPropios.${clave}`] = [campos.length ? `No existe. Los campos son: ${campos.map((x) => x.nombre).join(', ')}` : 'No existe: esta ficha no tiene campos propios'];
+    }
+    if (Object.keys(errores).length) throw new BadRequestException({ message: 'Revisa los campos propios', errores });
+    await this.guardar(s, GuardarValoresSchema.parse({ entidad, entidadId, valores: porId }));
   }
 
   private async leer(q: Q, d: z.infer<typeof RegistroSchema>) {

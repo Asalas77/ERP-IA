@@ -6,7 +6,14 @@ const ENFOCABLES = 'a[href], button:not([disabled]), input:not([disabled]):not([
  * Diálogo modal accesible: Escape cierra, el foco entra al abrir, Tab y Shift+Tab ciclan dentro del diálogo y el foco
  * vuelve al elemento anterior al cerrar.
  */
-export default function Modal({ titulo, alCerrar, children, ancho }: { titulo: string; alCerrar(): void; children: ReactNode; ancho?: boolean }) {
+export default function Modal({ titulo, alCerrar, children, ancho, descripcion }: {
+  titulo: string;
+  alCerrar(): void;
+  children: ReactNode;
+  ancho?: boolean;
+  /** Id del texto que un lector de pantalla lee después del título. */
+  descripcion?: string;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   // Se anota al crear el diálogo: después, un campo con autoFocus ya se quedó con el foco.
   const [anterior] = useState(() => document.activeElement as HTMLElement | null);
@@ -72,7 +79,7 @@ export default function Modal({ titulo, alCerrar, children, ancho }: { titulo: s
 
   return (
     <div className="modal-fondo" onMouseDown={(e) => e.target === e.currentTarget && alCerrar()}>
-      <div className={`modal${ancho ? ' ancho' : ''}`} role="dialog" aria-modal="true" aria-label={titulo} ref={ref}>
+      <div className={`modal${ancho ? ' ancho' : ''}`} role="dialog" aria-modal="true" aria-label={titulo} aria-describedby={descripcion} ref={ref}>
         <h2>{titulo}</h2>
         {children}
       </div>

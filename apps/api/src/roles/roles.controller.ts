@@ -3,6 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
 import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
+import { ConVersion, VersionLeida } from '../comun/version';
 import { CATALOGO_PERMISOS } from '../permisos/catalogo';
 import { ActualizarRolSchema, RolesService, RolSchema } from './roles.service';
 
@@ -34,8 +35,9 @@ export class RolesController {
   @Requiere('usuarios.gestionar')
   @Patch('roles/:id')
   @Cuerpo(ActualizarRolSchema)
-  actualizar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
-    return this.roles.actualizar(s, parsearId(id), ActualizarRolSchema.parse(cuerpo));
+  @ConVersion()
+  actualizar(@SesionActual() s: Sesion, @Param('id') id: string, @VersionLeida() version: string | undefined, @Body() cuerpo: unknown) {
+    return this.roles.actualizar(s, parsearId(id), ActualizarRolSchema.parse(cuerpo), version);
   }
 
   @Requiere('usuarios.gestionar')

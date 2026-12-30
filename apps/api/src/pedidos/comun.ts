@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { SeriesSchema } from '../stock/series';
 import type { Q } from '../comun/db.service';
+import { anotarEvento } from '../integracion/anotar';
 import { redondear3 } from '../stock/movimientos';
 
 /** Piezas que comparten los pedidos, los despachos y su facturación (hito M3). */
@@ -36,12 +37,14 @@ export const MAX_LINEAS_DTE = 60;
 
 /** Cierra los pedidos confirmados que ya se entregaron y facturaron completos. */
 export async function cerrarCompletos(q: Q, pedidoIds: string[]): Promise<void> {
-  await q(
+  const cerrados = await q<{ id: string }>(
     `UPDATE pedidos p SET estado = 'cerrado', cerrado_en = now()
       WHERE p.id = ANY($1::uuid[]) AND p.estado = 'confirmado'
-        AND NOT EXISTS (SELECT 1 FROM pedido_lineas l WHERE l.pedido_id = p.id AND (l.despachada < l.cantidad OR l.facturada < l.cantidad))`,
+        AND NOT EXISTS (SELECT 1 FROM pedido_lineas l WHERE l.pedido_id = p.id AND (l.despachada < l.cantidad OR l.facturada < l.cantidad))
+      RETURNING p.id`,
     [pedidoIds],
   );
+  for (const p of cerrados) anotarEvento(q, 'pedido.cerrado', p.id);
 }
 
 export const numeroONulo = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));

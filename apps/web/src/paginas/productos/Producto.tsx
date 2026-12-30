@@ -8,6 +8,7 @@ import { useAuth } from '../../auth';
 import { hoy } from '../compras/tipos';
 import { Aviso, Campo } from '../../componentes/Campos';
 import CamposPropios from '../../componentes/CamposPropios';
+import { type AvisoFicha, FichaRecargada, JUNTADA, useGuardarFicha, useRehacer } from '../../componentes/EdicionSimultanea';
 import { SelectorProducto } from '../../componentes/SelectorProducto';
 import FotoProducto from './FotoProducto';
 import type { Categoria, GrupoModificadores, ProductoDetalle, TipoProducto, Unidad } from '../../tipos';
@@ -20,6 +21,8 @@ import SeccionPrecios from './SeccionPrecios';
 export default function Producto() {
   const { id } = useParams();
   const { puede } = useAuth();
+  const qc = useQueryClient();
+  const { vuelta, aviso, rehacer } = useRehacer();
   const nuevo = !id || id === 'nuevo';
   const detalle = useQuery({
     queryKey: ['producto', id],
@@ -38,7 +41,13 @@ export default function Producto() {
       </header>
       {!nuevo && <FotoProducto id={detalle.data!.id} foto={detalle.data!.foto} editable={puede('productos.editar')} />}
       <div className={nuevo ? '' : 'dos-columnas'}>
-        <Formulario key={detalle.data?.id ?? 'nuevo'} producto={detalle.data} />
+        <Formulario
+          key={`${detalle.data?.id ?? 'nuevo'}-${vuelta}`} producto={detalle.data} aviso={aviso}
+          alRehacer={async (por) => {
+            await qc.invalidateQueries({ queryKey: ['producto', id] });
+            rehacer(por);
+          }}
+        />
         {!nuevo && detalle.data!.tipo !== 'servicio' && <PanelStock producto={detalle.data!} />}
       </div>
       {!nuevo && <CamposPropios key={detalle.data!.id} entidad="producto" id={detalle.data!.id} />}
@@ -67,12 +76,17 @@ function EnlaceReceta({ producto, verRecetas, editarRecetas }: { producto: Produ
   );
 }
 
-function Formulario({ producto }: { producto?: ProductoDetalle }) {
+function Formulario({ producto, aviso, alRehacer }: { producto?: ProductoDetalle; aviso: AvisoFicha | null; alRehacer(por: AvisoFicha): Promise<void> }) {
   const { puede, yo } = useAuth();
   const impuestos = useImpuestos();
   const tasaIva = useTasaIva();
   const qc = useQueryClient();
   const navegar = useNavigate();
+  const guardarFicha = useGuardarFicha();
+  // La ficha con que se llenó el formulario. `producto` se actualiza solo (al mover stock, por ejemplo) y lo escrito no.
+  const [abierta, setAbierta] = useState(producto);
+  // El aviso de que se volvió a armar con lo guardado: se quita al guardar, para que no reaparezca.
+  const [recien, setRecien] = useState(aviso);
   const esRestaurante = yo?.empresa.rubro === 'restaurante';
   const grupos = useQuery({ queryKey: ['modificadores'], queryFn: async () => (await api.get<GrupoModificadores[]>('/modificadores')).data });
   const editable = puede('productos.editar');
@@ -113,6 +127,8 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
   const [ocupado, setOcupado] = useState(false);
   const cambiar = (p: Partial<typeof f>) => setF({ ...f, ...p });
   const llevaStock = f.tipo === 'simple' || f.tipo === 'pesable';
+  const nombreGrupo = (g: string | number) => grupos.data?.find((x) => x.id === g)?.nombre ?? 'Otro grupo';
+  const nombreImpuesto = (codigo: number | null) => codigo && (impuestos.adicionales.find((i) => i.codigo === codigo)?.nombre ?? `Código ${codigo}`);
 
   const admiteSeries = f.tipo === 'simple' && f.unidad === 'UN';
 
@@ -162,9 +178,52 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
     setMensaje(null);
     try {
       if (producto) {
-        await api.patch(`/productos/${producto.id}`, cuerpo);
+        const abrio = abierta!;
+        const nombreDe = (lista: readonly { codigo: string; nombre: string }[], codigo: string) => lista.find((x) => x.codigo === codigo)?.nombre;
+        const TIPO = ['tipo', 'unidad', 'packDe', 'packCantidad'];
+        const dePack = (p: ProductoDetalle) => p.tipo === 'pack';
+        const r = await guardarFicha<ProductoDetalle, { version?: string }>({
+          que: 'este producto', metodo: 'patch', ruta: `/productos/${producto.id}`, cuerpo, abierta: abrio,
+          campos: [
+            { dato: 'Nombre', en: (p) => p.nombre, mio: cuerpo.nombre, claves: ['nombre'] },
+            { dato: 'Descripción', en: (p) => p.descripcion, mio: cuerpo.descripcion, claves: ['descripcion'] },
+            { dato: 'Código interno (SKU)', en: (p) => p.sku, mio: cuerpo.sku ?? abrio.sku, claves: ['sku'] },
+            { dato: 'Precio de venta', en: (p) => formatearPesos(p.precio), mio: formatearPesos(puedePrecio ? precio : abrio.precio), claves: ['precio'] },
+            { dato: 'Categoría', en: (p) => p.categoria, mio: cuerpo.categoriaId ? { id: cuerpo.categoriaId, nombre: categorias.data?.find((c) => c.id === cuerpo.categoriaId)?.nombre } : null, claves: ['categoriaId'] },
+            { dato: 'Tipo', en: (p) => nombreDe(TIPOS_PRODUCTO, p.tipo), mio: nombreDe(TIPOS_PRODUCTO, cuerpo.tipo), claves: TIPO },
+            { dato: 'Se vende por', en: (p) => nombreDe(UNIDADES, p.unidad), mio: nombreDe(UNIDADES, cuerpo.unidad), claves: TIPO },
+            { dato: 'Producto base', en: (p) => p.productoBase, mio: f.tipo === 'pack' ? base : null, claves: TIPO },
+            { dato: 'Unidades por pack', en: (p) => p.packCantidad, mio: cuerpo.packCantidad, claves: TIPO },
+            { dato: 'Stock mínimo', en: (p) => p.stockMinimo, mio: cuerpo.stockMinimo, claves: ['stockMinimo'] },
+            { dato: 'Ubicación en bodega', en: (p) => p.ubicacion, mio: cuerpo.ubicacion, claves: ['ubicacion'] },
+            { dato: 'Códigos de barra', en: (p) => p.codigosBarra, mio: codigos, claves: ['codigosBarra'], conjunto: {} },
+            { dato: 'Modificadores', en: (p) => p.gruposModificadores, mio: gruposElegidos, claves: ['gruposModificadores'], conjunto: { nombre: nombreGrupo } },
+            { dato: 'Impuesto adicional', en: (p) => nombreImpuesto(p.codigoImpuestoAdicional), mio: nombreImpuesto(cuerpo.codigoImpuestoAdicional), claves: ['codigoImpuestoAdicional'] },
+            { dato: 'Envase retornable', en: (p) => p.envase, mio: envase, claves: ['envaseId'] },
+            { dato: 'Es un envase', en: (p) => !!p.esEnvase, mio: cuerpo.esEnvase, claves: ['esEnvase'] },
+            // Un pack informa el control de su producto base, no uno propio. Los plazos, solo si se controlan.
+            { dato: 'Controla lotes', en: (p) => !dePack(p) && !!p.controlLotes, mio: cuerpo.controlLotes, claves: ['controlLotes'] },
+            { dato: 'Días de aviso de vencimiento', en: (p) => p.diasAvisoVencimiento, mio: cuerpo.diasAvisoVencimiento ?? abrio.diasAvisoVencimiento, claves: ['diasAvisoVencimiento'] },
+            { dato: 'Vida útil (días)', en: (p) => p.vidaUtilDias, mio: cuerpo.vidaUtilDias === undefined ? abrio.vidaUtilDias : cuerpo.vidaUtilDias, claves: ['vidaUtilDias'] },
+            { dato: 'Con número de serie', en: (p) => !dePack(p) && !!p.controlSeries, mio: cuerpo.controlSeries, claves: ['controlSeries'] },
+            { dato: 'Garantía (meses)', en: (p) => p.garantiaMeses, mio: cuerpo.garantiaMeses === undefined ? abrio.garantiaMeses : cuerpo.garantiaMeses, claves: ['garantiaMeses'] },
+            { dato: 'Contiene alcohol', en: (p) => p.esAlcohol, mio: cuerpo.esAlcohol, claves: ['esAlcohol'] },
+            { dato: 'Exento de IVA', en: (p) => p.exento, mio: cuerpo.exento, claves: ['exento'] },
+            { dato: 'Activo', en: (p) => p.activo, mio: f.activo, claves: ['activo'] },
+          ],
+        });
+        if (r.fin === 'pendiente') return;
+        if (r.fin === 'descartada') return await alRehacer(r.aviso);
+        if (r.encima) {
+          await qc.invalidateQueries({ queryKey: ['productos'] });
+          return await alRehacer(JUNTADA);
+        }
         await qc.invalidateQueries({ queryKey: ['producto', producto.id] });
+        const guardada = qc.getQueryData<ProductoDetalle>(['producto', producto.id]);
+        // Si alguien alcanzó a cambiarla después de este guardado, se sigue con la de antes: la próxima vez se nota y se compara bien.
+        if (guardada && (!r.datos.version || r.datos.version === guardada.version)) setAbierta(guardada);
         await qc.invalidateQueries({ queryKey: ['lotes'] });
+        setRecien(null);
         setMensaje({ tipo: 'exito', texto: 'Cambios guardados' });
       } else {
         const { data } = await api.post<{ id: string }>('/productos', cuerpo);
@@ -181,6 +240,7 @@ function Formulario({ producto }: { producto?: ProductoDetalle }) {
 
   return (
     <form className="tarjeta" onSubmit={guardar}>
+      {recien && <FichaRecargada aviso={recien} />}
       <fieldset disabled={!editable} className="sin-borde">
         <div className="rejilla-2">
           <Campo etiqueta="Nombre" required minLength={2} maxLength={120} valor={f.nombre} alCambiar={(nombre) => cambiar({ nombre })} error={errores.nombre} placeholder="Cerveza lager lata 470 cc" />

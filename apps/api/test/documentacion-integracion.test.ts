@@ -3,7 +3,8 @@ import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { documentoIntegracion, EVENTOS_ENTRANTES, EVENTOS_SALIENTES, PREFIJO_INTEGRACION } from '../src/integracion/documentacion-integracion';
 import { firmar } from '../src/integracion/outbox.service';
-import { PERMISOS_INTEGRACION } from '../src/integracion/permisos';
+import { EVENTOS, NOMBRES_EVENTOS } from '../src/integracion/eventos';
+import { CLAVES_PERMISOS_INTEGRACION, PERMISOS_INTEGRACION } from '../src/integracion/permisos';
 import { WebhooksService } from '../src/integracion/webhooks.service';
 import { Contexto, crearContexto } from './harness';
 
@@ -43,7 +44,12 @@ describe('documentación de la API de integración', () => {
       for (const [metodo, op] of Object.entries<any>(item)) {
         const nombre = `${metodo} ${ruta}`;
         expect(op.summary, nombre).toBeTruthy();
-        expect(op.responses['200']?.content?.['application/json']?.schema?.type, nombre).toBe('object');
+        // Las que entregan un archivo (la foto, el PDF) dicen de qué tipo; las demás, la forma de su respuesta.
+        const contenido = op.responses['200']?.content ?? {};
+        if (/\/(foto|pdf)$/.test(ruta)) expect(Object.values<any>(contenido).map((c) => c.schema.format), nombre).toContain('binary');
+        else expect(contenido['application/json']?.schema?.type, nombre).toBe('object');
+        // Toda escritura con llave lleva Idempotency-Key, menos la simulación, que no guarda nada.
+        if (metodo !== 'get' && !/\/(webhooks|simular)$/.test(ruta)) expect(op.parameters?.map((p: any) => p.name), nombre).toContain('Idempotency-Key');
         expect(op.responses['401'], nombre).toBeTruthy();
       }
     }
@@ -63,14 +69,18 @@ describe('documentación de la API de integración', () => {
     const documentados = Object.entries(EVENTOS_ENTRANTES).flatMap(([evento, e]) => e.sistemas.map((s) => `${s}:${evento}`)).sort();
     expect(documentados).toEqual(aceptados);
 
-    // Salientes: cada `evento: '…'` que el código encola tiene que estar en el catálogo, y al revés.
+    // Salientes: todo evento del catálogo se avisa en alguna parte del código (los nombres los revisa TypeScript).
     const src = join(__dirname, '../src');
-    const encolados = new Set<string>();
+    const avisados = new Set<string>();
     for (const f of readdirSync(src, { recursive: true }) as string[]) {
-      if (!f.endsWith('.ts') || f.includes('documentacion-integracion')) continue;
-      for (const m of readFileSync(join(src, f), 'utf8').matchAll(/encolarEvento\([^)]*?evento: '([a-z_.]+)'/gs)) encolados.add(m[1]);
+      if (!f.endsWith('.ts')) continue;
+      const codigo = readFileSync(join(src, f), 'utf8');
+      for (const m of codigo.matchAll(/anotarEvento\(\s*q, '([a-z_.]+)'/g)) avisados.add(m[1]);
+      for (const m of codigo.matchAll(/evento: '(ping)'/g)) avisados.add(m[1]);
+      if (!f.endsWith('anotar.ts') && codigo.includes('anotarStock(q')) avisados.add('stock.cambiado');
     }
-    expect([...encolados].sort()).toEqual(Object.keys(EVENTOS_SALIENTES).sort());
+    expect([...avisados].sort()).toEqual(Object.keys(EVENTOS_SALIENTES).sort());
+    expect(NOMBRES_EVENTOS.filter((e) => !CLAVES_PERMISOS_INTEGRACION.includes(EVENTOS[e].permiso))).toEqual([]);
     expect(Object.keys(doc['x-webhooks'].salientes).sort()).toEqual(Object.keys(EVENTOS_SALIENTES).sort());
   });
 

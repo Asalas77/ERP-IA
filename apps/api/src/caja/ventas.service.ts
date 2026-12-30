@@ -12,6 +12,7 @@ import { crearComandas } from '../restaurante/comandas';
 import { contabilizar } from '../contabilidad/automaticos';
 import { FacturacionService } from '../facturacion/facturacion.service';
 import { tipoDte } from '../facturacion/mapeo';
+import { anotarEvento } from '../integracion/anotar';
 import { descontarVenta } from '../produccion/consumo-venta';
 import { productosConSeries, seriesDeVenta, venderSeries } from '../stock/series';
 import { bloquearCotizacion, preciosCotizados } from './cotizaciones.service';
@@ -162,6 +163,7 @@ export class VentasService {
         }
       }
       if (d.cotizacionId) await q(`UPDATE cotizaciones SET estado = 'vendida', venta_id = $2 WHERE id = $1`, [d.cotizacionId, d.id]);
+      anotarEvento(q, 'venta.registrada', d.id);
       // La factura tiene su propio asiento; las boletas se contabilizan resumidas al cerrar el turno.
       if (d.tipoDocumento === 'factura') await contabilizar(q, s.tenantId, { tipo: 'venta', id: d.id }, s.usuarioId);
 

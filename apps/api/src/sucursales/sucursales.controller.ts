@@ -3,6 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
+import { ConVersion, VersionLeida } from '../comun/version';
 import {
   ActualizarCajaSchema,
   ActualizarSucursalSchema,
@@ -33,8 +34,9 @@ export class SucursalesController {
   @Requiere('configuracion.editar')
   @Patch('sucursales/:id')
   @Cuerpo(ActualizarSucursalSchema)
-  actualizar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
-    return this.sucursales.actualizar(s, parsearId(id), ActualizarSucursalSchema.parse(cuerpo));
+  @ConVersion()
+  actualizar(@SesionActual() s: Sesion, @Param('id') id: string, @VersionLeida() version: string | undefined, @Body() cuerpo: unknown) {
+    return this.sucursales.actualizar(s, parsearId(id), ActualizarSucursalSchema.parse(cuerpo), version);
   }
 
   @Requiere('configuracion.editar')

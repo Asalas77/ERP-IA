@@ -12,6 +12,7 @@ import { tipoCambioDe } from '../monedas/tipos-cambio';
 import { diasEntre, fechaIso, hoyEnChile, sumarDias } from '../comun/fechas';
 import { ApiSiiCliente, ErrorApiSii } from '../facturacion/api-sii.cliente';
 import { FacturacionService } from '../facturacion/facturacion.service';
+import { anotarEvento } from '../integracion/anotar';
 import { tienePermiso } from '../permisos/catalogo';
 import { LotesEntradaSchema, lotesPorRevertir, validarLotesDeLineas } from '../stock/lotes';
 import { bloquearProductos, LoteMovimiento, registrarMovimiento } from '../stock/movimientos';
@@ -651,6 +652,7 @@ export class ComprasService {
           WHERE id = $1`,
         [id, s.usuarioId, previa.avisarSii, previa.devolucionId],
       );
+      anotarEvento(q, 'compra.aceptada', id);
       // Antes del asiento, que necesita saber cuánto de la devolución acredita la nota.
       if (previa.devolucionId) await acreditarDevolucion(q, s, this.auditoria, { notaId: id, devolucionId: previa.devolucionId, proveedorId: c.proveedor_id });
       // Queda por pagar: su asiento contra proveedores, con el IVA crédito y la mercadería o el gasto.

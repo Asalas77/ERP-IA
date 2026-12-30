@@ -8,6 +8,7 @@ import { Sesion } from '../comun/decoradores';
 import { AjusteSchema, aProductoPrecio, CON_SUBCATEGORIAS, costosDeHoy, costoYMargen, patronesDe, PrecioSchema, RedondeoSchema, SIN_TILDES } from './comun';
 import { completarListas, FilaLista } from './contexto';
 import { parcial } from '../comun/parcial';
+import { exigirVersion, resumenDe } from '../comun/version';
 import { tasaIva } from '../impuestos/parametros';
 
 const campos = {
@@ -89,7 +90,18 @@ export class ListasService {
         WHERE x.lista_id = $1 ORDER BY lower(c.nombre), c.id`,
       [id],
     );
-    return { ...aLista(l), categorias: categorias.map((c) => ({ categoriaId: c.id, nombre: c.nombre, ajustePorcentaje: Number(c.ajuste_porcentaje) })) };
+    const lista = { ...aLista(l), categorias: categorias.map((c) => ({ categoriaId: c.id, nombre: c.nombre, ajustePorcentaje: Number(c.ajuste_porcentaje) })) };
+    return { ...lista, version: await this.version(q, lista) };
+  }
+
+  /**
+   * Tiene dos partes: la de los datos de la lista y la de sus precios propios. Se guardan por separado, así que cambiar una no
+   * choca con quien está editando la otra.
+   */
+  private async version(q: Q, l: { id: string; nombre: string; ajustePorcentaje: number; redondeo: number; activa: boolean; categorias: { categoriaId: string; ajustePorcentaje: number }[] }) {
+    const [{ precios }] = await q<{ precios: string | null }>(`SELECT md5(string_agg(producto_id || ':' || precio, ',' ORDER BY producto_id)) AS precios FROM lista_precio_productos WHERE lista_id = $1`, [l.id]);
+    const datos = resumenDe([l.nombre, l.ajustePorcentaje, l.redondeo, l.activa, l.categorias.map((c) => [c.categoriaId, c.ajustePorcentaje]).sort()]);
+    return `${datos}.${precios ?? 'sin-precios'}`;
   }
 
   crear(s: Sesion, d: z.infer<typeof ListaSchema>) {
@@ -117,10 +129,11 @@ export class ListasService {
     });
   }
 
-  actualizar(s: Sesion, id: string, d: z.infer<typeof ActualizarListaSchema>) {
+  actualizar(s: Sesion, id: string, d: z.infer<typeof ActualizarListaSchema>, version?: string) {
     return this.db.tx(s.tenantId, async (q) => {
       await this.bloquear(q, id);
       const antes = await this.detalle(q, id);
+      await exigirVersion(q, { leida: version, entidad: 'lista_precios', id, actual: async () => antes, parte: (v) => v.split('.')[0] });
       if (d.nombre) await this.exigirNombreLibre(q, d.nombre, id);
       await q(
         `UPDATE listas_precios SET nombre = COALESCE($2, nombre), ajuste_porcentaje = COALESCE($3, ajuste_porcentaje), redondeo = COALESCE($4, redondeo),
@@ -192,11 +205,13 @@ export class ListasService {
           };
         }),
         total,
+        /** La de la lista: se envía al guardar estos precios. */
+        version: (await this.detalle(q, id)).version,
       };
     });
   }
 
-  guardarPrecios(s: Sesion, id: string, d: z.infer<typeof PreciosListaSchema>) {
+  guardarPrecios(s: Sesion, id: string, d: z.infer<typeof PreciosListaSchema>, version?: string) {
     return this.db.tx(s.tenantId, async (q) => {
       const { nombre } = await this.bloquear(q, id);
       const nuevos = new Map(d.productos.map((p) => [p.productoId, p.precio]));
@@ -207,8 +222,15 @@ export class ListasService {
         [id, [...nuevos.keys()]],
       );
       if (productos.length !== nuevos.size) throw new BadRequestException('Uno de los productos no existe');
+      await exigirVersion(q, {
+        leida: version, entidad: 'lista_precios', id, parte: (v) => v.split('.')[1] ?? v, acciones: ['cambiar_precios'],
+        // Con el precio propio que hoy tiene cada producto que se quería guardar.
+        actual: async () => ({ ...(await this.detalle(q, id)), productos: productos.map((p) => ({ productoId: p.id, sku: p.sku, nombre: p.nombre, precio: p.antes === null ? null : Number(p.antes) })) }),
+      });
       const cambian = productos.map((p) => ({ ...p, antes: p.antes === null ? null : Number(p.antes), despues: nuevos.get(p.id)! })).filter((p) => p.antes !== p.despues);
-      if (!cambian.length) return { cambiados: 0 };
+      if (!cambian.length) return { cambiados: 0, version: (await this.detalle(q, id)).version };
+      // La API de integración entrega los precios propios con la lista.
+      await q(`UPDATE listas_precios SET actualizada_en = now() WHERE id = $1`, [id]);
       await q(`DELETE FROM lista_precio_productos WHERE lista_id = $1 AND producto_id = ANY($2::uuid[])`, [id, cambian.map((p) => p.id)]);
       await q(
         `INSERT INTO lista_precio_productos (tenant_id, lista_id, producto_id, precio)
@@ -221,7 +243,7 @@ export class ListasService {
         cambios: { lista: nombre, productos: cambian.length, ...Object.fromEntries(cambian.slice(0, 50).map((p) => [`${p.sku} ${p.nombre}`, { antes: p.antes, despues: p.despues }])) },
         ip: s.ip,
       });
-      return { cambiados: cambian.length };
+      return { cambiados: cambian.length, version: (await this.detalle(q, id)).version };
     });
   }
 

@@ -3,8 +3,8 @@ import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
-import { productoIntegracion } from '../integracion/formas';
-import { OutboxService } from '../integracion/outbox.service';
+import { exigirVersion, resumenDe } from '../comun/version';
+import { anotarEvento } from '../integracion/anotar';
 import { EN_TRANSITO } from '../inventario/en-transito';
 import { comprometidoDe } from '../pedidos/comprometido';
 import { tienePermiso } from '../permisos/catalogo';
@@ -90,7 +90,15 @@ type DatosValidables = Pick<FilaProducto, 'tipo' | 'unidad' | 'pack_de' | 'pack_
 
 /** El costo solo lo ve quien administra productos, stock o reportes. */
 export const veCostos = (s: Sesion) =>
-  tienePermiso(s, 'productos.editar') || tienePermiso(s, 'stock.ajustar') || tienePermiso(s, 'reportes.ver');
+  !s.sinCostos && (tienePermiso(s, 'productos.editar') || tienePermiso(s, 'stock.ajustar') || tienePermiso(s, 'reportes.ver'));
+
+/** Lo que se edita en la ficha. El stock, el costo y la foto cambian por otro lado: no cuentan. */
+const versionProducto = (f: FilaProducto & Record<string, unknown>) =>
+  resumenDe([
+    f.sku, f.nombre, f.descripcion, f.categoria_id, f.tipo, f.unidad, Number(f.precio), f.exento, f.codigo_impuesto_adicional, f.es_alcohol, f.envase_id, f.es_envase, f.pack_de,
+    f.pack_cantidad === null ? null : Number(f.pack_cantidad), Number(f.stock_minimo), f.ubicacion, f.activo, f.control_lotes, Number(f.dias_aviso_vencimiento), f.vida_util_dias, f.control_series,
+    f.garantia_meses, f.codigos ?? [], f.grupos ?? [],
+  ]);
 
 const quitarTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
@@ -99,13 +107,7 @@ export class ProductosService {
   constructor(
     private readonly db: DbService,
     private readonly auditoria: AuditoriaService,
-    private readonly outbox: OutboxService,
   ) {}
-
-  /** Avisa a los sistemas conectados que el producto o su precio cambió. */
-  private async avisar(q: Q, tenantId: string, id: string) {
-    await this.outbox.encolarEvento(q, tenantId, { evento: 'producto.guardado', recursoId: id, cuerpo: await productoIntegracion(q, id) });
-  }
 
   aRespuesta(f: FilaProducto & Record<string, unknown>, s: Sesion) {
     return {
@@ -141,6 +143,7 @@ export class ProductosService {
       vidaUtilDias: f.vida_util_dias,
       controlSeries: Boolean(f.lleva_series),
       garantiaMeses: f.garantia_meses,
+      version: versionProducto(f),
     };
   }
 
@@ -178,57 +181,59 @@ export class ProductosService {
     });
   }
 
-  async obtener(s: Sesion, id: string) {
-    return this.db.tx(s.tenantId, async (q) => {
-      const [fila] = await q<FilaProducto & Record<string, unknown>>(
-        `SELECT p.*, c.nombre AS categoria_nombre,
-                (SELECT array_agg(cb.codigo ORDER BY cb.codigo) FROM codigos_barra cb WHERE cb.producto_id = p.id) AS codigos,
-                (SELECT array_agg(pg.grupo_id ORDER BY pg.orden) FROM producto_grupos_modificadores pg WHERE pg.producto_id = p.id) AS grupos,
-                EXISTS (SELECT 1 FROM recetas r WHERE r.producto_id = p.id AND r.vigente) AS con_receta,
-                COALESCE((SELECT b.control_lotes FROM productos b WHERE b.id = p.pack_de), p.control_lotes) AS lleva_lotes,
-                COALESCE((SELECT b.control_series FROM productos b WHERE b.id = p.pack_de), p.control_series) AS lleva_series
-           FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id WHERE p.id = $1`,
-        [id],
-      );
-      if (!fila) throw new NotFoundException('El producto no existe');
-      // Un pack muestra el stock de su producto base, en packs completos.
-      const fuente = fila.tipo === 'pack' ? fila.pack_de! : fila.id;
-      const enSuUnidad = (n: number) => (fila.tipo === 'pack' ? Math.floor(n / Number(fila.pack_cantidad)) : redondear3(n));
-      const porSucursal = await q<{ id: string; nombre: string; activa: boolean; cantidad: string | null; en_camino: string | null }>(
-        `SELECT su.id, su.nombre, su.activa, st.cantidad, t.cantidad AS en_camino
-           FROM sucursales su LEFT JOIN stock st ON st.sucursal_id = su.id AND st.producto_id = $1
-           LEFT JOIN ${EN_TRANSITO} t ON t.destino_id = su.id AND t.producto_id = $1
-          ORDER BY su.activa DESC, su.creado_en`,
-        [fuente],
-      );
-      const comprometido = new Map((await comprometidoDe(q, [fuente])).map((c) => [c.sucursalId, c.cantidad]));
-      const stock = porSucursal.map((r) => {
-        const [cantidad, pedido] = [Number(r.cantidad ?? 0), comprometido.get(r.id) ?? 0];
-        return {
-          sucursal: { id: r.id, nombre: r.nombre, activa: r.activa },
-          cantidad: enSuUnidad(cantidad), enCamino: enSuUnidad(Number(r.en_camino ?? 0)), comprometido: enSuUnidad(pedido), disponible: enSuUnidad(cantidad - pedido),
-        };
-      });
-      const total = stock.reduce((t, x) => t + x.cantidad, 0);
-      const relacionados = await q<{ id: string; nombre: string }>(`SELECT id, nombre FROM productos WHERE id = ANY($1::uuid[])`, [
-        [fila.envase_id, fila.pack_de].filter(Boolean),
-      ]);
-      const nombreDe = (rid: string | null) => (rid ? (relacionados.find((r) => r.id === rid)?.nombre ?? null) : null);
-      // Hito C8.2: la receta vigente, con su costo estándar y el de hoy (los costos, solo para quien ve costos).
-      let receta: { modo: 'venta' | 'produccion'; costoEstandar: number | null; costoActual: number | null } | null = null;
-      if (fila.con_receta) {
-        const costeo = await cargarCosteo(q);
-        const r = costeo.recetas.get(id)!;
-        receta = { modo: r.modo, costoEstandar: veCostos(s) ? redondear2(r.costoEstandar) : null, costoActual: veCostos(s) ? redondear2(costoActual(costeo, id)) : null };
-      }
+  obtener(s: Sesion, id: string) {
+    return this.db.tx(s.tenantId, (q) => this.obtenerEn(q, s, id));
+  }
+
+  private async obtenerEn(q: Q, s: Sesion, id: string) {
+    const [fila] = await q<FilaProducto & Record<string, unknown>>(
+      `SELECT p.*, c.nombre AS categoria_nombre,
+              (SELECT array_agg(cb.codigo ORDER BY cb.codigo) FROM codigos_barra cb WHERE cb.producto_id = p.id) AS codigos,
+              (SELECT array_agg(pg.grupo_id ORDER BY pg.orden) FROM producto_grupos_modificadores pg WHERE pg.producto_id = p.id) AS grupos,
+              EXISTS (SELECT 1 FROM recetas r WHERE r.producto_id = p.id AND r.vigente) AS con_receta,
+              COALESCE((SELECT b.control_lotes FROM productos b WHERE b.id = p.pack_de), p.control_lotes) AS lleva_lotes,
+              COALESCE((SELECT b.control_series FROM productos b WHERE b.id = p.pack_de), p.control_series) AS lleva_series
+         FROM productos p LEFT JOIN categorias c ON c.id = p.categoria_id WHERE p.id = $1`,
+      [id],
+    );
+    if (!fila) throw new NotFoundException('El producto no existe');
+    // Un pack muestra el stock de su producto base, en packs completos.
+    const fuente = fila.tipo === 'pack' ? fila.pack_de! : fila.id;
+    const enSuUnidad = (n: number) => (fila.tipo === 'pack' ? Math.floor(n / Number(fila.pack_cantidad)) : redondear3(n));
+    const porSucursal = await q<{ id: string; nombre: string; activa: boolean; cantidad: string | null; en_camino: string | null }>(
+      `SELECT su.id, su.nombre, su.activa, st.cantidad, t.cantidad AS en_camino
+         FROM sucursales su LEFT JOIN stock st ON st.sucursal_id = su.id AND st.producto_id = $1
+         LEFT JOIN ${EN_TRANSITO} t ON t.destino_id = su.id AND t.producto_id = $1
+        ORDER BY su.activa DESC, su.creado_en`,
+      [fuente],
+    );
+    const comprometido = new Map((await comprometidoDe(q, [fuente])).map((c) => [c.sucursalId, c.cantidad]));
+    const stock = porSucursal.map((r) => {
+      const [cantidad, pedido] = [Number(r.cantidad ?? 0), comprometido.get(r.id) ?? 0];
       return {
-        ...this.aRespuesta({ ...fila, stock_total: total }, s),
-        stockPorSucursal: fila.tipo === 'servicio' ? [] : stock,
-        envase: fila.envase_id ? { id: fila.envase_id, nombre: nombreDe(fila.envase_id) } : null,
-        productoBase: fila.pack_de ? { id: fila.pack_de, nombre: nombreDe(fila.pack_de) } : null,
-        receta,
+        sucursal: { id: r.id, nombre: r.nombre, activa: r.activa },
+        cantidad: enSuUnidad(cantidad), enCamino: enSuUnidad(Number(r.en_camino ?? 0)), comprometido: enSuUnidad(pedido), disponible: enSuUnidad(cantidad - pedido),
       };
     });
+    const total = stock.reduce((t, x) => t + x.cantidad, 0);
+    const relacionados = await q<{ id: string; nombre: string }>(`SELECT id, nombre FROM productos WHERE id = ANY($1::uuid[])`, [
+      [fila.envase_id, fila.pack_de].filter(Boolean),
+    ]);
+    const nombreDe = (rid: string | null) => (rid ? (relacionados.find((r) => r.id === rid)?.nombre ?? null) : null);
+    // Hito C8.2: la receta vigente, con su costo estándar y el de hoy (los costos, solo para quien ve costos).
+    let receta: { modo: 'venta' | 'produccion'; costoEstandar: number | null; costoActual: number | null } | null = null;
+    if (fila.con_receta) {
+      const costeo = await cargarCosteo(q);
+      const r = costeo.recetas.get(id)!;
+      receta = { modo: r.modo, costoEstandar: veCostos(s) ? redondear2(r.costoEstandar) : null, costoActual: veCostos(s) ? redondear2(costoActual(costeo, id)) : null };
+    }
+    return {
+      ...this.aRespuesta({ ...fila, stock_total: total }, s),
+      stockPorSucursal: fila.tipo === 'servicio' ? [] : stock,
+      envase: fila.envase_id ? { id: fila.envase_id, nombre: nombreDe(fila.envase_id) } : null,
+      productoBase: fila.pack_de ? { id: fila.pack_de, nombre: nombreDe(fila.pack_de) } : null,
+      receta,
+    };
   }
 
   crear(s: Sesion, d: z.infer<typeof ProductoSchema>) {
@@ -260,15 +265,18 @@ export class ProductosService {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'producto', entidadId: fila.id, accion: 'crear',
         cambios: { sku, nombre: d.nombre, precio: d.precio }, ip: s.ip,
       });
-      await this.avisar(q, s.tenantId, fila.id);
+      anotarEvento(q, 'producto.guardado', fila.id);
       return { id: fila.id, sku };
     });
   }
 
-  actualizar(s: Sesion, id: string, d: z.infer<typeof ActualizarProductoSchema>) {
+  actualizar(s: Sesion, id: string, d: z.infer<typeof ActualizarProductoSchema>, version?: string) {
     return this.db.tx(s.tenantId, async (q) => {
-      const [antes] = await q<FilaProducto>(`SELECT * FROM productos WHERE id = $1 FOR UPDATE`, [id]);
+      // Cambiar qué es o cómo se mide espera también a quienes lo están vendiendo; lo demás, solo a otra edición o a un movimiento de stock.
+      const bloqueo = d.tipo || d.unidad || d.sku ? 'FOR UPDATE' : 'FOR NO KEY UPDATE';
+      const [antes] = await q<FilaProducto>(`SELECT * FROM productos WHERE id = $1 ${bloqueo}`, [id]);
       if (!antes) throw new NotFoundException('El producto no existe');
+      await exigirVersion(q, { leida: version, entidad: 'producto', id, actual: () => this.obtenerEn(q, s, id) });
       if (d.precio !== undefined && d.precio !== Number(antes.precio) && !tienePermiso(s, 'precios.editar')) {
         throw new ForbiddenException('No tienes permiso para cambiar precios');
       }
@@ -335,9 +343,15 @@ export class ProductosService {
       if (d.gruposModificadores) cambios.gruposModificadores = { antes: null, despues: d.gruposModificadores };
       if (Object.keys(cambios).length) {
         await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'producto', entidadId: id, accion: 'editar', cambios, ip: s.ip });
-        await this.avisar(q, s.tenantId, id);
+        anotarEvento(q, 'producto.guardado', id);
       }
-      return { ok: true };
+      const [despues] = await q<FilaProducto & Record<string, unknown>>(
+        `SELECT p.*, (SELECT array_agg(cb.codigo ORDER BY cb.codigo) FROM codigos_barra cb WHERE cb.producto_id = p.id) AS codigos,
+                (SELECT array_agg(pg.grupo_id ORDER BY pg.orden) FROM producto_grupos_modificadores pg WHERE pg.producto_id = p.id) AS grupos
+           FROM productos p WHERE p.id = $1`,
+        [id],
+      );
+      return { ok: true, version: versionProducto(despues) };
     });
   }
 

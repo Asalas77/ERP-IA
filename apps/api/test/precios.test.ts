@@ -100,7 +100,7 @@ describe('precios', () => {
 
     it('el precio sale del precio propio, del ajuste de la categoría (o una superior) o del general', async () => {
       const puestos = await ok('PUT', `/precios/listas/${mayorista}/productos`, { productos: [{ productoId: p.Vino, precio: 4500 }, { productoId: p['Sin costo'], precio: null }] });
-      expect(puestos).toEqual({ cambiados: 1 });
+      expect(puestos).toEqual({ cambiados: 1, version: expect.any(String) });
       const { datos, total } = await ok('GET', `/precios/listas/${mayorista}/productos`);
       expect(total).toBe(5);
       const de = (nombre: string) => datos.find((x: any) => x.nombre === nombre);
@@ -127,12 +127,12 @@ describe('precios', () => {
       await falla(400, 'PUT', ruta, { productos: [{ productoId: p.Cola, precio: 700 }, { productoId: p.Cola, precio: 800 }] });
       await falla(400, 'PUT', ruta, { productos: [{ productoId: p.Cola, precio: -1 }] });
       expect((await ok('GET', `/precios/listas/${mayorista}`)).preciosPropios).toBe(1);
-      expect(await ok('PUT', ruta, { productos: [{ productoId: p.Cola, precio: 700 }, { productoId: p.Vino, precio: 4500 }] })).toEqual({ cambiados: 1 });
+      expect(await ok('PUT', ruta, { productos: [{ productoId: p.Cola, precio: 700 }, { productoId: p.Vino, precio: 4500 }] })).toEqual({ cambiados: 1, version: expect.any(String) });
       const [ultima] = await auditoria('lista_precios', 'cambiar_precios');
       expect(ultima.cambios).toMatchObject({ lista: 'Mayorista', productos: 1 });
       expect(Object.entries(ultima.cambios).find(([k]) => k.endsWith('Cola'))![1]).toEqual({ antes: null, despues: 700 });
-      expect(await ok('PUT', ruta, { productos: [{ productoId: p.Cola, precio: null }] })).toEqual({ cambiados: 1 });
-      expect(await ok('PUT', ruta, { productos: [{ productoId: p.Cola, precio: null }] })).toEqual({ cambiados: 0 });
+      expect(await ok('PUT', ruta, { productos: [{ productoId: p.Cola, precio: null }] })).toEqual({ cambiados: 1, version: expect.any(String) });
+      expect(await ok('PUT', ruta, { productos: [{ productoId: p.Cola, precio: null }] })).toEqual({ cambiados: 0, version: expect.any(String) });
     });
 
     it('editar cambia solo lo que se envía', async () => {

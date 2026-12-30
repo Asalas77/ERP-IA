@@ -83,7 +83,7 @@ function Guardados({ reportes }: { reportes: ReporteResumen[] }) {
           <li key={r.id}>
             <div>
               <Link to={`/reportes/medida/${r.id}`} className="enlace-fila">{r.nombre}</Link>
-              <div className="tenue chico">{[r.descripcion, !r.esMio && `De ${r.creador}`, r.esMio && r.compartido && 'Compartido', r.alertas > 0 && plural(r.alertas, 'alerta')].filter(Boolean).join(' · ')}</div>
+              <div className="tenue chico">{[r.descripcion, !r.esMio && `De ${r.creador}`, r.esMio && r.compartido && 'Compartido', r.disponibleApi && 'Disponible por la API', r.alertas > 0 && plural(r.alertas, 'alerta')].filter(Boolean).join(' · ')}</div>
             </div>
             {r.puedeEditar && <button type="button" className="boton fantasma chico" aria-label={`Eliminar ${r.nombre}`} onClick={() => void eliminar(r)}>Eliminar</button>}
           </li>

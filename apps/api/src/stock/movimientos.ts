@@ -1,6 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { unidadAdmiteDecimales } from '@erpia/dominio';
 import { Q } from '../comun/db.service';
+import { anotarStock } from '../integracion/anotar';
 import { EN_TRANSITO } from '../inventario/en-transito';
 import { exigirControl, moverLotes, ParteLote } from './lotes';
 
@@ -168,6 +169,7 @@ export async function registrarMovimiento(
       m.devuelveDe?.tipo ?? null, m.devuelveDe?.id ?? null,
     ],
   );
+  anotarStock(q, m.sucursalId, [base.id], m.tipo);
   const id = String(movimiento.id);
   const saldo = Number(existencia.cantidad);
   // La cantidad se toma de la fila guardada: es la que quedó con sus tres decimales.

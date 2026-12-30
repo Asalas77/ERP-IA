@@ -1,20 +1,21 @@
 import { Consulta, Cuerpo } from '../comun/documentacion';
 import { ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
-import { BadRequestException, Body, Controller, Get, Headers, HttpCode, Ip, Param, Post, Put, Query, Req } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Ip, Param, Patch, Post, Put, Query, Req } from '@nestjs/common';
 import type { Request } from 'express';
 import { Publico, Requiere, Sesion, SesionActual } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
+import {
+  ClienteSchema, CuadraturaSchema, EmpresaSchema, paginaDe, PingSchema, ProductoSchema, StockRespuestaSchema, SucursalesSchema,
+} from './esquemas';
+import { ConEtag } from './etag';
 import { PaginaSchema } from './formas';
 import { FechaSchema, IntegracionService, StockSchema } from './integracion.service';
-import { ConexionSchema, IntegracionesService, ListaSchema, NuevaLlaveSchema } from './integraciones.service';
+import { ConexionSchema, EditarLlaveSchema, IntegracionesService, ListaSchema, NuevaLlaveSchema } from './integraciones.service';
 import { Integracion, LlaveActual, LlaveIntegracion } from './llave.guard';
 import { esSistema, PERMISOS_INTEGRACION, Sistema } from './permisos';
 import { WebhooksService } from './webhooks.service';
-import {
-  ClienteSchema, CuadraturaSchema, EmpresaSchema, EncabezadoIdempotencia, EncabezadosWebhook, PingSchema, ProductoSchema,
-  RespuestaIntegracion, StockRespuestaSchema, SucursalesSchema, paginaDe,
-} from './documentacion-integracion';
-import { GuardarClienteSchema } from './integracion.service';
+import { EncabezadosWebhook, RespuestaIntegracion } from './documentacion-integracion';
+import { ListarEntregasSchema, NuevaSuscripcionSchema, EditarSuscripcionSchema, SuscripcionesService } from './suscripciones.service';
 
 /**
  * API para otros sistemas (CRMV, RRHH, INVENTARIO), versionada. Se autentica con llave de integración
@@ -65,23 +66,9 @@ export class IntegracionController {
   @Get('clientes/por-rut/:rut')
   @ApiOperation({ summary: 'Un cliente por su RUT' })
   @RespuestaIntegracion(ClienteSchema, { 404: 'No hay un cliente con ese RUT' })
+  @ConEtag()
   clientePorRut(@LlaveActual() l: LlaveIntegracion, @Param('rut') rut: string) {
     return this.integracion.clientePorRut(l, rut);
-  }
-
-  @Integracion('clientes.escribir')
-  @Put('clientes/por-rut/:rut')
-  @ApiOperation({ summary: 'Crear o actualizar un cliente por RUT; los campos que no vienen no se tocan' })
-  @EncabezadoIdempotencia()
-  @Cuerpo(GuardarClienteSchema)
-  @RespuestaIntegracion(ClienteSchema, { 409: 'La Idempotency-Key ya se usó en otra petición' })
-  guardarCliente(
-    @LlaveActual() l: LlaveIntegracion,
-    @Param('rut') rut: string,
-    @Headers('idempotency-key') clave: string | undefined,
-    @Body() cuerpo: unknown,
-  ) {
-    return this.integracion.guardarCliente(l, rut, clave, cuerpo);
   }
 
   @Integracion('productos.leer')
@@ -132,7 +119,10 @@ const sistemaDe = (valor: string): Sistema => {
 @ApiTags('Integraciones')
 @Controller('integraciones')
 export class IntegracionesController {
-  constructor(private readonly integraciones: IntegracionesService) {}
+  constructor(
+    private readonly integraciones: IntegracionesService,
+    private readonly suscripciones: SuscripcionesService,
+  ) {}
 
   @Get()
   resumen(@SesionActual() s: Sesion) {
@@ -191,5 +181,81 @@ export class IntegracionesController {
   @Post('llaves/:id/revocar')
   revocarLlave(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.integraciones.revocarLlave(s, parsearId(id));
+  }
+
+  /** Cambia quién responde por la llave, su nombre, sus permisos o desde dónde se usa. La llave sigue siendo la misma. */
+  @Patch('llaves/:id')
+  @Cuerpo(EditarLlaveSchema)
+  editarLlave(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.integraciones.editarLlave(s, parsearId(id), EditarLlaveSchema.parse(cuerpo));
+  }
+
+  /** Las personas activas que pueden responder por una llave, con los permisos que les darían. */
+  @Get('responsables')
+  responsables(@SesionActual() s: Sesion) {
+    return this.integraciones.responsables(s);
+  }
+
+  /* ------------------------------------------------------------------ webhooks a cualquier dirección */
+
+  @Get('eventos')
+  catalogoEventos() {
+    return this.suscripciones.catalogo();
+  }
+
+  @Get('suscripciones')
+  listarSuscripciones(@SesionActual() s: Sesion) {
+    return this.suscripciones.listar(s);
+  }
+
+  /** Devuelve el secreto con que se firma, esta única vez. */
+  @Post('suscripciones')
+  @Cuerpo(NuevaSuscripcionSchema)
+  crearSuscripcion(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.suscripciones.crear(s, NuevaSuscripcionSchema.parse(cuerpo));
+  }
+
+  /** `activa: false` la pausa y `activa: true` la reactiva. */
+  @Patch('suscripciones/:id')
+  @Cuerpo(EditarSuscripcionSchema)
+  editarSuscripcion(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.suscripciones.editar(s, parsearId(id), EditarSuscripcionSchema.parse(cuerpo));
+  }
+
+  @HttpCode(204)
+  @Delete('suscripciones/:id')
+  async eliminarSuscripcion(@SesionActual() s: Sesion, @Param('id') id: string) {
+    await this.suscripciones.eliminar(s, parsearId(id));
+  }
+
+  /** Secreto nuevo, que se muestra una sola vez. Durante 24 horas cada aviso va firmado con los dos. */
+  @Post('suscripciones/:id/rotar-secreto')
+  rotarSecretoSuscripcion(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.suscripciones.rotarSecreto(s, parsearId(id));
+  }
+
+  /** Envía un evento `ping`. */
+  @Post('suscripciones/:id/probar')
+  probarSuscripcion(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.suscripciones.probar(s, parsearId(id));
+  }
+
+  @Get('suscripciones/:id/entregas')
+  @Consulta(ListarEntregasSchema)
+  entregas(@SesionActual() s: Sesion, @Param('id') id: string, @Query() query: unknown) {
+    return this.suscripciones.entregas(s, parsearId(id), ListarEntregasSchema.parse(query));
+  }
+
+  @HttpCode(200)
+  @Post('suscripciones/:id/entregas/:eventoId/reenviar')
+  reenviarEntrega(@SesionActual() s: Sesion, @Param('id') id: string, @Param('eventoId') eventoId: string) {
+    return this.suscripciones.reenviar(s, parsearId(id), parsearId(eventoId));
+  }
+
+  /** Reenvía lo que no se entregó en los últimos días (Configuración › Parámetros). */
+  @HttpCode(200)
+  @Post('suscripciones/:id/reenviar-pendientes')
+  reenviarPendientes(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.suscripciones.reenviarPendientes(s, parsearId(id));
   }
 }

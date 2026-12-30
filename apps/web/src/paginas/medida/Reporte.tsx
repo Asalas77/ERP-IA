@@ -168,7 +168,7 @@ export default function Reporte() {
       {(dialogo === 'guardar' || dialogo === 'copia' || dialogo === 'guardar-y-avisar') && lista && (
         <FormGuardar
           reporte={dialogo !== 'copia' && r?.puedeEditar ? r : undefined}
-          inicial={{ nombre: r ? (dialogo === 'copia' || !r.puedeEditar ? `Copia de ${r.nombre}`.slice(0, 80) : r.nombre) : nombreInicial, descripcion: r?.descripcion ?? '', compartido: dialogo !== 'copia' && !!r?.puedeEditar && r.compartido }}
+          inicial={{ nombre: r ? (dialogo === 'copia' || !r.puedeEditar ? `Copia de ${r.nombre}`.slice(0, 80) : r.nombre) : nombreInicial, descripcion: r?.descripcion ?? '', compartido: dialogo !== 'copia' && !!r?.puedeEditar && r.compartido, disponibleApi: dialogo !== 'copia' && !!r?.puedeEditar && r.disponibleApi }}
           definicion={lista}
           alCerrar={() => setDialogo(null)}
           alGuardar={(nuevo) => {
@@ -291,7 +291,7 @@ function Armador({ catalogo, conjunto, definicion: d, alCambiar, alEmpezar }: {
 function FormGuardar({ reporte, inicial, definicion, alCerrar, alGuardar }: {
   /** El que se reemplaza; sin él, se crea uno nuevo. */
   reporte?: ReporteGuardado;
-  inicial: { nombre: string; descripcion: string; compartido: boolean };
+  inicial: { nombre: string; descripcion: string; compartido: boolean; disponibleApi: boolean };
   definicion: Definicion;
   alCerrar(): void;
   alGuardar(id: string): void;
@@ -299,13 +299,15 @@ function FormGuardar({ reporte, inicial, definicion, alCerrar, alGuardar }: {
   const qc = useQueryClient();
   const [id] = useState(() => reporte?.id ?? crypto.randomUUID());
   const [f, setF] = useState(inicial);
+  const esMio = !reporte || reporte.esMio;
   const [error, setError] = useState<unknown>(null);
   const [enviando, setEnviando] = useState(false);
   const guardar = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
     setEnviando(true);
-    const cuerpo = { ...f, descripcion: f.descripcion.trim() || null, definicion };
+    const { disponibleApi, ...resto } = f;
+    const cuerpo = { ...resto, descripcion: f.descripcion.trim() || null, definicion, ...(esMio ? { disponibleApi } : {}) };
     try {
       const { data } = reporte ? await api.put<ReporteGuardado>(`/reportes/medida/${id}`, cuerpo) : await api.post<ReporteGuardado>('/reportes/medida', { id, ...cuerpo });
       qc.setQueryData(['medida', 'reporte', id], data);
@@ -326,6 +328,12 @@ function FormGuardar({ reporte, inicial, definicion, alCerrar, alGuardar }: {
           <input type="checkbox" checked={f.compartido} onChange={(e) => setF({ ...f, compartido: e.target.checked })} />
           <span>Compartir con la empresa<small className="tenue">Lo verán solo quienes ya pueden ver estos datos.</small></span>
         </label>
+        {esMio && (
+          <label className="casilla medida-compartir">
+            <input type="checkbox" checked={f.disponibleApi} onChange={(e) => setF({ ...f, disponibleApi: e.target.checked })} />
+            <span>Disponible por la API<small className="tenue">Otro sistema lo podrá leer con una llave que tenga ese permiso. Verá los datos que tú puedas ver ese día.</small></span>
+          </label>
+        )}
         {!!error && <Aviso tipo="error">{mensajeError(error)}</Aviso>}
         <div className="acciones">
           <button type="button" className="boton secundario" onClick={alCerrar}>Cancelar</button>

@@ -91,6 +91,8 @@ export class AnticiposClienteService {
       const [u] = await q<{ numero: string; estado: string; tipo: string; monto: string }>(`SELECT numero, estado, tipo, monto FROM usos_anticipo_cliente WHERE id = $1 FOR UPDATE`, [id]);
       if (!u) throw new NotFoundException('El uso del saldo a favor no existe');
       if (u.estado === 'anulado') throw new ConflictException(`El uso N° ${u.numero} ya está anulado`);
+      // Los cobros antes que las ventas, como al usar el saldo: dos operaciones a la vez no se traban.
+      await q(`SELECT id FROM cobros WHERE id IN (SELECT cobro_id FROM usos_anticipo_cliente_lineas WHERE uso_id = $1) ORDER BY fecha, numero FOR UPDATE`, [id]);
       if (u.tipo === 'devolucion') {
         const [conciliado] = await q(`SELECT 1 FROM conciliaciones WHERE referencia_tipo = 'anticipo_cliente_devuelto' AND referencia_id = $1 AND estado = 'confirmada'`, [id]);
         if (conciliado) throw new ConflictException('La devolución ya está conciliada con la cartola: deshaz la conciliación antes de anularla');

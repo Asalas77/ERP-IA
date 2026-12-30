@@ -69,9 +69,13 @@ import { SucursalesService } from './sucursales/sucursales.service';
 import { TrabajosService } from './trabajos/trabajos.service';
 import { TrabajosWorker } from './trabajos/trabajos.worker';
 import { CuadraturaService } from './integracion/cuadratura.service';
+import { ApiEscriturasController, ApiLecturasController } from './integracion/api.controller';
+import { EscriturasService } from './integracion/escrituras.service';
 import { IntegracionController, IntegracionesController } from './integracion/integracion.controller';
 import { IntegracionService } from './integracion/integracion.service';
 import { IntegracionesService } from './integracion/integraciones.service';
+import { LecturasService } from './integracion/lecturas.service';
+import { SuscripcionesService } from './integracion/suscripciones.service';
 import { EntregasService, OutboxService } from './integracion/outbox.service';
 import { WebhooksService } from './integracion/webhooks.service';
 import { UsuariosController } from './usuarios/usuarios.controller';
@@ -156,6 +160,8 @@ const areas = [mesas, propinas, precios, inventario, servicio, pedidos, devoluci
     ContabilidadController,
     FacturacionController,
     IntegracionController,
+    ApiLecturasController,
+    ApiEscriturasController,
     IntegracionesController,
     TesoreriaController,
     NominasController,
@@ -243,7 +249,10 @@ const areas = [mesas, propinas, precios, inventario, servicio, pedidos, devoluci
     WebhooksService,
     CuadraturaService,
     IntegracionService,
+    LecturasService,
+    EscriturasService,
     IntegracionesService,
+    SuscripcionesService,
     ImpuestosService,
     ParametrosTributariosService,
     RcvService,

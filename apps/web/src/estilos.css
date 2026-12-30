@@ -1063,3 +1063,47 @@ li.inactiva,
   color: #92400e;
   text-decoration: none;
 }
+
+/* ---------- Edición simultánea ---------- */
+
+/* Lo que no coincide entre lo guardado y lo propio, cuando otra persona cambió la ficha. */
+.diferencias-ficha {
+  flex: none;
+  max-height: min(320px, 45vh);
+  overflow-y: auto;
+}
+
+.diferencias-ficha .tabla {
+  table-layout: fixed;
+  font-size: 13px;
+}
+
+.diferencias-ficha .tabla td,
+.diferencias-ficha .tabla th {
+  min-width: 0;
+  padding: 8px 10px;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+.diferencias-ficha .tabla tbody th {
+  background: none;
+  color: var(--texto);
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.diferencias-ficha .tabla tbody tr:last-child th {
+  border-bottom: 0;
+}
+
+.diferencias-ficha small {
+  display: block;
+  font-size: 12px;
+}
+
+.diferencias-ficha .diferencia-reemplaza {
+  color: var(--aviso);
+  font-weight: 600;
+}

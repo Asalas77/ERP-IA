@@ -3,6 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
 import { Consulta, Cuerpo } from '../comun/documentacion';
 import { parsearId } from '../comun/id';
+import { ConVersion, VersionLeida } from '../comun/version';
 import { AnularDespachoSchema, DespachoSchema, DespachosService, GuiaTrasladoSchema, LibroGuiasSchema, ListarDespachosSchema } from './despachos.service';
 import { FacturarGuiasSchema, FacturarPedidoSchema, FacturarService } from './facturar.service';
 import {
@@ -57,16 +58,18 @@ export class PedidosController {
   @Requiere('pedidos.crear')
   @Put(':id')
   @Cuerpo(ActualizarPedidoSchema)
-  actualizar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
-    return this.pedidos.actualizar(s, parsearId(id), ActualizarPedidoSchema.parse(cuerpo));
+  @ConVersion()
+  actualizar(@SesionActual() s: Sesion, @Param('id') id: string, @VersionLeida() version: string | undefined, @Body() cuerpo: unknown) {
+    return this.pedidos.actualizar(s, parsearId(id), ActualizarPedidoSchema.parse(cuerpo), version);
   }
 
   @Requiere('pedidos.crear')
   @HttpCode(200)
   @Post(':id/confirmar')
   @Cuerpo(ConfirmarPedidoSchema)
-  confirmar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
-    return this.pedidos.confirmar(s, parsearId(id), ConfirmarPedidoSchema.parse(cuerpo ?? {}));
+  @ConVersion()
+  confirmar(@SesionActual() s: Sesion, @Param('id') id: string, @VersionLeida() version: string | undefined, @Body() cuerpo: unknown) {
+    return this.pedidos.confirmar(s, parsearId(id), ConfirmarPedidoSchema.parse(cuerpo ?? {}), version);
   }
 
   @Requiere('pedidos.crear')

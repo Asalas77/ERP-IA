@@ -10,6 +10,7 @@ import { diasEntre, hoyEnChile, sumarDias } from '../comun/fechas';
 import { siguiente } from '../caja/lineas';
 import { contabilizar } from '../contabilidad/automaticos';
 import { FacturacionService } from '../facturacion/facturacion.service';
+import { anotarEvento } from '../integracion/anotar';
 import { cuentaOBanco } from '../tesoreria/cuentas';
 import { CobrosService } from './cobros.service';
 import { partidasPorCobrar, Tramo, TRAMOS, tramoDe } from './antiguedad';
@@ -147,6 +148,7 @@ export class CobranzaService {
       const cambios = this.auditoria.diferencias(aCliente(antes), { ...d, motivoBloqueo: d.bloqueado ? d.motivoBloqueo : null });
       if (Object.keys(cambios).length) {
         await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'cliente', entidadId: clienteId, accion: 'credito', cambios, ip: s.ip });
+        anotarEvento(q, 'cliente.guardado', clienteId);
       }
       return aCliente(despues, await deudaCliente(q, clienteId), await saldoAFavorCliente(q, clienteId));
     });
@@ -271,6 +273,7 @@ export class CobranzaService {
          VALUES ($1,$2,$3,$4,$5,'nota_debito',$6,0,$7,$8,$9,'credito',$10,$8,'pendiente',$11)`,
         [id, s.tenantId, numero, original.sucursal_id, s.usuarioId, neto, iva, total, d.clienteId, vencimiento, original.id],
       );
+      anotarEvento(q, 'venta.registrada', id);
       const asientoId = await contabilizar(q, s.tenantId, { tipo: 'nota_debito', id }, s.usuarioId);
       const documentoId = await this.facturacion.prepararDocumento(q, s.tenantId, { ventaId: id, tipoDte: 56, total, referenciaId: original.documento_id });
       await this.auditoria.registrar(q, {

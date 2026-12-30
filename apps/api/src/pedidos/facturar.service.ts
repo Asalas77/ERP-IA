@@ -11,6 +11,7 @@ import { hoyEnChile, instanteEnChile, sumarDias } from '../comun/fechas';
 import { contabilizar } from '../contabilidad/automaticos';
 import { FacturacionService } from '../facturacion/facturacion.service';
 import { tipoDte } from '../facturacion/mapeo';
+import { anotarEvento } from '../integracion/anotar';
 import { descontarVenta } from '../produccion/consumo-venta';
 import { exigirSeriesDeLineas, facturarEntregadas, venderSeries } from '../stock/series';
 import { cerrarCompletos, Fecha, LineasParciales, MAX_LINEAS_DTE, SeriesDespues } from './comun';
@@ -234,6 +235,7 @@ export class FacturarService {
     const pedidoIds = [...new Set(avances.map((a) => a.pedidoId))];
     for (const pedidoId of pedidoIds) await sumarAlPedido(q, pedidoId, avances.filter((a) => a.pedidoId === pedidoId));
     await cerrarCompletos(q, pedidoIds);
+    anotarEvento(q, 'venta.registrada', id);
     await contabilizar(q, s.tenantId, { tipo: 'venta', id }, s.usuarioId);
     // Con fecha de hoy aunque la factura lleve la del mes de entrega: el saldo se usa ahora.
     const conSaldoAFavor = aplicarSaldoAFavor

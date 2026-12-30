@@ -196,6 +196,8 @@ export class NominasService {
       const porProveedor = new Map<string, { compraId: string; monto: number }[]>();
       for (const l of lineas) porProveedor.set(l.proveedor_id, [...(porProveedor.get(l.proveedor_id) ?? []), { compraId: l.compra_id, monto: Number(l.monto) }]);
       const fecha = hoyEnChile();
+      // Todas juntas y en orden de id: los pagos se registran de a un proveedor, y otro pago a la vez podría trabarse con estos.
+      await q(`SELECT id FROM compras WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, [lineas.map((l) => l.compra_id)]);
       for (const [proveedorId, aplicaciones] of porProveedor) {
         const pagoId = await this.pagos.crearEn(q, s, {
           proveedorId, fecha, medio: 'transferencia', referencia: `Nómina N° ${n.numero}`, cuentaTesoreriaId: n.cuenta_tesoreria_id, aplicaciones, moneda: 'CLP',

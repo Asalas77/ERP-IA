@@ -5,12 +5,14 @@ import { formatearPesos, parsearCantidad } from '@erpia/dominio';
 import { api, erroresDeCampos, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
-import FormCliente from '../../componentes/FormCliente';
+import { type AvisoFicha, FichaRecargada, JUNTADA, useGuardarFicha } from '../../componentes/EdicionSimultanea';
+import FormCliente, { EditarCliente } from '../../componentes/FormCliente';
 import { cantidad, rutVisible } from '../../formato';
 import type { Cliente, Sucursal } from '../../tipos';
 import Modal from '../../componentes/Modal';
 import { aCampo, BuscadorCliente, BuscadorProducto, Precio, refrescarVenta, Totales } from './comun';
-import { useConfirmarPedido } from './confirmarPedido';
+import { camposPedido, cuerpoDe } from './comparar';
+import { useConfirmarPedido, yaNoEsBorrador } from './confirmarPedido';
 import type { LineaCalculada, PedidoDetalle, Totales as TTotales } from './tipos';
 
 type ClienteElegido = Pick<Cliente, 'id' | 'rut' | 'razonSocial' | 'facturable' | 'direccion' | 'comuna'> & { limiteCredito?: number; saldoAFavor?: number };
@@ -44,11 +46,22 @@ function useReposado<T>(valor: T, ms = 250): T {
 }
 
 /** Escribe un pedido nuevo o cambia un borrador. Precios, totales y existencias se ven al momento. */
-export default function EditorPedido({ pedido }: { pedido?: PedidoDetalle }) {
+export default function EditorPedido({ pedido, aviso, alRehacer }: {
+  pedido?: PedidoDetalle;
+  /** Por qué se volvió a armar con lo guardado: otra persona lo cambió. */
+  aviso?: AvisoFicha | null;
+  /** Vuelve a pedir el pedido y arma otra vez el editor. */
+  alRehacer?(por: AvisoFicha): Promise<void>;
+}) {
   const navegar = useNavigate();
   const qc = useQueryClient();
   const { puede } = useAuth();
   const confirmarPedido = useConfirmarPedido();
+  const guardarFicha = useGuardarFicha();
+  // El pedido tal como se cargó en el editor, o como lo dejó el último guardado.
+  const [abierto, setAbierto] = useState(pedido);
+  // El aviso de que se volvió a armar con lo guardado: se quita al guardar, para que no reaparezca.
+  const [recien, setRecien] = useState(aviso ?? null);
   // Si la confirmación falla después de crear el borrador, se pasa a su página con el motivo a la vista.
   const heredado = (useLocation().state as { error?: string } | null)?.error ?? '';
   useEffect(() => {
@@ -120,13 +133,32 @@ export default function EditorPedido({ pedido }: { pedido?: PedidoDetalle }) {
     setTimeout(() => campoProducto.current?.focus());
   };
 
-  const guardar = async () => {
-    if (pedido && !cambiado) return pedido;
+  /** null: otra persona lo había cambiado, y este editor ya no sirve para seguir o todavía no se guarda nada. */
+  const guardar = async (paraConfirmar: boolean): Promise<PedidoDetalle | null> => {
+    if (abierto && !cambiado) return abierto;
     const cuerpo = {
       sucursalId, clienteId: cliente!.id, condicion: datos.condicion, fechaEntrega: datos.fechaEntrega || null, ordenCliente: datos.ordenCliente, nota: datos.nota,
       entrega: { direccion: datos.direccion, comuna: datos.comuna, ciudad: datos.ciudad }, lineas: listas,
     };
-    return (pedido ? await api.put<PedidoDetalle>(`/pedidos/${pedido.id}`, cuerpo) : await api.post<PedidoDetalle>('/pedidos', { id: idNuevo, ...cuerpo })).data;
+    if (!abierto) return (await api.post<PedidoDetalle>('/pedidos', { id: idNuevo, ...cuerpo })).data;
+    const r = await guardarFicha<PedidoDetalle>({
+      que: 'este pedido', metodo: 'put', ruta: `/pedidos/${abierto.id}`, cuerpo, abierta: abierto, completo: cuerpoDe, impedimento: yaNoEsBorrador,
+      campos: camposPedido({
+        cliente: { id: cliente!.id, nombre: cliente!.razonSocial }, sucursal: { id: sucursalId, nombre: sucursales.data?.find((s) => s.id === sucursalId)?.nombre }, condicion: datos.condicion,
+        fechaEntrega: datos.fechaEntrega, ordenCliente: datos.ordenCliente, nota: datos.nota, entrega: { direccion: datos.direccion, comuna: datos.comuna, ciudad: datos.ciudad },
+        lineas: lineas.map((l) => ({ nombre: l.producto.nombre, unidad: l.producto.unidad, cantidad: leerCantidad(l), descuento: leerDescuento(l) })),
+      }),
+    });
+    if (r.fin === 'guardada' && !r.encima) {
+      setAbierto(r.datos);
+      setCambiado(false);
+      setRecien(null);
+      return r.datos;
+    }
+    if (r.fin === 'descartada') await alRehacer?.(r.aviso);
+    // Quedó con cambios de los dos: nadie lo ha visto entero, así que no se confirma en el mismo paso.
+    if (r.fin === 'guardada') await alRehacer?.(paraConfirmar ? { ...JUNTADA, texto: `${JUNTADA.texto} Todavía no se confirma: revísalo y presiona «Confirmar pedido».` } : JUNTADA);
+    return null;
   };
   const ejecutar = async (confirmar: boolean) => {
     if (!cliente) return setError('Elige el cliente');
@@ -145,8 +177,14 @@ export default function EditorPedido({ pedido }: { pedido?: PedidoDetalle }) {
       setError(mensaje);
     };
     try {
-      guardado = await guardar();
-      await mostrar(confirmar ? await confirmarPedido(guardado.id) : guardado);
+      guardado = await guardar(confirmar);
+      if (!guardado) return;
+      if (!confirmar) return await mostrar(guardado);
+      const r = await confirmarPedido(guardado);
+      if (r.fin === 'guardada') await mostrar(r.datos);
+      // Otra persona lo cambió: no se confirma. Uno recién creado se abre en su página, que ya muestra lo nuevo.
+      else if (!pedido) navegar(`/pedidos/${guardado.id}`, { replace: true });
+      else if (r.fin === 'descartada') await alRehacer?.(r.aviso);
     } catch (e) {
       if (guardado) await mostrar(guardado, mensajeError(e));
       else {
@@ -160,6 +198,7 @@ export default function EditorPedido({ pedido }: { pedido?: PedidoDetalle }) {
 
   return (
     <>
+      {recien && <FichaRecargada aviso={recien} />}
       <section className="tarjeta">
         <div className="rejilla-2">
           {cliente ? (
@@ -294,16 +333,9 @@ export default function EditorPedido({ pedido }: { pedido?: PedidoDetalle }) {
 
       {completando && (
         <Modal titulo={completando === 'nuevo' ? 'Cliente nuevo' : 'Datos para facturar'} alCerrar={() => setCompletando(null)} ancho>
-          {completando === 'datos' ? <CompletarCliente id={cliente!.id} alGuardar={elegirCliente} alCancelar={() => setCompletando(null)} /> : <FormCliente paraFacturar alGuardar={elegirCliente} alCancelar={() => setCompletando(null)} />}
+          {completando === 'datos' ? <EditarCliente id={cliente!.id} paraFacturar alGuardar={elegirCliente} alCancelar={() => setCompletando(null)} /> : <FormCliente paraFacturar alGuardar={elegirCliente} alCancelar={() => setCompletando(null)} />}
         </Modal>
       )}
     </>
   );
-}
-
-function CompletarCliente({ id, alGuardar, alCancelar }: { id: string; alGuardar(c: Cliente): void; alCancelar(): void }) {
-  const consulta = useQuery({ queryKey: ['clientes', 'uno', id], queryFn: async () => (await api.get<Cliente>(`/clientes/${id}`)).data });
-  if (consulta.error) return <Aviso tipo="error">{mensajeError(consulta.error)}</Aviso>;
-  if (!consulta.data) return <p className="tenue">Cargando…</p>;
-  return <FormCliente cliente={consulta.data} paraFacturar alGuardar={alGuardar} alCancelar={alCancelar} />;
 }

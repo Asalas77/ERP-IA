@@ -6,6 +6,7 @@ import { DbService } from '../comun/db.service';
 import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
 import { Consulta, Cuerpo } from '../comun/documentacion';
 import { parsearId } from '../comun/id';
+import { ConVersion, VersionLeida } from '../comun/version';
 import { CambioMasivoSchema, CambioMasivoService } from './cambio-masivo.service';
 import { cargarContextoPrecios } from './contexto';
 import { FichaPreciosService, TramosSchema } from './ficha.service';
@@ -74,8 +75,9 @@ export class PreciosController {
   @Requiere('precios.editar')
   @Patch('listas/:id')
   @Cuerpo(ActualizarListaSchema)
-  actualizarLista(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
-    return this.listas.actualizar(s, parsearId(id), ActualizarListaSchema.parse(cuerpo));
+  @ConVersion()
+  actualizarLista(@SesionActual() s: Sesion, @Param('id') id: string, @VersionLeida() version: string | undefined, @Body() cuerpo: unknown) {
+    return this.listas.actualizar(s, parsearId(id), ActualizarListaSchema.parse(cuerpo), version);
   }
 
   /** Solo si nada la usa ni la usó; si no, se desactiva. */
@@ -96,8 +98,9 @@ export class PreciosController {
   @Requiere('precios.editar')
   @Put('listas/:id/productos')
   @Cuerpo(PreciosListaSchema)
-  preciosLista(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
-    return this.listas.guardarPrecios(s, parsearId(id), PreciosListaSchema.parse(cuerpo));
+  @ConVersion()
+  preciosLista(@SesionActual() s: Sesion, @Param('id') id: string, @VersionLeida() version: string | undefined, @Body() cuerpo: unknown) {
+    return this.listas.guardarPrecios(s, parsearId(id), PreciosListaSchema.parse(cuerpo), version);
   }
 
   /* ---------------------------------------------------------------- un producto */
@@ -149,15 +152,17 @@ export class PreciosController {
   @Requiere('precios.editar')
   @Put('promociones/:id')
   @Cuerpo(PromocionSchema)
-  actualizarPromocion(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
-    return this.promociones.actualizar(s, parsearId(id), PromocionSchema.parse(cuerpo));
+  @ConVersion()
+  actualizarPromocion(@SesionActual() s: Sesion, @Param('id') id: string, @VersionLeida() version: string | undefined, @Body() cuerpo: unknown) {
+    return this.promociones.actualizar(s, parsearId(id), PromocionSchema.parse(cuerpo), version);
   }
 
   @Requiere('precios.editar')
   @Patch('promociones/:id')
   @Cuerpo(ActivarPromocionSchema)
-  activarPromocion(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
-    return this.promociones.activar(s, parsearId(id), ActivarPromocionSchema.parse(cuerpo).activa);
+  @ConVersion()
+  activarPromocion(@SesionActual() s: Sesion, @Param('id') id: string, @VersionLeida() version: string | undefined, @Body() cuerpo: unknown) {
+    return this.promociones.activar(s, parsearId(id), ActivarPromocionSchema.parse(cuerpo).activa, version);
   }
 
   /** Solo si no tiene ventas; si las tiene, se desactiva. */

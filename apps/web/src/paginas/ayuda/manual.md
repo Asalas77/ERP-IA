@@ -47,6 +47,16 @@ En el teléfono, el menú se abre con el botón de las tres líneas.
 
 Si aparece **Una parte de esta página no se pudo cargar**, presiona **Reintentar**. Lo que ya guardaste está a salvo.
 
+### Si dos personas editan lo mismo
+
+Si alguien cambió un producto, un cliente, un proveedor, un pedido u otra ficha mientras tú la editabas, al guardar aparece un aviso con quién fue, cuándo y qué cambió. Todavía no se guarda nada tuyo. Elige:
+
+- **Ver lo nuevo:** muestra lo que guardó la otra persona y descarta lo que escribiste.
+- **Guardar lo mío encima:** guarda solo lo que cambiaste tú. Lo demás que cambió la otra persona se conserva. Si los dos cambiaron el mismo dato, queda el tuyo, y el aviso te dice cuál es. Los permisos de un rol, los códigos de barra, y las sucursales y días de una promoción se combinan uno por uno. Los productos de un pedido y los insumos de una receta se reemplazan completos.
+- **Seguir editando:** vuelve al formulario, por si quieres copiar algo antes de decidir.
+
+Con los pedidos también se revisa al confirmar: si alguien lo cambió después de que lo abriste, no se confirma hasta que veas cómo quedó.
+
 ## Vender en la caja
 
 Se vende en **Ventas › Punto de venta**. La primera vez eliges qué caja es este equipo, y la app lo recuerda.
@@ -369,7 +379,7 @@ Los estados financieros, los activos fijos, los presupuestos y la consolidación
 **Inicio** resume el negocio: caja disponible, ventas, margen, IVA estimado y resultado del mes. Debajo están las alertas, con lo urgente primero.
 
 - **Reportes › Margen por producto:** qué productos dejan más y cuáles menos.
-- **Reportes › Reportes a medida:** elige qué ver, cómo agruparlo y el período. Puedes guardarlo y exportarlo a Excel.
+- **Reportes › Reportes a medida:** elige qué ver, cómo agruparlo y el período. Puedes guardarlo y exportarlo a Excel. Al guardarlo, marca **Disponible por la API** si otro sistema lo va a leer.
 - **Reportes › Mis alertas:** la app revisa un reporte por ti y te avisa en la campana cuando se cumple lo que pediste. Marca **Avisarme también por correo** si no entras todos los días.
 - **Asistente:** pregunta con tus palabras, por ejemplo «¿qué vendí más esta semana?». Solo lee lo que tú puedes ver y no cambia nada. Aparece si tu instalación lo tiene habilitado y la empresa lo activó.
 
@@ -424,6 +434,31 @@ En **Configuración › Facturación electrónica**, sigue los cuatro pasos en o
 3. Certificado digital del firmante (.pfx o .p12) y su contraseña.
 4. Archivos de folios (CAF) descargados del SII.
 
+### Conectar otros sistemas
+
+En **Configuración › Integraciones** conectas ERP-IA con tu tienda en línea, tu CRM o un programa propio. Quien programa ese otro sistema te dirá qué necesita.
+
+**Para que ERP-IA le avise cuando pasa algo**, usa un webhook:
+
+1. En la pestaña **Webhooks**, presiona **Crear webhook**.
+2. Escribe un nombre y la dirección que recibe los avisos. Debe empezar con https://.
+3. Marca de qué avisa: ventas, pedidos, cambios de stock y más. Si quieres, limita los avisos a ciertas sucursales o a un monto mínimo.
+4. Copia el secreto y entrégalo a quien programa el otro sistema. Se muestra una sola vez.
+5. Presiona **Probar** y mira en **Historial de entregas** si llegó.
+
+- Si un aviso no llega, se reintenta durante 24 horas. Después puedes usar **Reenviar**.
+- Con {{webhookFallosPausa}} avisos seguidos sin entregar, el webhook se pausa solo y te llega un aviso en la campana. Al presionar **Reanudar** puedes pedir lo que no se entregó en los últimos {{webhookDiasReenvio}} días.
+- Lo que pasa mientras está pausado no se envía después.
+
+**Para que otro sistema lea o escriba aquí**, crea una llave:
+
+1. En la pestaña **Llaves**, presiona **Crear llave**.
+2. Marca solo lo que necesita. Lo que dice **Cambia datos** le permite crear o modificar.
+3. Elige al **responsable**: lo que escriba la llave queda a su nombre, y no puede hacer más que esa persona.
+4. Copia la llave. Se muestra una sola vez.
+
+Si el responsable pierde el acceso a la empresa, la llave deja de escribir hasta que elijas a otra persona con **Editar**. Si una llave cae en malas manos, presiona **Revocar**.
+
 ### Otros ajustes
 
 - **Sucursales y cajas:** cada caja tiene su modo de venta: rápido, mesón o restaurante.
@@ -443,6 +478,8 @@ En **Configuración › Facturación electrónica**, sigue los cuatro pasos en o
 | Una boleta aparece sin folio | Revisa en **Facturación electrónica** si quedan folios y si el certificado está vigente |
 | No puedo registrar algo con fecha de un mes anterior | Ese mes está cerrado. Quien tenga permiso puede reabrirlo en **Cierre de mes** |
 | No veo **Enviar por correo** | Tu instalación no envía correos. Quien administra la app ve cómo activarlo en **Configuración › Correos** |
+| Al guardar dice que otra persona cambió la ficha | Revisa qué se conserva y qué se reemplaza, y elige. Está explicado en **Conocer la pantalla** |
+| Otro sistema dejó de recibir avisos | Mira en **Configuración › Integraciones › Webhooks** si está pausado y qué error muestra su historial |
 | Aparece **Sin conexión** en la caja | Sigue vendiendo si la caja está preparada, y no borres los datos del navegador |
 
 ## Palabras que conviene conocer
@@ -459,3 +496,6 @@ En **Configuración › Facturación electrónica**, sigue los cuatro pasos en o
 | Nota de crédito | Documento que rebaja o anula una factura |
 | Conciliar | Calzar los movimientos del banco con lo registrado en la app |
 | Comanda | Pedido que recibe la cocina o el bar |
+| Webhook | Aviso que ERP-IA envía a otro sistema apenas pasa algo |
+| Llave | Clave con que otro sistema entra a leer o escribir en tu empresa |
+| API | La puerta por donde otros sistemas se conectan con ERP-IA |

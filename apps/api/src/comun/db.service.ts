@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { Logger, OnModuleDestroy } from '@nestjs/common';
 import type { PGlite } from '@electric-sql/pglite';
 import { Pool, type PoolConfig, types } from 'pg';
+import { abrirContexto, antesDeConfirmar, compartir, contextoDe, type ContextoTx, transaccionCompartida } from './contexto-tx';
 
 export type Q = <T = any>(sql: string, params?: unknown[]) => Promise<T[]>;
 
@@ -53,7 +54,8 @@ export async function conReintento<T>(
 }
 
 const INFRA_DB = path.resolve(__dirname, '..', '..', '..', '..', 'infra', 'db');
-const FIJAR_TENANT = `SELECT set_config('app.tenant_id', $1, true)`;
+/** De paso trae los eventos que a alguien le interesan (ver contexto-tx.ts). */
+const FIJAR_TENANT = `SELECT set_config('app.tenant_id', $1::text, true), (SELECT t.eventos_avisar FROM tenants t WHERE t.id = $1::text::uuid) AS eventos`;
 
 /**
  * Acceso a PostgreSQL. Todo lo que toca datos de una empresa pasa por `tx(tenantId, ...)`, que fija app.tenant_id
@@ -78,12 +80,28 @@ export abstract class DbService implements OnModuleDestroy {
    * intentos): `fn` debe poder ejecutarse de nuevo, sin efectos fuera de la base antes del commit.
    */
   tx<T>(tenantId: string, fn: (q: Q) => Promise<T>): Promise<T> {
+    const compartida = transaccionCompartida(tenantId);
+    if (compartida) return fn(compartida);
     return conReintento(() =>
       this.transaccion(async (t) => {
         await t.fijarTenant(tenantId);
-        return fn(t.q);
+        const resultado = await fn(t.q);
+        await antesDeConfirmar(t.q);
+        return resultado;
       }),
     );
+  }
+
+  /**
+   * Una sola transacción para varias operaciones: mientras corre `fn`, cada `tx` de esta empresa que abra cualquier servicio va
+   * dentro de ella, y si algo falla se deshace todo. Lo usa la API de integración, para que lo escrito y la respuesta que se
+   * guarda para no repetirlo queden juntos. Las operaciones van de a una, y ninguna puede hablar con servicios externos.
+   */
+  txUnida<T>(tenantId: string, fn: (q: Q) => Promise<T>, contexto: Pick<ContextoTx, 'llave'> = {}): Promise<T> {
+    return this.tx(tenantId, async (q) => {
+      Object.assign(contextoDe(q)!, contexto);
+      return compartir(tenantId, q, () => fn(q));
+    });
   }
 }
 
@@ -144,9 +162,7 @@ export class PostgresDb extends DbService {
       const q: Q = async (sql, params = []) => (await cliente.query(sql, params as any[])).rows;
       const resultado = await fn({
         q,
-        fijarTenant: async (id) => {
-          await cliente.query(FIJAR_TENANT, [id]);
-        },
+        fijarTenant: async (id) => abrirContexto(q, id, (await q<{ eventos: string[] | null }>(FIJAR_TENANT, [id]))[0].eventos),
       });
       await cliente.query('COMMIT');
       return resultado;
@@ -197,9 +213,7 @@ export class PgliteDb extends DbService {
         const q: Q = async (sql, params = []) => (await this.pg.query(sql, params as any[])).rows as any[];
         const resultado = await fn({
           q,
-          fijarTenant: async (id) => {
-            await this.pg.query(FIJAR_TENANT, [id]);
-          },
+          fijarTenant: async (id) => abrirContexto(q, id, (await q<{ eventos: string[] | null }>(FIJAR_TENANT, [id]))[0].eventos),
         });
         await this.pg.query('COMMIT');
         return resultado;

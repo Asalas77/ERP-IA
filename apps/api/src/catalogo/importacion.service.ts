@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
+import { anotarStock } from '../integracion/anotar';
 import { tienePermiso } from '../permisos/catalogo';
 import { CODIGO_BARRA, FilaProducto, formatearSku, siguienteSku } from './productos.consultas';
 
@@ -290,6 +291,7 @@ export class ImportacionService {
            FROM jsonb_to_recordset($3::jsonb) AS x(producto_id uuid, cantidad numeric, costo numeric)`,
         [s.tenantId, sucursal.id, datos, s.usuarioId],
       );
+      anotarStock(q, sucursal.id, conStock.map((n) => n.id!), 'inicial');
     }
 
     errores.sort((a, b) => a.indice - b.indice);

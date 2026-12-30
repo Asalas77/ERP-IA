@@ -35,6 +35,8 @@ export interface Sesion {
   permisos: Permiso[];
   /** Autorizaciones de otras personas que trae la petición (cabecera X-Autorizacion). */
   autorizaciones?: string[];
+  /** No ve costos aunque su rol los muestre: un reporte que lee otro sistema con una llave que no los incluye. */
+  sinCostos?: boolean;
   ip?: string;
 }
 

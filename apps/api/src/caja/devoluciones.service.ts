@@ -8,6 +8,7 @@ import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { contabilizar } from '../contabilidad/automaticos';
 import { FacturacionService } from '../facturacion/facturacion.service';
+import { anotarEvento } from '../integracion/anotar';
 import { devolverInsumos, productosDeDevolucion, salidaDeLinea } from '../produccion/consumo-venta';
 import { tienePermiso } from '../permisos/catalogo';
 import { bloquearProductos, registrarMovimiento } from '../stock/movimientos';
@@ -181,6 +182,7 @@ export class DevolucionesService {
           s.tenantId, turnoId, redondearEfectivo(devuelto), `Devolución venta ${venta.numero}`, s.usuarioId, d.id,
         ]);
       }
+      if (vendidas.every((v) => yaDevuelto(Number(v.linea)) + (lineas.find((l) => l.linea === Number(v.linea))?.cantidad ?? 0) >= Number(v.cantidad) - 1e-9)) anotarEvento(q, 'venta.anulada', ventaId);
       // Reverso de la venta por lo devuelto y del costo de lo que reingresa al stock.
       await contabilizar(q, s.tenantId, { tipo: 'devolucion', id: d.id }, s.usuarioId);
       await this.auditoria.registrar(q, {

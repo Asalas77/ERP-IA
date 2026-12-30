@@ -31,7 +31,7 @@ export interface ResultadoReporte {
   truncado: boolean;
 }
 
-type SesionReporte = Pick<Sesion, 'esDueno' | 'permisos'>;
+type SesionReporte = Pick<Sesion, 'esDueno' | 'permisos' | 'sinCostos'>;
 
 /* ------------------------------------------------------------------ catálogo según permisos */
 
@@ -52,6 +52,7 @@ export function medidaDe(s: SesionReporte, c: Conjunto, clave: string): Medida {
     const visibles = Object.keys(c.medidas).filter((k) => puedeVerMedida(s, c.medidas[k]));
     throw new BadRequestException(`«${c.nombre}» no tiene la medida «${clave}». Tiene: ${visibles.join(', ')}`);
   }
+  if (!puedeVerMedida(s, m) && s.sinCostos) throw new ForbiddenException('Este reporte muestra costos: la llave necesita también el permiso stock.leer o compras.leer');
   if (!puedeVerMedida(s, m)) throw new ForbiddenException(`Tu rol no puede ver costos ni márgenes: «${m.nombre}» no está disponible`);
   return m;
 }

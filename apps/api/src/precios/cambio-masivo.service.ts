@@ -5,8 +5,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service';
 import { veCostos } from '../catalogo/productos.service';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
-import { productosIntegracion } from '../integracion/formas';
-import { OutboxService } from '../integracion/outbox.service';
+import { anotarEvento } from '../integracion/anotar';
 import { precioNeto } from '../produccion/calculo';
 import { AjusteSchema, costosDeHoy, costoYMargen, PRECIO_MAXIMO, productosDelAlcance, RedondeoSchema } from './comun';
 import { tasaIva } from '../impuestos/parametros';
@@ -33,7 +32,6 @@ export class CambioMasivoService {
   constructor(
     private readonly db: DbService,
     private readonly auditoria: AuditoriaService,
-    private readonly outbox: OutboxService,
   ) {}
 
   cambiar(s: Sesion, d: z.infer<typeof CambioMasivoSchema>) {
@@ -89,6 +87,6 @@ export class CambioMasivoService {
       },
       ip: s.ip,
     });
-    await this.outbox.encolarLote(q, s.tenantId, 'producto.guardado', () => productosIntegracion(q, cambian.map((p) => p.id)));
+    for (const p of cambian) anotarEvento(q, 'producto.guardado', p.id);
   }
 }

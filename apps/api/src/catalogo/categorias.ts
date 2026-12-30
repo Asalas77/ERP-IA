@@ -6,6 +6,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService } from '../comun/db.service';
 import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
+import { ConVersion, exigirVersion, resumenDe, VersionLeida } from '../comun/version';
 
 export const CategoriaSchema = z.object({
   nombre: z.string().trim().min(1).max(60),
@@ -32,7 +33,10 @@ interface FilaCategoria {
 
 const aCategoria = (f: FilaCategoria) => ({
   id: f.id, nombre: f.nombre, padreId: f.padre_id, orden: f.orden, activa: f.activa, estacion: f.estacion, productos: f.productos ?? 0,
+  version: resumenDe([f.nombre, f.orden, f.activa, f.estacion]),
 });
+
+const LISTAR = `SELECT c.*, (SELECT count(*)::int FROM productos p WHERE p.categoria_id = c.id AND p.activo) AS productos FROM categorias c`;
 
 @Injectable()
 export class CategoriasService {
@@ -42,12 +46,7 @@ export class CategoriasService {
   ) {}
 
   async listar(s: Sesion) {
-    const filas = await this.db.tx(s.tenantId, (q) =>
-      q<FilaCategoria>(
-        `SELECT c.*, (SELECT count(*)::int FROM productos p WHERE p.categoria_id = c.id AND p.activo) AS productos
-           FROM categorias c ORDER BY c.activa DESC, c.orden, lower(c.nombre)`,
-      ),
-    );
+    const filas = await this.db.tx(s.tenantId, (q) => q<FilaCategoria>(`${LISTAR} ORDER BY c.activa DESC, c.orden, lower(c.nombre)`));
     return filas.map(aCategoria);
   }
 
@@ -66,10 +65,11 @@ export class CategoriasService {
     });
   }
 
-  actualizar(s: Sesion, id: string, d: z.infer<typeof ActualizarCategoriaSchema>) {
+  actualizar(s: Sesion, id: string, d: z.infer<typeof ActualizarCategoriaSchema>, version?: string) {
     return this.db.tx(s.tenantId, async (q) => {
       const [antes] = await q<FilaCategoria>(`SELECT * FROM categorias WHERE id = $1 FOR UPDATE`, [id]);
       if (!antes) throw new NotFoundException('La categoría no existe');
+      await exigirVersion(q, { leida: version, entidad: 'categoria', id, actual: async () => aCategoria((await q<FilaCategoria>(`${LISTAR} WHERE c.id = $1`, [id]))[0]) });
       const [despues] = await q<FilaCategoria>(
         `UPDATE categorias SET nombre = COALESCE($2, nombre), activa = COALESCE($3, activa), orden = COALESCE($4, orden),
                 estacion = CASE WHEN $5 THEN $6 ELSE estacion END
@@ -106,7 +106,8 @@ export class CategoriasController {
   @Requiere('productos.editar')
   @Patch(':id')
   @Cuerpo(ActualizarCategoriaSchema)
-  actualizar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
-    return this.categorias.actualizar(s, parsearId(id), ActualizarCategoriaSchema.parse(cuerpo));
+  @ConVersion()
+  actualizar(@SesionActual() s: Sesion, @Param('id') id: string, @VersionLeida() version: string | undefined, @Body() cuerpo: unknown) {
+    return this.categorias.actualizar(s, parsearId(id), ActualizarCategoriaSchema.parse(cuerpo), version);
   }
 }

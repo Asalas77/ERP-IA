@@ -12,7 +12,9 @@ import { exposicionCliente, problemaDeCredito, saldoAFavorCliente } from '../cob
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { hoyEnChile } from '../comun/fechas';
+import { exigirVersion, resumenDe } from '../comun/version';
 import { FacturacionService } from '../facturacion/facturacion.service';
+import { anotarEvento } from '../integracion/anotar';
 import { tienePermiso } from '../permisos/catalogo';
 import { costosDeHoy } from '../precios/comun';
 import { redondear3 } from '../stock/movimientos';
@@ -68,7 +70,9 @@ export const ListarPedidosSchema = z.object({
   desde: z.coerce.number().int().min(0).default(0),
 });
 
-type Datos = z.infer<typeof DatosPedido>;
+/** Las líneas pueden traer el precio ya acordado: no llega desde la app, solo desde la API de integración. */
+type Datos = Omit<z.infer<typeof DatosPedido>, 'lineas'> & { lineas: (z.infer<typeof DatosPedido>['lineas'][number] & { precioAcordado?: number })[] };
+export type NuevoPedido = Datos & { id: string };
 
 /** Una línea lista para guardar en `pedido_lineas`, con los nombres de sus columnas. */
 interface LineaNueva {
@@ -102,29 +106,53 @@ export class PedidosService {
 
   /** Precios, totales y existencias de un pedido mientras se escribe, sin guardar nada. */
   calcular(s: Sesion, d: z.infer<typeof CalcularPedidoSchema>) {
+    return this.db.tx(s.tenantId, (q) => this.calcularEn(q, s, d));
+  }
+
+  /** Lo mismo, y además qué impediría confirmarlo: datos del cliente que faltan y su crédito. No guarda nada. */
+  simular(s: Sesion, d: Pick<Datos, 'sucursalId' | 'clienteId' | 'lineas' | 'condicion'>) {
     return this.db.tx(s.tenantId, async (q) => {
-      const [p] = d.pedidoId ? await q<{ cotizacion_id: string | null }>(`SELECT cotizacion_id FROM pedidos WHERE id = $1`, [d.pedidoId]) : [];
-      const { lineas, totales } = await this.preciar(q, s, d, p?.cotizacion_id ?? null);
-      const stock = await disponibilidad(q, d.sucursalId, d.lineas.map((l) => ({ productoId: l.productoId, pendiente: l.cantidad })), false);
-      const listas = new Map(
-        (await q<{ id: string; nombre: string }>(`SELECT id, nombre FROM listas_precios WHERE id = ANY($1::uuid[])`, [lineas.flatMap((l) => l.listaId ?? [])])).map((l) => [l.id, l.nombre]),
-      );
-      const costos = veCostos(s) ? await costosDeHoy(q, [...new Set(d.lineas.map((l) => l.productoId))]) : null;
-      return {
-        lineas: lineas.map((l, i) => ({
-          productoId: l.productoId, descripcion: l.descripcion, unidad: l.producto.unidad, cantidad: l.cantidad,
-          precioBase: l.precioBase, precioUnitario: l.precio, lista: l.listaId ? { id: l.listaId, nombre: listas.get(l.listaId) ?? '' } : null, promocion: l.promocion,
-          descuentoPorcentaje: l.descuentoPorcentaje, descuento: totales.lineas[i].descuento, total: totales.lineas[i].total, exento: l.producto.exento,
-          ...stock[i],
-          /** Se vende a menos de lo que cuesta. Solo se informa a quien ve costos. */
-          ...(costos ? { bajoCosto: totales.lineas[i].neto < Math.round(costos.get(l.productoId)! * l.cantidad) } : {}),
-        })),
-        totales: soloTotales(totales),
-      };
+      await this.validarOrigen(q, d);
+      const calculo = await this.calcularEn(q, s, d);
+      const [c] = await q<Record<string, any>>(`SELECT * FROM clientes WHERE id = $1`, [d.clienteId]);
+      const problemas: { codigo: 'cliente_inactivo' | 'faltan_datos' | 'credito'; mensaje: string }[] = [];
+      if (!c.activo) problemas.push({ codigo: 'cliente_inactivo', mensaje: `El cliente ${c.razon_social} está inactivo` });
+      if (!(c.giro && c.direccion && c.comuna)) problemas.push({ codigo: 'faltan_datos', mensaje: 'Para facturarle, el cliente necesita giro, dirección y comuna' });
+      const { problema } = await this.revisarCredito(q, c, d.condicion, calculo.totales.total);
+      if (problema) problemas.push({ codigo: 'credito', mensaje: problema });
+      return { ...calculo, problemas };
     });
   }
 
-  crear(s: Sesion, d: z.infer<typeof PedidoSchema>) {
+  /** Lo que el cliente ya debe y por qué no alcanza para un pedido más; sin problema si es al contado y no está bloqueado. */
+  private async revisarCredito(q: Q, c: Record<string, any>, condicion: string, total: number) {
+    if (condicion !== 'credito' && !c.bloqueado) return { problema: null, exposicion: null };
+    const exposicion = await exposicionCliente(q, c.id);
+    return { problema: problemaDeCredito(c as never, exposicion, total, 'pedido'), exposicion };
+  }
+
+  private async calcularEn(q: Q, s: Sesion, d: Pick<Datos, 'sucursalId' | 'clienteId' | 'lineas'> & { pedidoId?: string }) {
+    const [p] = d.pedidoId ? await q<{ cotizacion_id: string | null }>(`SELECT cotizacion_id FROM pedidos WHERE id = $1`, [d.pedidoId]) : [];
+    const { lineas, totales } = await this.preciar(q, s, d, p?.cotizacion_id ?? null);
+    const stock = await disponibilidad(q, d.sucursalId, d.lineas.map((l) => ({ productoId: l.productoId, pendiente: l.cantidad })), false);
+    const listas = new Map(
+      (await q<{ id: string; nombre: string }>(`SELECT id, nombre FROM listas_precios WHERE id = ANY($1::uuid[])`, [lineas.flatMap((l) => l.listaId ?? [])])).map((l) => [l.id, l.nombre]),
+    );
+    const costos = veCostos(s) ? await costosDeHoy(q, [...new Set(d.lineas.map((l) => l.productoId))]) : null;
+    return {
+      lineas: lineas.map((l, i) => ({
+        productoId: l.productoId, descripcion: l.descripcion, unidad: l.producto.unidad, cantidad: l.cantidad,
+        precioBase: l.precioBase, precioUnitario: l.precio, lista: l.listaId ? { id: l.listaId, nombre: listas.get(l.listaId) ?? '' } : null, promocion: l.promocion,
+        descuentoPorcentaje: l.descuentoPorcentaje, descuento: totales.lineas[i].descuento, total: totales.lineas[i].total, exento: l.producto.exento,
+        ...stock[i],
+        /** Se vende a menos de lo que cuesta. Solo se informa a quien ve costos. */
+        ...(costos ? { bajoCosto: totales.lineas[i].neto < Math.round(costos.get(l.productoId)! * l.cantidad) } : {}),
+      })),
+      totales: soloTotales(totales),
+    };
+  }
+
+  crear(s: Sesion, d: NuevoPedido) {
     return this.db.tx(s.tenantId, async (q) => {
       const [repetido] = await q(`SELECT 1 FROM pedidos WHERE id = $1`, [d.id]);
       if (!repetido) {
@@ -158,9 +186,11 @@ export class PedidosService {
   }
 
   /** Reemplaza un borrador completo. Uno confirmado ya no se edita: se anula o se cierra. */
-  actualizar(s: Sesion, id: string, d: z.infer<typeof ActualizarPedidoSchema>) {
+  actualizar(s: Sesion, id: string, d: z.infer<typeof ActualizarPedidoSchema>, version?: string) {
     return this.db.tx(s.tenantId, async (q) => {
       const p = await this.bloquear(q, id);
+      // Antes que su estado: si otra persona lo confirmó, quien lo editaba ve quién fue y cómo quedó.
+      await exigirVersion(q, { leida: version, entidad: 'pedido', id, actual: () => this.obtenerEn(q, s, id) });
       if (p.estado !== 'borrador') throw new ConflictException(`El pedido N° ${p.numero} ya está ${ESTADO_TEXTO[p.estado]}: solo se edita un borrador`);
       await this.validarOrigen(q, d);
       const { lineas, totales } = await this.preciar(q, s, d, p.cotizacion_id);
@@ -184,12 +214,14 @@ export class PedidosService {
    * puede despachar y facturar. A crédito, lo que el cliente debe, lo entregado sin facturar, lo que falta entregar de sus
    * otros pedidos y este no pueden pasar de su límite, salvo con credito.autorizar (queda auditado).
    */
-  confirmar(s: Sesion, id: string, d: z.infer<typeof ConfirmarPedidoSchema>) {
+  confirmar(s: Sesion, id: string, d: z.infer<typeof ConfirmarPedidoSchema>, version?: string) {
     return this.db.tx(s.tenantId, async (q) => {
       // Primero el cliente y después el pedido: es el orden en que los bloquean también las ventas a crédito.
       const [previo] = await q<{ cliente_id: string }>(`SELECT cliente_id FROM pedidos WHERE id = $1`, [id]);
       const [c] = previo ? await q<Record<string, any>>(`SELECT * FROM clientes WHERE id = $1 FOR UPDATE`, [previo.cliente_id]) : [];
       const p = await this.bloquear(q, id);
+      // Se confirma lo que la persona tiene a la vista, no lo que otra le cambió entre medio.
+      await exigirVersion(q, { leida: version, entidad: 'pedido', id, actual: () => this.obtenerEn(q, s, id) });
       if (p.estado !== 'borrador') throw new ConflictException(`El pedido N° ${p.numero} ya está ${ESTADO_TEXTO[p.estado]}`);
       if (p.cliente_id !== c.id) throw new ConflictException('El pedido cambió mientras lo confirmabas: ábrelo de nuevo');
       if (!c.activo) throw new BadRequestException(`El cliente ${c.razon_social} está inactivo`);
@@ -208,18 +240,16 @@ export class PedidosService {
       }
 
       let autorizacion: Record<string, unknown> = {};
-      if (p.condicion === 'credito' || c.bloqueado) {
-        const e = await exposicionCliente(q, c.id);
-        const problema = problemaDeCredito(c as never, e, total, 'pedido');
-        if (problema) {
-          if (!d.autorizarSobreLimite) {
-            throw new ConflictException({ message: problema, codigo: 'sobre_limite', limite: Number(c.limite_credito), ...e, pedido: total });
-          }
-          const autorizadoPor = await exigirPermiso(q, s, 'credito.autorizar', { valor: total, referencia: id, mensaje: problema, estado: 409 });
-          autorizacion = { creditoAutorizado: { ...e, ...(autorizadoPor ? { autorizadoPor } : {}), limite: Number(c.limite_credito), bloqueado: c.bloqueado, motivo: problema } };
+      const { problema, exposicion: e } = await this.revisarCredito(q, c, p.condicion, total);
+      if (problema) {
+        if (!d.autorizarSobreLimite) {
+          throw new ConflictException({ message: problema, codigo: 'sobre_limite', limite: Number(c.limite_credito), ...e, pedido: total });
         }
+        const autorizadoPor = await exigirPermiso(q, s, 'credito.autorizar', { valor: total, referencia: id, mensaje: problema, estado: 409 });
+        autorizacion = { creditoAutorizado: { ...e, ...(autorizadoPor ? { autorizadoPor } : {}), limite: Number(c.limite_credito), bloqueado: c.bloqueado, motivo: problema } };
       }
       await q(`UPDATE pedidos SET estado = 'confirmado', confirmado_por = $2, confirmado_en = now() WHERE id = $1`, [id, s.usuarioId]);
+      anotarEvento(q, 'pedido.confirmado', id);
       await this.auditar(q, s, id, 'confirmar', { total, ...autorizacion });
       return this.obtenerEn(q, s, id);
     });
@@ -232,6 +262,7 @@ export class PedidosService {
       if (p.estado !== 'confirmado') throw new ConflictException(`El pedido N° ${p.numero} está ${ESTADO_TEXTO[p.estado]}: solo se cierra uno confirmado`);
       if (!(await this.conEntregas(q, id))) throw new ConflictException('Del pedido no se ha entregado nada: anúlalo en vez de cerrarlo');
       await q(`UPDATE pedidos SET estado = 'cerrado', cerrado_en = now(), cerrado_por = $2, motivo_cierre = $3 WHERE id = $1`, [id, s.usuarioId, d.motivo]);
+      anotarEvento(q, 'pedido.cerrado', id);
       await this.auditar(q, s, id, 'cerrar', { motivo: d.motivo });
       return this.obtenerEn(q, s, id);
     });
@@ -246,6 +277,7 @@ export class PedidosService {
       if (await this.conEntregas(q, id)) throw new ConflictException('Del pedido ya se entregó o facturó mercadería: anula las guías o ciérralo');
       await q(`UPDATE pedidos SET estado = 'anulado', anulado_por = $2, anulado_en = now(), motivo_anulacion = $3 WHERE id = $1`, [id, s.usuarioId, d.motivo ?? null]);
       if (p.cotizacion_id) await q(`UPDATE cotizaciones SET estado = 'vigente' WHERE id = $1 AND estado = 'pedida'`, [p.cotizacion_id]);
+      anotarEvento(q, 'pedido.anulado', id);
       await this.auditar(q, s, id, 'anular', { estadoAnterior: p.estado, motivo: d.motivo ?? null });
       return this.obtenerEn(q, s, id);
     });
@@ -313,6 +345,7 @@ export class PedidosService {
       ],
     );
     await this.insertarLineas(q, s.tenantId, p.id, lineas, totales);
+    anotarEvento(q, 'pedido.creado', p.id);
     await this.auditar(q, s, p.id, 'crear', { numero, total: totales.total, ...(d.cotizacionId ? { cotizacionId: d.cotizacionId } : {}) });
     return p.id;
   }
@@ -425,6 +458,11 @@ export class PedidosService {
       anticipos: anticipos.map((c) => ({ cobroId: c.id, numero: c.numero, fecha: c.fecha, anticipo: c.anticipo, disponible: c.disponible })),
       /** Todo lo que el cliente tiene a favor, también por otros pedidos. Nulo si la persona no ve la cobranza. */
       saldoAFavor: veCobranza ? await saldoAFavorCliente(q, p.cliente_id) : null,
+      /** De lo que se edita en el borrador y su estado; lo que se entrega o se factura después no cuenta. */
+      version: resumenDe([
+        p.estado, p.sucursal_id, p.cliente_id, p.condicion, p.fecha_entrega, p.orden_cliente, p.entrega_direccion, p.entrega_comuna, p.entrega_ciudad, p.nota,
+        lineas.map((l) => [l.producto_id, Number(l.cantidad), Number(l.precio_unitario), Number(l.descuento_porcentaje)]),
+      ]),
     };
   }
 }

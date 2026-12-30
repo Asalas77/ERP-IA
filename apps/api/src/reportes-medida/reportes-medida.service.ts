@@ -16,6 +16,8 @@ const campos = {
   definicion: DefinicionSchema,
   /** true: lo ven las demás personas de la empresa que tengan permiso sobre esos datos. */
   compartido: z.boolean().default(false),
+  /** true: otros sistemas lo leen por la API, con los permisos que tenga quien lo creó. Solo esa persona lo cambia. */
+  disponibleApi: z.boolean().optional(),
 };
 export const EditarReporteSchema = z.object(campos);
 export const CrearReporteSchema = z.object({ id: z.string().uuid(), ...campos, origen: z.enum(['manual', 'asistente']).default('manual') });
@@ -41,6 +43,7 @@ interface FilaReporte {
   descripcion: string | null;
   definicion: unknown;
   compartido: boolean;
+  disponible_api: boolean;
   origen: string;
   creado_por: string;
   creador: string;
@@ -100,7 +103,7 @@ export class ReportesMedidaService {
   private resumir(s: Sesion, r: FilaReporte) {
     const esMio = r.creado_por === s.usuarioId;
     return {
-      id: r.id, nombre: r.nombre, descripcion: r.descripcion, compartido: r.compartido, origen: r.origen, creador: r.creador, esMio, puedeEditar: esMio || s.esDueno,
+      id: r.id, nombre: r.nombre, descripcion: r.descripcion, compartido: r.compartido, disponibleApi: r.disponible_api, origen: r.origen, creador: r.creador, esMio, puedeEditar: esMio || s.esDueno,
       alertas: Number(r.alertas), actualizadoEn: r.actualizado_en,
     };
   }
@@ -137,15 +140,16 @@ export class ReportesMedidaService {
     await this.db.tx(s.tenantId, async (q) => {
       await prepararReporte(q, s, d.definicion);
       const filas = await q(
-        `INSERT INTO reportes_medida (id, tenant_id, nombre, descripcion, definicion, compartido, origen, creado_por) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (id) DO NOTHING RETURNING id`,
-        [d.id, s.tenantId, d.nombre, d.descripcion, JSON.stringify(d.definicion), d.compartido, d.origen, s.usuarioId],
+        `INSERT INTO reportes_medida (id, tenant_id, nombre, descripcion, definicion, compartido, origen, creado_por, disponible_api) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         ON CONFLICT (id) DO NOTHING RETURNING id`,
+        [d.id, s.tenantId, d.nombre, d.descripcion, JSON.stringify(d.definicion), d.compartido, d.origen, s.usuarioId, d.disponibleApi ?? false],
       );
       if (!filas.length) {
         const [previo] = await q(`SELECT id FROM reportes_medida WHERE id = $1 AND creado_por = $2`, [d.id, s.usuarioId]);
         if (!previo) throw new ConflictException('Ese identificador ya está en uso: vuelve a guardar');
         return;
       }
-      await this.anotar(q, s, d.id, 'crear', { nombre: d.nombre, compartido: d.compartido, origen: d.origen });
+      await this.anotar(q, s, d.id, 'crear', { nombre: d.nombre, compartido: d.compartido, origen: d.origen, ...(d.disponibleApi ? { disponibleApi: true } : {}) });
     });
     return this.obtener(s, d.id);
   }
@@ -153,11 +157,13 @@ export class ReportesMedidaService {
   async editar(s: Sesion, id: string, d: z.infer<typeof EditarReporteSchema>) {
     await this.db.tx(s.tenantId, async (q) => {
       const antes = await this.propioODueno(q, s, id);
+      const disponibleApi = d.disponibleApi ?? antes.disponible_api;
+      if (disponibleApi && !antes.disponible_api && antes.creado_por !== s.usuarioId) throw new ForbiddenException('Solo quien creó el reporte puede dejarlo disponible por la API: se lee con sus permisos');
       await prepararReporte(q, s, d.definicion);
-      await q(`UPDATE reportes_medida SET nombre = $2, descripcion = $3, definicion = $4, compartido = $5, actualizado_en = now() WHERE id = $1`, [
-        id, d.nombre, d.descripcion, JSON.stringify(d.definicion), d.compartido,
+      await q(`UPDATE reportes_medida SET nombre = $2, descripcion = $3, definicion = $4, compartido = $5, disponible_api = $6, actualizado_en = now() WHERE id = $1`, [
+        id, d.nombre, d.descripcion, JSON.stringify(d.definicion), d.compartido, disponibleApi,
       ]);
-      await this.anotar(q, s, id, 'editar', this.auditoria.diferencias({ nombre: antes.nombre, descripcion: antes.descripcion, definicion: antes.definicion, compartido: antes.compartido }, d));
+      await this.anotar(q, s, id, 'editar', this.auditoria.diferencias({ nombre: antes.nombre, descripcion: antes.descripcion, definicion: antes.definicion, compartido: antes.compartido, disponibleApi: antes.disponible_api }, { ...d, disponibleApi }));
     });
     // Un dueño que deja de compartir el reporte de otra persona ya no lo ve.
     return this.db.tx(s.tenantId, async (q) => {

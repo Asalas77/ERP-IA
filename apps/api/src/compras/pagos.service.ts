@@ -7,6 +7,7 @@ import { Sesion } from '../comun/decoradores';
 import { fechaIso, hoyEnChile } from '../comun/fechas';
 import { siguiente } from '../caja/lineas';
 import { anularContabilizacion, contabilizar } from '../contabilidad/automaticos';
+import { anotarEvento } from '../integracion/anotar';
 import { cuentaOBanco, descartarPropuestas } from '../tesoreria/cuentas';
 import { MontoSchema } from '../comun/anticipos';
 import { DISPONIBLE_PAGO_SQL, pagosConAnticipo, type UsoAnticipoProveedor, usosDePagos } from './anticipos';
@@ -259,6 +260,7 @@ export class PagosService {
        SELECT $1, $2, x.compra_id, x.monto, x.monto_origen FROM jsonb_to_recordset($3::jsonb) AS x(compra_id uuid, monto bigint, monto_origen numeric)`,
       [s.tenantId, p.id, JSON.stringify(aplicaciones.map((a) => ({ compra_id: a.compraId, monto: a.monto, monto_origen: a.montoOrigen })))],
     );
+    anotarEvento(q, 'pago_proveedor.registrado', p.id);
     await contabilizar(q, s.tenantId, { tipo: 'pago_proveedor', id: p.id }, s.usuarioId);
     await this.auditoria.registrar(q, {
       tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'pago_proveedor', entidadId: p.id, accion: 'crear',
@@ -288,6 +290,7 @@ export class PagosService {
         });
       }
       await q(`UPDATE cheques SET estado = 'anulado', actualizado_en = now() WHERE pago_proveedor_id = $1`, [id]);
+      anotarEvento(q, 'pago_proveedor.anulado', id);
       await descartarPropuestas(q, 'pago_proveedor', id);
       await q(`UPDATE pagos_proveedores SET estado = 'anulado', anulado_por = $2, anulado_en = now(), nota = left(coalesce(nota || ' · ', '') || 'Anulado: ' || $3, 300) WHERE id = $1`, [id, s.usuarioId, motivo]);
       await anularContabilizacion(q, s.tenantId, { tipo: 'pago_proveedor', id }, { glosa: `Anulación del pago N° ${p.numero}: ${motivo}`, usuarioId: s.usuarioId });

@@ -9,6 +9,7 @@ import { contabilizar } from '../contabilidad/automaticos';
 import { periodoCerrado } from '../contabilidad/motor';
 import { FacturacionService } from '../facturacion/facturacion.service';
 import { tipoDte } from '../facturacion/mapeo';
+import { anotarEvento } from '../integracion/anotar';
 import { cargarContextoPrecios } from '../precios/contexto';
 import { descontarVenta } from '../produccion/consumo-venta';
 import { notificar } from '../reportes-medida/notificaciones.service';
@@ -198,6 +199,7 @@ export class SinConexionService {
       { tenantId: s.tenantId, sucursalId: turno.sucursal_id, origen: { tipo: 'venta', id: d.id }, motivo: `Venta ${numero}`, usuarioId: d.vendedorId },
       d.lineas.map((l, i) => ({ linea: i + 1, productoId: l.productoId, tipo: productos.get(l.productoId)!.tipo, cantidad: l.cantidad, modificadores: l.modificadores.map((m) => m.id) })),
     );
+    anotarEvento(q, 'venta.registrada', d.id);
     if (d.pedido) {
       await crearComandas(
         q, { tenantId: s.tenantId, ventaId: d.id, sucursalId: turno.sucursal_id, pedido: d.pedido.numero, creadaEn: ocurrida, hecha: d.comandasImpresas },

@@ -6,6 +6,7 @@ import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { siguiente } from '../caja/lineas';
 import { anularContabilizacion, contabilizar } from '../contabilidad/automaticos';
+import { anotarEvento } from '../integracion/anotar';
 import { cuentaOBanco, descartarPropuestas } from '../tesoreria/cuentas';
 import { usosDeCobros } from './anticipos';
 import { DISPONIBLE_COBRO_SQL, PROTESTO_PENDIENTE_SQL } from './credito';
@@ -155,6 +156,7 @@ export class CobrosService {
         ],
       );
     }
+    anotarEvento(q, 'cobro.registrado', c.id);
     await contabilizar(q, s.tenantId, { tipo: 'cobro', id: c.id }, s.usuarioId);
     await this.auditoria.registrar(q, {
       tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'cobro', entidadId: c.id, accion: 'crear',
@@ -227,6 +229,7 @@ export class CobrosService {
       [s.tenantId, c.id, JSON.stringify(aplicaciones.map((a, i) => ({ linea: i + 1, venta_id: a.ventaId, monto: a.monto, monto_origen: a.origen })))],
     );
     for (const a of aplicaciones) await this.moverSaldoOrigen(q, a.ventaId, -a.origen);
+    anotarEvento(q, 'cobro.registrado', c.id);
     await contabilizar(q, s.tenantId, { tipo: 'cobro', id: c.id }, s.usuarioId);
     await this.auditoria.registrar(q, {
       tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'cobro', entidadId: c.id, accion: 'crear',
@@ -351,6 +354,7 @@ export class CobrosService {
       await q(`UPDATE cobros SET estado = 'anulado', anulado_por = $2, anulado_en = now(), nota = left(coalesce(nota || ' · ', '') || 'Anulado: ' || $3, 300) WHERE id = $1`, [
         id, s.usuarioId, motivo,
       ]);
+      anotarEvento(q, 'cobro.anulado', id);
       await descartarPropuestas(q, 'cobro', id);
       await anularContabilizacion(q, s.tenantId, { tipo: 'cobro', id }, { glosa: `Anulación del cobro N° ${c.numero}: ${motivo}`, usuarioId: s.usuarioId });
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'cobro', entidadId: id, accion: 'anular', cambios: { motivo }, ip: s.ip });

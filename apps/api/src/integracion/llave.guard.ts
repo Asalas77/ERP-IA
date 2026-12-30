@@ -15,7 +15,8 @@ import { Reflector } from '@nestjs/core';
 import { DbService } from '../comun/db.service';
 import { META_INTEGRACION } from '../comun/decoradores';
 import { formatoLlaveValido, hashLlave, ipPermitida, LimitadorPorMinuto, normalizarIp } from './llaves';
-import type { PermisoIntegracion, SistemaLlave } from './permisos';
+import { permisoIntegracion, type PermisoIntegracion, type SistemaLlave } from './permisos';
+import { exigirResponsable, responsableDe } from './responsable';
 
 /** Quién llama con una llave de integración y en qué empresa. */
 export interface LlaveIntegracion {
@@ -24,6 +25,8 @@ export interface LlaveIntegracion {
   sistema: SistemaLlave;
   nombre: string;
   permisos: PermisoIntegracion[];
+  /** A nombre de quién escribe. */
+  responsableId: string | null;
   ip: string;
 }
 
@@ -36,6 +39,7 @@ interface FilaLlave {
   ips_permitidas: string[];
   limite_por_minuto: number;
   revocada_en: Date | null;
+  responsable_id: string | null;
   estado_empresa: string;
 }
 
@@ -47,7 +51,8 @@ const usoAnotado = new Map<string, number>();
 /**
  * Autentica las rutas /api/integracion/v1 con `Authorization: Bearer erpia_live_…`. No acepta sesiones de usuario.
  * Revisa, en este orden: llave existente y vigente (401), IP permitida (403), límite por minuto (429 con Retry-After)
- * y permiso (403). Después, todas las consultas de la petición corren con db.tx(tenantId), bajo la misma RLS.
+ * y permiso (403), que además debe tener en la app la persona responsable de la llave. Después, todas las consultas de la
+ * petición corren con db.tx(tenantId), bajo la misma RLS.
  */
 @Injectable()
 export class LlaveGuard implements CanActivate {
@@ -69,7 +74,7 @@ export class LlaveGuard implements CanActivate {
     const [fila] = await this.db.transaccion(async (t) => {
       await t.q(`SELECT set_config('app.llave_hash', $1, true)`, [hash]);
       return t.q<FilaLlave>(
-        `SELECT l.id, l.tenant_id, l.nombre, l.sistema, l.permisos, l.ips_permitidas, l.limite_por_minuto, l.revocada_en,
+        `SELECT l.id, l.tenant_id, l.nombre, l.sistema, l.permisos, l.ips_permitidas, l.limite_por_minuto, l.revocada_en, l.responsable_id,
                 e.estado AS estado_empresa
            FROM llaves_integracion l JOIN tenants e ON e.id = l.tenant_id
           WHERE l.hash = $1`,
@@ -90,6 +95,10 @@ export class LlaveGuard implements CanActivate {
     if (permiso !== '*' && !fila.permisos.includes(permiso as PermisoIntegracion)) {
       throw new ForbiddenException(`La llave no tiene el permiso ${permiso}`);
     }
+    if (permiso !== '*') {
+      const p = permisoIntegracion(permiso as PermisoIntegracion);
+      if (p.requiere.length || p.requiereAlguno?.length) exigirResponsable(await responsableDe(this.db, fila.tenant_id, fila.responsable_id), p.clave);
+    }
 
     const ahora = Date.now();
     if (ahora - (usoAnotado.get(fila.id) ?? 0) >= 60_000) {
@@ -100,7 +109,8 @@ export class LlaveGuard implements CanActivate {
     }
 
     const actual: LlaveIntegracion = {
-      tenantId: fila.tenant_id, llaveId: fila.id, sistema: fila.sistema, nombre: fila.nombre, permisos: fila.permisos, ip,
+      tenantId: fila.tenant_id, llaveId: fila.id, sistema: fila.sistema, nombre: fila.nombre, permisos: fila.permisos,
+      responsableId: fila.responsable_id, ip,
     };
     req.integracion = actual;
     return true;

@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router';
 import { useAuth } from './auth';
 import { DialogoAutorizacion, PERMISOS_AUTORIZABLES } from './componentes/Autorizacion';
 import { ProveedorConfirmar } from './componentes/Confirmar';
+import { ProveedorEdicion } from './componentes/EdicionSimultanea';
 import Layout from './componentes/Layout';
 import Login from './paginas/Login';
 import { LimiteErrores } from './componentes/LimiteErrores';
@@ -329,9 +330,11 @@ export default function App() {
   return (
     <LimiteErrores>
       <ProveedorConfirmar>
-        <Suspense fallback={CARGANDO}>
-          <Rutas />
-        </Suspense>
+        <ProveedorEdicion>
+          <Suspense fallback={CARGANDO}>
+            <Rutas />
+          </Suspense>
+        </ProveedorEdicion>
         <DialogoAutorizacion />
         <SubirVentas />
       </ProveedorConfirmar>

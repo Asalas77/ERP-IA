@@ -107,6 +107,8 @@ export interface RecetaDetalle {
   };
   versiones: VersionReceta[];
   arbol: NodoArbol[];
+  /** Para notar si otra persona la cambió. No es el número de la versión de la receta. */
+  version?: string;
 }
 
 /** POST /recetas/recalcular */

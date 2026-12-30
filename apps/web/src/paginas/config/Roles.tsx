@@ -4,6 +4,7 @@ import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { useConfirmar } from '../../componentes/Confirmar';
+import { type AvisoFicha, FichaRecargada, useGuardarFicha, useRehacer } from '../../componentes/EdicionSimultanea';
 import { IconoMas } from '../../componentes/Iconos';
 import { plural } from '../../formato';
 import type { PermisoCatalogo, Rol } from '../../tipos';
@@ -36,7 +37,12 @@ function TarjetaRol({ rol, catalogo }: { rol: Rol; catalogo: PermisoCatalogo[] }
   const qc = useQueryClient();
   const { confirmar } = useConfirmar();
   const [editando, setEditando] = useState(false);
+  const { vuelta, aviso, rehacer } = useRehacer();
   const [error, setError] = useState('');
+  const descartar = async (por: AvisoFicha) => {
+    await qc.invalidateQueries({ queryKey: ['roles'] });
+    rehacer(por);
+  };
 
   const eliminar = async () => {
     if (!(await confirmar({ titulo: `¿Eliminar el rol ${rol.nombre}?`, detalle: 'No se puede deshacer.', accion: 'Eliminar rol', peligro: true }))) return;
@@ -48,7 +54,7 @@ function TarjetaRol({ rol, catalogo }: { rol: Rol; catalogo: PermisoCatalogo[] }
     }
   };
 
-  if (editando) return <EditorRol rol={rol} catalogo={catalogo} alTerminar={() => setEditando(false)} />;
+  if (editando) return <EditorRol key={vuelta} rol={rol} catalogo={catalogo} aviso={aviso} alDescartar={descartar} alTerminar={() => { setEditando(false); rehacer(null); }} />;
   const descripciones = catalogo.filter((p) => rol.permisos.includes(p.clave)).map((p) => p.descripcion);
 
   return (
@@ -77,9 +83,13 @@ function TarjetaRol({ rol, catalogo }: { rol: Rol; catalogo: PermisoCatalogo[] }
   );
 }
 
-function EditorRol({ rol, catalogo, alTerminar }: { rol?: Rol; catalogo: PermisoCatalogo[]; alTerminar(): void }) {
+function EditorRol({ rol, catalogo, aviso, alDescartar, alTerminar }: { rol?: Rol; catalogo: PermisoCatalogo[]; aviso?: AvisoFicha | null; alDescartar?(por: AvisoFicha): Promise<void>; alTerminar(): void }) {
   const { yo } = useAuth();
   const qc = useQueryClient();
+  const guardarFicha = useGuardarFicha();
+  // El rol con que se llenó el editor; la lista puede actualizarse mientras tanto.
+  const [abierto] = useState(rol);
+  const [ocupado, setOcupado] = useState(false);
   const [nombre, setNombre] = useState(rol?.nombre ?? '');
   const [elegidos, setElegidos] = useState<Set<string>>(new Set(rol?.permisos ?? []));
   const [error, setError] = useState('');
@@ -97,19 +107,32 @@ function EditorRol({ rol, catalogo, alTerminar }: { rol?: Rol; catalogo: Permiso
     e.preventDefault();
     setError('');
     const cuerpo = { nombre, permisos: [...elegidos] };
+    setOcupado(true);
     try {
-      if (rol) await api.patch(`/roles/${rol.id}`, cuerpo);
-      else await api.post('/roles', cuerpo);
+      if (rol) {
+        const r = await guardarFicha<Rol>({
+          que: 'este rol', metodo: 'patch', ruta: `/roles/${rol.id}`, cuerpo, abierta: abierto!,
+          campos: [
+            { dato: 'Nombre', en: (x) => x.nombre, mio: nombre, claves: ['nombre'] },
+            { dato: 'Permisos', en: (x) => x.permisos, mio: cuerpo.permisos, claves: ['permisos'], conjunto: { nombre: (c) => catalogo.find((p) => p.clave === c)?.descripcion ?? String(c) } },
+          ],
+        });
+        if (r.fin === 'pendiente') return;
+        if (r.fin === 'descartada') return await alDescartar?.(r.aviso);
+      } else await api.post('/roles', cuerpo);
       await qc.invalidateQueries({ queryKey: ['roles'] });
       alTerminar();
     } catch (err) {
       setError(mensajeError(err));
+    } finally {
+      setOcupado(false);
     }
   };
 
   return (
     <form className="tarjeta" onSubmit={guardar}>
       <h2>{rol ? `Editar ${rol.nombre}` : 'Nuevo rol'}</h2>
+      {aviso && <FichaRecargada aviso={aviso} />}
       <Campo etiqueta="Nombre del rol" required minLength={2} maxLength={60} valor={nombre} alCambiar={setNombre} placeholder="Administrativo" />
       <div className="grupos-permisos">
         {grupos.map((g) => (
@@ -129,7 +152,7 @@ function EditorRol({ rol, catalogo, alTerminar }: { rol?: Rol; catalogo: Permiso
       {error && <Aviso tipo="error">{error}</Aviso>}
       <div className="acciones">
         <button type="button" className="boton secundario" onClick={alTerminar}>Cancelar</button>
-        <button className="boton primario">Guardar rol</button>
+        <button className="boton primario" disabled={ocupado}>{ocupado ? 'Guardando…' : 'Guardar rol'}</button>
       </div>
     </form>
   );

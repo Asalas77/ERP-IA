@@ -11,6 +11,7 @@ import { hoyEnChile } from '../comun/fechas';
 import { anularContabilizacion, contabilizar } from '../contabilidad/automaticos';
 import { FacturacionService } from '../facturacion/facturacion.service';
 import type { Transporte } from '../facturacion/mapeo';
+import { anotarEvento } from '../integracion/anotar';
 import { descontarVenta } from '../produccion/consumo-venta';
 import { redondear3, registrarMovimientos } from '../stock/movimientos';
 import { entregarSeries, exigirSeriesDeLineas, recuperarEntregadas } from '../stock/series';
@@ -208,6 +209,7 @@ export class DespachosService {
   private async dejarAnulada(q: Q, s: Sesion, id: string, motivo: string) {
     await q(`UPDATE despachos SET estado = 'anulado', anulado_por = $2, anulado_en = now(), motivo_anulacion = $3 WHERE id = $1`, [id, s.usuarioId, motivo]);
     await q(`UPDATE documentos SET estado = 'anulado', ultimo_error = NULL, actualizado_en = now() WHERE despacho_id = $1 AND folio IS NULL`, [id]);
+    anotarEvento(q, 'despacho.anulado', id);
     await this.auditar(q, s, id, 'anular', { motivo });
   }
 
@@ -401,6 +403,7 @@ export class DespachosService {
                                                  exento boolean, pedido_linea int, series jsonb)`,
       [s.tenantId, d.id, JSON.stringify(d.lineas.map((l, i) => ({ ...l, linea: i + 1 })))],
     );
+    anotarEvento(q, 'despacho.emitido', d.id);
     return numero;
   }
 

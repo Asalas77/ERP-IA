@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { contextoDe } from '../comun/contexto-tx';
 import { DbService, Q } from '../comun/db.service';
 
 export interface EntradaAuditoria {
@@ -9,7 +10,7 @@ export interface EntradaAuditoria {
   accion: string;
   cambios?: Record<string, unknown>;
   ip?: string;
-  /** Si el cambio lo hizo otro sistema con una llave de integración (actorId null): queda su nombre en el detalle. */
+  /** Si el cambio lo hizo otro sistema con una llave de integración: queda su nombre en el detalle. En una transacción de una llave se toma sola. */
   llave?: { nombre: string; sistema: string };
 }
 
@@ -20,11 +21,12 @@ export class AuditoriaService {
 
   /** Se registra en la misma transacción del cambio: si el cambio falla, tampoco queda el registro. */
   async registrar(q: Q, e: EntradaAuditoria): Promise<void> {
+    const llave = e.llave ?? contextoDe(q)?.llave;
     await q(
       `INSERT INTO audit_logs (tenant_id, actor_id, entidad, entidad_id, accion, cambios, ip) VALUES ($1,$2,$3,$4,$5,$6,$7)`,
       [
         e.tenantId, e.actorId, e.entidad, e.entidadId ?? null, e.accion,
-        JSON.stringify({ ...(e.cambios ?? {}), ...(e.llave ? { llave: e.llave.nombre, sistema: e.llave.sistema } : {}) }),
+        JSON.stringify({ ...(e.cambios ?? {}), ...(llave ? { llave: llave.nombre, sistema: llave.sistema } : {}) }),
         e.ip ?? null,
       ],
     );

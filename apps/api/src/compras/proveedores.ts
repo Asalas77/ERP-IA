@@ -9,6 +9,7 @@ import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
 import { RutSchema } from '../empresas/empresas.esquemas';
 import { parcial } from '../comun/parcial';
+import { ConVersion, exigirVersion, resumenDe, VersionLeida } from '../comun/version';
 
 const CategoriaGastoSchema = z.object({ nombre: z.string().trim().min(2).max(60) });
 
@@ -78,6 +79,7 @@ export const aProveedor = (p: Record<string, any>) => ({
   emailPagos: (p.email_pagos ?? null) as string | null,
   categoriaGastoId: p.categoria_gasto_id as string | null,
   activo: p.activo as boolean,
+  version: resumenDe(Object.values(COLUMNAS).map((c) => (c === 'dias_credito' ? Number(p[c]) : (p[c] ?? null)))),
 });
 
 /**
@@ -155,10 +157,11 @@ export class ProveedoresService {
     });
   }
 
-  actualizar(s: Sesion, id: string, d: z.infer<typeof ActualizarProveedorSchema>) {
+  actualizar(s: Sesion, id: string, d: z.infer<typeof ActualizarProveedorSchema>, version?: string) {
     return this.db.tx(s.tenantId, async (q) => {
       const [antes] = await q(`SELECT * FROM proveedores WHERE id = $1 FOR UPDATE`, [id]);
       if (!antes) throw new NotFoundException('El proveedor no existe');
+      await exigirVersion(q, { leida: version, entidad: 'proveedor', id, actual: async () => aProveedor(antes) });
       const presentes = Object.entries(d).filter(([k, v]) => v !== undefined && COLUMNAS[k]);
       const [despues] = presentes.length
         ? await q(
@@ -216,8 +219,9 @@ export class ProveedoresController {
   @Requiere('compras.editar')
   @Patch('proveedores/:id')
   @Cuerpo(ActualizarProveedorSchema)
-  actualizar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
-    return this.proveedores.actualizar(s, parsearId(id), ActualizarProveedorSchema.parse(cuerpo));
+  @ConVersion()
+  actualizar(@SesionActual() s: Sesion, @Param('id') id: string, @VersionLeida() version: string | undefined, @Body() cuerpo: unknown) {
+    return this.proveedores.actualizar(s, parsearId(id), ActualizarProveedorSchema.parse(cuerpo), version);
   }
 
   @Requiere('compras.ver')

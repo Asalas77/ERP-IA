@@ -5,7 +5,8 @@ import { formatearPesos, momentoEnChile, parsearMonto, type TipoPromocion } from
 import { api, erroresDeCampos, mensajeError } from '../../api';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { useConfirmar } from '../../componentes/Confirmar';
-import { plural } from '../../formato';
+import { type AvisoFicha, type CampoFicha, FichaRecargada, JUNTADA, useGuardarFicha, useRehacer } from '../../componentes/EdicionSimultanea';
+import { fechaDia, plural } from '../../formato';
 import type { Producto, Sucursal } from '../../tipos';
 import { ElegirAlcance, type ProductoElegido, type TipoAlcance, useCategorias } from './Alcance';
 import ResultadosPromocion from './Resultados';
@@ -122,17 +123,36 @@ function Existente({ promo }: { promo: PromoDetalle }) {
   const qc = useQueryClient();
   const navegar = useNavigate();
   const { confirmar } = useConfirmar();
+  const guardarFicha = useGuardarFicha();
   const [error, setError] = useState('');
+  // La promoción con que se llenó el formulario, o la que dejó el último guardado hecho aquí.
+  const [abierta, setAbierta] = useState(promo);
+  const { vuelta, aviso, rehacer } = useRehacer();
 
   const guardada = (p: PromoDetalle) => {
     qc.setQueryData(['precios', 'promocion', p.id], p);
     qc.invalidateQueries({ queryKey: ['precios'] });
   };
+  const recargar = async (por: AvisoFicha) => {
+    const nueva = await qc.fetchQuery({ queryKey: ['precios', 'promocion', promo.id], queryFn: async () => (await api.get<PromoDetalle>(`/precios/promociones/${promo.id}`)).data, staleTime: 0 });
+    setAbierta(nueva);
+    rehacer(por);
+  };
   const activar = async () => {
     setError('');
     if (promo.activa && !(await confirmar({ titulo: `¿Desactivar «${promo.nombre}»?`, detalle: 'La caja deja de aplicarla. Puedes volver a activarla cuando quieras.', accion: 'Desactivar promoción' }))) return;
     try {
-      guardada((await api.patch<PromoDetalle>(`/precios/promociones/${promo.id}`, { activa: !promo.activa })).data);
+      const activa = !promo.activa;
+      const r = await guardarFicha<PromoDetalle>({
+        que: 'esta promoción', metodo: 'patch', ruta: `/precios/promociones/${promo.id}`, cuerpo: { activa },
+        // Se cambia lo que muestra la página, que puede estar más al día que el formulario.
+        abierta: { ...promo, version: abierta.version }, campos: [{ dato: 'Activa', en: (p) => p.activa, mio: activa, claves: ['activa'] }],
+      });
+      if (r.fin === 'descartada') return await recargar(r.aviso);
+      if (r.fin === 'pendiente') return;
+      guardada(r.datos);
+      // Si otra persona la había cambiado, el formulario sigue con lo de antes: al guardarlo se vuelve a preguntar.
+      if (!r.encima) setAbierta(r.datos);
     } catch (err) {
       setError(mensajeError(err));
     }
@@ -163,14 +183,50 @@ function Existente({ promo }: { promo: PromoDetalle }) {
       {promo.usada && (
         <Aviso tipo="practica">Ya se usó. Si cambias la rebaja o los productos, los resultados mezclarán lo de antes y lo nuevo: para medir bien, duplícala.</Aviso>
       )}
-      <Formulario inicial={datosDe(promo)} promo={promo} alGuardar={guardada} />
+      <Formulario key={vuelta} inicial={datosDe(abierta)} promo={abierta} aviso={aviso} alRehacer={recargar} alGuardar={(p) => { guardada(p); setAbierta(p); }} />
     </div>
   );
 }
 
+const NOMBRES_ALCANCE: Record<TipoAlcance, string> = { todo: 'Todos los productos', categorias: 'Por categoría', productos: 'Productos elegidos' };
 const TIPOS: [TipoPromocion, string][] = [['porcentaje', '% de descuento'], ['precio_fijo', 'Precio fijo'], ['lleva_paga', 'Lleva y paga (3x2)']];
 
-function Formulario({ inicial, promo, alGuardar }: { inicial: Datos; promo?: PromoDetalle; alGuardar?(p: PromoDetalle): void }) {
+/** Lo que se edita de una promoción. La rebaja, su alcance y su horario se entienden solo enteros: si se cambia una parte, va todo. */
+function camposPromocion(f: Datos, activa: boolean, nombres: { categoria(id: string): string; sucursal(id: string): string; lista(id: string): string }): CampoFicha<PromoDetalle>[] {
+  const pesos = (n: number | null) => n && formatearPesos(n);
+  const dia = (d: string) => d && fechaDia(d);
+  const campo = (dato: string, claves: string[], de: (d: Datos, c: ReturnType<typeof cuerpoDe>) => CampoFicha<PromoDetalle>['mio']): CampoFicha<PromoDetalle> => ({
+    dato, claves, mio: de(f, cuerpoDe(f)), en: (p) => de(datosDe(p), cuerpoDe(datosDe(p))),
+  });
+  const REBAJA = ['tipo', 'porcentaje', 'precio', 'lleva', 'paga', 'combinable'];
+  const ALCANCE = ['alcance', 'productoIds', 'categoriaIds'];
+  const HORARIO = ['horaDesde', 'horaHasta'];
+  return [
+    campo('Nombre', ['nombre'], (d) => d.nombre),
+    campo('Tipo', REBAJA, (d) => TIPOS.find(([t]) => t === d.tipo)?.[1]),
+    campo('Descuento (%)', REBAJA, (_, c) => c.porcentaje),
+    campo('Precio', REBAJA, (_, c) => pesos(c.precio)),
+    campo('Lleva', REBAJA, (_, c) => c.lleva),
+    campo('Paga', REBAJA, (_, c) => c.paga),
+    campo('Mezcla productos distintos', REBAJA, (_, c) => c.combinable),
+    campo('Vale para', ALCANCE, (d) => NOMBRES_ALCANCE[d.alcance]),
+    campo('Productos', ALCANCE, (d) => d.productos.map((x) => `${x.nombre} (${x.sku})`)),
+    campo('Categorías', ALCANCE, (d) => d.categorias.map(nombres.categoria)),
+    { ...campo('Sucursales', ['sucursalIds'], (d) => d.sucursalIds), conjunto: { nombre: (x) => nombres.sucursal(String(x)), vacio: 'Todas' } },
+    campo('Para quiénes', ['listaId'], (d) => (d.listaId ? { id: d.listaId, nombre: nombres.lista(d.listaId) } : null)),
+    campo('Desde', ['desde'], (d) => dia(d.desde)),
+    campo('Hasta', ['hasta'], (d) => dia(d.hasta)),
+    { ...campo('Días', ['dias'], (d) => d.dias), conjunto: { nombre: (x) => DIAS[Number(x) - 1], vacio: 'Todos' } },
+    campo('Desde las', HORARIO, (d) => d.horaDesde),
+    campo('Hasta las', HORARIO, (d) => d.horaHasta),
+    { dato: 'Activa', en: (p) => p.activa, mio: activa, claves: ['activa'] },
+  ];
+}
+
+function Formulario({ inicial, promo, aviso, alGuardar, alRehacer }: { inicial: Datos; promo?: PromoDetalle; aviso?: AvisoFicha | null; alGuardar?(p: PromoDetalle): void; alRehacer?(por: AvisoFicha): Promise<void> }) {
+  const guardarFicha = useGuardarFicha();
+  // El aviso de que se volvió a armar con lo guardado: se quita al guardar, para que no reaparezca.
+  const [recien, setRecien] = useState(aviso ?? null);
   const qc = useQueryClient();
   const navegar = useNavigate();
   const [idNuevo] = useState(() => crypto.randomUUID());
@@ -197,8 +253,17 @@ function Formulario({ inicial, promo, alGuardar }: { inicial: Datos; promo?: Pro
     const datos = { nombre: f.nombre, ...cuerpo, activa: promo?.activa ?? true };
     try {
       if (promo) {
-        const { data } = await api.put<PromoDetalle>(`/precios/promociones/${promo.id}`, datos);
-        alGuardar!(data);
+        const nombres = {
+          categoria: (id: string) => categorias.data?.find((c) => c.id === id)?.nombre ?? promo.categorias.find((c) => c.id === id)?.nombre ?? 'Otra categoría',
+          sucursal: (id: string) => sucursales.data?.find((s) => s.id === id)?.nombre ?? 'Otra sucursal',
+          lista: (id: string) => listas.find((l) => l.id === id)?.nombre ?? 'Otra lista',
+        };
+        const r = await guardarFicha<PromoDetalle>({ que: 'esta promoción', metodo: 'put', ruta: `/precios/promociones/${promo.id}`, cuerpo: datos, abierta: promo, campos: camposPromocion(f, datos.activa, nombres), completo: (p) => ({ nombre: p.nombre, ...cuerpoDe(datosDe(p)), activa: p.activa }) });
+        if (r.fin === 'pendiente') return;
+        if (r.fin === 'descartada') return await alRehacer!(r.aviso);
+        alGuardar!(r.datos);
+        if (r.encima) return await alRehacer!(JUNTADA);
+        setRecien(null);
         setMensaje('Promoción guardada.');
       } else {
         const { data } = await api.post<PromoDetalle>('/precios/promociones', { id: idNuevo, ...datos });
@@ -226,6 +291,7 @@ function Formulario({ inicial, promo, alGuardar }: { inicial: Datos; promo?: Pro
   return (
     <form className="precios-promocion" onSubmit={guardar}>
       <div className="precios-columna">
+        {recien && <FichaRecargada aviso={recien} />}
         <section className="tarjeta formulario">
           <h2>Qué rebaja</h2>
           <Campo etiqueta="Nombre" required minLength={2} maxLength={80} valor={f.nombre} alCambiar={(nombre) => cambiar({ nombre })} error={errores.nombre} placeholder="Lunes de bebidas" ayuda="Lo ve el cliente en el comprobante." />

@@ -52,6 +52,9 @@ const CATALOGO = {
   deterioroMesesMinimo: { grupo: 'Contabilidad y presupuesto', nombre: 'Historia mínima del deterioro', ayuda: 'Con menos meses que estos se usan las tasas por defecto', unidad: 'meses', inicial: 6, minimo: 1, maximo: 24 },
   guiasDiaLimite: { grupo: 'Contabilidad y presupuesto', nombre: 'Plazo para facturar guías', ayuda: 'Día del mes siguiente hasta el que el SII deja facturar las guías con fecha del mes de entrega', unidad: 'día del mes', inicial: 10, minimo: 1, maximo: 28 },
 
+  webhookFallosPausa: { grupo: 'Integraciones', nombre: 'Pausa de un webhook que falla', ayuda: 'Cuántos avisos seguidos pueden quedar sin entregar, después de 24 horas de reintentos cada uno, antes de pausar el webhook', unidad: 'avisos', inicial: 50, minimo: 5, maximo: 1000 },
+  webhookDiasReenvio: { grupo: 'Integraciones', nombre: 'Reenvío de un webhook', ayuda: 'De cuántos días hacia atrás se reenvía lo que no se entregó', unidad: 'días', inicial: 7, minimo: 1, maximo: 30 },
+
   avisoCobranzaDias: { grupo: 'Avisos del panel', nombre: 'Facturas de clientes vencidas', ayuda: 'Avisa las que llevan más días vencidas que estos', unidad: 'días', inicial: 30, minimo: 0, maximo: 365 },
   avisoCaidaVentas: { grupo: 'Avisos del panel', nombre: 'Caída de las ventas', ayuda: 'Avisa si el mes va más abajo que esto contra el mes anterior', unidad: '%', inicial: 20, minimo: 1, maximo: 100 },
   avisoGastoVeces: { grupo: 'Avisos del panel', nombre: 'Gasto inusual', ayuda: 'Avisa si las compras del mes a un proveedor superan estas veces su promedio', unidad: 'veces', inicial: 3, minimo: 1.5, maximo: 20, decimales: 1 },

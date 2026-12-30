@@ -8,6 +8,7 @@ import {
 } from './calculo';
 import { cargarCosteo, costoActual, Costeo, grafoDe } from './datos';
 import { tasaIva } from '../impuestos/parametros';
+import { exigirVersion, resumenDe } from '../comun/version';
 
 const Cantidad = z.number().positive().max(1_000_000);
 
@@ -179,6 +180,8 @@ export class RecetasService {
         })),
       })),
       arbol: vigente ? this.arbol(vigente, costeo, info, [productoId]) : [],
+      /** Cada guardado crea una receta nueva: basta saber cuál está vigente. Recalcular sus costos no cuenta. */
+      version: resumenDe(vigente?.id ?? 'sin receta'),
     };
   }
 
@@ -195,10 +198,11 @@ export class RecetasService {
   }
 
   /** Crea una versión nueva de la receta (la anterior queda en el historial) y congela su costo estándar con los costos de hoy. */
-  guardar(s: Sesion, productoId: string, d: z.infer<typeof GuardarRecetaSchema>) {
+  guardar(s: Sesion, productoId: string, d: z.infer<typeof GuardarRecetaSchema>, version?: string) {
     return this.db.tx(s.tenantId, async (q) => {
       const [p] = await q<{ nombre: string; tipo: string }>(`SELECT nombre, tipo FROM productos WHERE id = $1 FOR UPDATE`, [productoId]);
       if (!p) throw new NotFoundException('El producto no existe');
+      await exigirVersion(q, { leida: version, entidad: 'receta', id: productoId, actual: () => this.detalle(q, productoId) });
       if (p.tipo === 'pack' || p.tipo === 'servicio') {
         throw new BadRequestException(`${p.nombre} es un ${p.tipo}: solo los productos simples o pesables tienen receta`);
       }
@@ -236,10 +240,10 @@ export class RecetasService {
         `UPDATE recetas SET vigente = false, desactivada_en = now() WHERE producto_id = $1 AND vigente RETURNING id, version, costo_estandar`,
         [productoId],
       );
-      const [{ version }] = await q<{ version: number }>(`SELECT COALESCE(max(version), 0) + 1 AS version FROM recetas WHERE producto_id = $1`, [productoId]);
+      const [{ version: siguiente }] = await q<{ version: number }>(`SELECT COALESCE(max(version), 0) + 1 AS version FROM recetas WHERE producto_id = $1`, [productoId]);
       const [r] = await q<{ id: string }>(
         `INSERT INTO recetas (tenant_id, producto_id, version, modo, rendimiento, costo_estandar, nota, creado_por) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-        [s.tenantId, productoId, version, d.modo, d.rendimiento, Math.round(costo * 10_000) / 10_000, d.nota ?? null, s.usuarioId],
+        [s.tenantId, productoId, siguiente, d.modo, d.rendimiento, Math.round(costo * 10_000) / 10_000, d.nota ?? null, s.usuarioId],
       );
       await q(
         `INSERT INTO receta_insumos (tenant_id, receta_id, linea, producto_id, cantidad, merma_pct, costo_unitario)
@@ -252,7 +256,7 @@ export class RecetasService {
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'receta', entidadId: r.id, accion: anterior ? 'nueva_version' : 'crear',
         cambios: {
-          productoId, version: Number(version), modo: d.modo, rendimiento: d.rendimiento, insumos: d.insumos, costoEstandar: redondear2(costo),
+          productoId, version: Number(siguiente), modo: d.modo, rendimiento: d.rendimiento, insumos: d.insumos, costoEstandar: redondear2(costo),
           ...(anterior ? { versionAnterior: Number(anterior.version), costoEstandarAnterior: redondear2(Number(anterior.costo_estandar)) } : {}),
         },
         ip: s.ip,

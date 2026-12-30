@@ -14,6 +14,7 @@ import { MONEDAS_EXPORTACION } from '../exportacion/tablas-aduana';
 import { cifrar, descifrar } from './secretos';
 import { tasaIva } from '../impuestos/parametros';
 import { encolarFacturaEmitida } from '../correo/automatico';
+import { anotarEvento } from '../integracion/anotar';
 
 export const DatosTributariosSchema = z.object({
   direccion: z.string().trim().min(3).max(70),
@@ -285,7 +286,9 @@ export class FacturacionService {
             WHERE id = $1 AND (estado = 'por_emitir' OR (estado = 'anulado' AND folio IS NULL)) RETURNING id`,
           [documentoId, r.folio, r.id, r.estado, r.fechaEmision, r.estadoSii, r.glosaSii],
         );
-        if (emitido) await encolarFacturaEmitida(q, this.trabajos, tenantId, documentoId);
+        if (!emitido) return;
+        anotarEvento(q, 'documento.emitido', documentoId);
+        await encolarFacturaEmitida(q, this.trabajos, tenantId, documentoId);
       });
     } catch (e) {
       await this.db.tx(tenantId, (q) =>
@@ -348,8 +351,8 @@ export class FacturacionService {
         .filter((x) => x.ok && x.estado)
         .map((x) => ({ api_sii_id: x.documentoId, estado: x.estado, estado_sii: x.estadoSii ?? null, glosa_sii: x.glosaSii ?? null }));
       // Una sola sentencia: marca como consultados todos los del lote y aplica los estados que llegaron.
-      await this.db.tx(tenantId, (q) =>
-        q(
+      await this.db.tx(tenantId, async (q) => {
+        const consultados = await q<{ id: string; cambio: boolean }>(
           `UPDATE documentos d SET
               consultado_en = now(),
               estado = COALESCE(l.c_estado, d.estado),
@@ -358,15 +361,17 @@ export class FacturacionService {
               actualizado_en = CASE
                 WHEN l.c_id IS NOT NULL AND (d.estado, d.estado_sii, d.glosa_sii) IS DISTINCT FROM (l.c_estado, l.c_estado_sii, l.c_glosa_sii)
                 THEN now() ELSE d.actualizado_en END
-             FROM (SELECT x.id, c.api_sii_id AS c_id, c.estado AS c_estado, c.estado_sii AS c_estado_sii, c.glosa_sii AS c_glosa_sii
+             FROM (SELECT x.id, x.estado AS a_estado, x.estado_sii AS a_estado_sii, c.api_sii_id AS c_id, c.estado AS c_estado, c.estado_sii AS c_estado_sii, c.glosa_sii AS c_glosa_sii
                      FROM documentos x
                      LEFT JOIN jsonb_to_recordset($2::jsonb) AS c(api_sii_id uuid, estado text, estado_sii text, glosa_sii text)
                        ON c.api_sii_id = x.api_sii_id
                     WHERE x.id = ANY($1::uuid[])) AS l
-            WHERE d.id = l.id`,
+            WHERE d.id = l.id
+            RETURNING d.id, (d.estado, d.estado_sii) IS DISTINCT FROM (l.a_estado, l.a_estado_sii) AS cambio`,
           [enCurso.map((d) => d.id), JSON.stringify(cambios)],
-        ),
-      );
+        );
+        for (const d of consultados) if (d.cambio) anotarEvento(q, 'documento.estado', d.id);
+      });
       if (cambios.some((c) => ESTADOS_ACEPTADOS.includes(c.estado!))) await this.verificarPorSii(tenantId);
     }
     const [{ pendientes }] = await this.db.tx(tenantId, (q) =>

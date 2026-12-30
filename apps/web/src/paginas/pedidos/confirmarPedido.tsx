@@ -1,9 +1,10 @@
 import { formatearPesos } from '@erpia/dominio';
-import { api } from '../../api';
 import { useAuth } from '../../auth';
 import { useConfirmar } from '../../componentes/Confirmar';
+import { type ResultadoEdicion, useGuardarFicha } from '../../componentes/EdicionSimultanea';
+import { camposPedido, valoresDe } from './comparar';
 import { datosError } from './comun';
-import type { PedidoDetalle } from './tipos';
+import { ESTADOS_PEDIDO, type PedidoDetalle } from './tipos';
 
 interface SobreLimite {
   limite: number;
@@ -14,13 +15,25 @@ interface SobreLimite {
   mensaje: string;
 }
 
-/** Confirma un pedido; si pasa del límite de crédito, muestra los números y deja autorizarlo, o pedírselo a un encargado. */
+/** Por qué un pedido que otra persona cambió ya no se puede guardar. */
+export const yaNoEsBorrador = (p: PedidoDetalle) => (p.estado === 'borrador' ? null : `El pedido ya no es un borrador: quedó ${ESTADOS_PEDIDO[p.estado].texto.toLowerCase()} y no se puede cambiar.`);
+
+/**
+ * Confirma un pedido tal como se vio: si otra persona lo cambió entre medio, muestra qué cambió y no lo confirma. Si pasa del
+ * límite de crédito, muestra los números y deja autorizarlo, o pedírselo a un encargado.
+ */
 export function useConfirmarPedido() {
   const { puede } = useAuth();
   const { confirmar } = useConfirmar();
-  return async (id: string): Promise<PedidoDetalle> => {
+  const guardarFicha = useGuardarFicha();
+  return async (visto: PedidoDetalle): Promise<ResultadoEdicion<PedidoDetalle>> => {
+    const enviar = (cuerpo: object) =>
+      guardarFicha<PedidoDetalle>({
+        que: 'este pedido', metodo: 'post', ruta: `/pedidos/${visto.id}/confirmar`, cuerpo, abierta: visto, campos: camposPedido(valoresDe(visto)),
+        impedimento: yaNoEsBorrador, soloVer: 'Tu confirmación no se hizo: revisa cómo quedó.',
+      });
     try {
-      return (await api.post<PedidoDetalle>(`/pedidos/${id}/confirmar`, {})).data;
+      return await enviar({});
     } catch (e) {
       const d = datosError<SobreLimite>(e);
       if (d?.codigo !== 'sobre_limite') throw e;
@@ -33,7 +46,7 @@ export function useConfirmarPedido() {
         detalle: <>{d.mensaje}{filas.map(([nombre, monto]) => <span key={nombre} className="linea-dialogo">{nombre}: {formatearPesos(monto)}</span>)}{propio ? 'Queda registrado que tú lo autorizaste.' : 'Un encargado puede autorizarlo con su PIN o desde su sesión.'}</>,
       });
       if (!seguir) throw e;
-      return (await api.post<PedidoDetalle>(`/pedidos/${id}/confirmar`, { autorizarSobreLimite: true })).data;
+      return await enviar({ autorizarSobreLimite: true });
     }
   };
 }

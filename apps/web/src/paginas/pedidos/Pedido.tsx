@@ -8,6 +8,7 @@ import CamposPropios from '../../componentes/CamposPropios';
 import { Aviso } from '../../componentes/Campos';
 import Relacionados from '../../componentes/Relacionados';
 import { useConfirmar } from '../../componentes/Confirmar';
+import { useRehacer } from '../../componentes/EdicionSimultanea';
 import { fechaDia, fechaHora, rutVisible } from '../../formato';
 import AnticiposPedido from './AnticiposPedido';
 import { refrescarVenta } from './comun';
@@ -37,6 +38,7 @@ function Existente({ id }: { id: string }) {
   const consulta = useQuery({ queryKey: ['pedido', id], queryFn: async () => (await api.get<PedidoDetalle>(`/pedidos/${id}`)).data });
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  const { vuelta, aviso, rehacer } = useRehacer();
   const p = consulta.data;
   if (!p) {
     return (
@@ -108,7 +110,15 @@ function Existente({ id }: { id: string }) {
       {p.cierre?.motivo && <Aviso>Cerrado por {p.cierre.por} el {fechaHora(p.cierre.en)}: {p.cierre.motivo}</Aviso>}
       {p.anulacion && <Aviso>Anulado por {p.anulacion.por} el {fechaHora(p.anulacion.en)}{p.anulacion.motivo ? `: ${p.anulacion.motivo}` : '.'}</Aviso>}
       {!editable && p.nota && <p className="tenue">Nota: {p.nota}</p>}
-      {editable ? <EditorPedido pedido={p} /> : p.estado === 'borrador' ? <Aviso>Este pedido sigue en borrador: todavía no compromete mercadería.</Aviso> : null}
+      {editable ? (
+        <EditorPedido
+          key={vuelta} pedido={p} aviso={aviso}
+          alRehacer={async (por) => {
+            await refrescarVenta(qc);
+            rehacer(por);
+          }}
+        />
+      ) : p.estado === 'borrador' ? <Aviso>Este pedido sigue en borrador: todavía no compromete mercadería.</Aviso> : null}
       {!editable && <DetallePedido pedido={p} />}
       <AnticiposPedido pedido={p} />
       <CamposPropios entidad="pedido" id={p.id} />

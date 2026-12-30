@@ -1,8 +1,9 @@
 import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
-import { DbService } from '../comun/db.service';
+import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
+import { exigirVersion, resumenDe } from '../comun/version';
 import { dentroDeAlcance, exigirAlcance } from '../permisos/alcance';
 import { esPermiso, Permiso, permisosEfectivos } from '../permisos/catalogo';
 import { buscarRol, evaluar } from './roles.consultas';
@@ -25,6 +26,8 @@ export const ActualizarRolSchema = z.object({
   permisos: PermisosSchema.optional(),
 });
 
+const versionRol = (nombre: string, permisos: string[]) => resumenDe([nombre, [...permisos].sort()]);
+
 @Injectable()
 export class RolesService {
   constructor(
@@ -32,14 +35,17 @@ export class RolesService {
     private readonly auditoria: AuditoriaService,
   ) {}
 
-  async listar(s: Sesion) {
-    const filas = await this.db.tx(s.tenantId, (q) =>
-      q<{ id: string; nombre: string; es_dueno: boolean; predeterminado: boolean; permisos: string[]; usuarios: number }>(
-        `SELECT r.id, r.nombre, r.es_dueno, r.predeterminado, r.permisos,
-                (SELECT count(*)::int FROM membresias m WHERE m.tenant_id = r.tenant_id AND m.rol_id = r.id AND m.activa) AS usuarios
-           FROM roles r
-          ORDER BY r.es_dueno DESC, r.predeterminado DESC, r.nombre`,
-      ),
+  listar(s: Sesion) {
+    return this.db.tx(s.tenantId, (q) => this.listarEn(q, s));
+  }
+
+  private async listarEn(q: Q, s: Sesion, id: string | null = null) {
+    const filas = await q<{ id: string; nombre: string; es_dueno: boolean; predeterminado: boolean; permisos: string[]; usuarios: number }>(
+      `SELECT r.id, r.nombre, r.es_dueno, r.predeterminado, r.permisos,
+              (SELECT count(*)::int FROM membresias m WHERE m.tenant_id = r.tenant_id AND m.rol_id = r.id AND m.activa) AS usuarios
+         FROM roles r WHERE $1::uuid IS NULL OR r.id = $1
+        ORDER BY r.es_dueno DESC, r.predeterminado DESC, r.nombre`,
+      [id],
     );
     return filas.map((r) => ({
       id: r.id,
@@ -49,6 +55,7 @@ export class RolesService {
       permisos: permisosEfectivos({ esDueno: r.es_dueno, permisos: r.permisos }),
       usuarios: r.usuarios,
       editable: !r.es_dueno && dentroDeAlcance(s, { esDueno: r.es_dueno, permisos: r.permisos }),
+      version: versionRol(r.nombre, r.permisos),
     }));
   }
 
@@ -64,11 +71,13 @@ export class RolesService {
     });
   }
 
-  actualizar(s: Sesion, id: string, datos: z.infer<typeof ActualizarRolSchema>) {
+  actualizar(s: Sesion, id: string, datos: z.infer<typeof ActualizarRolSchema>, version?: string) {
     return this.db.tx(s.tenantId, async (q) => {
+      await q(`SELECT 1 FROM roles WHERE id = $1 FOR NO KEY UPDATE`, [id]);
       const rol = await buscarRol(q, id);
       if (rol.es_dueno) throw new BadRequestException('El rol Dueño no se modifica');
       exigirAlcance(s, evaluar(rol), 'modificar ese rol');
+      await exigirVersion(q, { leida: version, entidad: 'rol', id, actual: async () => (await this.listarEn(q, s, id))[0] });
       if (datos.permisos) exigirAlcance(s, { esDueno: false, permisos: datos.permisos }, 'dar esos permisos');
       await q(`UPDATE roles SET nombre = COALESCE($2, nombre), permisos = COALESCE($3, permisos) WHERE id = $1`, [
         id,
@@ -79,7 +88,7 @@ export class RolesService {
       if (Object.keys(cambios).length) {
         await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'rol', entidadId: id, accion: 'editar', cambios, ip: s.ip });
       }
-      return { ok: true };
+      return { ok: true, version: versionRol(datos.nombre ?? rol.nombre, datos.permisos ?? rol.permisos) };
     });
   }
 

@@ -71,6 +71,8 @@ const esperar = (ms: number) => new Promise<void>((r) => setTimeout(r, ms).unref
 export class TrabajosWorker implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly log = new Logger('Trabajos');
   private readonly manejadores = new Map<string, Registro>();
+  /** Cupos propios de algunos tipos. */
+  private readonly aparte = new Map<string, number>();
   private temporizador?: NodeJS.Timeout;
   private cerrando = false;
   /** Trabajos corriendo en esta instancia, por id. */
@@ -93,8 +95,10 @@ export class TrabajosWorker implements OnApplicationBootstrap, OnModuleDestroy {
     this.manejadores.set(tipo, { tipo: 'transaccional', fn: manejador });
   }
 
-  registrarExterno(tipo: string, manejador: ManejadorExterno): void {
+  /** Con `aparte`, los trabajos de ese tipo tienen sus propios cupos y no ocupan los de los demás. */
+  registrarExterno(tipo: string, manejador: ManejadorExterno, opciones: { aparte?: number } = {}): void {
     this.manejadores.set(tipo, { tipo: 'externo', fn: manejador });
+    if (opciones.aparte) this.aparte.set(tipo, opciones.aparte);
   }
 
   onApplicationBootstrap() {
@@ -118,7 +122,7 @@ export class TrabajosWorker implements OnApplicationBootstrap, OnModuleDestroy {
   /** Un ciclo del temporizador: llena los cupos libres sin esperar a que terminen, y purga una vez por hora. */
   private async ciclo(): Promise<void> {
     if (this.cerrando) return;
-    await this.llenarCupos(this.concurrencia);
+    await this.llenarCupos(this.concurrencia + [...this.aparte.values()].reduce((t, n) => t + n, 0));
     if (Date.now() - this.ultimaPurga > 3_600_000) {
       this.ultimaPurga = Date.now();
       const n = await this.purgar();
@@ -171,11 +175,14 @@ export class TrabajosWorker implements OnApplicationBootstrap, OnModuleDestroy {
     // En serie: dos llamadas simultáneas no deben pasarse del cupo.
     const r = this.reclamando.then(async () => {
       const lanzados: Promise<void>[] = [];
-      while (lanzados.length < maximo && this.enCurso.size < this.concurrencia && !this.cerrando) {
+      while (lanzados.length < maximo && !this.cerrando) {
         const porTipo = new Map<string, number>();
         for (const t of this.enCurso.values()) porTipo.set(t.tipo, (porTipo.get(t.tipo) ?? 0) + 1);
-        const saturados = [...porTipo].filter(([, n]) => n >= this.concurrenciaPorTipo).map(([tipo]) => tipo);
-        const trabajo = await this.reclamar(saturados);
+        const comunes = [...porTipo].reduce((t, [tipo, n]) => t + (this.aparte.has(tipo) ? 0 : n), 0);
+        const lleno = comunes >= this.concurrencia;
+        if (lleno && !this.aparte.size) break;
+        const saturados = [...porTipo].filter(([tipo, n]) => n >= (this.aparte.get(tipo) ?? this.concurrenciaPorTipo)).map(([tipo]) => tipo);
+        const trabajo = await this.reclamar(saturados, lleno ? [...this.aparte.keys()] : null);
         if (!trabajo) break;
         const promesa = this.ejecutar(trabajo).finally(() => this.enCurso.delete(trabajo.id));
         this.enCurso.set(trabajo.id, { tipo: trabajo.tipo, promesa });
@@ -188,7 +195,7 @@ export class TrabajosWorker implements OnApplicationBootstrap, OnModuleDestroy {
   }
 
   /** Toma el trabajo más antiguo vencido: pendiente o en curso con el arrendamiento vencido. */
-  private async reclamar(excluirTipos: string[]): Promise<TrabajoTomado | null> {
+  private async reclamar(excluirTipos: string[], soloTipos: string[] | null): Promise<TrabajoTomado | null> {
     const [t] = await this.db.query<TrabajoTomado>(
       // MATERIALIZED: como subconsulta de un IN, con la tabla casi vacía PostgreSQL la repite por cada fila y toma varios
       // trabajos en vez de uno; los demás quedarían en curso sin que nadie los ejecute hasta que venza su arrendamiento.
@@ -196,15 +203,15 @@ export class TrabajosWorker implements OnApplicationBootstrap, OnModuleDestroy {
           SELECT id FROM jobs
            WHERE ((estado = 'pendiente' AND ejecutar_en <= now())
                   OR (estado = 'en_curso' AND COALESCE(bloqueado_hasta, bloqueado_en + interval '5 minutes') < now()))
-             AND NOT (tipo = ANY($3::text[]))
+             AND NOT (tipo = ANY($3::text[])) AND ($4::text[] IS NULL OR tipo = ANY($4::text[]))
            ORDER BY ejecutar_en, id
            LIMIT 1
            FOR UPDATE SKIP LOCKED)
-       UPDATE jobs SET estado = 'en_curso', bloqueado_en = now(), bloqueado_por = $1,
+       UPDATE jobs SET estado = 'en_curso', pedido_de_nuevo = false, bloqueado_en = now(), bloqueado_por = $1,
               bloqueado_hasta = now() + make_interval(secs => $2), intentos = intentos + 1
         WHERE id IN (SELECT id FROM elegido)
         RETURNING id, tenant_id, tipo, payload, intentos, max_intentos, bloqueado_por`,
-      [randomUUID(), this.arriendoSegundos, excluirTipos],
+      [randomUUID(), this.arriendoSegundos, excluirTipos, soloTipos],
     );
     return t ? { ...t, id: String(t.id) } : null;
   }
@@ -244,14 +251,14 @@ export class TrabajosWorker implements OnApplicationBootstrap, OnModuleDestroy {
           // Trabajo periódico (seguimiento de estados): vuelve a la cola con los intentos en cero.
           const filas = await this.db.query(
             `UPDATE jobs SET estado = 'pendiente', intentos = 0, bloqueado_en = NULL, bloqueado_hasta = NULL, bloqueado_por = NULL,
-                    ultimo_error = NULL, ejecutar_en = now() + make_interval(secs => $3)
+                    ultimo_error = NULL, ejecutar_en = now() + make_interval(secs => CASE WHEN pedido_de_nuevo THEN 0 ELSE $3 END)
               WHERE id = $1 AND bloqueado_por = $2 AND estado = 'en_curso' RETURNING id`,
             [t.id, t.bloqueado_por, resultado.repetirEnSegundos],
           );
           if (!filas.length) this.log.warn(new ArrendamientoPerdido(t.id).message);
           return;
         }
-        if (!(await this.cerrar(t, 'hecho'))) this.log.warn(new ArrendamientoPerdido(t.id).message);
+        if (!(await this.terminarExterno(t))) this.log.warn(new ArrendamientoPerdido(t.id).message);
       } else {
         // El cierre va en la misma transacción que el trabajo: si ya no es nuestro, se deshace todo.
         await this.db.tx(t.tenant_id, async (q) => {
@@ -277,6 +284,18 @@ export class TrabajosWorker implements OnApplicationBootstrap, OnModuleDestroy {
     } finally {
       detenerLatido();
     }
+  }
+
+  /** Lo da por hecho, salvo que alguien lo haya pedido de nuevo mientras corría: entonces vuelve a la cola para ahora mismo. */
+  private async terminarExterno(t: TrabajoTomado): Promise<boolean> {
+    const filas = await this.db.query(
+      `UPDATE jobs SET estado = CASE WHEN pedido_de_nuevo THEN 'pendiente' ELSE 'hecho' END, intentos = CASE WHEN pedido_de_nuevo THEN 0 ELSE intentos END,
+              ejecutar_en = CASE WHEN pedido_de_nuevo THEN now() ELSE ejecutar_en END, terminado_en = CASE WHEN pedido_de_nuevo THEN NULL ELSE now() END,
+              ultimo_error = NULL, bloqueado_en = NULL, bloqueado_hasta = NULL
+        WHERE id = $1 AND bloqueado_por = $2 AND estado = 'en_curso' RETURNING id`,
+      [t.id, t.bloqueado_por],
+    );
+    return filas.length > 0;
   }
 
   /** Cierra el trabajo si sigue siendo de esta toma. Devuelve false si otra instancia ya lo tiene. */

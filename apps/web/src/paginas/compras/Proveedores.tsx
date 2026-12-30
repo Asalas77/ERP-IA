@@ -6,9 +6,12 @@ import { useAuth } from '../../auth';
 import Adjuntos from '../../componentes/Adjuntos';
 import { Aviso, Campo, CampoRut } from '../../componentes/Campos';
 import CamposPropios, { useCierreConCampos } from '../../componentes/CamposPropios';
+import { type AvisoFicha, FichaRecargada, JUNTADA, useGuardarFicha, useRehacer } from '../../componentes/EdicionSimultanea';
 import { IconoMas } from '../../componentes/Iconos';
-import { MONEDAS_RESPALDO, rutVisible } from '../../formato';
-import { identificacionProveedor, PAISES, type CategoriaGasto, type Proveedor } from './tipos';
+import { MONEDAS_RESPALDO, rutVisible, siglaMoneda } from '../../formato';
+import { identificacionProveedor, nombrePais, PAISES, type CategoriaGasto, type Proveedor } from './tipos';
+
+const TIPOS_CUENTA: Record<string, string> = { corriente: 'Corriente', vista: 'Vista o RUT', ahorro: 'Ahorro' };
 
 export default function Proveedores() {
   const { puede } = useAuth();
@@ -56,7 +59,9 @@ export default function Proveedores() {
       {editando && (
         <section className="tarjeta">
           <h2>{editando === 'nuevo' ? 'Nuevo proveedor' : editando.razonSocial}</h2>
-          <FormProveedor proveedor={editando === 'nuevo' ? undefined : editando} categorias={categorias.data ?? []} soloLectura={!editable} alGuardar={listo} alCancelar={() => setEditando(null)} />
+          {editando === 'nuevo'
+            ? <FormProveedor key="nuevo" categorias={categorias.data ?? []} soloLectura={!editable} alGuardar={listo} alCancelar={() => setEditando(null)} />
+            : <EditarProveedor key={editando.id} id={editando.id} categorias={categorias.data ?? []} soloLectura={!editable} alGuardar={listo} alCancelar={() => setEditando(null)} />}
         </section>
       )}
       {editando && editando !== 'nuevo' && <CamposPropios key={editando.id} entidad="proveedor" id={editando.id} {...campos} />}
@@ -92,19 +97,36 @@ export default function Proveedores() {
   );
 }
 
-function FormProveedor({
-  proveedor,
-  categorias,
-  soloLectura,
-  alGuardar,
-  alCancelar,
-}: {
-  proveedor?: Proveedor;
+interface PropsForm {
   categorias: CategoriaGasto[];
   soloLectura: boolean;
   alGuardar(): void;
   alCancelar(): void;
-}) {
+}
+
+/** La ficha se pide al abrirla: la de la lista puede llevar horas en pantalla. */
+function EditarProveedor({ id, ...resto }: PropsForm & { id: string }) {
+  const ficha = useQuery({ queryKey: ['proveedores', 'uno', id], queryFn: async () => (await api.get<Proveedor>(`/proveedores/${id}`)).data, gcTime: 0 });
+  const { vuelta, aviso, rehacer } = useRehacer();
+  if (ficha.data) {
+    return (
+      <FormProveedor
+        key={vuelta} proveedor={ficha.data} aviso={aviso} {...resto}
+        alRehacer={async (por) => {
+          await ficha.refetch();
+          rehacer(por);
+        }}
+      />
+    );
+  }
+  if (ficha.error) return <Aviso tipo="error">{mensajeError(ficha.error)} <button type="button" className="enlace-boton" onClick={() => void ficha.refetch()}>Reintentar</button></Aviso>;
+  return <p className="tenue" role="status">Cargando…</p>;
+}
+
+function FormProveedor({ proveedor, categorias, soloLectura, aviso, alGuardar, alRehacer, alCancelar }: PropsForm & { proveedor?: Proveedor; aviso?: AvisoFicha | null; alRehacer?(por: AvisoFicha): Promise<void> }) {
+  const guardarFicha = useGuardarFicha();
+  // La ficha con que se llenó el formulario, o la que dejó el último guardado.
+  const [abierta, setAbierta] = useState(proveedor);
   const [f, setF] = useState({
     rut: proveedor ? rutVisible(proveedor.rut) : '',
     extranjero: proveedor?.extranjero ?? false,
@@ -127,6 +149,7 @@ function FormProveedor({
   });
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
+  const [ocupado, setOcupado] = useState(false);
   const cambiar = (p: Partial<typeof f>) => setF({ ...f, ...p });
 
   const guardar = async (e: FormEvent) => {
@@ -141,19 +164,51 @@ function FormProveedor({
     };
     // Los campos de moneda extranjera solo se envían para los extranjeros: un proveedor chileno se guarda igual que antes.
     const datosExtranjero = extranjero ? { pais, identificadorFiscal: identificadorFiscal.trim(), moneda } : {};
+    const gasto = (id: string | null) => (id ? { id, nombre: categorias.find((c) => c.id === id)?.nombre } : null);
+    const tipoDeCuenta = (t: string | null) => t && (TIPOS_CUENTA[t] ?? t);
+    setOcupado(true);
     try {
       // El RUT y la condición de extranjero no cambian después de crearlo.
-      if (proveedor) await api.patch(`/proveedores/${proveedor.id}`, { ...datos, ...datosExtranjero, activo });
-      else await api.post('/proveedores', { ...datos, ...(extranjero ? { extranjero: true, ...datosExtranjero } : { rut }) });
+      if (proveedor) {
+        const r = await guardarFicha<Proveedor>({
+          que: 'este proveedor', metodo: 'patch', ruta: `/proveedores/${proveedor.id}`, cuerpo: { ...datos, ...datosExtranjero, activo }, abierta: abierta!,
+          campos: [
+            { dato: 'Razón social', en: (p) => p.razonSocial, mio: f.razonSocial, claves: ['razonSocial'] },
+            { dato: 'Giro', en: (p) => p.giro, mio: f.giro, claves: ['giro'] },
+            { dato: 'Contacto', en: (p) => p.contacto, mio: f.contacto, claves: ['contacto'] },
+            { dato: 'Correo', en: (p) => p.email, mio: f.email, claves: ['email'] },
+            { dato: 'Teléfono', en: (p) => p.telefono, mio: f.telefono, claves: ['telefono'] },
+            { dato: 'Dirección', en: (p) => p.direccion, mio: f.direccion, claves: ['direccion'] },
+            { dato: 'Comuna', en: (p) => p.comuna, mio: f.comuna, claves: ['comuna'] },
+            { dato: 'Días de crédito', en: (p) => p.diasCredito, mio: datos.diasCredito, claves: ['diasCredito'] },
+            { dato: 'Gasto habitual', en: (p) => gasto(p.categoriaGastoId), mio: gasto(f.categoriaGastoId || null), claves: ['categoriaGastoId'] },
+            { dato: 'Banco', en: (p) => p.banco, mio: f.banco, claves: ['banco'] },
+            { dato: 'Tipo de cuenta', en: (p) => tipoDeCuenta(p.tipoCuenta), mio: tipoDeCuenta(f.tipoCuenta), claves: ['tipoCuenta'] },
+            { dato: 'Número de cuenta', en: (p) => p.numeroCuenta, mio: f.numeroCuenta, claves: ['numeroCuenta'] },
+            { dato: 'País', en: (p) => nombrePais(p.pais), mio: nombrePais(extranjero ? pais : abierta!.pais), claves: ['pais'] },
+            { dato: 'Identificador fiscal', en: (p) => p.identificadorFiscal, mio: extranjero ? identificadorFiscal : abierta!.identificadorFiscal, claves: ['identificadorFiscal'] },
+            { dato: 'Moneda', en: (p) => siglaMoneda(p.moneda), mio: siglaMoneda(extranjero ? moneda : abierta!.moneda), claves: ['moneda'] },
+            { dato: 'Activo', en: (p) => p.activo, mio: activo, claves: ['activo'] },
+          ],
+        });
+        if (r.fin === 'pendiente') return;
+        if (r.fin === 'descartada') return await alRehacer?.(r.aviso);
+        // Por si la ficha sigue abierta: ya no muestra lo que quedó guardado.
+        if (r.encima) await alRehacer?.(JUNTADA);
+        else setAbierta(r.datos);
+      } else await api.post('/proveedores', { ...datos, ...(extranjero ? { extranjero: true, ...datosExtranjero } : { rut }) });
       alGuardar();
     } catch (err) {
       setErrores(erroresDeCampos(err));
       setError(mensajeError(err));
+    } finally {
+      setOcupado(false);
     }
   };
 
   return (
     <form className="formulario" onSubmit={guardar}>
+      {aviso && <FichaRecargada aviso={aviso} />}
       <fieldset className="sin-borde" disabled={soloLectura}>
         {!proveedor && (
           <label className="casilla">
@@ -216,9 +271,7 @@ function FormProveedor({
             <span className="etiqueta">Tipo de cuenta</span>
             <select value={f.tipoCuenta} onChange={(e) => cambiar({ tipoCuenta: e.target.value })}>
               <option value="">—</option>
-              <option value="corriente">Corriente</option>
-              <option value="vista">Vista o RUT</option>
-              <option value="ahorro">Ahorro</option>
+              {Object.entries(TIPOS_CUENTA).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
           </label>
           <Campo etiqueta="Número de cuenta" maxLength={30} valor={f.numeroCuenta} alCambiar={(numeroCuenta) => cambiar({ numeroCuenta })} />
@@ -230,7 +283,7 @@ function FormProveedor({
       {error && <Aviso tipo="error">{error}</Aviso>}
       <div className="acciones">
         <button type="button" className="boton secundario" onClick={alCancelar}>{soloLectura ? 'Cerrar' : 'Cancelar'}</button>
-        {!soloLectura && <button className="boton primario">{proveedor ? 'Guardar' : 'Crear proveedor'}</button>}
+        {!soloLectura && <button className="boton primario" disabled={ocupado}>{ocupado ? 'Guardando…' : proveedor ? 'Guardar' : 'Crear proveedor'}</button>}
       </div>
     </form>
   );

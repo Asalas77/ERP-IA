@@ -246,7 +246,7 @@ export const MENU: GrupoMenu[] = [
       { a: '/configuracion/roles', texto: 'Roles y permisos', icono: <IconoEscudo />, permiso: 'usuarios.gestionar' },
       { a: '/configuracion/parametros', texto: 'Parámetros', icono: <IconoTuerca />, permiso: 'configuracion.editar', palabras: 'plazos topes tolerancias dias alertas avisos pin bloqueo comision' },
       { a: '/configuracion/campos', texto: 'Campos propios', icono: <IconoEtiqueta />, permiso: 'configuracion.editar', palabras: 'personalizar datos adicionales fichas cliente producto pedido' },
-      { a: '/configuracion/integraciones', texto: 'Integraciones', icono: <IconoTuerca />, permiso: 'integraciones.gestionar', palabras: 'api webhook llave conexion crmv' },
+      { a: '/configuracion/integraciones', texto: 'Integraciones', icono: <IconoTuerca />, permiso: 'integraciones.gestionar', palabras: 'api webhooks llaves conexion avisos eventos tienda en linea crmv rrhh' },
       { a: '/configuracion/auditoria', texto: 'Auditoría', icono: <IconoHistorial />, permiso: 'auditoria.ver', palabras: 'historial quien cambio' },
     ],
   },

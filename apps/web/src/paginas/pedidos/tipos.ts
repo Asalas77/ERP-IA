@@ -99,6 +99,7 @@ export interface PedidoDetalle extends PedidoResumen {
   anticipos: { cobroId: string; numero: number; fecha: string; anticipo: number; disponible: number }[];
   /** Todo el saldo a favor del cliente; null si la persona no ve la cobranza. */
   saldoAFavor: number | null;
+  version?: string;
 }
 
 export interface DespachoResumen {

@@ -16,6 +16,7 @@ export interface ListaResumen {
 
 export interface ListaDetalle extends ListaResumen {
   categorias: { categoriaId: string; nombre: string; ajustePorcentaje: number }[];
+  version?: string;
 }
 
 export interface ProductoEnLista {
@@ -74,6 +75,7 @@ export interface PromoDetalle extends Promo {
   /** Tiene ventas, cotizaciones o pedidos: ya no se elimina. */
   usada: boolean;
   ignorados: { total: number; nombres: string[] };
+  version?: string;
 }
 
 export interface Simulacion {

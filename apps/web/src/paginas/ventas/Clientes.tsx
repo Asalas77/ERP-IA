@@ -6,7 +6,7 @@ import { api } from '../../api';
 import { useAuth } from '../../auth';
 import Adjuntos from '../../componentes/Adjuntos';
 import CamposPropios, { useCierreConCampos } from '../../componentes/CamposPropios';
-import FormCliente from '../../componentes/FormCliente';
+import FormCliente, { EditarCliente } from '../../componentes/FormCliente';
 import { IconoMas } from '../../componentes/Iconos';
 import { rutVisible } from '../../formato';
 import type { Cliente } from '../../tipos';
@@ -45,7 +45,7 @@ export default function Clientes() {
       {editando && (
         <section className="tarjeta">
           <h2>{editando === 'nuevo' ? 'Nuevo cliente' : `Editar ${editando.razonSocial}`}</h2>
-          <FormCliente cliente={editando === 'nuevo' ? undefined : editando} alGuardar={listo} alCancelar={() => setEditando(null)} />
+          {editando === 'nuevo' ? <FormCliente key="nuevo" alGuardar={listo} alCancelar={() => setEditando(null)} /> : <EditarCliente key={editando.id} id={editando.id} alGuardar={listo} alCancelar={() => setEditando(null)} />}
         </section>
       )}
       {editando && editando !== 'nuevo' && <CamposPropios key={editando.id} entidad="cliente" id={editando.id} {...campos} />}

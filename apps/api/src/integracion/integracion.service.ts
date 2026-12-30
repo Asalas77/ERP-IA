@@ -1,14 +1,9 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { normalizarRut, parsearRut } from '@erpia/dominio';
 import { z } from 'zod';
-import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
-import { CamposClienteSchema, cambiosCliente, guardarClientePorRut, guardarIdExterno } from './clientes-sync';
-import { aClienteIntegracion, aProductoIntegracion, clienteIntegracion, PaginaSchema, paginar, SQL_CLIENTE, SQL_PRODUCTO } from './formas';
+import { CLIENTES, type Pagina, paginar, PRODUCTOS, uno } from './formas';
 import type { LlaveIntegracion } from './llave.guard';
-import { OutboxService } from './outbox.service';
-
-export const GuardarClienteSchema = CamposClienteSchema.extend({ externoId: z.string().trim().min(1).max(100) });
 
 export const StockSchema = z.object({
   sucursalId: z.string().uuid().optional(),
@@ -34,7 +29,7 @@ export async function totalesDelDia(q: Q, fecha: string, sistema: string | null)
   const [t] = await q<Totales>(
     `SELECT (SELECT count(*)::int FROM clientes WHERE ${dia('actualizado_en')}) AS "clientesActualizados",
             (SELECT count(*)::int FROM productos WHERE ${dia('actualizado_en')}) AS "productosActualizados",
-            (SELECT count(*)::int FROM outbox_eventos WHERE ${dia('creado_en')} AND ($2::text IS NULL OR sistema_destino = $2)
+            (SELECT count(*)::int FROM outbox_eventos WHERE ${dia('creado_en')} AND sistema_destino IS NOT NULL AND ($2::text IS NULL OR sistema_destino = $2)
                 AND evento <> 'ping') AS "eventosEmitidos"`,
     [fecha, sistema],
   );
@@ -44,11 +39,7 @@ export async function totalesDelDia(q: Q, fecha: string, sistema: string | null)
 /** Lo que ven y hacen los otros sistemas con su llave (rutas /api/integracion/v1). */
 @Injectable()
 export class IntegracionService {
-  constructor(
-    private readonly db: DbService,
-    private readonly outbox: OutboxService,
-    private readonly auditoria: AuditoriaService,
-  ) {}
+  constructor(private readonly db: DbService) {}
 
   private async empresaDe(q: Q, tenantId: string) {
     const [t] = await q(`SELECT rut, dv, razon_social, giro, direccion, comuna, ciudad, rubro FROM tenants WHERE id = $1`, [tenantId]);
@@ -82,56 +73,22 @@ export class IntegracionService {
     return { datos: filas.map((s) => ({ id: s.id, nombre: s.nombre, direccion: s.direccion, activa: s.activa })) };
   }
 
-  clientes(l: LlaveIntegracion, f: z.infer<typeof PaginaSchema>) {
-    return this.db.tx(l.tenantId, (q) => paginar(q, SQL_CLIENTE, 'c', f, aClienteIntegracion));
+  clientes(l: LlaveIntegracion, f: Pagina) {
+    return this.db.tx(l.tenantId, (q) => paginar(q, CLIENTES, f));
   }
 
   async clientePorRut(l: LlaveIntegracion, texto: string) {
     const rut = parsearRut(texto);
     if (!rut) throw new BadRequestException('RUT inválido: revisa el dígito verificador');
-    const [c] = await this.db.tx(l.tenantId, (q) => q(`${SQL_CLIENTE} WHERE c.rut = $1`, [rut.cuerpo]));
-    if (!c) throw new NotFoundException('No hay un cliente con ese RUT');
-    return aClienteIntegracion(c);
-  }
-
-  /**
-   * Crea o actualiza un cliente por RUT. La Idempotency-Key es obligatoria: repetirla devuelve la misma respuesta sin
-   * volver a aplicar. No avisa de vuelta al sistema de la llave (sin bucles), pero sí a las otras conexiones activas.
-   */
-  async guardarCliente(l: LlaveIntegracion, texto: string, clave: string | undefined, cuerpo: unknown) {
-    const idem = (clave ?? '').trim();
-    if (!idem || idem.length > 200) throw new BadRequestException('Falta el encabezado Idempotency-Key (máximo 200 caracteres)');
-    const rut = parsearRut(texto);
-    if (!rut) throw new BadRequestException('RUT inválido: revisa el dígito verificador');
-    const ruta = `PUT /clientes/por-rut/${normalizarRut(rut)}`;
-    const { externoId, ...campos } = GuardarClienteSchema.parse(cuerpo);
     return this.db.tx(l.tenantId, async (q) => {
-      const [previa] = await q<{ ruta: string; respuesta: unknown }>(
-        `SELECT ruta, respuesta FROM peticiones_integracion WHERE llave_id = $1 AND clave = $2`,
-        [l.llaveId, idem],
-      );
-      if (previa) {
-        if (previa.ruta !== ruta) throw new ConflictException('Esa Idempotency-Key ya se usó en otra petición');
-        return previa.respuesta;
-      }
-      const { id, antes } = await guardarClientePorRut(q, l.tenantId, rut, campos);
-      await guardarIdExterno(q, l.tenantId, 'cliente', id, l.sistema, externoId);
-      await this.auditoria.registrar(q, {
-        tenantId: l.tenantId, actorId: null, entidad: 'cliente', entidadId: id, accion: antes ? 'editar' : 'crear',
-        cambios: cambiosCliente(antes, campos), ip: l.ip, llave: { nombre: l.nombre, sistema: l.sistema },
-      });
-      const respuesta = await clienteIntegracion(q, id);
-      await this.outbox.encolarEvento(q, l.tenantId, { evento: 'cliente.guardado', recursoId: id, cuerpo: respuesta, excepto: l.sistema });
-      await q(
-        `INSERT INTO peticiones_integracion (tenant_id, llave_id, clave, ruta, respuesta) VALUES ($1,$2,$3,$4,$5)`,
-        [l.tenantId, l.llaveId, idem, ruta, JSON.stringify(respuesta)],
-      );
-      return respuesta;
+      const [c] = await q<{ id: string }>(`SELECT id FROM clientes WHERE rut = $1`, [rut.cuerpo]);
+      if (!c) throw new NotFoundException('No hay un cliente con ese RUT');
+      return (await uno(q, CLIENTES, c.id))!;
     });
   }
 
-  productos(l: LlaveIntegracion, f: z.infer<typeof PaginaSchema>) {
-    return this.db.tx(l.tenantId, (q) => paginar(q, SQL_PRODUCTO, 'p', f, aProductoIntegracion));
+  productos(l: LlaveIntegracion, f: Pagina) {
+    return this.db.tx(l.tenantId, (q) => paginar(q, PRODUCTOS, f));
   }
 
   async stock(l: LlaveIntegracion, f: z.infer<typeof StockSchema>) {

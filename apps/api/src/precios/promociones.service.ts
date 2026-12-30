@@ -8,6 +8,7 @@ import { veCostos } from '../catalogo/productos.service';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { hoyEnChile, sumarDias } from '../comun/fechas';
+import { exigirVersion, resumenDe } from '../comun/version';
 import { precioNeto, redondear2 } from '../produccion/calculo';
 import { Alcance, costosDeHoy, exigirListaActiva, patronesDe, PRECIO_MAXIMO, productosDelAlcance, SIN_TILDES, SQL_ALCANCE } from './comun';
 import { completarListas, FilaLista } from './contexto';
@@ -133,6 +134,10 @@ const aPromocion = (p: Record<string, any>) => ({
   estado: p.estado as 'vigente' | 'programada' | 'terminada' | 'inactiva',
 });
 
+/** Lo que se edita: su estado depende también de la fecha, y de lo que incluye importa cuáles son, no su precio de hoy. */
+const versionPromocion = ({ estado: _, id: _id, sucursales, lista, ...p }: ReturnType<typeof aPromocion>, incluye: string[]) =>
+  resumenDe({ ...p, sucursales: sucursales.map((x) => x.id).sort(), lista: lista?.id ?? null, incluye: [...incluye].sort() });
+
 /** Promociones vigentes o por empezar que incluyen un producto: por él mismo, por su categoría (o una superior) o por todo el local. */
 export async function promocionesDelProducto(q: Q, producto: { id: string; unidad: string }, categorias: string[]) {
   const filas = await q(
@@ -211,6 +216,7 @@ export class PromocionesService {
       /** Tiene ventas, cotizaciones o pedidos: ya no se elimina, solo se desactiva. */
       usada,
       ignorados: await this.ignorados(q, promocion.tipo, promocion.alcance, ids),
+      version: versionPromocion(promocion, ids),
     };
   }
 
@@ -237,10 +243,11 @@ export class PromocionesService {
     });
   }
 
-  actualizar(s: Sesion, id: string, d: z.infer<typeof PromocionSchema>) {
+  actualizar(s: Sesion, id: string, d: z.infer<typeof PromocionSchema>, version?: string) {
     return this.db.tx(s.tenantId, async (q) => {
       await this.bloquear(q, id);
       const antes = await this.detalle(q, id);
+      await exigirVersion(q, { leida: version, entidad: 'promocion', id, actual: async () => antes });
       if (d.desde !== antes.desde) this.exigirInicio(d.desde);
       if (d.listaId && d.listaId !== antes.lista?.id) await exigirListaActiva(q, d.listaId);
       await q(
@@ -263,9 +270,10 @@ export class PromocionesService {
     });
   }
 
-  activar(s: Sesion, id: string, activa: boolean) {
+  activar(s: Sesion, id: string, activa: boolean, version?: string) {
     return this.db.tx(s.tenantId, async (q) => {
       const antes = await this.bloquear(q, id);
+      await exigirVersion(q, { leida: version, entidad: 'promocion', id, actual: () => this.detalle(q, id) });
       if (antes.activa !== activa) {
         await q(`UPDATE promociones SET activa = $2, actualizada_en = now() WHERE id = $1`, [id, activa]);
         await this.auditoria.registrar(q, {

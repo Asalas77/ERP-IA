@@ -7,8 +7,8 @@ import { DbService, Q } from '../comun/db.service';
 import { RutSchema } from '../empresas/empresas.esquemas';
 import { descifrar } from '../facturacion/secretos';
 import { CamposClienteSchema, cambiosCliente, guardarClientePorRut, guardarIdExterno } from './clientes-sync';
-import { clienteIntegracion } from './formas';
-import { firmar, OutboxService } from './outbox.service';
+import { anotarEvento } from './anotar';
+import { firmar } from './outbox.service';
 import { esSistema, Sistema, SISTEMAS } from './permisos';
 
 export interface ContextoWebhook {
@@ -54,7 +54,6 @@ export class WebhooksService {
 
   constructor(
     private readonly db: DbService,
-    private readonly outbox: OutboxService,
     private readonly auditoria: AuditoriaService,
   ) {
     for (const s of SISTEMAS) this.registrarManejador(s, 'ping', async () => ({ resultado: 'aplicado', respuesta: { ok: true } }));
@@ -185,7 +184,7 @@ export class WebhooksService {
     await this.auditoria.registrar(q, {
       tenantId, actorId: null, entidad: 'cliente', entidadId: id, accion: antes ? 'editar' : 'crear', llave, cambios: cambiosCliente(antes, campos),
     });
-    await this.outbox.encolarEvento(q, tenantId, { evento: 'cliente.guardado', recursoId: id, cuerpo: await clienteIntegracion(q, id), excepto: 'crmv' });
+    anotarEvento(q, 'cliente.guardado', id, { excepto: 'crmv' });
     return { resultado: 'aplicado', detalle: `${antes ? 'Actualizado' : 'Creado'} el cliente ${normalizarRut(rut)}` };
   }
 }

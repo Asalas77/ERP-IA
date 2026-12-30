@@ -67,6 +67,7 @@ export interface Proveedor {
   numeroCuenta: string | null;
   categoriaGastoId: string | null;
   activo: boolean;
+  version?: string;
 }
 
 export interface CategoriaGasto {

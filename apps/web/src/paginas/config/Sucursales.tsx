@@ -4,6 +4,7 @@ import { api, erroresDeCampos, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { useConfirmar } from '../../componentes/Confirmar';
+import { type AvisoFicha, FichaRecargada, useGuardarFicha, useRehacer } from '../../componentes/EdicionSimultanea';
 import { IconoMas } from '../../componentes/Iconos';
 import { MODOS_POS, plural } from '../../formato';
 import type { Caja, ModoPos, Sucursal } from '../../tipos';
@@ -40,8 +41,13 @@ export default function ConfigSucursales() {
   );
 }
 
-function FormSucursal({ sucursal, alTerminar }: { sucursal?: Sucursal; alTerminar(): void }) {
+function FormSucursal({ sucursal, aviso, alDescartar, alTerminar }: { sucursal?: Sucursal; aviso?: AvisoFicha | null; alDescartar?(por: AvisoFicha): Promise<void>; alTerminar(): void }) {
   const qc = useQueryClient();
+  const guardarFicha = useGuardarFicha();
+  // La sucursal con que se llenó el formulario; la lista puede actualizarse mientras tanto.
+  const [abierta] = useState(sucursal);
+  const listas = useListasPrecios().data;
+  const [ocupado, setOcupado] = useState(false);
   const [f, setF] = useState({
     nombre: sucursal?.nombre ?? '',
     direccion: sucursal?.direccion ?? '',
@@ -54,22 +60,42 @@ function FormSucursal({ sucursal, alTerminar }: { sucursal?: Sucursal; alTermina
 
   const guardar = async (e: FormEvent) => {
     e.preventDefault();
-    const cuerpo = { nombre: f.nombre, direccion: f.direccion, comuna: f.comuna, codigoSii: f.codigoSii ? Number(f.codigoSii) : null, ...(listaPrecioId !== (sucursal?.listaPrecioId ?? null) ? { listaPrecioId } : {}) };
+    const cambioLista = listaPrecioId !== (abierta?.listaPrecioId ?? null);
+    const cuerpo = { nombre: f.nombre, direccion: f.direccion, comuna: f.comuna, codigoSii: f.codigoSii ? Number(f.codigoSii) : null, ...(cambioLista ? { listaPrecioId } : {}) };
+    const lista = (id: string | null | undefined) => (id ? { id, nombre: listas?.find((l) => l.id === id)?.nombre ?? 'Otra lista' } : null);
+    setErrores({});
+    setError('');
+    setOcupado(true);
     try {
-      if (sucursal) await api.patch(`/sucursales/${sucursal.id}`, cuerpo);
-      else await api.post('/sucursales', cuerpo);
+      if (sucursal) {
+        const r = await guardarFicha<Sucursal>({
+          que: 'esta sucursal', metodo: 'patch', ruta: `/sucursales/${sucursal.id}`, cuerpo, abierta: abierta!,
+          campos: [
+            { dato: 'Nombre', en: (s) => s.nombre, mio: f.nombre, claves: ['nombre'] },
+            { dato: 'Dirección', en: (s) => s.direccion, mio: f.direccion, claves: ['direccion'] },
+            { dato: 'Comuna', en: (s) => s.comuna, mio: f.comuna, claves: ['comuna'] },
+            { dato: 'Código en el SII', en: (s) => s.codigoSii && String(s.codigoSii), mio: cuerpo.codigoSii && String(cuerpo.codigoSii), claves: ['codigoSii'] },
+            { dato: 'Lista de precios', en: (s) => lista(s.listaPrecioId), mio: lista(listaPrecioId), claves: ['listaPrecioId'] },
+          ],
+        });
+        if (r.fin === 'pendiente') return;
+        if (r.fin === 'descartada') return await alDescartar?.(r.aviso);
+      } else await api.post('/sucursales', cuerpo);
       await qc.invalidateQueries({ queryKey: ['sucursales'] });
       qc.invalidateQueries({ queryKey: ['precios'] });
       alTerminar();
     } catch (err) {
       setErrores(erroresDeCampos(err));
       setError(mensajeError(err));
+    } finally {
+      setOcupado(false);
     }
   };
 
   return (
     <form className="tarjeta" onSubmit={guardar}>
       <h2>{sucursal ? 'Editar sucursal' : 'Nueva sucursal'}</h2>
+      {aviso && <FichaRecargada aviso={aviso} />}
       <div className="rejilla-2">
         <Campo etiqueta="Nombre" required minLength={2} maxLength={60} valor={f.nombre} alCambiar={(nombre) => setF({ ...f, nombre })} error={errores.nombre} placeholder="Local centro" />
         <Campo etiqueta="Dirección" maxLength={70} valor={f.direccion} alCambiar={(direccion) => setF({ ...f, direccion })} error={errores.direccion} />
@@ -87,7 +113,7 @@ function FormSucursal({ sucursal, alTerminar }: { sucursal?: Sucursal; alTermina
       {error && <Aviso tipo="error">{error}</Aviso>}
       <div className="acciones">
         <button type="button" className="boton secundario" onClick={alTerminar}>Cancelar</button>
-        <button className="boton primario">Guardar</button>
+        <button className="boton primario" disabled={ocupado}>{ocupado ? 'Guardando…' : 'Guardar'}</button>
       </div>
     </form>
   );
@@ -96,6 +122,11 @@ function FormSucursal({ sucursal, alTerminar }: { sucursal?: Sucursal; alTermina
 function TarjetaSucursal({ sucursal, editable }: { sucursal: Sucursal; editable: boolean }) {
   const qc = useQueryClient();
   const [editando, setEditando] = useState(false);
+  const { vuelta, aviso, rehacer } = useRehacer();
+  const descartar = async (por: AvisoFicha) => {
+    await qc.invalidateQueries({ queryKey: ['sucursales'] });
+    rehacer(por);
+  };
   const [agregandoCaja, setAgregandoCaja] = useState(false);
   const listas = useListasPrecios();
   const [error, setError] = useState('');
@@ -109,7 +140,7 @@ function TarjetaSucursal({ sucursal, editable }: { sucursal: Sucursal; editable:
     }
   };
 
-  if (editando) return <FormSucursal sucursal={sucursal} alTerminar={() => setEditando(false)} />;
+  if (editando) return <FormSucursal key={vuelta} sucursal={sucursal} aviso={aviso} alDescartar={descartar} alTerminar={() => { setEditando(false); rehacer(null); }} />;
   const lista = listas.data?.find((l) => l.id === sucursal.listaPrecioId);
   const ubicacion = [sucursal.direccion, sucursal.comuna].filter(Boolean).join(', ');
 

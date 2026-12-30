@@ -3,6 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { Body, Controller, Get, Param, Patch, Post, Query } from '@nestjs/common';
 import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
+import { ConVersion, VersionLeida } from '../comun/version';
 import { ImportacionService, ImportarSchema } from './importacion.service';
 import { ActualizarProductoSchema, ListarProductosSchema, ProductosService, ProductoSchema } from './productos.service';
 
@@ -45,7 +46,8 @@ export class ProductosController {
   @Requiere('productos.editar')
   @Patch(':id')
   @Cuerpo(ActualizarProductoSchema)
-  actualizar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
-    return this.productos.actualizar(s, parsearId(id), ActualizarProductoSchema.parse(cuerpo));
+  @ConVersion()
+  actualizar(@SesionActual() s: Sesion, @Param('id') id: string, @VersionLeida() version: string | undefined, @Body() cuerpo: unknown) {
+    return this.productos.actualizar(s, parsearId(id), ActualizarProductoSchema.parse(cuerpo), version);
   }
 }

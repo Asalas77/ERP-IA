@@ -1,21 +1,27 @@
+import { type PermisoIntegracion, PERMISOS_INTEGRACION } from '@erpia/dominio';
+import { type Autorizacion, type Permiso, tienePermiso } from '../permisos/catalogo';
+
 /**
  * Permisos de las llaves de integración. Es un catálogo aparte del de las personas (permisos/catalogo.ts): una llave
- * autentica a otro sistema, no a un usuario, y solo puede tener estos.
+ * autentica a otro sistema, no a un usuario, y solo puede tener estos. La lista está en @erpia/dominio: la usa también la web.
  */
-export const PERMISOS_INTEGRACION = [
-  { clave: 'empresa.leer', descripcion: 'Leer los datos de la empresa y la cuadratura' },
-  { clave: 'sucursales.leer', descripcion: 'Leer las sucursales' },
-  { clave: 'clientes.leer', descripcion: 'Leer los clientes' },
-  { clave: 'clientes.escribir', descripcion: 'Crear y actualizar clientes' },
-  { clave: 'productos.leer', descripcion: 'Leer los productos y sus precios' },
-  { clave: 'stock.leer', descripcion: 'Leer el stock y el costo' },
-  { clave: 'cuentas_por_cobrar.leer', descripcion: 'Leer la deuda de los clientes' },
-  { clave: 'contabilidad.escribir', descripcion: 'Enviar asientos contables (reservado)' },
-  { clave: 'inventario.ajustar', descripcion: 'Enviar ajustes de inventario (reservado)' },
-] as const;
+export { CLAVES_PERMISOS_INTEGRACION, PERMISOS_INTEGRACION, type PermisoIntegracion } from '@erpia/dominio';
 
-export type PermisoIntegracion = (typeof PERMISOS_INTEGRACION)[number]['clave'];
-export const CLAVES_PERMISOS_INTEGRACION = PERMISOS_INTEGRACION.map((p) => p.clave) as [PermisoIntegracion, ...PermisoIntegracion[]];
+const POR_CLAVE = new Map(PERMISOS_INTEGRACION.map((p) => [p.clave, p]));
+export const permisoIntegracion = (clave: PermisoIntegracion) => POR_CLAVE.get(clave)!;
+
+/** Lo que a esa persona le falta en la app para poder lo que el permiso de la llave deja hacer. */
+export function faltanPara(persona: Autorizacion, clave: PermisoIntegracion): string[] {
+  const { requiere, requiereAlguno } = permisoIntegracion(clave);
+  const tiene = (p: string) => tienePermiso(persona, p as Permiso);
+  return [...requiere.filter((p) => !tiene(p)), ...(requiereAlguno?.length && !requiereAlguno.some(tiene) ? [requiereAlguno.join(' o ')] : [])];
+}
+
+/** Los permisos de la app con que escribe una llave: los que dan sus permisos y además tiene su responsable. Nunca más. */
+export function permisosDeLlave(responsable: Autorizacion, claves: readonly PermisoIntegracion[]): Permiso[] {
+  const posibles = new Set(claves.flatMap((c) => [...permisoIntegracion(c).requiere, ...(permisoIntegracion(c).admite ?? [])]));
+  return ([...posibles] as Permiso[]).filter((p) => tienePermiso(responsable, p));
+}
 
 /** Sistemas con los que ERP-IA se conecta (webhooks en ambos sentidos). */
 export const SISTEMAS = ['crmv', 'rrhh', 'inventario'] as const;

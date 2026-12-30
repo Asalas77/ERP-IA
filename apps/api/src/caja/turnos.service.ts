@@ -7,6 +7,7 @@ import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { contabilizar } from '../contabilidad/automaticos';
 import { garantiasActivas, recibeEnvases } from './envases';
+import { anotarEvento } from '../integracion/anotar';
 import { tienePermiso } from '../permisos/catalogo';
 
 const Monto = z.number().int().min(0).max(1_000_000_000);
@@ -186,6 +187,7 @@ export class TurnosService {
         `UPDATE turnos_caja SET estado = 'cerrado', cerrado_por = $2, cerrado_en = now(), declarado = $3, esperado = $4, diferencia = $5 WHERE id = $1`,
         [turnoId, s.usuarioId, JSON.stringify(d.declarado), JSON.stringify(esperado), diferencia],
       );
+      anotarEvento(q, 'turno.cerrado', turnoId);
       // Un asiento resumido con las boletas del turno, su costo y la diferencia de caja.
       await contabilizar(q, s.tenantId, { tipo: 'turno', id: turnoId }, s.usuarioId);
       await this.auditoria.registrar(q, {

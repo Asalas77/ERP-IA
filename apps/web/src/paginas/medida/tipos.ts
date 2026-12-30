@@ -72,6 +72,8 @@ export interface ReporteResumen {
   creador: string;
   esMio: boolean;
   puedeEditar: boolean;
+  /** Otros sistemas lo pueden leer por la API, con los permisos que tenga su dueño. Solo él lo decide. */
+  disponibleApi: boolean;
   alertas: number;
   conjunto: string;
 }

@@ -6,21 +6,20 @@ import { useTasaIva } from '../../impuestos';
 import { api, erroresDeCampos, mensajeError } from '../../api';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { useConfirmar } from '../../componentes/Confirmar';
+import { type AvisoFicha, FichaRecargada, JUNTADA, useGuardarFicha, useRehacer } from '../../componentes/EdicionSimultanea';
 import { plural } from '../../formato';
 import { porcentaje } from '../produccion/tipos';
 import { useCategorias } from './Alcance';
 import { Paginacion } from './Paginacion';
 import { bajoElCosto, leerPorcentaje, type ListaDetalle, type ProductoEnLista, REDONDEOS, textoRedondeo } from './tipos';
 
+const consultaLista = (id: string) => ({ queryKey: ['precios', 'lista', id], queryFn: async () => (await api.get<ListaDetalle>(`/precios/listas/${id}`)).data });
+
 /** /precios/listas/nueva o /precios/listas/:id: los datos de la lista y, ya creada, el precio de cada producto en ella. */
 export default function Lista() {
   const { id = 'nueva' } = useParams();
   const nueva = id === 'nueva';
-  const detalle = useQuery({
-    queryKey: ['precios', 'lista', id],
-    queryFn: async () => (await api.get<ListaDetalle>(`/precios/listas/${id}`)).data,
-    enabled: !nueva,
-  });
+  const detalle = useQuery({ ...consultaLista(id), enabled: !nueva });
   return (
     <div className="pagina">
       <header className="pagina-encabezado">
@@ -36,13 +35,45 @@ export default function Lista() {
       </header>
       {detalle.error && <Aviso tipo="error">{mensajeError(detalle.error)}</Aviso>}
       {!nueva && detalle.isLoading && <p className="tenue">Cargando…</p>}
-      {(nueva || detalle.data) && <Datos key={id} lista={detalle.data} />}
-      {!nueva && detalle.data && <Productos key={`p-${id}`} listaId={id} />}
+      {nueva && <Datos />}
+      {!nueva && detalle.data && <Existente key={id} lista={detalle.data} />}
     </div>
   );
 }
 
-function Datos({ lista }: { lista?: ListaDetalle }) {
+/**
+ * Los datos y los precios se guardan por separado, y la versión de la lista lleva una parte de cada uno: la API compara solo la
+ * que se guarda. Por eso cada formulario recuerda la suya, y nunca toma la que dejó el otro: escondería un cambio ajeno.
+ */
+function Existente({ lista }: { lista: ListaDetalle }) {
+  const qc = useQueryClient();
+  const [paraDatos, setParaDatos] = useState(lista);
+  const [paraPrecios, setParaPrecios] = useState(lista);
+  const { vuelta, aviso, rehacer } = useRehacer();
+  const vigente = () => qc.fetchQuery({ ...consultaLista(lista.id), staleTime: 0 });
+  return (
+    <>
+      <Datos
+        key={vuelta} lista={paraDatos} aviso={aviso}
+        alGuardar={setParaDatos}
+        alRehacer={async (por) => {
+          setParaDatos(await vigente());
+          rehacer(por);
+        }}
+      />
+      <Productos
+        lista={paraPrecios}
+        alGuardar={async (version) => setParaPrecios(version ? { ...paraPrecios, version } : await vigente())}
+        alDescartar={async () => setParaPrecios(await vigente())}
+      />
+    </>
+  );
+}
+
+function Datos({ lista, aviso, alGuardar, alRehacer }: { lista?: ListaDetalle; aviso?: AvisoFicha | null; alGuardar?(l: ListaDetalle): void; alRehacer?(por: AvisoFicha): Promise<void> }) {
+  const guardarFicha = useGuardarFicha();
+  // El aviso de que se volvió a armar con lo guardado: se quita al guardar, para que no reaparezca.
+  const [recien, setRecien] = useState(aviso ?? null);
   const qc = useQueryClient();
   const navegar = useNavigate();
   const { confirmar } = useConfirmar();
@@ -73,10 +104,32 @@ function Datos({ lista }: { lista?: ListaDetalle }) {
     setOcupado(true);
     const cuerpo = { nombre, ajustePorcentaje: general, redondeo, activa, categorias: ajustes.map((a) => ({ categoriaId: a.id, ajustePorcentaje: leerPorcentaje(a.pct) })) };
     try {
-      const { data } = lista ? await api.patch<ListaDetalle>(`/precios/listas/${lista.id}`, cuerpo) : await api.post<ListaDetalle>('/precios/listas', { id: idNuevo, ...cuerpo });
-      qc.setQueryData(['precios', 'lista', data.id], data);
-      qc.invalidateQueries({ queryKey: ['precios'] });
-      if (!lista) return navegar(`/precios/listas/${data.id}`, { replace: true });
+      const recordar = (l: ListaDetalle) => {
+        qc.setQueryData(['precios', 'lista', l.id], l);
+        qc.invalidateQueries({ queryKey: ['precios'] });
+      };
+      if (!lista) {
+        const { data } = await api.post<ListaDetalle>('/precios/listas', { id: idNuevo, ...cuerpo });
+        recordar(data);
+        return navegar(`/precios/listas/${data.id}`, { replace: true });
+      }
+      const ajustesEnTexto = (xs: { categoriaId: string; ajustePorcentaje: number }[]) => xs.map((c) => `${nombreCategoria(c.categoriaId)}: ${c.ajustePorcentaje.toLocaleString('es-CL')} %`);
+      const r = await guardarFicha<ListaDetalle>({
+        que: 'esta lista de precios', metodo: 'patch', ruta: `/precios/listas/${lista.id}`, cuerpo, abierta: lista,
+        campos: [
+          { dato: 'Nombre', en: (l) => l.nombre, mio: nombre, claves: ['nombre'] },
+          { dato: 'Ajuste general (%)', en: (l) => l.ajustePorcentaje, mio: general, claves: ['ajustePorcentaje'] },
+          { dato: 'Redondeo', en: (l) => textoRedondeo(l.redondeo), mio: textoRedondeo(redondeo), claves: ['redondeo'] },
+          { dato: 'Activa', en: (l) => l.activa, mio: activa, claves: ['activa'] },
+          { dato: 'Ajustes por categoría', en: (l) => ajustesEnTexto(l.categorias), mio: ajustesEnTexto(cuerpo.categorias), claves: ['categorias'] },
+        ],
+      });
+      if (r.fin === 'pendiente') return;
+      if (r.fin === 'descartada') return await alRehacer?.(r.aviso);
+      recordar(r.datos);
+      if (r.encima) return await alRehacer?.(JUNTADA);
+      alGuardar?.(r.datos);
+      setRecien(null);
       setGuardada(true);
     } catch (err) {
       setErrores(erroresDeCampos(err));
@@ -99,6 +152,7 @@ function Datos({ lista }: { lista?: ListaDetalle }) {
 
   return (
     <form className="tarjeta formulario" onSubmit={guardar}>
+      {recien && <FichaRecargada aviso={recien} />}
       <div className="rejilla-2">
         <Campo etiqueta="Nombre" required minLength={2} maxLength={60} valor={nombre} alCambiar={setNombre} error={errores.nombre} placeholder="Mayorista" />
         <Campo etiqueta="Ajuste sobre el precio de góndola (%)" valor={ajuste} alCambiar={setAjuste} error={errores.ajustePorcentaje} ayuda="-10 cobra un 10 % menos; 10, un 10 % más; 0, lo mismo." />
@@ -147,8 +201,28 @@ function Datos({ lista }: { lista?: ListaDetalle }) {
 
 const POR_PAGINA = 50;
 
+/** Un precio escrito y sin guardar: con el nombre del producto y el precio propio que tenía al escribirlo. */
+interface PrecioEscrito {
+  texto: string;
+  nombre: string;
+  antes: number | null;
+}
+
+/** Los precios propios que tiene hoy la lista, por producto. */
+async function preciosPropios(listaId: string): Promise<Map<string, number | null>> {
+  const propios = new Map<string, number | null>();
+  for (let desde = 0; ; desde += 200) {
+    const { data } = await api.get<{ datos: ProductoEnLista[]; total: number }>(`/precios/listas/${listaId}/productos`, { params: { soloPropios: true, limite: 200, desde } });
+    for (const p of data.datos) if (p.precioPropio !== null) propios.set(p.id, p.precioPropio);
+    if (!data.datos.length || desde + 200 >= data.total) return propios;
+  }
+}
+const textoPropio = (precio: number | null | undefined) => (precio === null || precio === undefined ? 'Sin precio propio' : formatearPesos(precio));
+
 /** Precio de cada producto en la lista. Lo que se escribe queda marcado hasta guardarlo, aunque se cambie de página. */
-function Productos({ listaId }: { listaId: string }) {
+function Productos({ lista, alGuardar, alDescartar }: { lista: ListaDetalle; alGuardar(version: string | undefined): Promise<void>; alDescartar(): Promise<void> }) {
+  const listaId = lista.id;
+  const guardarFicha = useGuardarFicha();
   const tasaIva = useTasaIva();
   const qc = useQueryClient();
   const categorias = useCategorias();
@@ -157,7 +231,8 @@ function Productos({ listaId }: { listaId: string }) {
   const [categoriaId, setCategoriaId] = useState('');
   const [soloPropios, setSoloPropios] = useState(false);
   const [desde, setDesde] = useState(0);
-  const [cambios, setCambios] = useState<Record<string, string>>({});
+  const [cambios, setCambios] = useState<Record<string, PrecioEscrito>>({});
+  const [recargados, setRecargados] = useState<AvisoFicha | null>(null);
   const [aviso, setAviso] = useState<{ tipo: 'exito' | 'error'; texto: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   useEffect(() => {
@@ -176,12 +251,30 @@ function Productos({ listaId }: { listaId: string }) {
   const pendientes = Object.entries(cambios);
   const guardar = async (e: FormEvent) => {
     e.preventDefault();
-    const filas = pendientes.map(([productoId, t]) => ({ productoId, precio: t.trim() ? parsearMonto(t) : null, invalido: !!t.trim() && !((parsearMonto(t) ?? -1) >= 0) }));
+    const filas = pendientes.map(([productoId, { texto: t, nombre, antes }]) => ({ productoId, nombre, antes, precio: t.trim() ? parsearMonto(t) : null, invalido: !!t.trim() && !((parsearMonto(t) ?? -1) >= 0) }));
     if (filas.some((f) => f.invalido)) return setAviso({ tipo: 'error', texto: 'Hay un precio mal escrito: usa solo números, o déjalo vacío para quitarlo.' });
     setOcupado(true);
     setAviso(null);
+    setRecargados(null);
     try {
-      const { data } = await api.put<{ cambiados: number }>(`/precios/listas/${listaId}/productos`, { productos: filas.map(({ productoId, precio }) => ({ productoId, precio })) });
+      type ConPropios = ListaDetalle & { propios: Map<string, number | null> };
+      const r = await guardarFicha<ConPropios, { cambiados: number; version?: string }>({
+        que: 'esta lista de precios', metodo: 'put', ruta: `/precios/listas/${listaId}/productos`, cuerpo: { productos: filas.map(({ productoId, precio }) => ({ productoId, precio })) },
+        abierta: { ...lista, propios: new Map(filas.map((f) => [f.productoId, f.antes])) }, preparar: async (l) => ({ ...l, propios: await preciosPropios(listaId) }),
+        // Solo se guardan los precios escritos: los demás que haya cambiado la otra persona quedan como los dejó.
+        campos: filas.map((f) => ({ dato: f.nombre, en: (l) => textoPropio(l.propios.get(f.productoId)), mio: textoPropio(f.precio), claves: [`productos.${f.productoId}`] })),
+        nota: 'Los demás precios de la lista quedan como están.',
+      });
+      if (r.fin === 'pendiente') return;
+      if (r.fin === 'descartada') {
+        await alDescartar();
+        await qc.invalidateQueries({ queryKey: ['precios'] });
+        setCambios({});
+        setRecargados(r.aviso);
+        return;
+      }
+      const data = r.datos;
+      await alGuardar(data.version);
       await qc.invalidateQueries({ queryKey: ['precios'] });
       setCambios({});
       setAviso({ tipo: 'exito', texto: data.cambiados ? `Se ${data.cambiados === 1 ? 'guardó 1 precio' : `guardaron ${data.cambiados} precios`}.` : 'No había nada que cambiar.' });
@@ -198,6 +291,7 @@ function Productos({ listaId }: { listaId: string }) {
     <form className="tarjeta sin-relleno" onSubmit={guardar}>
       <div className="tarjeta-titulo-relleno">
         <h2>Precios de los productos</h2>
+        {recargados && <FichaRecargada aviso={recargados} />}
         <p className="tenue chico">Escribe un precio propio para fijarlo en esta lista, o déjalo vacío para usar el ajuste. Con IVA incluido.</p>
       </div>
       <div className="filtros precios-filtros">
@@ -225,7 +319,7 @@ function Productos({ listaId }: { listaId: string }) {
             </thead>
             <tbody>
               {datos.map((p) => {
-                const escrito = cambios[p.id];
+                const escrito = cambios[p.id]?.texto;
                 const propio = escrito === undefined ? p.precioPropio : escrito.trim() ? parsearMonto(escrito) : null;
                 // Al vaciar un precio propio, el precio de la lista se sabe recién al guardar.
                 const precio = propio ?? (p.precioPropio === null ? p.precioLista : null);
@@ -251,7 +345,7 @@ function Productos({ listaId }: { listaId: string }) {
                         value={escrito ?? p.precioPropio ?? ''}
                         onChange={(e) => {
                           const { [p.id]: _, ...resto } = cambios;
-                          setCambios(e.target.value === String(p.precioPropio ?? '') ? resto : { ...resto, [p.id]: e.target.value });
+                          setCambios(e.target.value === String(p.precioPropio ?? '') ? resto : { ...resto, [p.id]: { texto: e.target.value, nombre: p.nombre, antes: cambios[p.id]?.antes ?? p.precioPropio } });
                         }}
                       />
                     </td>

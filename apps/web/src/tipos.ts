@@ -62,6 +62,8 @@ export interface Sucursal {
   cajas: Caja[];
   /** Lista de precios de la sucursal; null: precio de góndola (M1). */
   listaPrecioId?: string | null;
+  /** Cambia cada vez que se guarda la ficha: con ella se nota si otra persona la editó (componentes/EdicionSimultanea). */
+  version?: string;
 }
 
 export interface Miembro {
@@ -83,6 +85,7 @@ export interface Rol {
   usuarios: number;
   /** Lo puede modificar quien consulta (no es Dueño y sus permisos están dentro de los suyos). */
   editable: boolean;
+  version?: string;
 }
 
 export interface PermisoCatalogo {
@@ -114,6 +117,7 @@ export interface Categoria {
   /** Estación de comanda (restaurante). */
   estacion: 'cocina' | 'bar' | null;
   productos: number;
+  version?: string;
 }
 
 export interface Producto {
@@ -152,6 +156,7 @@ export interface Producto {
   /** Cada unidad se vende con su número de serie. Un pack responde por su producto base. */
   controlSeries?: boolean;
   garantiaMeses?: number | null;
+  version?: string;
 }
 
 export interface ProductoDetalle extends Producto {
@@ -222,6 +227,7 @@ export interface Cliente {
   saldoAFavor?: number;
   /** Lista de precios del cliente; null: la de la sucursal (M1). */
   listaPrecioId?: string | null;
+  version?: string;
 }
 
 export interface Documento {

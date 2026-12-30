@@ -268,7 +268,8 @@ describe('integraciones', () => {
         q(`SELECT actor_id, accion, cambios FROM audit_logs WHERE entidad = 'cliente' AND entidad_id = $1`, [r1.cuerpo.id]),
       );
       expect(auditoria).toHaveLength(1);
-      expect(auditoria[0]).toMatchObject({ actor_id: null, accion: 'crear', cambios: { llave: 'CRMV clientes', sistema: 'crmv' } });
+      // A nombre de la persona responsable de la llave (quien la creó), y diciendo qué llave fue.
+      expect(auditoria[0]).toMatchObject({ actor_id: a.yo.usuario.id, accion: 'crear', cambios: { llave: 'CRMV clientes', sistema: 'crmv' } });
 
       // Otra llave de idempotencia sí aplica (edición).
       const r3 = await enviar('crmv:a:2', { razonSocial: 'Comercial Renombrada Ltda', externoId: 'org-991' });

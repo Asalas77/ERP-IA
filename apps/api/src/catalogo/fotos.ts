@@ -7,6 +7,7 @@ import { DbService } from '../comun/db.service';
 import { Publico, Requiere, type Sesion, SesionActual } from '../comun/decoradores';
 import { Cuerpo } from '../comun/documentacion';
 import { parsearId } from '../comun/id';
+import { anotarEvento } from '../integracion/anotar';
 
 /** La web la achica antes de subirla; esto es para que una carta con muchas fotos abra rápido en un celular. */
 const MAX_BYTES = 600 * 1024;
@@ -44,8 +45,9 @@ export class FotosService {
         ? await q<{ id: string }>(`INSERT INTO producto_fotos (tenant_id, producto_id, tipo, contenido) VALUES ($1,$2,$3,$4) RETURNING id`, [s.tenantId, productoId, foto.tipo, foto.contenido])
         : [];
       const fotoId = nueva?.id ?? null;
-      await q(`UPDATE productos SET foto_id = $2 WHERE id = $1`, [productoId, fotoId]);
+      await q(`UPDATE productos SET foto_id = $2, actualizado_en = now() WHERE id = $1`, [productoId, fotoId]);
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'producto', entidadId: productoId, accion: foto ? 'cambiar_foto' : 'quitar_foto', cambios: {}, ip: s.ip });
+      anotarEvento(q, 'producto.guardado', productoId);
       return { foto: fotoId };
     });
   }

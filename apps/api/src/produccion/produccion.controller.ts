@@ -3,6 +3,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { Consulta, Cuerpo } from '../comun/documentacion';
 import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
+import { ConVersion, VersionLeida } from '../comun/version';
 import { ComprasSugeridasSchema, ComprasSugeridasService, CrearOrdenesSugeridasSchema } from './compras-sugeridas.service';
 import {
   AnularOrdenSchema, ListarOrdenesProduccionSchema, PlanificarOrdenSchema, ProduccionService, TerminarOrdenSchema, VariacionesSchema,
@@ -53,8 +54,9 @@ export class RecetasController {
   @Requiere('recetas.editar')
   @Put(':productoId')
   @Cuerpo(GuardarRecetaSchema)
-  guardar(@SesionActual() s: Sesion, @Param('productoId') id: string, @Body() cuerpo: unknown) {
-    return this.recetas.guardar(s, parsearId(id), GuardarRecetaSchema.parse(cuerpo));
+  @ConVersion()
+  guardar(@SesionActual() s: Sesion, @Param('productoId') id: string, @VersionLeida() version: string | undefined, @Body() cuerpo: unknown) {
+    return this.recetas.guardar(s, parsearId(id), GuardarRecetaSchema.parse(cuerpo), version);
   }
 
   @Requiere('recetas.editar')
