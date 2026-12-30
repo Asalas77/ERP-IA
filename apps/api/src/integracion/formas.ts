@@ -3,6 +3,7 @@ import { type Moneda, normalizarRut } from '@erpia/dominio';
 import { z } from 'zod';
 import type { ENTIDADES } from '../campos-propios/entidades';
 import { deudaDe, DISPONIBLE_COBRO_SQL, saldosAFavor } from '../cobranza/credito';
+import { contactosDe, direccionesDe } from '../contactos/contactos.service';
 import { Q } from '../comun/db.service';
 import { diasEntre, fechaIso, hoyEnChile } from '../comun/fechas';
 import { DISPONIBLE_PAGO_SQL } from '../compras/anticipos';
@@ -11,7 +12,7 @@ import { cargarAsientos } from '../contabilidad/consultas';
 import { comprometidoDe } from '../pedidos/comprometido';
 import type {
   AsientoSchema, CategoriaSchema, ClienteSchema, CobroSchema, CompraSchema, CuentaSchema, DespachoSchema, DocumentoSchema, ListaPreciosSchema, PagoProveedorSchema,
-  PedidoSchema, PorCobrarSchema, PorPagarSchema, ProductoSchema, ProveedorSchema, StockCambiadoSchema, TurnoSchema, VentaSchema,
+  PedidoSchema, PorCobrarSchema, PorPagarSchema, ProductoSchema, ProveedorSchema, SolicitudCompraSchema, ContratoSchema, StockCambiadoSchema, TurnoSchema, VentaSchema,
 } from './esquemas';
 
 /**
@@ -84,7 +85,10 @@ export const CLIENTES: Forma<ClienteIntegracion> = {
          FROM clientes c WHERE c.id = ANY($1::uuid[])`,
       [ids],
     );
+    const extras = new Map<string, { contactos: Awaited<ReturnType<typeof contactosDe>>; direcciones: Awaited<ReturnType<typeof direccionesDe>> }>();
+    for (const c of filas) extras.set(c.id, { contactos: await contactosDe(q, 'cliente', c.id), direcciones: await direccionesDe(q, c.id) });
     return enOrdenDe(ids, filas).map((c) => ({
+      ...extras.get(c.id)!,
       id: c.id,
       rut: c.rut === null ? null : normalizarRut({ cuerpo: c.rut, dv: c.dv }),
       razonSocial: c.razon_social,
@@ -326,8 +330,10 @@ export const PROVEEDORES: Forma<z.infer<typeof ProveedorSchema>> = {
   tabla: 'proveedores',
   async cargar(q, ids) {
     const filas = await q<Fila>(`SELECT p.*, ${CAMPOS_PROPIOS('proveedor', 'p.id')} AS campos FROM proveedores p WHERE p.id = ANY($1::uuid[])`, [ids]);
+    const contactos = new Map<string, Awaited<ReturnType<typeof contactosDe>>>();
+    for (const p of filas) contactos.set(p.id, await contactosDe(q, 'proveedor', p.id));
     return enOrdenDe(ids, filas).map((p) => ({
-      ...persona(p), extranjero: p.extranjero, pais: p.pais, identificadorFiscal: p.identificador_fiscal, moneda: p.moneda, giro: p.giro, direccion: p.direccion, comuna: p.comuna,
+      ...persona(p), contactos: contactos.get(p.id)!, extranjero: p.extranjero, pais: p.pais, identificadorFiscal: p.identificador_fiscal, moneda: p.moneda, giro: p.giro, direccion: p.direccion, comuna: p.comuna,
       email: p.email, telefono: p.telefono, contacto: p.contacto, diasCredito: Number(p.dias_credito), activo: p.activo, camposPropios: p.campos, actualizadoEn: iso(p.actualizado_en),
     }));
   },
@@ -382,6 +388,46 @@ export const POR_PAGAR: Forma<z.infer<typeof PorPagarSchema>> = {
 };
 /** Condición sobre `x`: el documento todavía se debe (o, si es una nota sin factura, todavía está a favor). */
 export const SE_DEBE_SQL = () => `EXISTS (SELECT 1 FROM (${SALDOS_SQL} WHERE c.id = x.id) sa WHERE sa.saldo <> 0)`;
+
+/** Solo los de venta: los de compra llevan costos. */
+export const CONTRATOS: Forma<z.infer<typeof ContratoSchema>> = {
+  tabla: 'contratos',
+  async cargar(q, ids) {
+    const filas = await q<Fila>(
+      `SELECT c.*, c.desde::text AS desde_texto, c.hasta::text AS hasta_texto, ${PERSONA('cl', 'cliente_')} FROM contratos c JOIN clientes cl ON cl.id = c.cliente_id WHERE c.id = ANY($1::uuid[])`,
+      [ids],
+    );
+    const lineas = agrupar(
+      await q<Fila>(`SELECT l.*, p.sku FROM contrato_lineas l JOIN productos p ON p.id = l.producto_id WHERE l.contrato_id = ANY($1::uuid[]) ORDER BY l.linea`, [ids]),
+      'contrato_id',
+    );
+    return enOrdenDe(ids, filas).map((c) => ({
+      id: c.id, numero: Number(c.numero), tipo: 'venta' as const, nombre: c.nombre, estado: c.estado, desde: c.desde_texto, hasta: c.hasta_texto, cliente: persona(c, 'cliente_'), sucursalIds: c.sucursal_ids,
+      lineas: (lineas.get(c.id) ?? []).map((l) => ({ productoId: l.producto_id, sku: l.sku, cantidad: numero(l.cantidad), precio: Number(l.precio), reservado: Number(l.reservado), consumido: Number(l.consumido) })),
+      actualizadoEn: iso(c.actualizado_en),
+    }));
+  },
+};
+
+export const SOLICITUDES_COMPRA: Forma<z.infer<typeof SolicitudCompraSchema>> = {
+  tabla: 'solicitudes_compra',
+  marca: 'creada_en',
+  async cargar(q, ids) {
+    const filas = await q<Fila>(
+      `SELECT x.*, x.para::text AS dia, u.nombre AS solicitante FROM solicitudes_compra x JOIN usuarios u ON u.id = x.solicitante_id WHERE x.id = ANY($1::uuid[])`,
+      [ids],
+    );
+    const lineas = agrupar(
+      await q<Fila>(`SELECT l.*, p.sku FROM solicitud_compra_lineas l LEFT JOIN productos p ON p.id = l.producto_id WHERE l.solicitud_id = ANY($1::uuid[]) ORDER BY l.linea`, [ids]),
+      'solicitud_id',
+    );
+    return enOrdenDe(ids, filas).map((x) => ({
+      id: x.id, numero: Number(x.numero), estado: x.estado, sucursalId: x.sucursal_id, solicitante: x.solicitante, para: x.dia, motivo: x.motivo,
+      lineas: (lineas.get(x.id) ?? []).map((l) => ({ linea: Number(l.linea), productoId: l.producto_id, sku: l.sku ?? null, descripcion: l.descripcion, cantidad: Number(l.cantidad) })),
+      creadaEn: iso(x.creada_en),
+    }));
+  },
+};
 
 export const PAGOS_PROVEEDORES: Forma<z.infer<typeof PagoProveedorSchema>> = {
   tabla: 'pagos_proveedores',

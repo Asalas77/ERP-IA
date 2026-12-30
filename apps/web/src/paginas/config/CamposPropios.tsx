@@ -18,7 +18,7 @@ interface CampoPropio {
 }
 
 const FICHAS: [string, string][] = [
-  ['producto', 'Productos'], ['cliente', 'Clientes'], ['proveedor', 'Proveedores'], ['pedido', 'Pedidos'], ['orden_compra', 'Órdenes de compra'], ['activo', 'Activos fijos'],
+  ['producto', 'Productos'], ['cliente', 'Clientes'], ['proveedor', 'Proveedores'], ['pedido', 'Pedidos'], ['contrato', 'Contratos'], ['orden_compra', 'Órdenes de compra'], ['activo', 'Activos fijos'],
 ];
 const TIPOS: Record<string, string> = { texto: 'Texto', numero: 'Número', fecha: 'Fecha', si_no: 'Sí o no', lista: 'Lista de opciones' };
 const CLAVE = ['campos-propios', 'config'];

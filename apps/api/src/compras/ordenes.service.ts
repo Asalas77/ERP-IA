@@ -7,6 +7,8 @@ import { Sesion } from '../comun/decoradores';
 import { fechaIso, hoyEnChile } from '../comun/fechas';
 import { siguiente } from '../caja/lineas';
 import { contabilizar } from '../contabilidad/automaticos';
+import { ajustarOrden, recibirDeOrden } from '../contratos/consumo';
+import { contratosDeLineas, lineasVigentes } from '../contratos/vigentes';
 import { tienePermiso } from '../permisos/catalogo';
 import { evaluarOrden, MOTIVO_EXCESO, PresupuestoOrden, textoExceso } from '../presupuestos/control-ordenes';
 import { LotesEntradaSchema } from '../stock/lotes';
@@ -75,7 +77,8 @@ export class OrdenesService {
   }
 
   /** Crea la orden en una transacción ya abierta (la usan también las compras sugeridas del hito C8.2). */
-  async crearEn(q: Q, s: Sesion, d: z.infer<typeof OrdenSchema>) {
+  /** `porAprobar`: queda esperando que alguien la revise, aunque quien la crea pueda aprobarla (compras recurrentes en borrador). */
+  async crearEn(q: Q, s: Sesion, d: z.infer<typeof OrdenSchema>, opciones: { porAprobar?: boolean } = {}) {
     const [proveedor] = await q(`SELECT id, activo FROM proveedores WHERE id = $1`, [d.proveedorId]);
     if (!proveedor) throw new NotFoundException('El proveedor no existe');
     if (!proveedor.activo) throw new BadRequestException('El proveedor está inactivo');
@@ -88,13 +91,20 @@ export class OrdenesService {
       if (!p) throw new BadRequestException('Uno de los productos no existe');
       if (p.tipo === 'servicio') throw new BadRequestException(`${p.nombre} es un servicio: no se pide en una orden de compra`);
     }
+    const contratos = await lineasVigentes(q, { tipo: 'compra', parteId: d.proveedorId, sucursalId: d.sucursalId, fecha: hoyEnChile(), productoIds: d.lineas.map((l) => l.productoId) });
+    for (const [productoId, c] of Object.entries(contratos)) {
+      const pedida = d.lineas.filter((l) => l.productoId === productoId).reduce((t, l) => t + l.cantidad, 0);
+      if (c.alAgotar === 'bloquear' && c.disponible !== null && pedida > c.disponible) {
+        throw new ConflictException({ message: `El contrato N° ${c.numero} no alcanza para ${porId.get(productoId)!.nombre}: quedan ${c.disponible.toLocaleString('es-CL')}`, codigo: 'contrato_agotado' });
+      }
+    }
     const presupuesto = await evaluarOrden(q, { sucursalId: d.sucursalId, fechaEntrega: d.fechaEntrega ?? null, lineas: d.lineas });
     const bloqueada = presupuesto?.control === 'bloquear' && presupuesto.excede;
     const neto = Math.round(d.lineas.reduce((a, l) => a + l.cantidad * l.costoUnitario, 0));
     // Con una regla de aprobación que calza manda la regla, también para quien tiene el permiso.
     const flujo = elegirFlujo(await flujosDe(q, 'orden_compra'), { monto: neto, sucursalIds: [d.sucursalId] });
-    const puedeAprobar = !flujo && tienePermiso(s, 'compras.aprobar');
-    const fueraDeRegla = puedeAprobar || bloqueada || flujo ? null : await this.fueraDeRegla(q, s, neto, d.lineas.some((l) => !l.costoUnitario));
+    const puedeAprobar = !flujo && !opciones.porAprobar && tienePermiso(s, 'compras.aprobar');
+    const fueraDeRegla = puedeAprobar || bloqueada || flujo ? null : opciones.porAprobar ? { espera: true, motivo: 'Para revisar antes de pedir' } : await this.fueraDeRegla(q, s, neto, d.lineas.some((l) => !l.costoUnitario));
     const porRegla = !flujo && !puedeAprobar && !bloqueada && !fueraDeRegla?.espera;
     const aprueba = !flujo && !bloqueada && (puedeAprobar || porRegla);
     const numero = await siguiente(q, s.tenantId, 'orden_compra');
@@ -108,12 +118,13 @@ export class OrdenesService {
       ],
     );
     await q(
-      `INSERT INTO orden_compra_lineas (tenant_id, orden_compra_id, linea, producto_id, descripcion, cantidad, costo_unitario)
-       SELECT $1, $2, x.linea, x.producto_id, x.descripcion, x.cantidad, x.costo
-         FROM jsonb_to_recordset($3::jsonb) AS x(linea int, producto_id uuid, descripcion text, cantidad numeric, costo numeric)`,
-      [s.tenantId, o.id, JSON.stringify(d.lineas.map((l, i) => ({ linea: i + 1, producto_id: l.productoId, descripcion: porId.get(l.productoId)!.nombre, cantidad: l.cantidad, costo: l.costoUnitario })))],
+      `INSERT INTO orden_compra_lineas (tenant_id, orden_compra_id, linea, producto_id, descripcion, cantidad, costo_unitario, contrato_linea_id)
+       SELECT $1, $2, x.linea, x.producto_id, x.descripcion, x.cantidad, x.costo, x.contrato_linea_id
+         FROM jsonb_to_recordset($3::jsonb) AS x(linea int, producto_id uuid, descripcion text, cantidad numeric, costo numeric, contrato_linea_id uuid)`,
+      [s.tenantId, o.id, JSON.stringify(d.lineas.map((l, i) => ({ linea: i + 1, producto_id: l.productoId, descripcion: porId.get(l.productoId)!.nombre, cantidad: l.cantidad, costo: l.costoUnitario, contrato_linea_id: contratos[l.productoId]?.lineaId ?? null })))],
     );
     await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'orden_compra', entidadId: o.id, accion: 'crear', cambios: { numero, neto, aprobada: aprueba, ...(porRegla ? { aprobadaPorRegla: true } : {}), ...(presupuesto ? { excedePresupuesto: presupuesto.excede, control: presupuesto.control } : {}) }, ip: s.ip });
+    if (aprueba) await ajustarOrden(q, s.tenantId, o.id, true);
     if (flujo) await solicitar(q, s, flujo, await this.solicitud(q, o.id));
     return this.obtenerEn(q, o.id, s);
   }
@@ -209,6 +220,7 @@ export class OrdenesService {
           WHERE id = $1`,
         [id, s.usuarioId, presupuesto?.excede ?? false, presupuesto ? JSON.stringify(presupuesto) : null, bloqueada ? (porFlujo?.excesoPor ?? s.usuarioId) : null, bloqueada ? (porFlujo?.motivo ?? d.motivo) : null],
       );
+      await ajustarOrden(q, s.tenantId, id, true);
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'orden_compra', entidadId: id, accion: 'aprobar',
         cambios: {
@@ -266,6 +278,7 @@ export class OrdenesService {
         await cancelarDe(q, s, 'orden_compra', id);
       }
       await q(`UPDATE ordenes_compra SET ${set} WHERE id = $1`, set.includes('$2') ? [id, s.usuarioId] : [id]);
+      await ajustarOrden(q, s.tenantId, id);
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'orden_compra', entidadId: id, accion, cambios: { estadoAnterior: o.estado }, ip: s.ip });
       return this.obtenerEn(q, id, s);
     });
@@ -315,6 +328,8 @@ export class OrdenesService {
         await q(`UPDATE orden_compra_lineas SET recibida = recibida + $3 WHERE orden_compra_id = $1 AND producto_id = $2`, [id, l.productoId, l.cantidad]);
       }
       await actualizarEstadoOrden(q, id);
+      await recibirDeOrden(q, s.tenantId, id, { tipo: 'recepcion', id: r.id }, d.lineas);
+      await ajustarOrden(q, s.tenantId, id);
       // Debe inventario / Haber recepciones por facturar, hasta que llegue la factura.
       await contabilizar(q, s.tenantId, { tipo: 'recepcion', id: r.id }, s.usuarioId);
       await this.auditoria.registrar(q, {
@@ -366,6 +381,7 @@ export class OrdenesService {
     );
     const documentos = await q(`SELECT id, tipo, folio, total, estado FROM compras WHERE orden_compra_id = $1 ORDER BY fecha_emision`, [id]);
     const anticipos = await pagosConAnticipo(q, { ordenCompraId: id });
+    const contratos = await contratosDeLineas(q, lineas.map((l) => l.contrato_linea_id));
     // Hito C8.1: por aprobar, el control se recalcula; en los demás estados, el que se calculó al crearla o aprobarla.
     const presupuesto = o.estado === 'por_aprobar' ? await this.evaluarExistente(q, o) : ((o.presupuesto_control as PresupuestoOrden | null) ?? null);
     const adicionales = o.extranjero
@@ -385,6 +401,8 @@ export class OrdenesService {
       lineas: lineas.map((l) => ({
         linea: Number(l.linea), productoId: l.producto_id as string, descripcion: l.descripcion as string, sku: l.sku as string, unidad: l.unidad as string,
         cantidad: Number(l.cantidad), costoUnitario: Number(l.costo_unitario), recibida: Number(l.recibida),
+        /** El contrato de compra que propone su precio; `precioDistinto`: se cambió. */
+        contrato: contratos.get(l.contrato_linea_id) ?? null, precioDistinto: contratos.has(l.contrato_linea_id) && contratos.get(l.contrato_linea_id)!.precio !== Number(l.costo_unitario),
         controlLotes: l.control_lotes as boolean, packCantidad: l.pack_cantidad === null ? null : Number(l.pack_cantidad),
       })),
       recepciones: recepciones.map((r) => ({ id: r.id as string, numero: Number(r.numero), recibidaEn: r.recibida_en as Date, documento: r.documento as string | null, recibidaPor: r.recibida_por as string })),

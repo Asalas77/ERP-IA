@@ -18,6 +18,7 @@ import { cerrarCompletos, Fecha, LineasParciales, MAX_LINEAS_DTE, SeriesDespues 
 import { bloquearGuias, lineasPedidas, sumarAlPedido } from './despachos.service';
 import { fechaDeFactura, impedimentoDelMes } from './plazos';
 import { impuestosDeVenta } from '../impuestos/adicionales-venta';
+import { ajustarPedido, consumirVenta } from '../contratos/consumo';
 import { tasaIva } from '../impuestos/parametros';
 import { parametros } from '../parametros/parametros';
 
@@ -62,6 +63,7 @@ interface LineaFactura {
   despacho_linea: number | null;
   /** Los números de serie entregados. */
   series: string[];
+  contrato_linea_id: string | null;
 }
 
 /**
@@ -111,7 +113,7 @@ export class FacturarService {
         if (guias.length + n > MAX_REFERENCIAS) throw new BadRequestException(`Una factura electrónica nombra hasta ${MAX_REFERENCIAS} guías y órdenes de compra: elige menos guías`);
       }
       const lineas = await q<Record<string, any>>(
-        `SELECT l.*, d.pedido_id, pl.precio_base, pl.lista_precio_id, pl.promocion_id, pl.promocion_nombre
+        `SELECT l.*, d.pedido_id, pl.precio_base, pl.lista_precio_id, pl.promocion_id, pl.promocion_nombre, pl.contrato_linea_id
            FROM despacho_lineas l JOIN despachos d ON d.id = l.despacho_id JOIN pedido_lineas pl ON pl.pedido_id = d.pedido_id AND pl.linea = l.pedido_linea
           WHERE l.despacho_id = ANY($1::uuid[]) ORDER BY d.fecha, d.numero, l.linea`,
         [d.despachoIds],
@@ -132,7 +134,16 @@ export class FacturarService {
 
   /** Factura con fecha de hoy lo que falta entregar de un pedido: la mercadería sale con la misma factura. */
   async pedido(s: Sesion, pedidoId: string, d: z.infer<typeof FacturarPedidoSchema>) {
-    const documentoId = await this.db.tx(s.tenantId, async (q): Promise<string | null> => {
+    const documentoId = await this.db.tx(s.tenantId, (q) => this.pedidoEn(q, s, pedidoId, d));
+    if (documentoId) await this.facturacion.emitirSiSePuede(s.tenantId, documentoId);
+    return this.ventas.obtener(s, d.id);
+  }
+
+  /**
+   * La facturación misma, dentro de una transacción abierta (la usan también las ventas recurrentes). Devuelve el documento por
+   * emitir ante el SII, que se emite después de confirmar la transacción.
+   */
+  async pedidoEn(q: Q, s: Sesion, pedidoId: string, d: z.infer<typeof FacturarPedidoSchema>): Promise<string | null> {
       const [p] = await q<Record<string, any>>(`SELECT * FROM pedidos WHERE id = $1 FOR UPDATE`, [pedidoId]);
       if (!p) throw new NotFoundException('El pedido no existe');
       if (await this.repetida(q, d.id)) return null;
@@ -154,9 +165,6 @@ export class FacturarService {
         lineas.map((l, i) => ({ linea: i + 1, productoId: l.producto_id, tipo: l.tipo, cantidad: l.pedida, modificadores: [] })),
       );
       return this.terminar(q, s, d, { ...factura, clienteId: p.cliente_id }, lineas.map((l) => ({ pedidoId, linea: Number(l.linea), despachada: l.pedida, facturada: l.pedida })), { pedido: Number(p.numero) });
-    });
-    if (documentoId) await this.facturacion.emitirSiSePuede(s.tenantId, documentoId);
-    return this.ventas.obtener(s, d.id);
   }
 
   private async repetida(q: Q, id: string): Promise<boolean> {
@@ -209,14 +217,14 @@ export class FacturarService {
     await q(
       `INSERT INTO venta_lineas (tenant_id, venta_id, linea, producto_id, descripcion, cantidad, precio_unitario, descuento_porcentaje, descuento, total, exento, precio_base,
                                  lista_precio_id, promocion_id, promocion_nombre, pedido_id, pedido_linea, despacho_id, despacho_linea, series,
-                                 codigo_impuesto, tasa_impuesto)
+                                 codigo_impuesto, tasa_impuesto, contrato_linea_id)
        SELECT $1, $2, x.linea, x.producto_id, x.descripcion, x.cantidad, x.precio_unitario, x.descuento_porcentaje, x.descuento, x.total, x.exento, x.precio_base,
               x.lista_precio_id, x.promocion_id, x.promocion_nombre, x.pedido_id, x.pedido_linea, x.despacho_id, x.despacho_linea, ARRAY(SELECT jsonb_array_elements_text(x.series)),
-              x.codigo_impuesto, x.tasa_impuesto
+              x.codigo_impuesto, x.tasa_impuesto, x.contrato_linea_id
          FROM jsonb_to_recordset($3::jsonb)
            AS x(linea int, producto_id uuid, descripcion text, cantidad numeric, precio_unitario bigint, descuento_porcentaje numeric, descuento bigint, total bigint, exento boolean,
                 precio_base bigint, lista_precio_id uuid, promocion_id uuid, promocion_nombre text, pedido_id uuid, pedido_linea int, despacho_id uuid, despacho_linea int, series jsonb,
-                codigo_impuesto int, tasa_impuesto numeric)`,
+                codigo_impuesto int, tasa_impuesto numeric, contrato_linea_id uuid)`,
       [s.tenantId, d.id, JSON.stringify(f.lineas.map((l, i) => ({
         ...l, linea: i + 1, descuento: totales.lineas[i].descuento, total: totales.lineas[i].total, codigo_impuesto: impuestoDe(l)?.codigo ?? null, tasa_impuesto: impuestoDe(l)?.tasa ?? null,
       })))],
@@ -235,6 +243,9 @@ export class FacturarService {
     const pedidoIds = [...new Set(avances.map((a) => a.pedidoId))];
     for (const pedidoId of pedidoIds) await sumarAlPedido(q, pedidoId, avances.filter((a) => a.pedidoId === pedidoId));
     await cerrarCompletos(q, pedidoIds);
+    // Lo reservado pasa a consumido y se revisa lo que cada pedido debe seguir reservando.
+    await consumirVenta(q, s.tenantId, id);
+    for (const pedidoId of [...pedidoIds].sort()) await ajustarPedido(q, s.tenantId, pedidoId);
     anotarEvento(q, 'venta.registrada', id);
     await contabilizar(q, s.tenantId, { tipo: 'venta', id }, s.usuarioId);
     // Con fecha de hoy aunque la factura lleve la del mes de entrega: el saldo se usa ahora.
@@ -254,5 +265,5 @@ export class FacturarService {
 const aLinea = (l: Record<string, any>) => ({
   producto_id: l.producto_id as string, descripcion: l.descripcion as string, precio_unitario: Number(l.precio_unitario), descuento_porcentaje: Number(l.descuento_porcentaje),
   exento: l.exento as boolean, precio_base: l.precio_base === null ? null : Number(l.precio_base), lista_precio_id: l.lista_precio_id as string | null,
-  promocion_id: l.promocion_id as string | null, promocion_nombre: l.promocion_nombre as string | null, pedido_id: l.pedido_id as string,
+  contrato_linea_id: (l.contrato_linea_id ?? null) as string | null, promocion_id: l.promocion_id as string | null, promocion_nombre: l.promocion_nombre as string | null, pedido_id: l.pedido_id as string,
 });

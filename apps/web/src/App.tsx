@@ -49,6 +49,14 @@ const NuevaDevolucion = lazy(() => import('./paginas/compras/NuevaDevolucion'));
 const NuevaCompra = lazy(() => import('./paginas/compras/NuevaCompra'));
 const Orden = lazy(() => import('./paginas/compras/Orden'));
 const Ordenes = lazy(() => import('./paginas/compras/Ordenes'));
+const Contratos = lazy(() => import('./paginas/contratos/Contratos'));
+const Contrato = lazy(() => import('./paginas/contratos/Contrato'));
+const Recurrentes = lazy(() => import('./paginas/recurrentes/Recurrentes'));
+const Recurrente = lazy(() => import('./paginas/recurrentes/Recurrente'));
+const Solicitudes = lazy(() => import('./paginas/compras/Solicitudes'));
+const Solicitud = lazy(() => import('./paginas/compras/Solicitud'));
+const CotizacionesProveedores = lazy(() => import('./paginas/compras/CotizacionesProveedores'));
+const CotizacionProveedores = lazy(() => import('./paginas/compras/CotizacionProveedores'));
 const Proveedores = lazy(() => import('./paginas/compras/Proveedores'));
 const ComprasSugeridas = lazy(() => import('./paginas/produccion/ComprasSugeridas'));
 const OrdenProduccion = lazy(() => import('./paginas/produccion/OrdenProduccion'));
@@ -238,6 +246,22 @@ const PAGINAS: Pagina[] = [
   ['devoluciones-proveedor/nueva', NuevaDevolucion, 'compras.editar'],
   ['devoluciones-proveedor/:id', Devolucion, 'compras.ver'],
   ['proveedores', Proveedores, 'compras.ver'],
+  // «venta» y «compra» son la misma lista; la ficha se abre por su id.
+  // Las direcciones con que llegan los avisos.
+  ['contratos', Contratos, 'pedidos.ver', 'compras.ver'],
+  ['compras/solicitudes/:id', Solicitud, 'compras.solicitar', 'compras.ver'],
+  ['contratos/nuevo', Contrato, 'contratos.gestionar'],
+  ['contratos/:id', Contrato, 'pedidos.ver', 'compras.ver'],
+  ['contratos/lista/venta', Contratos, 'pedidos.ver'],
+  ['contratos/lista/compra', Contratos, 'compras.ver'],
+  ['recurrentes', Recurrentes, 'recurrentes.gestionar'],
+  ['recurrentes/nueva', Recurrente, 'recurrentes.gestionar'],
+  ['recurrentes/:id', Recurrente, 'recurrentes.gestionar'],
+  ['solicitudes-compra', Solicitudes, 'compras.solicitar', 'compras.ver'],
+  ['solicitudes-compra/:id', Solicitud, 'compras.solicitar', 'compras.ver'],
+  ['cotizaciones-compra', CotizacionesProveedores, 'compras.ver'],
+  ['cotizaciones-compra/nueva', CotizacionProveedores, 'compras.editar'],
+  ['cotizaciones-compra/:id', CotizacionProveedores, 'compras.ver'],
   ['ordenes-compra', Ordenes, 'compras.ver'],
   ['ordenes-compra/:id', Orden, 'compras.ver'],
   ['cuentas-por-pagar', CuentasPorPagar, 'compras.ver'],

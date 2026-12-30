@@ -1,15 +1,19 @@
 import type { Permiso } from '../permisos/catalogo';
 
-export const TIPOS_CORREO = ['documento', 'cotizacion', 'orden_compra', 'estado_cuenta', 'aviso_cobranza', 'alerta'] as const;
+export const TIPOS_CORREO = ['documento', 'cotizacion', 'orden_compra', 'estado_cuenta', 'aviso_cobranza', 'alerta', 'solicitud_cotizacion'] as const;
 export type TipoCorreo = (typeof TIPOS_CORREO)[number];
 
 /** Los que una persona envía desde un documento. Los avisos salen de la cobranza y las alertas, de quien las creó. */
 export const TIPOS_DOCUMENTO = ['documento', 'cotizacion', 'orden_compra', 'estado_cuenta'] as const;
 export type TipoDocumento = (typeof TIPOS_DOCUMENTO)[number];
 
+/** Los que tienen un texto que la empresa puede cambiar. La solicitud de cotización se envía desde su cotización, a cada proveedor. */
+export const TIPOS_PLANTILLA = [...TIPOS_DOCUMENTO, 'solicitud_cotizacion'] as const;
+export type TipoPlantilla = (typeof TIPOS_PLANTILLA)[number];
+
 /** Quien ve el documento puede enviarlo y ver sus envíos. Las alertas propias no son un documento: las ve quien revisa la auditoría. */
 export const PERMISO_CORREO: Record<TipoCorreo, Permiso> = {
-  documento: 'documentos.leer', cotizacion: 'ventas.crear', orden_compra: 'compras.ver', estado_cuenta: 'cobranza.ver', aviso_cobranza: 'cobranza.ver', alerta: 'auditoria.ver',
+  documento: 'documentos.leer', cotizacion: 'ventas.crear', orden_compra: 'compras.ver', estado_cuenta: 'cobranza.ver', aviso_cobranza: 'cobranza.ver', alerta: 'auditoria.ver', solicitud_cotizacion: 'compras.editar',
 };
 
 export interface TextoCorreo {
@@ -18,7 +22,7 @@ export interface TextoCorreo {
 }
 
 /** Textos con que parte cada empresa. Lo que va entre llaves se completa al preparar el correo. */
-export const PLANTILLAS: Record<TipoDocumento, TextoCorreo & { nombre: string; variables: string[] }> = {
+export const PLANTILLAS: Record<TipoPlantilla, TextoCorreo & { nombre: string; variables: string[] }> = {
   documento: {
     nombre: 'Documentos tributarios',
     variables: ['cliente', 'empresa', 'numero', 'total', 'vence', 'saldo'],
@@ -42,6 +46,12 @@ export const PLANTILLAS: Record<TipoDocumento, TextoCorreo & { nombre: string; v
     variables: ['cliente', 'empresa', 'saldo', 'vence'],
     asunto: 'Tu estado de cuenta con {empresa}',
     mensaje: 'Hola, {cliente}:\n\nTe enviamos adjunto tu estado de cuenta. El saldo por pagar es {saldo}.\n\nSi ya pagaste algo que aparece pendiente, envíanos el comprobante respondiendo este correo.\n\nSaludos,\n{empresa}',
+  },
+  solicitud_cotizacion: {
+    nombre: 'Solicitudes de cotización',
+    variables: ['cliente', 'empresa', 'numero', 'vence'],
+    asunto: 'Solicitud de cotización N° {numero} de {empresa}',
+    mensaje: 'Hola, {cliente}:\n\nTe pedimos cotizar lo que va en el archivo adjunto (N° {numero}). Necesitamos tu respuesta antes del: {vence}.\n\nIndica precio neto, cantidad que puedes entregar, plazo de entrega y hasta cuándo vale tu oferta. Responde este correo.\n\nSaludos,\n{empresa}',
   },
 };
 

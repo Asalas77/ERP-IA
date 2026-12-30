@@ -251,6 +251,13 @@ La caja aplica en cada producto lo que más le conviene al cliente.
 
 Se crean en **Ventas › Clientes** o en la misma caja. Para facturarle a alguien necesitas su giro, dirección y comuna.
 
+En su ficha, las pestañas **Contactos** y **Direcciones** guardan a quién escribir según el tema (ventas, cobranza, compras, despacho) y dónde entregar. En un pedido o un despacho eliges la **Dirección guardada** o **Escribir otra**. Los proveedores también tienen contactos.
+
+### Contratos y recurrentes
+
+- **Ventas › Contratos de venta** (y **Compras › Contratos de compra**) fijan precio y cantidad por un período. Guárdalo como borrador y presiona **Activar**. En las ventas, el precio del contrato manda sobre listas y promociones.
+- **Ventas › Recurrentes** repite pedidos, facturas u órdenes en las fechas que elijas. En borrador los revisas antes; en automático se hacen solos. En meses cortos, los días 29 a 31 caen el último día.
+
 ### Cotizaciones
 
 1. En una caja de mesón, arma la venta y presiona F7.
@@ -333,6 +340,11 @@ En ferretería y minimarket, **Ventas › Servicio técnico** sigue cada equipo 
 4. Paga en **Cuentas por pagar**.
 
 Con la facturación electrónica conectada, las facturas de proveedores se traen con **Traer del SII**. Registra una a mano solo si no aparece.
+
+### Pedir y cotizar
+
+- **Solicitudes de compra**: cualquiera con permiso avisa lo que falta, también desde el celular. Quien compra la cotiza o la rechaza.
+- **Cotizaciones a proveedores**: elige productos y hasta 10 proveedores, envíala por correo o imprímela, anota cada respuesta y compara. Marca **Comprar** en cada línea y presiona **Adjudicar y crear órdenes**. Desde Compras sugeridas también puedes **Pedir cotización**.
 
 ### Pagar un anticipo a un proveedor
 

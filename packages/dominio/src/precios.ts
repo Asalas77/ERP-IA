@@ -146,6 +146,20 @@ export interface LineaPorPreciar {
   descuentoPorcentaje?: number;
   /** Precio ya ofrecido en una cotización: se respeta, sin listas ni promociones. */
   precioOfrecido?: number;
+  /** Precio pactado en un contrato marco: reemplaza listas, tramos y promociones (lo pone `repartirContrato`). */
+  contrato?: LineaContrato;
+}
+
+/** La línea de un contrato de venta vigente que corresponde a un producto. */
+export interface LineaContrato {
+  lineaId: string;
+  contratoId: string;
+  numero: number;
+  /** Con IVA, como la ficha del producto. */
+  precio: number;
+  /** Lo que queda por usar; null: sin tope. */
+  disponible: number | null;
+  alAgotar: 'precio_normal' | 'bloquear';
 }
 
 export interface LineaPreciada {
@@ -159,6 +173,8 @@ export interface LineaPreciada {
   descuentoPromocion: number;
   /** Descuento en porcentaje que quedó: el manual, o el de la promoción en modo unitario. */
   descuentoPorcentaje: number;
+  /** Solo en las líneas a precio de contrato. */
+  contrato?: { lineaId: string; contratoId: string; numero: number };
 }
 
 export interface ContextoPrecios {
@@ -169,6 +185,37 @@ export interface ContextoPrecios {
   momento: Momento;
   /** Impuesto adicional de cada producto (por id) si el cliente compra para revender: se suma a su factura. */
   impuestos?: Record<string, ImpuestoLinea>;
+  /** Contratos vigentes del cliente, por producto. Sin cliente o sin contratos, no viene. */
+  contratos?: Record<string, LineaContrato>;
+}
+
+/**
+ * Reparte las líneas entre el precio de contrato y el normal: lo que cabe en lo que queda del contrato lleva `contrato`; el
+ * resto, si se agota a precio normal, va en otra línea. Con `bloquear`, pasarse lanza RangeError. Lo usan la API y la caja
+ * antes de `preciar`. `indice`: la línea de donde salió cada una.
+ */
+export function repartirContrato<T extends { productoId: string; cantidad: number; porUnidad?: boolean }>(
+  lineas: T[], contratos: Record<string, LineaContrato> | undefined,
+): { linea: T & { contrato?: LineaContrato }; indice: number }[] {
+  const usado = new Map<string, number>();
+  return lineas.flatMap((l, indice) => {
+    const c = contratos?.[l.productoId];
+    if (!c) return [{ linea: l, indice }];
+    const antes = usado.get(c.lineaId) ?? 0;
+    let queda = c.disponible === null ? l.cantidad : Math.max(0, Math.round((c.disponible - antes) * 1000) / 1000);
+    if (l.porUnidad) queda = Math.floor(queda);
+    const dentro = Math.min(l.cantidad, queda);
+    if (dentro < l.cantidad && c.alAgotar === 'bloquear') {
+      throw new RangeError(`El contrato N° ${c.numero} no alcanza: quedan ${queda.toLocaleString('es-CL')} y se piden ${l.cantidad.toLocaleString('es-CL')}`);
+    }
+    usado.set(c.lineaId, antes + dentro);
+    if (dentro >= l.cantidad) return [{ linea: { ...l, contrato: c }, indice }];
+    if (dentro <= 0) return [{ linea: l, indice }];
+    return [
+      { linea: { ...l, cantidad: dentro, contrato: c }, indice },
+      { linea: { ...l, cantidad: Math.round((l.cantidad - dentro) * 1000) / 1000 }, indice },
+    ];
+  });
 }
 
 /**
@@ -243,6 +290,7 @@ export function preciar(lineas: LineaPorPreciar[], c: ContextoPrecios, modo: Mod
   for (const l of lineas) if (l.precioOfrecido === undefined) unidades.set(l.productoId, (unidades.get(l.productoId) ?? 0) + l.cantidad);
   const precios = lineas.map((l) => {
     if (l.precioOfrecido !== undefined) return l.precioOfrecido;
+    if (l.contrato) return l.contrato.precio;
     let precio = precioDeLista({ id: l.productoId, categoriaId: l.categoriaId, precio: l.precio }, c.lista);
     for (const t of c.tramos) {
       const alcanza = t.productoId === l.productoId && (t.listaId === null || t.listaId === listaId) && unidades.get(l.productoId)! + 1e-9 >= t.desde;
@@ -253,7 +301,7 @@ export function preciar(lineas: LineaPorPreciar[], c: ContextoPrecios, modo: Mod
 
   // 2. La mejor promoción por unidad de cada línea.
   const ofertas: (Oferta | null)[] = lineas.map((l, i) => {
-    if (l.precioOfrecido !== undefined) return null;
+    if (l.precioOfrecido !== undefined || l.contrato) return null;
     const bruto = redondear(l.cantidad * precios[i]);
     let mejor: Oferta | null = null;
     for (const p of vigentes) {
@@ -267,7 +315,7 @@ export function preciar(lineas: LineaPorPreciar[], c: ContextoPrecios, modo: Mod
   // 3. "Lleva N, paga M": se aplica primero el grupo que más conviene frente a lo que ya tenían sus líneas.
   if (modo === 'venta') {
     const nxm = vigentes.filter((p) => p.tipo === 'lleva_paga');
-    const libres = new Set(lineas.map((l, i) => (l.precioOfrecido === undefined && l.porUnidad && Number.isInteger(l.cantidad) ? i : -1)).filter((i) => i >= 0));
+    const libres = new Set(lineas.map((l, i) => (l.precioOfrecido === undefined && !l.contrato && l.porUnidad && Number.isInteger(l.cantidad) ? i : -1)).filter((i) => i >= 0));
     while (nxm.length && libres.size) {
       let mejor: { promocion: Promocion; reparto: Map<number, number>; ganancia: number } | null = null;
       for (const p of nxm) {
@@ -298,7 +346,8 @@ export function preciar(lineas: LineaPorPreciar[], c: ContextoPrecios, modo: Mod
     const precioUnitario = precios[i] + extras;
     const pct = l.descuentoPorcentaje ?? 0;
     const manual = pct > 0 ? redondear((redondear(l.cantidad * precioUnitario) * pct) / 100) : 0;
-    const base = { precioBase: l.precio + extras, precioUnitario, listaId: l.precioOfrecido === undefined ? listaId : null };
+    const contrato = l.precioOfrecido === undefined && l.contrato ? { contrato: { lineaId: l.contrato.lineaId, contratoId: l.contrato.contratoId, numero: l.contrato.numero } } : {};
+    const base = { precioBase: l.precio + extras, precioUnitario, listaId: l.precioOfrecido === undefined && !l.contrato ? listaId : null, ...contrato };
     const oferta = ofertas[i];
     if (!oferta || manual > oferta.monto) return { ...base, promocion: null, descuentoPromocion: 0, descuentoPorcentaje: pct };
     const promocion = { id: oferta.promocion.id, nombre: oferta.promocion.nombre };

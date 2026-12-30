@@ -4,6 +4,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { LineaPreparada, LineaSchema, prepararLineas, PreciosCotizados, siguiente, totalesDe, validarCliente } from './lineas';
+import { contratosDeLineas } from '../contratos/vigentes';
 import { tasaIva } from '../impuestos/parametros';
 import { parametros } from '../parametros/parametros';
 
@@ -41,19 +42,28 @@ export async function bloquearCotizacion(q: Q, id: string) {
 
 /** Los precios ofrecidos en una cotización, por producto. */
 export async function preciosCotizados(q: Q, id: string): Promise<PreciosCotizados> {
-  const lineas = await q<{ producto_id: string; precio_unitario: string; descuento_porcentaje: string; lista_precio_id: string | null; promocion_id: string | null; promocion_nombre: string | null }>(
-    `SELECT producto_id, precio_unitario, descuento_porcentaje, lista_precio_id, promocion_id, promocion_nombre FROM cotizacion_lineas WHERE cotizacion_id = $1 ORDER BY linea`,
+  const lineas = await q<{ producto_id: string; cantidad: string; precio_unitario: string; descuento_porcentaje: string; lista_precio_id: string | null; promocion_id: string | null; promocion_nombre: string | null; contrato_linea_id: string | null }>(
+    `SELECT producto_id, cantidad, precio_unitario, descuento_porcentaje, lista_precio_id, promocion_id, promocion_nombre, contrato_linea_id FROM cotizacion_lineas WHERE cotizacion_id = $1 ORDER BY linea`,
     [id],
   );
-  return new Map(
-    lineas.map((l) => [
-      l.producto_id,
-      {
-        precio: Number(l.precio_unitario), descuentoPorcentaje: Number(l.descuento_porcentaje), listaId: l.lista_precio_id,
+  const precios: PreciosCotizados = new Map();
+  for (const l of lineas) {
+    const previo = precios.get(l.producto_id);
+    if (l.contrato_linea_id) {
+      // Un producto partido por el contrato tiene dos líneas: la de contrato y la de precio normal.
+      const antes = previo?.contrato?.cantidad ?? 0;
+      precios.set(l.producto_id, {
+        ...previo, descuentoPorcentaje: previo?.descuentoPorcentaje ?? Number(l.descuento_porcentaje),
+        contrato: { lineaId: l.contrato_linea_id, precio: Number(l.precio_unitario), cantidad: antes + Number(l.cantidad), descuentoPorcentaje: Number(l.descuento_porcentaje) },
+      });
+    } else {
+      precios.set(l.producto_id, {
+        contrato: previo?.contrato, precio: Number(l.precio_unitario), descuentoPorcentaje: Number(l.descuento_porcentaje), listaId: l.lista_precio_id,
         promocion: l.promocion_id ? { id: l.promocion_id, nombre: l.promocion_nombre ?? '' } : null,
-      },
-    ]),
-  );
+      });
+    }
+  }
+  return precios;
 }
 
 /** Guarda una cotización con sus líneas ya preparadas. La usan el mesón y el servicio técnico. */
@@ -73,12 +83,12 @@ export async function crearCotizacion(
   );
   await q(
     `INSERT INTO cotizacion_lineas (tenant_id, cotizacion_id, linea, producto_id, descripcion, cantidad, precio_unitario, descuento_porcentaje, descuento, total, exento,
-                                    precio_base, lista_precio_id, promocion_id, promocion_nombre)
+                                    precio_base, lista_precio_id, promocion_id, promocion_nombre, contrato_linea_id)
      SELECT $1, $2, x.linea, x.producto_id, x.descripcion, x.cantidad, x.precio, x.pct, x.descuento, x.total, x.exento,
-            x.precio_base, x.lista_id, x.promocion_id, x.promocion_nombre
+            x.precio_base, x.lista_id, x.promocion_id, x.promocion_nombre, x.contrato_linea_id
        FROM jsonb_to_recordset($3::jsonb)
          AS x(linea int, producto_id uuid, descripcion text, cantidad numeric, precio bigint, pct numeric, descuento bigint, total bigint, exento boolean,
-              precio_base bigint, lista_id uuid, promocion_id uuid, promocion_nombre text)`,
+              precio_base bigint, lista_id uuid, promocion_id uuid, promocion_nombre text, contrato_linea_id uuid)`,
     [
       s.tenantId,
       c.id,
@@ -86,7 +96,7 @@ export async function crearCotizacion(
         lineas.map((l, i) => ({
           linea: i + 1, producto_id: l.productoId, descripcion: l.descripcion, cantidad: l.cantidad, precio: l.precio,
           pct: l.descuentoPorcentaje, descuento: totales.lineas[i].descuento, total: totales.lineas[i].total, exento: l.producto.exento,
-          precio_base: l.precioBase, lista_id: l.listaId, promocion_id: l.promocion?.id ?? null, promocion_nombre: l.promocion?.nombre ?? null,
+          precio_base: l.precioBase, lista_id: l.listaId, promocion_id: l.promocion?.id ?? null, promocion_nombre: l.promocion?.nombre ?? null, contrato_linea_id: l.contratoLineaId,
         })),
       ),
     ],
@@ -166,6 +176,7 @@ export class CotizacionesService {
     );
     if (!c) throw new NotFoundException('La cotización no existe');
     const lineas = await q<Record<string, any>>(`SELECT * FROM cotizacion_lineas WHERE cotizacion_id = $1 ORDER BY linea`, [id]);
+    const contratos = await contratosDeLineas(q, lineas.map((l) => l.contrato_linea_id));
     const [cliente] = c.cliente_id
       ? await q<Record<string, any>>(`SELECT id, rut, dv, razon_social, giro, direccion, comuna, ciudad, email, telefono FROM clientes WHERE id = $1`, [c.cliente_id])
       : [];
@@ -193,6 +204,7 @@ export class CotizacionesService {
         descuentoPorcentaje: Number(l.descuento_porcentaje), descuento: Number(l.descuento), total: Number(l.total), exento: l.exento,
         precioBase: l.precio_base === null ? null : Number(l.precio_base),
         promocion: l.promocion_id ? { id: l.promocion_id as string, nombre: (l.promocion_nombre ?? '') as string } : null,
+        contrato: contratos.get(l.contrato_linea_id) ?? null,
       })),
       totales: { descuento: Number(c.descuento), neto: Number(c.neto), exento: Number(c.exento), iva: Number(c.iva), impuestoAdicional: Number(c.impuesto_adicional), total: Number(c.total) },
     };

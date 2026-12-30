@@ -14,3 +14,4 @@ export * from './balanza';
 export * from './monedas';
 export * from './precios';
 export * from './series';
+export * from './recurrencia';

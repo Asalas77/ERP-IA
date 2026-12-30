@@ -46,6 +46,7 @@ const explicar = (v: VentaSinConexion, motivo: string): string => {
       periodo_cerrado: 'El mes contable de la venta ya estaba cerrado: su asiento quedó con la fecha en que llegó.',
       modificadores: 'Una opción del plato ya no se ofrece, o faltaba elegir una obligatoria.',
       series: 'Un número de serie no calza: faltaba, ya se había vendido o está dado de baja. Anota el correcto.',
+      contrato_excedido: 'Se vendió a precio de contrato más de lo que quedaba en él.',
       repetida_distinta: `Llegó dos veces con datos distintos (la segunda, por ${enSistema}). Vale la primera.`,
     }[motivo] ?? motivo
   );

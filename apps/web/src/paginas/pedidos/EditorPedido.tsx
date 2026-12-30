@@ -11,6 +11,7 @@ import { cantidad, rutVisible } from '../../formato';
 import { useSucursales } from '../../sucursales';
 import type { Cliente } from '../../tipos';
 import Modal from '../../componentes/Modal';
+import SelectorDireccion from '../../componentes/SelectorDireccion';
 import { aCampo, BuscadorCliente, BuscadorProducto, Precio, refrescarVenta, Totales } from './comun';
 import { camposPedido, cuerpoDe } from './comparar';
 import { useConfirmarPedido, yaNoEsBorrador } from './confirmarPedido';
@@ -242,6 +243,7 @@ export default function EditorPedido({ pedido, aviso, alRehacer }: {
         </div>
         <details open={Boolean(datos.direccion || datos.nota)}>
           <summary>Entregar en otra dirección o agregar una nota</summary>
+          {cliente && <SelectorDireccion clienteId={cliente.id} direccion={datos.direccion} alElegir={cambiarDatos} />}
           <div className="rejilla-3">
             <Campo etiqueta="Dirección de entrega" maxLength={70} placeholder={cliente?.direccion ?? ''} valor={datos.direccion} alCambiar={(v) => cambiarDatos({ direccion: v })} />
             <Campo etiqueta="Comuna" maxLength={20} placeholder={cliente?.comuna ?? ''} valor={datos.comuna} alCambiar={(v) => cambiarDatos({ comuna: v })} />

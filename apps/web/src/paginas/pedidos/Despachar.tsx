@@ -3,6 +3,7 @@ import { api, erroresDeCampos, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import Modal from '../../componentes/Modal';
+import SelectorDireccion from '../../componentes/SelectorDireccion';
 import CantidadesPedido, { leerCantidades, todoLoPendiente } from './CantidadesPedido';
 import SeriesPedido, { agregarSeries, SIN_SERIES } from './SeriesPedido';
 import FormTransporte, { aTransporte, transporteVacio } from './FormTransporte';
@@ -49,6 +50,7 @@ export default function Despachar({ pedido: p, alGuardar, alCerrar }: { pedido: 
       <form className="formulario" onSubmit={enviar}>
         <CantidadesPedido lineas={p.lineas} valor={cantidades} alCambiar={setCantidades} />
         <SeriesPedido lineas={p.lineas} cantidades={cantidades} valor={series} alCambiar={setSeries} documento="la guía" />
+        <SelectorDireccion clienteId={p.cliente.id} direccion={destino.direccion} alElegir={setDestino} />
         <div className="rejilla-3">
           <Campo etiqueta="Se entrega en" required maxLength={70} valor={destino.direccion} alCambiar={(v) => setDestino({ ...destino, direccion: v })} error={errores['destino.direccion']} />
           <Campo etiqueta="Comuna" required maxLength={20} valor={destino.comuna} alCambiar={(v) => setDestino({ ...destino, comuna: v })} error={errores['destino.comuna']} />

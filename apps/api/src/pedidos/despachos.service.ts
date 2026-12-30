@@ -20,6 +20,7 @@ import { impedimentoDelMes, plazoFactura } from './plazos';
 import { DestinoSchema, TransporteSchema } from './transporte';
 import { rutProveedor } from '../compras/proveedores';
 import { impuestosDeVenta } from '../impuestos/adicionales-venta';
+import { ajustarPedido } from '../contratos/consumo';
 import { tasaIva } from '../impuestos/parametros';
 import { parametros } from '../parametros/parametros';
 
@@ -246,6 +247,7 @@ export class DespachosService {
         const lineas = await q<{ pedido_linea: number; cantidad: string }>(`SELECT pedido_linea, cantidad FROM despacho_lineas WHERE despacho_id = $1`, [id]);
         await sumarAlPedido(q, g.pedido_id, lineas.map((l) => ({ linea: Number(l.pedido_linea), despachada: -Number(l.cantidad), facturada: 0 })));
         await q(`UPDATE pedidos SET estado = 'confirmado', cerrado_en = NULL, cerrado_por = NULL, motivo_cierre = NULL WHERE id = $1 AND estado = 'cerrado'`, [g.pedido_id]);
+        await ajustarPedido(q, s.tenantId, g.pedido_id);
         await anularContabilizacion(q, s.tenantId, { tipo: 'despacho', id }, { glosa: `Anulación de la guía de despacho N° ${g.numero}: ${d.motivo}`, usuarioId: s.usuarioId });
       }
       return this.obtenerEn(q, id);

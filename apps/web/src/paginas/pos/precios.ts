@@ -1,5 +1,5 @@
 import {
-  calcularTotales, type ContextoPrecios, type LineaPreciada, type ModoDocumento, type ModoPrecio, type Momento, momentoEnChile, preciar, precioDeLista, redondear,
+  calcularTotales, type ContextoPrecios, repartirContrato, type LineaPreciada, type ModoDocumento, type ModoPrecio, type Momento, momentoEnChile, preciar, precioDeLista, redondear,
   unidadAdmiteDecimales,
 } from '@erpia/dominio';
 import type { Cotizacion, Producto } from '../../tipos';
@@ -40,7 +40,11 @@ export interface LineaMostrada extends LineaPreciada {
   ahorro: number;
   /** De dónde sale el precio, si no es el de góndola: la promoción, la lista, la cantidad o la cotización. */
   motivo: string | null;
+  /** Un producto con contrato que no alcanza va en dos cobros: a su precio y al normal. */
+  partes: ParteLinea[];
 }
+
+export type ParteLinea = LineaPreciada & { cantidad: number; total: number; descuento: number };
 
 const SIN_PRECIOS: ContextoPrecios = { lista: null, tramos: [], promociones: [], sucursalId: '', momento: { fecha: '', hora: '' } };
 
@@ -62,7 +66,7 @@ export function preciarCarrito(carrito: LineaCarrito[], d: DatosPrecios, modo: M
     const total = p.precio * l.cantidad;
     return {
       precioUnitario: p.precio, precioBase: p.precio, listaId: null, promocion: null, descuentoPromocion: 0, descuentoPorcentaje: 0,
-      gondola: total, total, descuento: 0, garantia: true, ahorro: 0, motivo: 'Garantía: se devuelve con el envase',
+      gondola: total, total, descuento: 0, garantia: true, ahorro: 0, motivo: 'Garantía: se devuelve con el envase', partes: [],
     };
   });
   const garantias = lineas.reduce((t, l) => t + (l.garantia ? l.total : 0), 0);
@@ -77,37 +81,53 @@ function preciarVenta(lineas: LineaCarrito[], d: DatosPrecios, modo: ModoPrecio)
     // Lo cotizado vale para todas las líneas de ese producto, también las que se agregan después.
     cotizado: l.modificadores?.length ? undefined : d.cotizacion?.precios[l.producto.id],
   }));
-  const precios = preciar(
-    lineas.map((l, i) => {
-      const { producto: p, extras, cotizado } = datos[i];
+  const porPreciar = lineas.map((l, i) => {
+    const { producto: p, extras, cotizado } = datos[i];
+    return {
+      productoId: p.id, categoriaId: p.categoria?.id ?? null, precio: p.precio, extras, cantidad: l.cantidad, porUnidad: !unidadAdmiteDecimales(p.unidad),
+      descuentoPorcentaje: l.descuentoPorcentaje, precioOfrecido: cotizado?.precio,
+    };
+  });
+  // Si el contrato no deja pasarse, se muestra el precio normal y el motivo impide cobrar.
+  let errorContrato = '';
+  let repartidas = porPreciar.map((linea, indice) => ({ linea, indice })) as ReturnType<typeof repartirContrato<(typeof porPreciar)[number]>>;
+  try {
+    // Lo cotizado conserva su precio: no usa contrato.
+    const contratos = contexto.contratos && Object.fromEntries(Object.entries(contexto.contratos).filter(([id]) => d.cotizacion?.precios[id] === undefined));
+    repartidas = repartirContrato(porPreciar, contratos);
+  } catch (e) {
+    errorContrato = (e as Error).message;
+  }
+  const precios = preciar(repartidas.map((r) => r.linea), contexto, modo);
+  const totales = calcularTotales(
+    precios.map((p, i) => {
+      const { producto } = datos[repartidas[i].indice];
       return {
-        productoId: p.id, categoriaId: p.categoria?.id ?? null, precio: p.precio, extras, cantidad: l.cantidad, porUnidad: !unidadAdmiteDecimales(p.unidad),
-        descuentoPorcentaje: l.descuentoPorcentaje, precioOfrecido: cotizado?.precio,
+        cantidad: repartidas[i].linea.cantidad, precioUnitario: p.precioUnitario, descuentoPorcentaje: p.descuentoPorcentaje, descuentoMonto: p.descuentoPromocion,
+        exento: producto.exento, impuesto: contexto.impuestos?.[producto.id],
       };
     }),
-    contexto,
-    modo,
-  );
-  const totales = calcularTotales(
-    precios.map((p, i) => ({
-      cantidad: lineas[i].cantidad, precioUnitario: p.precioUnitario, descuentoPorcentaje: p.descuentoPorcentaje, descuentoMonto: p.descuentoPromocion,
-      exento: datos[i].producto.exento, impuesto: contexto.impuestos?.[datos[i].producto.id],
-    })),
     d.documento,
     d.tasaIva,
   );
-  const detalle = precios.map((p, i): LineaMostrada => {
-    const { producto, extras, cotizado } = datos[i];
-    const gondola = redondear(p.precioBase * lineas[i].cantidad);
-    const { total, descuento } = totales.lineas[i];
+  const detalle = lineas.map((l, indice): LineaMostrada => {
+    const { producto, extras, cotizado } = datos[indice];
+    const partes = precios.flatMap((p, i): ParteLinea[] =>
+      repartidas[i].indice === indice ? [{ ...p, cantidad: repartidas[i].linea.cantidad, total: totales.lineas[i].total, descuento: totales.lineas[i].descuento }] : []);
+    // La principal es la de contrato, si hay.
+    const p = partes.find((x) => x.contrato) ?? partes[0];
+    const suma = (k: 'total' | 'descuento' | 'descuentoPromocion') => partes.reduce((t, x) => t + x[k], 0);
+    const gondola = redondear(p.precioBase * l.cantidad);
     let motivo: string | null = null;
     if (cotizado) motivo = cotizado.promocion ?? 'Precio cotizado';
+    else if (p.contrato) motivo = `Contrato N° ${p.contrato.numero}${partes.length > 1 ? ` (${p.cantidad.toLocaleString('es-CL')}; el resto a precio normal)` : ''}`;
     else if (p.promocion) motivo = p.promocion.nombre;
     else if (p.precioUnitario < precioEnLista(producto, contexto) + extras) motivo = 'Precio por cantidad';
     else if (p.precioUnitario !== p.precioBase) motivo = contexto.lista?.nombre ?? null;
-    return { ...p, gondola, total, descuento, garantia: false, ahorro: Math.max(0, gondola - total), motivo };
+    const total = suma('total');
+    return { ...p, total, descuento: suma('descuento'), descuentoPromocion: suma('descuentoPromocion'), gondola, garantia: false, ahorro: Math.max(0, gondola - total), motivo, partes };
   });
-  return { lineas: detalle, totales, ahorro: detalle.reduce((t, l) => t + l.ahorro, 0) };
+  return { lineas: detalle, totales, errorContrato, ahorro: detalle.reduce((t, l) => t + l.ahorro, 0) };
 }
 
 /** Lo que el POS necesita de una cotización para venderla: qué se ofreció por cada producto. */

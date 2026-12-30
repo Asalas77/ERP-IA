@@ -10,7 +10,7 @@ import { ESTADOS_ORDEN, nombreCompra } from '../paginas/compras/tipos';
 import Modal from './Modal';
 import { Aviso } from './Campos';
 
-type Tipo = 'traslado' | 'orden_servicio' | 'cotizacion' | 'pedido' | 'despacho' | 'venta' | 'devolucion' | 'cobro' | 'importacion' | 'orden_compra' | 'recepcion' | 'compra' | 'pago' | 'devolucion_proveedor';
+type Tipo = 'traslado' | 'orden_servicio' | 'cotizacion' | 'pedido' | 'despacho' | 'venta' | 'devolucion' | 'cobro' | 'importacion' | 'orden_compra' | 'recepcion' | 'compra' | 'pago' | 'devolucion_proveedor' | 'solicitud_compra' | 'cotizacion_compra' | 'contrato' | 'recurrente';
 
 interface Relacionado {
   tipo: Tipo;
@@ -33,6 +33,10 @@ interface Cadena {
 const esNota = (d: Relacionado) => d.tipo === 'devolucion' || d.clase === 'nota_debito' || d.clase === 'nota_credito';
 /** Las etapas, en el orden en que ocurren. Una cadena es de ventas o de compras, nunca de ambas. */
 const ETAPAS: { titulo: string; es(d: Relacionado): boolean }[] = [
+  { titulo: 'Contrato', es: (d) => d.tipo === 'contrato' },
+  { titulo: 'Recurrente', es: (d) => d.tipo === 'recurrente' },
+  { titulo: 'Solicitud de compra', es: (d) => d.tipo === 'solicitud_compra' },
+  { titulo: 'Cotización a proveedores', es: (d) => d.tipo === 'cotizacion_compra' },
   { titulo: 'Traslado', es: (d) => d.tipo === 'traslado' },
   { titulo: 'Servicio técnico', es: (d) => d.tipo === 'orden_servicio' },
   { titulo: 'Cotización', es: (d) => d.tipo === 'cotizacion' },
@@ -51,6 +55,11 @@ const ETAPAS: { titulo: string; es(d: Relacionado): boolean }[] = [
 ];
 
 const RUTAS: Partial<Record<Tipo, { a(id: string): string; permiso: string }>> = {
+  // La API solo entrega los contratos que la persona puede ver.
+  contrato: { a: (id) => `/contratos/${id}`, permiso: '' },
+  recurrente: { a: (id) => `/recurrentes/${id}`, permiso: 'recurrentes.gestionar' },
+  solicitud_compra: { a: (id) => `/solicitudes-compra/${id}`, permiso: 'compras.ver' },
+  cotizacion_compra: { a: (id) => `/cotizaciones-compra/${id}`, permiso: 'compras.ver' },
   traslado: { a: (id) => `/inventario/traslados/${id}`, permiso: 'stock.trasladar' },
   orden_servicio: { a: (id) => `/servicio/${id}`, permiso: 'servicio.gestionar' },
   cotizacion: { a: (id) => `/cotizaciones/${id}`, permiso: 'ventas.crear' },
@@ -64,7 +73,7 @@ const RUTAS: Partial<Record<Tipo, { a(id: string): string; permiso: string }>> =
 
 /** Los estados que dicen algo. «Vigente» o «registrada» no aportan: no se muestran. */
 const ESTADOS: Record<string, [texto: string, tono: 'exito' | 'neutra' | 'practica' | 'peligro']> = {
-  borrador: ['Borrador', 'neutra'], confirmado: ['Confirmado', 'exito'], cerrado: ['Cerrado', 'neutra'], anulado: ['Anulado', 'neutra'], anulada: ['Anulada', 'neutra'],
+  borrador: ['Borrador', 'neutra'], pausada: ['Pausada', 'practica'], terminado: ['Terminado', 'neutra'], terminada: ['Terminada', 'neutra'], confirmado: ['Confirmado', 'exito'], cerrado: ['Cerrado', 'neutra'], anulado: ['Anulado', 'neutra'], anulada: ['Anulada', 'neutra'],
   pedida: ['Con pedido', 'exito'], vendida: ['Vendida', 'exito'], en_transito: ['En tránsito', 'practica'], recibido: ['Recibido', 'exito'],
   recibida: ['Recibida', 'practica'], por_aprobar: ['Espera aprobación', 'practica'], en_reparacion: ['En reparación', 'practica'], lista: ['Lista', 'exito'], entregada: ['Entregada', 'neutra'],
   facturado: ['Facturado', 'exito'], pendiente: ['Por cobrar', 'practica'], pagada: ['Pagada', 'exito'], castigada: ['Castigada', 'peligro'], cedida: ['Cedida', 'neutra'],
@@ -80,7 +89,7 @@ function nombre(d: Relacionado): string {
     case 'despacho': return d.dte ? nombreDocumento(d.dte.tipo, d.dte.folio).replace('Guía de despacho', 'Guía') : `Despacho${n}`;
     case 'compra': return nombreCompra(d.clase!, d.numero);
     case 'orden_compra': return `Orden${n}`;
-    default: return `${{ traslado: 'Traslado', orden_servicio: 'Orden de servicio', cotizacion: 'Cotización', pedido: 'Pedido', cobro: 'Cobro', importacion: 'Importación', recepcion: 'Recepción', pago: 'Pago', devolucion_proveedor: 'Devolución' }[d.tipo]}${n}`;
+    default: return `${{ contrato: 'Contrato', recurrente: 'Recurrente', traslado: 'Traslado', orden_servicio: 'Orden de servicio', cotizacion: 'Cotización', pedido: 'Pedido', cobro: 'Cobro', importacion: 'Importación', recepcion: 'Recepción', solicitud_compra: 'Solicitud', cotizacion_compra: 'Cotización', pago: 'Pago', devolucion_proveedor: 'Devolución' }[d.tipo]}${n}`;
   }
 }
 
@@ -173,7 +182,7 @@ function Tarjeta({ d, origen, alFallar }: { d: Relacionado; origen: string; alFa
   return (
     <li className={d.actual ? 'actual' : undefined} aria-current={d.actual ? 'true' : undefined}>
       {d.actual ? <strong>{nombre(d)}</strong>
-        : ruta && puede(ruta.permiso) ? <Link to={ruta.a(d.id)}>{nombre(d)}</Link>
+        : ruta && (!ruta.permiso || puede(ruta.permiso)) ? <Link to={ruta.a(d.id)}>{nombre(d)}</Link>
           : dte?.folio && puede('documentos.leer') ? <button type="button" className="enlace-boton" onClick={() => { alFallar(''); abrirPdf(dte.id).catch((e) => alFallar(mensajeError(e))); }}>{nombre(d)}</button>
             : <span>{nombre(d)}</span>}
       <div className="tenue chico">{fechaDia(d.fecha)}{d.monto !== null && ` · ${formatearPesos(d.monto)}${d.tipo === 'orden_compra' ? ' neto' : ''}`}</div>

@@ -10,7 +10,7 @@ import { useMarca } from './Marca';
 import Modal from './Modal';
 
 /** Lo que se envía desde un documento. Los avisos de cobranza y las alertas también quedan en el historial. */
-export type TipoCorreo = 'documento' | 'cotizacion' | 'orden_compra' | 'estado_cuenta' | 'aviso_cobranza' | 'alerta';
+export type TipoCorreo = 'documento' | 'cotizacion' | 'orden_compra' | 'estado_cuenta' | 'aviso_cobranza' | 'alerta' | 'solicitud_cotizacion';
 
 export interface Correo {
   id: string;

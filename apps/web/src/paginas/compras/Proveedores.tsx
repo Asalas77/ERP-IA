@@ -9,6 +9,7 @@ import CamposPropios, { useCierreConCampos } from '../../componentes/CamposPropi
 import { type AvisoFicha, FichaRecargada, JUNTADA, useGuardarFicha, useRehacer } from '../../componentes/EdicionSimultanea';
 import { IconoMas } from '../../componentes/Iconos';
 import { MONEDAS_RESPALDO, rutVisible, siglaMoneda } from '../../formato';
+import PestanasFicha from '../contactos/Pestanas';
 import { identificacionProveedor, nombrePais, PAISES, type CategoriaGasto, type Proveedor } from './tipos';
 
 const TIPOS_CUENTA: Record<string, string> = { corriente: 'Corriente', vista: 'Vista o RUT', ahorro: 'Ahorro' };
@@ -61,7 +62,11 @@ export default function Proveedores() {
           <h2>{editando === 'nuevo' ? 'Nuevo proveedor' : editando.razonSocial}</h2>
           {editando === 'nuevo'
             ? <FormProveedor key="nuevo" categorias={categorias.data ?? []} soloLectura={!editable} alGuardar={listo} alCancelar={() => setEditando(null)} />
-            : <EditarProveedor key={editando.id} id={editando.id} categorias={categorias.data ?? []} soloLectura={!editable} alGuardar={listo} alCancelar={() => setEditando(null)} />}
+            : (
+              <PestanasFicha key={editando.id} de="proveedores" id={editando.id} soloLectura={!editable}>
+                <EditarProveedor id={editando.id} categorias={categorias.data ?? []} soloLectura={!editable} alGuardar={listo} alCancelar={() => setEditando(null)} />
+              </PestanasFicha>
+            )}
         </section>
       )}
       {editando && editando !== 'nuevo' && <CamposPropios key={editando.id} entidad="proveedor" id={editando.id} {...campos} />}

@@ -6,6 +6,7 @@ import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { altaDesdeCompra, quitarActivosDeCompra } from '../activos/activos.service';
 import { anularContabilizacion, contabilizar } from '../contabilidad/automaticos';
+import { ajustarOrden, anularCompraDeContrato, recibirDeOrden } from '../contratos/consumo';
 import { prorratear } from '../contabilidad/motor';
 import { AJUSTES_SQL } from '../monedas/saldos';
 import { tipoCambioDe } from '../monedas/tipos-cambio';
@@ -809,6 +810,7 @@ export class ComprasService {
         }
       }
       await q(`UPDATE compras SET estado = 'anulada' WHERE id = $1`, [id]);
+      await anularCompraDeContrato(q, s.tenantId, id);
       if (c.estado === 'aceptada') {
         if (c.devolucion_proveedor_id) await reabrirDevolucion(q, s, this.auditoria, { devolucionId: c.devolucion_proveedor_id, motivo: `se anuló la nota de crédito${c.folio ? ` N° ${c.folio}` : ''}` });
         await anularContabilizacion(q, s.tenantId, { tipo: 'compra', id }, {
@@ -995,7 +997,11 @@ export async function ingresarStockCompra(q: Q, s: Sesion, c: Record<string, any
       await q(`UPDATE orden_compra_lineas SET recibida = recibida + $3 WHERE orden_compra_id = $1 AND producto_id = $2`, [c.orden_compra_id, l.producto_id, cantidad]);
     }
   }
-  if (c.orden_compra_id) await actualizarEstadoOrden(q, c.orden_compra_id);
+  if (c.orden_compra_id) {
+    await actualizarEstadoOrden(q, c.orden_compra_id);
+    await recibirDeOrden(q, s.tenantId, c.orden_compra_id, { tipo: 'compra', id: c.id }, lineas.map((l) => ({ productoId: l.producto_id, cantidad: Number(l.cantidad) * Number(l.factor) })));
+    await ajustarOrden(q, s.tenantId, c.orden_compra_id);
+  }
   return lineas.length;
 }
 

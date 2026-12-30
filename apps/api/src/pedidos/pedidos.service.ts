@@ -22,6 +22,8 @@ import { redondear3 } from '../stock/movimientos';
 import { comprometidoDe } from './comprometido';
 import { aDocumentoBreve, Cantidad, Fecha, Motivo, numeroONulo, textoOpcional } from './comun';
 import { impuestosDeVenta } from '../impuestos/adicionales-venta';
+import { ajustarPedido } from '../contratos/consumo';
+import { contratosDeLineas } from '../contratos/vigentes';
 import { tasaIva } from '../impuestos/parametros';
 import { aprobacionDe, cancelarDe, conControl, enCursoDe, exigirSinAprobacionEnCurso, type Solicitud } from '../aprobaciones/control';
 
@@ -88,6 +90,7 @@ interface LineaNueva {
   lista_precio_id: string | null;
   promocion_id: string | null;
   promocion_nombre: string | null;
+  contrato_linea_id: string | null;
 }
 
 const ESTADO_TEXTO: Record<string, string> = { borrador: 'en borrador', confirmado: 'confirmado', cerrado: 'cerrado', anulado: 'anulado' };
@@ -136,7 +139,7 @@ export class PedidosService {
   private async calcularEn(q: Q, s: Sesion, d: Pick<Datos, 'sucursalId' | 'clienteId' | 'lineas'> & { pedidoId?: string }) {
     const [p] = d.pedidoId ? await q<{ cotizacion_id: string | null }>(`SELECT cotizacion_id FROM pedidos WHERE id = $1`, [d.pedidoId]) : [];
     const { lineas, totales } = await this.preciar(q, s, d, p?.cotizacion_id ?? null);
-    const stock = await disponibilidad(q, d.sucursalId, d.lineas.map((l) => ({ productoId: l.productoId, pendiente: l.cantidad })), false);
+    const stock = await disponibilidad(q, d.sucursalId, lineas.map((l) => ({ productoId: l.productoId, pendiente: l.cantidad })), false);
     const listas = new Map(
       (await q<{ id: string; nombre: string }>(`SELECT id, nombre FROM listas_precios WHERE id = ANY($1::uuid[])`, [lineas.flatMap((l) => l.listaId ?? [])])).map((l) => [l.id, l.nombre]),
     );
@@ -145,7 +148,7 @@ export class PedidosService {
       lineas: lineas.map((l, i) => ({
         productoId: l.productoId, descripcion: l.descripcion, unidad: l.producto.unidad, cantidad: l.cantidad,
         precioBase: l.precioBase, precioUnitario: l.precio, lista: l.listaId ? { id: l.listaId, nombre: listas.get(l.listaId) ?? '' } : null, promocion: l.promocion,
-        descuentoPorcentaje: l.descuentoPorcentaje, descuento: totales.lineas[i].descuento, total: totales.lineas[i].total, exento: l.producto.exento,
+        descuentoPorcentaje: l.descuentoPorcentaje, descuento: totales.lineas[i].descuento, total: totales.lineas[i].total, exento: l.producto.exento, contrato: l.contrato,
         ...stock[i],
         /** Se vende a menos de lo que cuesta. Solo se informa a quien ve costos. */
         ...(costos ? { bajoCosto: totales.lineas[i].neto < Math.round(costos.get(l.productoId)! * l.cantidad) } : {}),
@@ -175,7 +178,7 @@ export class PedidosService {
       const lineas = filas.map((l): LineaNueva => ({
         producto_id: l.producto_id, descripcion: l.descripcion, cantidad: Number(l.cantidad), precio_base: numeroONulo(l.precio_base),
         precio_unitario: Number(l.precio_unitario), descuento_porcentaje: Number(l.descuento_porcentaje), exento: l.exento,
-        lista_precio_id: l.lista_precio_id, promocion_id: l.promocion_id, promocion_nombre: l.promocion_nombre,
+        lista_precio_id: l.lista_precio_id, promocion_id: l.promocion_id, promocion_nombre: l.promocion_nombre, contrato_linea_id: l.contrato_linea_id,
       }));
       const id = await this.insertar(
         q, s,
@@ -292,6 +295,7 @@ export class PedidosService {
         autorizacion = { creditoAutorizado: { ...e, ...(autorizadoPor ? { autorizadoPor } : {}), limite: Number(c.limite_credito), bloqueado: c.bloqueado, motivo: problema } };
       }
       await q(`UPDATE pedidos SET estado = 'confirmado', confirmado_por = $2, confirmado_en = now() WHERE id = $1`, [id, s.usuarioId]);
+      await ajustarPedido(q, s.tenantId, id, true);
       anotarEvento(q, 'pedido.confirmado', id);
       await this.auditar(q, s, id, 'confirmar', { total, ...autorizacion });
       return { autorizadoPor, total, problema: problema ?? '' };
@@ -304,6 +308,7 @@ export class PedidosService {
       if (p.estado !== 'confirmado') throw new ConflictException(`El pedido N° ${p.numero} está ${ESTADO_TEXTO[p.estado]}: solo se cierra uno confirmado`);
       if (!(await this.conEntregas(q, id))) throw new ConflictException('Del pedido no se ha entregado nada: anúlalo en vez de cerrarlo');
       await q(`UPDATE pedidos SET estado = 'cerrado', cerrado_en = now(), cerrado_por = $2, motivo_cierre = $3 WHERE id = $1`, [id, s.usuarioId, d.motivo]);
+      await ajustarPedido(q, s.tenantId, id);
       anotarEvento(q, 'pedido.cerrado', id);
       await this.auditar(q, s, id, 'cerrar', { motivo: d.motivo });
       return this.obtenerEn(q, s, id);
@@ -319,6 +324,7 @@ export class PedidosService {
       if (await this.conEntregas(q, id)) throw new ConflictException('Del pedido ya se entregó o facturó mercadería: anula las guías o ciérralo');
       await q(`UPDATE pedidos SET estado = 'anulado', anulado_por = $2, anulado_en = now(), motivo_anulacion = $3 WHERE id = $1`, [id, s.usuarioId, d.motivo ?? null]);
       if (p.cotizacion_id) await q(`UPDATE cotizaciones SET estado = 'vigente' WHERE id = $1 AND estado = 'pedida'`, [p.cotizacion_id]);
+      await ajustarPedido(q, s.tenantId, id);
       anotarEvento(q, 'pedido.anulado', id);
       await cancelarDe(q, s, 'pedido', id);
       await this.auditar(q, s, id, 'anular', { estadoAnterior: p.estado, motivo: d.motivo ?? null });
@@ -396,12 +402,12 @@ export class PedidosService {
   private async insertarLineas(q: Q, tenantId: string, pedidoId: string, lineas: LineaNueva[], totales: TotalesVenta) {
     await q(
       `INSERT INTO pedido_lineas (tenant_id, pedido_id, linea, producto_id, descripcion, cantidad, precio_base, precio_unitario, descuento_porcentaje, descuento, total,
-                                  exento, lista_precio_id, promocion_id, promocion_nombre)
+                                  exento, lista_precio_id, promocion_id, promocion_nombre, contrato_linea_id)
        SELECT $1, $2, x.linea, x.producto_id, x.descripcion, x.cantidad, x.precio_base, x.precio_unitario, x.descuento_porcentaje, x.descuento, x.total,
-              x.exento, x.lista_precio_id, x.promocion_id, x.promocion_nombre
+              x.exento, x.lista_precio_id, x.promocion_id, x.promocion_nombre, x.contrato_linea_id
          FROM jsonb_to_recordset($3::jsonb)
            AS x(linea int, producto_id uuid, descripcion text, cantidad numeric, precio_base bigint, precio_unitario bigint, descuento_porcentaje numeric, descuento bigint,
-                total bigint, exento boolean, lista_precio_id uuid, promocion_id uuid, promocion_nombre text)`,
+                total bigint, exento boolean, lista_precio_id uuid, promocion_id uuid, promocion_nombre text, contrato_linea_id uuid)`,
       [tenantId, pedidoId, JSON.stringify(lineas.map((l, i) => ({ ...l, linea: i + 1, descuento: totales.lineas[i].descuento, total: totales.lineas[i].total })))],
     );
   }
@@ -441,6 +447,7 @@ export class PedidosService {
         WHERE l.pedido_id = $1 ORDER BY l.linea`,
       [id],
     );
+    const contratos = await contratosDeLineas(q, lineas.map((l) => l.contrato_linea_id));
     const pendientes = lineas.map((l) => ({ productoId: l.producto_id as string, pendiente: redondear3(Number(l.cantidad) - Number(l.despachada)) }));
     const abierto = p.estado === 'borrador' || p.estado === 'confirmado';
     const stock = abierto ? await disponibilidad(q, p.sucursal_id, pendientes, p.estado === 'confirmado') : null;
@@ -487,6 +494,7 @@ export class PedidosService {
         lista: l.lista_precio_id ? { id: l.lista_precio_id as string, nombre: l.lista as string } : null,
         promocion: l.promocion_id ? { id: l.promocion_id as string, nombre: (l.promocion_nombre ?? '') as string } : null,
         descuentoPorcentaje: Number(l.descuento_porcentaje), descuento: Number(l.descuento), total: Number(l.total), exento: l.exento as boolean,
+        contrato: contratos.get(l.contrato_linea_id) ?? null,
         ...(stock ? stock[i] : { stock: null, comprometido: null, disponible: null, falta: 0 }),
       })),
       totales: { descuento: Number(p.descuento), neto: Number(p.neto), exento: Number(p.exento), iva: Number(p.iva), impuestoAdicional: Number(p.impuesto_adicional), total: Number(p.total) },
@@ -520,6 +528,7 @@ const totalesDeLineas = (lineas: LineaNueva[], iva: number, impuestos: Record<st
 const aLineaNueva = (l: Awaited<ReturnType<typeof prepararLineas>>[number]): LineaNueva => ({
   producto_id: l.productoId, descripcion: l.descripcion, cantidad: l.cantidad, precio_base: l.precioBase, precio_unitario: l.precio, descuento_porcentaje: l.descuentoPorcentaje,
   exento: l.producto.exento, lista_precio_id: l.listaId, promocion_id: l.promocion?.id ?? null, promocion_nombre: l.promocion?.nombre.slice(0, 80) ?? null,
+  contrato_linea_id: l.contratoLineaId,
 });
 
 const aResumen = (p: Record<string, any>) => ({

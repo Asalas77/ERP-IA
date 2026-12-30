@@ -1,4 +1,4 @@
-export type TipoAprobacion = 'orden_compra' | 'pedido' | 'pago_proveedor' | 'nomina_pago' | 'movimiento_stock';
+export type TipoAprobacion = 'orden_compra' | 'pedido' | 'pago_proveedor' | 'nomina_pago' | 'movimiento_stock' | 'solicitud_compra';
 
 /** Una regla de aprobación (la API la llama flujo): qué operaciones retiene y quiénes las aprueban, en orden. */
 export interface Flujo {
@@ -53,6 +53,7 @@ export const TIPOS_APROBACION: Record<TipoAprobacion, TextosTipo> = {
   pago_proveedor: { nombre: 'Pagos a proveedores', cuando: 'Al registrar un pago o un anticipo', monto: 'Monto del pago', espera: 'El pago todavía no está registrado: la deuda sigue igual.', hecha: 'El pago quedó registrado.' },
   nomina_pago: { nombre: 'Nóminas de pago', cuando: 'Al aprobar la nómina', monto: 'Total de la nómina', espera: 'La nómina todavía no está aprobada: no se ha registrado ningún pago.', hecha: 'La nómina quedó aprobada y sus pagos, registrados.' },
   movimiento_stock: { nombre: 'Mermas y ajustes de stock', cuando: 'Al registrar una merma o un ajuste a mano', monto: 'Valor al costo', espera: 'El movimiento todavía no está registrado: el stock sigue igual.', hecha: 'El movimiento quedó registrado y el stock ya cambió.' },
+  solicitud_compra: { nombre: 'Solicitudes de compra', cuando: 'Al pedir algo', monto: 'Monto estimado', espera: 'La solicitud todavía no llega a quien compra.', hecha: 'La solicitud quedó lista para quien compra.' },
 };
 export const CLAVES_TIPO = Object.keys(TIPOS_APROBACION) as TipoAprobacion[];
 

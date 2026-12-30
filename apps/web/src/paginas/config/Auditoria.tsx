@@ -51,7 +51,7 @@ const ACCIONES: Record<string, string> = {
 const ENTIDADES: Record<string, string> = {
   empresa: 'la empresa', usuario: 'un usuario', rol: 'un rol', sucursal: 'una sucursal', caja: 'una caja',
   uso_anticipo_cliente: 'un uso de saldo a favor', uso_anticipo_proveedor: 'un uso de anticipo a proveedor', devolucion_proveedor: 'una devolución a proveedor',
-  compra: 'una compra', orden_compra: 'una orden de compra', proveedor: 'un proveedor', cliente: 'un cliente', pedido: 'un pedido', asiento: 'un asiento', activo: 'un activo fijo', campo_propio: 'un campo propio', impuesto: 'un impuesto', flujo_aprobacion: 'una regla de aprobación', aprobacion: 'una solicitud de aprobación', parametros: 'los parámetros',
+  compra: 'una compra', orden_compra: 'una orden de compra', proveedor: 'un proveedor', cliente: 'un cliente', pedido: 'un pedido', asiento: 'un asiento', activo: 'un activo fijo', campo_propio: 'un campo propio', impuesto: 'un impuesto', flujo_aprobacion: 'una regla de aprobación', contrato: 'un contrato', recurrente: 'una recurrencia', solicitud_compra: 'una solicitud de compra', cotizacion_compra: 'una cotización a proveedores', contacto: 'un contacto', cliente_direccion: 'una dirección de cliente', aprobacion: 'una solicitud de aprobación', parametros: 'los parámetros',
   correo: 'un correo', correos: 'los correos', avisos_cobranza: 'avisos de cobranza',
   conexion_integracion: 'una conexión con otro sistema', llave_integracion: 'una llave de integración', suscripcion_webhook: 'un webhook',
 };

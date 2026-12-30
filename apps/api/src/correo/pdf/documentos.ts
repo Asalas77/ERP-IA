@@ -6,6 +6,7 @@ import type { Q } from '../../comun/db.service';
 import { hoyEnChile } from '../../comun/fechas';
 import { contactoDe, logoDe, marcaDe } from '../marca';
 import type { Hoja } from './hoja';
+import type { ParaProveedor } from '../../solicitudes-compra/comun';
 
 type Cotizacion = Awaited<ReturnType<CotizacionesService['obtener']>>;
 type Orden = Awaited<ReturnType<OrdenesService['obtener']>>;
@@ -118,6 +119,38 @@ export function hojaOrden(m: Membrete, o: Orden, p: { giro: string | null; direc
       { tipo: 'totales', filas: [{ etiqueta: 'Total neto', valor: formatearPesos(o.neto), fuerte: true }] },
       ...(o.nota ? [{ tipo: 'texto' as const, texto: o.nota }] : []),
       { tipo: 'texto', tenue: true, texto: `Valores netos en pesos chilenos. Indica el número de esta orden (${o.numero}) en la factura y en la guía de despacho.` },
+    ],
+  };
+}
+
+/** Para un proveedor: qué se le pide cotizar. No lleva a los demás invitados ni precios. */
+export function hojaSolicitudCotizacion(m: Membrete, c: ParaProveedor): Hoja {
+  return {
+    ...m,
+    titulo: 'SOLICITUD DE COTIZACIÓN',
+    subtitulo: `N° ${c.numero}`,
+    bloques: [
+      {
+        titulo: 'Proveedor',
+        lineas: [
+          { texto: c.razon_social, fuerte: true },
+          ...lineas(c.rut && `RUT ${formatearRut({ cuerpo: Number(c.rut), dv: c.dv })}`, c.giro, [c.direccion, c.comuna].filter(Boolean).join(', '), c.contacto && `Atención: ${c.contacto}`),
+        ],
+      },
+      {
+        titulo: 'Datos',
+        lineas: lineas(`Fecha: ${fechaCorta(hoyEnChile(new Date(c.creada_en)))}`, c.limite && `Responder antes del: ${fechaCorta(c.limite)}`, `Entrega en: ${[c.sucursal, c.sucursal_direccion].filter(Boolean).join(', ')}`),
+      },
+    ],
+    secciones: [
+      ...(c.estado === 'anulada' ? [{ tipo: 'texto' as const, texto: 'Esta solicitud está anulada.' }] : []),
+      {
+        tipo: 'tabla',
+        columnas: [{ titulo: 'Código', ancho: 15 }, { titulo: 'Descripción', ancho: 45 }, { titulo: 'Cantidad', ancho: 14, derecha: true }, { titulo: 'Precio neto', ancho: 14, derecha: true }, { titulo: 'Plazo', ancho: 12, derecha: true }],
+        filas: c.lineas.map((l) => [l.sku, l.descripcion, cantidad(l.cantidad), '', '']),
+      },
+      ...(c.nota ? [{ tipo: 'texto' as const, texto: c.nota as string }] : []),
+      { tipo: 'texto', tenue: true, texto: 'Indica precios netos en pesos, plazo de entrega y hasta cuándo vale tu oferta.' },
     ],
   };
 }

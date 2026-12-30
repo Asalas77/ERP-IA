@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
+import { correosPara } from '../contactos/contactos.service';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, type Q } from '../comun/db.service';
 import type { Sesion } from '../comun/decoradores';
@@ -206,7 +207,7 @@ export class AvisosService {
     const [correoId, avisoId] = [randomUUID(), randomUUID()];
     const { asunto, mensaje } = await redactarPropuesta(q, tenantId, p);
     await encolarCorreo(q, this.trabajos, tenantId, {
-      id: correoId, tipo: 'aviso_cobranza', documentoId: avisoId, clienteId: p.cliente.id, para: [p.cliente.email!], asunto, mensaje, adjuntos: [`Estado-de-cuenta-${hoyEnChile()}.pdf`],
+      id: correoId, tipo: 'aviso_cobranza', documentoId: avisoId, clienteId: p.cliente.id, para: [...new Map([p.cliente.email!, ...(await correosPara(q, 'cliente', p.cliente.id, 'cobranza'))].map((c) => [c.toLowerCase(), c])).values()].slice(0, 10), asunto, mensaje, adjuntos: [`Estado-de-cuenta-${hoyEnChile()}.pdf`],
       automatico: usuarioId === null, creadoPor: usuarioId,
     });
     await q(`INSERT INTO cobranza_avisos (id, tenant_id, cliente_id, nivel_id, nivel_nombre, correo_id, total) VALUES ($1,$2,$3,$4,$5,$6,$7)`, [

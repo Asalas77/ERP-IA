@@ -151,7 +151,10 @@ export default function Orden() {
           <tbody>
             {o.lineas.map((l) => (
               <tr key={l.linea}>
-                <td><strong>{l.descripcion}</strong><div className="tenue chico">{l.sku}</div></td>
+                <td>
+                  <strong>{l.descripcion}</strong><div className="tenue chico">{l.sku}</div>
+                  {l.contrato && <div className={`chico ${l.precioDistinto ? 'texto-peligro' : 'tenue'}`}><Link to={`/contratos/${l.contrato.id}`}>Contrato N° {l.contrato.numero}</Link>{l.precioDistinto ? ` · pactado ${formatearPesos(l.contrato.precio)}` : ''}</div>}
+                </td>
                 <td className="numero">{textoCantidad(l.cantidad, l.unidad)}</td>
                 <td className="numero">{l.recibida >= l.cantidad ? <span className="insignia exito">{l.recibida}</span> : l.recibida || '—'}</td>
                 <td className="numero">{formatearPesos(l.costoUnitario)}</td>

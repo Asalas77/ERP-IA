@@ -25,7 +25,18 @@ export const ErrorSchema = z
 const PersonaSchema = z.object({ id: uuid, rut: z.string().nullable().describe('Con puntos y guion; null si es del extranjero'), razonSocial: z.string() });
 const TotalesSchema = z.object({ descuento: pesos, neto: pesos, exento: pesos, iva: pesos, impuestoAdicional: pesos, total: pesos });
 
+const contactos = z.array(z.object({
+  id: uuid, nombre: z.string(), cargo: z.string().nullable(), correo: z.string().nullable(), telefono: z.string().nullable(),
+  usos: z.array(z.enum(['ventas', 'cobranza', 'compras', 'despacho'])), activo: z.boolean(),
+}));
+const direcciones = z.array(z.object({
+  id: uuid, nombre: z.string(), direccion: z.string(), comuna: z.string().nullable(), ciudad: z.string().nullable(), contactoId: uuid.nullable(), indicaciones: z.string().nullable(),
+  principal: z.boolean(), activa: z.boolean(),
+}));
+
 export const ClienteSchema = z.object({
+  contactos,
+  direcciones: direcciones.describe('Direcciones de entrega; la de la ficha es la tributaria'),
   id: uuid.describe('Id del cliente en ERP-IA'),
   rut: z.string().nullable().describe('RUT con puntos y guion (12.345.678-5); null en clientes extranjeros'),
   razonSocial: z.string(),
@@ -319,6 +330,7 @@ export const CuentasPorCobrarSchema = paginaDe(PorCobrarSchema).extend({
 /* ------------------------------------------------------------------ compras */
 
 export const ProveedorSchema = z.object({
+  contactos,
   id: uuid,
   rut: z.string().nullable().describe('Con puntos y guion; null en proveedores extranjeros'),
   razonSocial: z.string(),
@@ -526,4 +538,30 @@ export const SobreEventoSchema = z.object({
   empresa: z.object({ rut: z.string().describe('RUT de la empresa, con puntos y guion') }),
   creadoEn: marca.describe('Cuándo ocurrió el hecho'),
   datos: z.unknown().describe('Contenido del evento; su forma depende del tipo'),
+});
+
+export const ContratoSchema = z.object({
+  id: uuid,
+  numero: z.number().int(),
+  tipo: z.literal('venta'),
+  nombre: z.string(),
+  estado: z.enum(['borrador', 'vigente', 'terminado', 'anulado']),
+  desde: z.string(),
+  hasta: z.string(),
+  cliente: z.object({ id: uuid, rut: z.string().nullable(), razonSocial: z.string() }),
+  sucursalIds: z.array(uuid).describe('Vacío: en todas'),
+  lineas: z.array(z.object({ productoId: uuid, sku: z.string(), cantidad: z.number().nullable(), precio: z.number(), reservado: z.number(), consumido: z.number() })),
+  actualizadoEn: z.string(),
+});
+
+export const SolicitudCompraSchema = z.object({
+  id: uuid,
+  numero: z.number().int(),
+  estado: z.enum(['enviada', 'en_cotizacion', 'atendida', 'rechazada', 'anulada']),
+  sucursalId: uuid,
+  solicitante: z.string(),
+  para: dia.nullable(),
+  motivo: z.string().nullable(),
+  lineas: z.array(z.object({ linea: z.number().int(), productoId: uuid.nullable(), sku: z.string().nullable(), descripcion: z.string(), cantidad: z.number() })),
+  creadaEn: z.string(),
 });

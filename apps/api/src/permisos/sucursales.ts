@@ -73,13 +73,13 @@ const CLAVES: Record<string, string> = {
   cajaId: 'cajas', turnoId: 'turnos_caja', ventaId: 'ventas', ventaIds: 'ventas', pedidoId: 'pedidos', despachoId: 'despachos',
   despachoIds: 'despachos', cotizacionId: 'cotizaciones', compraId: 'compras', compraIds: 'compras', ordenCompraId: 'ordenes_compra',
   devolucionId: 'devoluciones', devolucionProveedorId: 'devoluciones_proveedor', importacionId: 'importaciones', trasladoId: 'traslados',
-  serieId: 'series', cobroId: 'cobros', mesaId: 'mesas', documentoId: 'documentos',
+  serieId: 'series', solicitudId: 'solicitudes_compra', cobroId: 'cobros', mesaId: 'mesas', documentoId: 'documentos',
 };
 const DE_SUCURSAL = ['sucursalId', 'sucursalIds', 'origenId', 'destinoId'];
 /** Adjuntos y campos propios nombran el registro con `entidad` + `entidadId`. */
 const ENTIDADES: Record<string, string> = {
   compra: 'compras', orden_compra: 'ordenes_compra', pedido: 'pedidos', orden_servicio: 'ordenes_servicio', activo: 'activos', venta: 'ventas',
-  cotizacion: 'cotizaciones',
+  cotizacion: 'cotizaciones', contrato: 'contratos',
 };
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const esId = (v: unknown): v is string => typeof v === 'string' && UUID.test(v);

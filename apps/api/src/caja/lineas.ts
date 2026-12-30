@@ -1,6 +1,6 @@
 import { exigirPermiso } from '../autorizaciones/exigir';
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { calcularTotales, ImpuestoLinea, ModoPrecio, preciar, redondear, unidadAdmiteDecimales } from '@erpia/dominio';
+import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import { calcularTotales, ImpuestoLinea, LineaContrato, ModoPrecio, preciar, redondear, repartirContrato, unidadAdmiteDecimales } from '@erpia/dominio';
 import { z } from 'zod';
 import { Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
@@ -54,10 +54,18 @@ export interface LineaPreparada extends LineaEntrada {
   opciones: OpcionElegida[];
   /** Impuesto adicional, si el cliente compra para revender: solo se cobra en una factura. */
   impuesto: ImpuestoLinea | null;
+  /** La línea del contrato cuyo precio se cobra, si es una. */
+  contratoLineaId: string | null;
+  contrato: { id: string; numero: number } | null;
 }
 
 /** Lo ofrecido en una cotización, por producto: se respeta al venderla. */
-export type PreciosCotizados = Map<string, { precio: number; descuentoPorcentaje: number; listaId?: string | null; promocion?: { id: string; nombre: string } | null }>;
+export type PreciosCotizados = Map<string, {
+  /** Sin `precio`, lo cotizado fue todo a precio de contrato: lo que sobre va al precio de hoy. */
+  precio?: number;
+  descuentoPorcentaje: number; listaId?: string | null; promocion?: { id: string; nombre: string } | null;
+  contrato?: { lineaId: string; precio: number; cantidad: number; descuentoPorcentaje: number };
+}>;
 
 export interface OpcionesLineas {
   /** Sucursal donde se vende: decide la lista de precios y las promociones. */
@@ -103,22 +111,62 @@ export async function prepararLineas(q: Q, s: Sesion, entrada: LineaEntrada[], o
 
   const cotizada = (v: (typeof validadas)[number]) => (v.opciones.length ? undefined : o.cotizados?.get(v.producto.id));
   const contexto = await cargarContextoPrecios(q, { sucursalId: o.sucursalId, clienteId: o.clienteId, productoIds: ids });
-  const porPreciar = validadas.map((v) => ({
-    productoId: v.producto.id, categoriaId: v.producto.categoria_id, precio: Number(v.producto.precio),
-    extras: v.opciones.reduce((t, x) => t + x.precioExtra, 0), cantidad: v.entrada.cantidad, porUnidad: !unidadAdmiteDecimales(v.producto.unidad),
-    descuentoPorcentaje: v.entrada.descuentoPorcentaje, precioOfrecido: cotizada(v)?.precio,
-  }));
-  const acordado = (i: number) => validadas[i].entrada.precioAcordado;
+  // Lo cotizado a precio de contrato conserva ese precio y esa cantidad. Si el contrato ya no rige, se respeta el precio sin usarlo.
+  const contratos: Record<string, LineaContrato> = { ...contexto.contratos };
+  for (const v of validadas) {
+    const c = cotizada(v);
+    if (!c) continue;
+    const vigente = c.contrato && contexto.contratos?.[v.producto.id];
+    if (c.contrato) {
+      const base = vigente && vigente.lineaId === c.contrato.lineaId ? vigente : { lineaId: '', contratoId: '', numero: 0 };
+      contratos[v.producto.id] = { ...base, precio: c.contrato.precio, disponible: c.contrato.cantidad, alAgotar: 'precio_normal' };
+    } else delete contratos[v.producto.id];
+  }
+  let repartidas: ReturnType<typeof repartirContrato<{ productoId: string; cantidad: number; porUnidad: boolean }>>;
+  try {
+    // Un precio acordado fuera de la app no usa contrato.
+    repartidas = repartirContrato(
+      validadas.map((v) => ({ productoId: v.entrada.precioAcordado === undefined ? v.producto.id : '', cantidad: v.entrada.cantidad, porUnidad: !unidadAdmiteDecimales(v.producto.unidad) })),
+      contratos,
+    );
+  } catch (e) {
+    if (e instanceof RangeError) throw new ConflictException({ message: e.message, codigo: 'contrato_agotado' });
+    throw e;
+  }
+  const tomadas = new Map<number, number>();
+  const partes = repartidas.map(({ linea, indice }) => {
+    const v = validadas[indice];
+    if (linea.cantidad === v.entrada.cantidad) return { ...v, contrato: linea.contrato };
+    // Los números de serie se reparten en la misma proporción que la cantidad.
+    const series = v.entrada.series ?? [];
+    const desde = tomadas.get(indice) ?? 0;
+    const cuantas = Math.round((series.length * linea.cantidad) / v.entrada.cantidad);
+    tomadas.set(indice, desde + cuantas);
+    return { ...v, entrada: { ...v.entrada, cantidad: linea.cantidad, series: series.slice(desde, desde + cuantas) }, contrato: linea.contrato };
+  });
+  const porPreciar = partes.map((v) => {
+    const c = cotizada(v);
+    const deContrato = c?.contrato && v.contrato;
+    return {
+      productoId: v.producto.id, categoriaId: v.producto.categoria_id, precio: Number(v.producto.precio),
+      extras: v.opciones.reduce((t, x) => t + x.precioExtra, 0), cantidad: v.entrada.cantidad, porUnidad: !unidadAdmiteDecimales(v.producto.unidad),
+      descuentoPorcentaje: v.entrada.descuentoPorcentaje, precioOfrecido: deContrato ? c.contrato!.precio : c?.precio,
+      contrato: c ? undefined : v.contrato,
+    };
+  });
+  const acordado = (i: number) => partes[i].entrada.precioAcordado;
   const precios = preciar(porPreciar.map((l, i) => ({ ...l, precioOfrecido: acordado(i) ?? l.precioOfrecido })), contexto, o.modo);
-  const lineas = validadas.map((v, i): LineaPreparada => {
+  const lineas = partes.map(({ contrato, ...v }, i): LineaPreparada => {
     const { precioUnitario, precioBase, listaId, promocion, descuentoPromocion, descuentoPorcentaje } = precios[i];
-    const ofrecida = acordado(i) === undefined ? cotizada(v) : undefined;
+    const cot = acordado(i) === undefined ? cotizada(v) : undefined;
+    const ofrecida = cot && !contrato && porPreciar[i].precioOfrecido !== undefined ? cot : undefined;
     return {
       ...v.entrada, producto: v.producto, opciones: v.opciones, descripcion: v.descripcion, precio: precioUnitario, precioBase, descuentoPromocion, descuentoPorcentaje,
       impuesto: contexto.impuestos?.[v.producto.id] ?? null,
       // Una venta de cotización conserva de qué lista y promoción salió el precio ofrecido.
       listaId: ofrecida ? (ofrecida.listaId ?? null) : listaId,
       promocion: ofrecida ? (ofrecida.promocion ?? null) : promocion,
+      contratoLineaId: contrato?.lineaId || null, contrato: contrato?.lineaId ? { id: contrato.contratoId, numero: contrato.numero } : null,
     };
   });
 
@@ -132,7 +180,7 @@ export async function prepararLineas(q: Q, s: Sesion, entrada: LineaEntrada[], o
     // Un precio acordado bajo el que rige es un descuento, con las mismas reglas.
     const vigentes = preciar(porPreciar.map((l, i) => (acordado(i) === undefined ? l : { ...l, descuentoPorcentaje: 0 })), contexto, o.modo);
     const pagan = (p: (typeof vigentes)[number], cantidad: number) => redondear(cantidad * p.precioUnitario) * (1 - p.descuentoPorcentaje / 100) - p.descuentoPromocion;
-    entrada.forEach((l, i) => {
+    partes.forEach(({ entrada: l }, i) => {
       if (l.precioAcordado === undefined) return;
       const [cobrado, vigente] = [pagan(precios[i], l.cantidad), pagan(vigentes[i], l.cantidad)];
       if (vigente > 0 && cobrado < vigente) maximo = Math.max(maximo, Math.round((1 - cobrado / vigente) * 10_000) / 100);

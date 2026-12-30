@@ -12,7 +12,7 @@ import { IconoLupa } from './Iconos';
 import { buscarPaginas, useMenu } from './menu';
 import { RECIENTES, useListaPersistente } from './persistente';
 
-type Tipo = 'producto' | 'cliente' | 'proveedor' | 'pedido' | 'documento' | 'guia' | 'cotizacion' | 'compra' | 'orden_compra' | 'traslado' | 'orden_servicio' | 'devolucion_proveedor';
+type Tipo = 'producto' | 'cliente' | 'proveedor' | 'pedido' | 'documento' | 'guia' | 'cotizacion' | 'compra' | 'orden_compra' | 'traslado' | 'orden_servicio' | 'devolucion_proveedor' | 'contrato' | 'solicitud_compra' | 'cotizacion_compra';
 
 interface Resultado {
   tipo: Tipo;
@@ -47,6 +47,9 @@ const TIPOS: Record<Tipo, { grupo: string; texto(r: Resultado): string; a?(id: s
   cotizacion: { grupo: 'Cotizaciones', texto: conNumero('Cotización'), a: (id) => `/cotizaciones/${id}` },
   orden_servicio: { grupo: 'Servicio técnico', texto: conNumero('Orden de servicio'), a: (id) => `/servicio/${id}` },
   compra: { grupo: 'Compras', texto: (r) => nombreDocumento(r.dte!, r.numero), a: (id) => `/compras/${id}` },
+  contrato: { grupo: 'Contratos', texto: conNumero('Contrato'), a: (id) => `/contratos/${id}` },
+  solicitud_compra: { grupo: 'Solicitudes de compra', texto: conNumero('Solicitud'), a: (id) => `/solicitudes-compra/${id}` },
+  cotizacion_compra: { grupo: 'Cotizaciones a proveedores', texto: conNumero('Cotización'), a: (id) => `/cotizaciones-compra/${id}` },
   orden_compra: { grupo: 'Órdenes de compra', texto: conNumero('Orden de compra'), a: (id) => `/ordenes-compra/${id}` },
   devolucion_proveedor: { grupo: 'Devoluciones a proveedores', texto: conNumero('Devolución'), a: (id) => `/devoluciones-proveedor/${id}` },
   traslado: { grupo: 'Traslados', texto: conNumero('Traslado'), a: (id) => `/inventario/traslados/${id}` },

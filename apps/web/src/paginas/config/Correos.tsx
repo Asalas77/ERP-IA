@@ -29,7 +29,7 @@ type Mensaje = { tipo: 'exito' | 'error'; texto: string } | null;
 
 const CLAVE = ['correos', 'configuracion'];
 const NOMBRES: Record<TipoCorreo, string> = {
-  documento: 'Documento tributario', cotizacion: 'Cotización', orden_compra: 'Orden de compra', estado_cuenta: 'Estado de cuenta', aviso_cobranza: 'Aviso de cobranza', alerta: 'Alerta',
+  documento: 'Documento tributario', cotizacion: 'Cotización', orden_compra: 'Orden de compra', estado_cuenta: 'Estado de cuenta', aviso_cobranza: 'Aviso de cobranza', solicitud_cotizacion: 'Solicitud de cotización', alerta: 'Alerta',
 };
 
 /** /configuracion/correos: si la instalación envía correos, el envío automático de facturas, los textos y lo que ha salido. */

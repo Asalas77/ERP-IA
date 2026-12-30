@@ -253,7 +253,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
   );
   const carrito = useMemo(() => preciarCarrito(lineas, datosPrecios), [lineas, datosPrecios]);
   const { totales } = carrito;
-  const puedeCobrar = carrito.lineas.some((l) => !l.garantia) && precios.listos;
+  const puedeCobrar = carrito.lineas.some((l) => !l.garantia) && precios.listos && !carrito.errorContrato;
   // Resultados del buscador: se busca el término sin el prefijo de cantidad ("3*leche" busca "leche").
   const busqueda = separarCantidad(texto);
   const resultados = busqueda.termino.length >= 2 ? catalogo.buscar(busqueda.termino) : [];
@@ -557,12 +557,17 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
         id: ventaId, empresaId: yo!.empresa.id, caja: estado.caja.nombre,
         cuerpo: {
           id: ventaId, cajaId: estado.caja.id, turnoId: turno.id, vendedorId: yo!.usuario.id, clienteId: cliente?.id ?? null, ocurridaEn: creadaEn, pagos, total: totales.total, garantias, propina, pedido, comandasImpresas: false,
-          lineas: vendidas.map(({ l, p, producto }) => ({
-            productoId: producto.id, descripcion: descripcion(l, producto), cantidad: l.cantidad, precio: p.precioUnitario, precioBase: p.precioBase,
-            descuentoPorcentaje: p.descuentoPorcentaje, descuentoPromocion: p.descuentoPromocion, exento: producto.exento, listaId: p.listaId,
-            promocion: p.promocion && { id: p.promocion.id, nombre: p.promocion.nombre }, series: seriesDeLinea(l),
-            // El extra que se cobró es el de hoy, no el de cuando se armó la línea.
-            modificadores: (l.modificadores ?? []).map((o) => ({ ...o, precioExtra: datosPrecios.extras.get(o.id) ?? o.precioExtra })), nota: l.nota ?? null,
+          // Lo de contrato y lo que sobró van como líneas separadas, cada una con sus series.
+          lineas: vendidas.flatMap(({ l, p, producto }) => p.partes.map((x, i) => {
+            const antes = p.partes.slice(0, i).reduce((t, y) => t + y.cantidad, 0);
+            return {
+              productoId: producto.id, descripcion: descripcion(l, producto), cantidad: x.cantidad, precio: x.precioUnitario, precioBase: x.precioBase,
+              descuentoPorcentaje: x.descuentoPorcentaje, descuentoPromocion: x.descuentoPromocion, exento: producto.exento, listaId: x.listaId,
+              promocion: x.promocion && { id: x.promocion.id, nombre: x.promocion.nombre },
+              series: p.partes.length > 1 ? seriesDeLinea(l).slice(Math.round(antes * (seriesDeLinea(l).length / l.cantidad)), Math.round((antes + x.cantidad) * (seriesDeLinea(l).length / l.cantidad))) : seriesDeLinea(l),
+              // El extra que se cobró es el de hoy, no el de cuando se armó la línea.
+              modificadores: (l.modificadores ?? []).map((o) => ({ ...o, precioExtra: datosPrecios.extras.get(o.id) ?? o.precioExtra })), nota: l.nota ?? null,
+            };
           })),
         },
       });
@@ -770,6 +775,7 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
             </div>
           )}
 
+          {carrito.errorContrato && <div className="aviso aviso-error" role="alert">{carrito.errorContrato}</div>}
           <div className="pos-carrito">
             {lineas.length === 0 ? (
               <div className="vacio tenue">

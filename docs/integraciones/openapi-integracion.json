@@ -741,6 +741,113 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "contactos": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "nombre": {
+                                  "type": "string"
+                                },
+                                "cargo": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "correo": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "telefono": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "usos": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "ventas",
+                                      "cobranza",
+                                      "compras",
+                                      "despacho"
+                                    ]
+                                  }
+                                },
+                                "activo": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "nombre",
+                                "cargo",
+                                "correo",
+                                "telefono",
+                                "usos",
+                                "activo"
+                              ]
+                            }
+                          },
+                          "direcciones": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "nombre": {
+                                  "type": "string"
+                                },
+                                "direccion": {
+                                  "type": "string"
+                                },
+                                "comuna": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "ciudad": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "contactoId": {
+                                  "nullable": true,
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "indicaciones": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "principal": {
+                                  "type": "boolean"
+                                },
+                                "activa": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "nombre",
+                                "direccion",
+                                "comuna",
+                                "ciudad",
+                                "contactoId",
+                                "indicaciones",
+                                "principal",
+                                "activa"
+                              ]
+                            },
+                            "description": "Direcciones de entrega; la de la ficha es la tributaria"
+                          },
                           "id": {
                             "type": "string",
                             "format": "uuid",
@@ -823,6 +930,8 @@
                           }
                         },
                         "required": [
+                          "contactos",
+                          "direcciones",
                           "id",
                           "rut",
                           "razonSocial",
@@ -1051,6 +1160,113 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "contactos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "nombre": {
+                            "type": "string"
+                          },
+                          "cargo": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "correo": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "telefono": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "usos": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "ventas",
+                                "cobranza",
+                                "compras",
+                                "despacho"
+                              ]
+                            }
+                          },
+                          "activo": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "nombre",
+                          "cargo",
+                          "correo",
+                          "telefono",
+                          "usos",
+                          "activo"
+                        ]
+                      }
+                    },
+                    "direcciones": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "nombre": {
+                            "type": "string"
+                          },
+                          "direccion": {
+                            "type": "string"
+                          },
+                          "comuna": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "ciudad": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "contactoId": {
+                            "nullable": true,
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "indicaciones": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "principal": {
+                            "type": "boolean"
+                          },
+                          "activa": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "nombre",
+                          "direccion",
+                          "comuna",
+                          "ciudad",
+                          "contactoId",
+                          "indicaciones",
+                          "principal",
+                          "activa"
+                        ]
+                      },
+                      "description": "Direcciones de entrega; la de la ficha es la tributaria"
+                    },
                     "id": {
                       "type": "string",
                       "format": "uuid",
@@ -1133,6 +1349,8 @@
                     }
                   },
                   "required": [
+                    "contactos",
+                    "direcciones",
                     "id",
                     "rut",
                     "razonSocial",
@@ -1472,6 +1690,113 @@
                 "schema": {
                   "type": "object",
                   "properties": {
+                    "contactos": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "nombre": {
+                            "type": "string"
+                          },
+                          "cargo": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "correo": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "telefono": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "usos": {
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "enum": [
+                                "ventas",
+                                "cobranza",
+                                "compras",
+                                "despacho"
+                              ]
+                            }
+                          },
+                          "activo": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "nombre",
+                          "cargo",
+                          "correo",
+                          "telefono",
+                          "usos",
+                          "activo"
+                        ]
+                      }
+                    },
+                    "direcciones": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "nombre": {
+                            "type": "string"
+                          },
+                          "direccion": {
+                            "type": "string"
+                          },
+                          "comuna": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "ciudad": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "contactoId": {
+                            "nullable": true,
+                            "type": "string",
+                            "format": "uuid",
+                            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                          },
+                          "indicaciones": {
+                            "nullable": true,
+                            "type": "string"
+                          },
+                          "principal": {
+                            "type": "boolean"
+                          },
+                          "activa": {
+                            "type": "boolean"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "nombre",
+                          "direccion",
+                          "comuna",
+                          "ciudad",
+                          "contactoId",
+                          "indicaciones",
+                          "principal",
+                          "activa"
+                        ]
+                      },
+                      "description": "Direcciones de entrega; la de la ficha es la tributaria"
+                    },
                     "id": {
                       "type": "string",
                       "format": "uuid",
@@ -1554,6 +1879,8 @@
                     }
                   },
                   "required": [
+                    "contactos",
+                    "direcciones",
                     "id",
                     "rut",
                     "razonSocial",
@@ -12056,6 +12383,58 @@
                       "items": {
                         "type": "object",
                         "properties": {
+                          "contactos": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid",
+                                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                                },
+                                "nombre": {
+                                  "type": "string"
+                                },
+                                "cargo": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "correo": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "telefono": {
+                                  "nullable": true,
+                                  "type": "string"
+                                },
+                                "usos": {
+                                  "type": "array",
+                                  "items": {
+                                    "type": "string",
+                                    "enum": [
+                                      "ventas",
+                                      "cobranza",
+                                      "compras",
+                                      "despacho"
+                                    ]
+                                  }
+                                },
+                                "activo": {
+                                  "type": "boolean"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "nombre",
+                                "cargo",
+                                "correo",
+                                "telefono",
+                                "usos",
+                                "activo"
+                              ]
+                            }
+                          },
                           "id": {
                             "type": "string",
                             "format": "uuid",
@@ -12128,6 +12507,7 @@
                           }
                         },
                         "required": [
+                          "contactos",
                           "id",
                           "rut",
                           "razonSocial",
@@ -18308,6 +18688,113 @@
       "Cliente": {
         "type": "object",
         "properties": {
+          "contactos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "cargo": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "correo": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "telefono": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "usos": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "ventas",
+                      "cobranza",
+                      "compras",
+                      "despacho"
+                    ]
+                  }
+                },
+                "activo": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "nombre",
+                "cargo",
+                "correo",
+                "telefono",
+                "usos",
+                "activo"
+              ]
+            }
+          },
+          "direcciones": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "direccion": {
+                  "type": "string"
+                },
+                "comuna": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "ciudad": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "contactoId": {
+                  "nullable": true,
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "indicaciones": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "principal": {
+                  "type": "boolean"
+                },
+                "activa": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "nombre",
+                "direccion",
+                "comuna",
+                "ciudad",
+                "contactoId",
+                "indicaciones",
+                "principal",
+                "activa"
+              ]
+            },
+            "description": "Direcciones de entrega; la de la ficha es la tributaria"
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -18390,6 +18877,8 @@
           }
         },
         "required": [
+          "contactos",
+          "direcciones",
           "id",
           "rut",
           "razonSocial",
@@ -19904,6 +20393,58 @@
       "Proveedor": {
         "type": "object",
         "properties": {
+          "contactos": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "cargo": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "correo": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "telefono": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "usos": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "ventas",
+                      "cobranza",
+                      "compras",
+                      "despacho"
+                    ]
+                  }
+                },
+                "activo": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "nombre",
+                "cargo",
+                "correo",
+                "telefono",
+                "usos",
+                "activo"
+              ]
+            }
+          },
           "id": {
             "type": "string",
             "format": "uuid",
@@ -19976,6 +20517,7 @@
           }
         },
         "required": [
+          "contactos",
           "id",
           "rut",
           "razonSocial",
@@ -21172,6 +21714,113 @@
             "datos": {
               "type": "object",
               "properties": {
+                "contactos": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "nombre": {
+                        "type": "string"
+                      },
+                      "cargo": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "correo": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "telefono": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "usos": {
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "enum": [
+                            "ventas",
+                            "cobranza",
+                            "compras",
+                            "despacho"
+                          ]
+                        }
+                      },
+                      "activo": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "nombre",
+                      "cargo",
+                      "correo",
+                      "telefono",
+                      "usos",
+                      "activo"
+                    ]
+                  }
+                },
+                "direcciones": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "nombre": {
+                        "type": "string"
+                      },
+                      "direccion": {
+                        "type": "string"
+                      },
+                      "comuna": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "ciudad": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "contactoId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "indicaciones": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "principal": {
+                        "type": "boolean"
+                      },
+                      "activa": {
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "nombre",
+                      "direccion",
+                      "comuna",
+                      "ciudad",
+                      "contactoId",
+                      "indicaciones",
+                      "principal",
+                      "activa"
+                    ]
+                  },
+                  "description": "Direcciones de entrega; la de la ficha es la tributaria"
+                },
                 "id": {
                   "type": "string",
                   "format": "uuid",
@@ -21254,6 +21903,8 @@
                 }
               },
               "required": [
+                "contactos",
+                "direcciones",
                 "id",
                 "rut",
                 "razonSocial",
@@ -25169,6 +25820,303 @@
                 "creadoEn",
                 "anuladoEn",
                 "actualizadoEn"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "evento",
+            "empresa",
+            "creadoEn",
+            "datos"
+          ]
+        }
+      },
+      "contrato.guardado": {
+        "descripcion": "Un contrato marco de venta se creó o cambió de condiciones o de estado.",
+        "permiso": "pedidos.leer",
+        "filtros": [],
+        "cuerpo": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Id único del evento: el receptor lo usa para no aplicarlo dos veces"
+            },
+            "evento": {
+              "type": "string",
+              "description": "Tipo de evento, por ejemplo cliente.guardado"
+            },
+            "empresa": {
+              "type": "object",
+              "properties": {
+                "rut": {
+                  "type": "string",
+                  "description": "RUT de la empresa, con puntos y guion"
+                }
+              },
+              "required": [
+                "rut"
+              ]
+            },
+            "creadoEn": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+              "description": "Cuándo ocurrió el hecho"
+            },
+            "datos": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "numero": {
+                  "type": "integer"
+                },
+                "tipo": {
+                  "type": "string",
+                  "enum": [
+                    "venta"
+                  ]
+                },
+                "nombre": {
+                  "type": "string"
+                },
+                "estado": {
+                  "type": "string",
+                  "enum": [
+                    "borrador",
+                    "vigente",
+                    "terminado",
+                    "anulado"
+                  ]
+                },
+                "desde": {
+                  "type": "string"
+                },
+                "hasta": {
+                  "type": "string"
+                },
+                "cliente": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "format": "uuid",
+                      "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                    },
+                    "rut": {
+                      "nullable": true,
+                      "type": "string"
+                    },
+                    "razonSocial": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "rut",
+                    "razonSocial"
+                  ]
+                },
+                "sucursalIds": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "format": "uuid",
+                    "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                  },
+                  "description": "Vacío: en todas"
+                },
+                "lineas": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "productoId": {
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "sku": {
+                        "type": "string"
+                      },
+                      "cantidad": {
+                        "nullable": true,
+                        "type": "number"
+                      },
+                      "precio": {
+                        "type": "number"
+                      },
+                      "reservado": {
+                        "type": "number"
+                      },
+                      "consumido": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "productoId",
+                      "sku",
+                      "cantidad",
+                      "precio",
+                      "reservado",
+                      "consumido"
+                    ]
+                  }
+                },
+                "actualizadoEn": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "numero",
+                "tipo",
+                "nombre",
+                "estado",
+                "desde",
+                "hasta",
+                "cliente",
+                "sucursalIds",
+                "lineas",
+                "actualizadoEn"
+              ]
+            }
+          },
+          "required": [
+            "id",
+            "evento",
+            "empresa",
+            "creadoEn",
+            "datos"
+          ]
+        }
+      },
+      "solicitud_compra.creada": {
+        "descripcion": "Alguien pidió comprar algo para su sucursal.",
+        "permiso": "compras.leer",
+        "filtros": [
+          "sucursal"
+        ],
+        "cuerpo": {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "description": "Id único del evento: el receptor lo usa para no aplicarlo dos veces"
+            },
+            "evento": {
+              "type": "string",
+              "description": "Tipo de evento, por ejemplo cliente.guardado"
+            },
+            "empresa": {
+              "type": "object",
+              "properties": {
+                "rut": {
+                  "type": "string",
+                  "description": "RUT de la empresa, con puntos y guion"
+                }
+              },
+              "required": [
+                "rut"
+              ]
+            },
+            "creadoEn": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+              "description": "Cuándo ocurrió el hecho"
+            },
+            "datos": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "numero": {
+                  "type": "integer"
+                },
+                "estado": {
+                  "type": "string",
+                  "enum": [
+                    "enviada",
+                    "en_cotizacion",
+                    "atendida",
+                    "rechazada",
+                    "anulada"
+                  ]
+                },
+                "sucursalId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "solicitante": {
+                  "type": "string"
+                },
+                "para": {
+                  "nullable": true,
+                  "type": "string",
+                  "description": "AAAA-MM-DD"
+                },
+                "motivo": {
+                  "nullable": true,
+                  "type": "string"
+                },
+                "lineas": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "linea": {
+                        "type": "integer"
+                      },
+                      "productoId": {
+                        "nullable": true,
+                        "type": "string",
+                        "format": "uuid",
+                        "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                      },
+                      "sku": {
+                        "nullable": true,
+                        "type": "string"
+                      },
+                      "descripcion": {
+                        "type": "string"
+                      },
+                      "cantidad": {
+                        "type": "number"
+                      }
+                    },
+                    "required": [
+                      "linea",
+                      "productoId",
+                      "sku",
+                      "descripcion",
+                      "cantidad"
+                    ]
+                  }
+                },
+                "creadaEn": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "numero",
+                "estado",
+                "sucursalId",
+                "solicitante",
+                "para",
+                "motivo",
+                "lineas",
+                "creadaEn"
               ]
             }
           },

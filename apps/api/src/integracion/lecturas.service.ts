@@ -114,7 +114,7 @@ export class LecturasService {
         fecha: ahora.toISOString(),
         datos: productos.map((p) => {
           // Cada producto por su cuenta: la cantidad de uno no debe darle precio por volumen a otra línea.
-          const [r] = preciar([{ productoId: p.id, categoriaId: p.categoriaId, precio: p.precio, cantidad: 1, porUnidad: !unidadAdmiteDecimales(p.unidad) }], contexto, 'unitario');
+          const [r] = preciar([{ productoId: p.id, categoriaId: p.categoriaId, precio: p.precio, cantidad: 1, porUnidad: !unidadAdmiteDecimales(p.unidad), contrato: contexto.contratos?.[p.id] }], contexto, 'unitario');
           const deLista = precioDeLista(p, contexto.lista);
           const origen = r.promocion
             ? { tipo: 'promocion' as const, ...r.promocion }

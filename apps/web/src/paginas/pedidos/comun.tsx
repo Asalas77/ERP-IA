@@ -45,7 +45,7 @@ export function Precio({ linea: l }: { linea: PrecioLinea }) {
     <>
       {formatearPesos(l.precioUnitario)}
       {rebajado && <div className="tenue chico">Góndola {formatearPesos(l.precioBase!)}</div>}
-      {l.promocion ? <div className="chico precio-origen">{l.promocion.nombre}</div> : l.lista && <div className="chico precio-origen">{l.lista.nombre}</div>}
+      {l.contrato ? <div className="chico precio-origen">Contrato N° {l.contrato.numero}</div> : l.promocion ? <div className="chico precio-origen">{l.promocion.nombre}</div> : l.lista && <div className="chico precio-origen">{l.lista.nombre}</div>}
     </>
   );
 }

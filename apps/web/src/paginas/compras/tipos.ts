@@ -241,7 +241,7 @@ export interface OrdenDetalle extends Orden {
   presupuesto?: PresupuestoOrden | null;
   /** Quién aprobó el exceso, cuándo y por qué. */
   excesoAprobado?: { por: string; en: string; motivo: string } | null;
-  lineas: { linea: number; productoId: string; descripcion: string; sku: string; unidad: string; cantidad: number; costoUnitario: number; recibida: number; controlLotes?: boolean; packCantidad?: number | null }[];
+  lineas: { linea: number; productoId: string; descripcion: string; sku: string; unidad: string; cantidad: number; costoUnitario: number; recibida: number; controlLotes?: boolean; packCantidad?: number | null; contrato?: { id: string; numero: number; precio: number } | null; precioDistinto?: boolean }[];
   recepciones: { id: string; numero: number; recibidaEn: string; documento: string | null; recibidaPor: string }[];
   documentos: DocumentoCorto[];
   /** Pagos adelantados al proveedor por esta orden. */

@@ -17,8 +17,8 @@ import { TrabajosService } from '../trabajos/trabajos.service';
  * aprobación, mostrarla y cancelarla. Ejecutar lo aprobado está en aprobaciones.service.ts.
  */
 
-export type TipoAprobacion = 'orden_compra' | 'pedido' | 'pago_proveedor' | 'nomina_pago' | 'movimiento_stock';
-export const TIPOS: [TipoAprobacion, ...TipoAprobacion[]] = ['orden_compra', 'pedido', 'pago_proveedor', 'nomina_pago', 'movimiento_stock'];
+export type TipoAprobacion = 'orden_compra' | 'pedido' | 'pago_proveedor' | 'nomina_pago' | 'movimiento_stock' | 'solicitud_compra';
+export const TIPOS: [TipoAprobacion, ...TipoAprobacion[]] = ['orden_compra', 'pedido', 'pago_proveedor', 'nomina_pago', 'movimiento_stock', 'solicitud_compra'];
 /** Los que no son de una sucursal: quien está limitado a algunas no los aprueba. */
 export const DE_LA_EMPRESA: TipoAprobacion[] = ['pago_proveedor', 'nomina_pago'];
 export const TRABAJO_RECORDAR = 'aprobaciones.recordar';

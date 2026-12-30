@@ -10,6 +10,7 @@ import { type Aprobacion as TAprobacion, TIPOS_APROBACION } from './tipos';
 
 /** Dónde se ve el documento de una solicitud, y con qué permiso (basta uno). */
 const DOCUMENTOS: Record<string, { texto: string; ruta(id: string): string; permisos: string[] }> = {
+  solicitud_compra: { texto: 'Ver la solicitud', ruta: (id) => `/solicitudes-compra/${id}`, permisos: ['compras.solicitar', 'compras.ver'] },
   orden_compra: { texto: 'Ver la orden de compra', ruta: (id) => `/ordenes-compra/${id}`, permisos: ['compras.ver'] },
   pedido: { texto: 'Ver el pedido', ruta: (id) => `/pedidos/${id}`, permisos: ['pedidos.ver'] },
   nomina: { texto: 'Ver la nómina', ruta: (id) => `/tesoreria/nominas/${id}`, permisos: ['pagos.crear', 'nominas.aprobar'] },

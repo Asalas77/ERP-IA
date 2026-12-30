@@ -15,6 +15,7 @@ import { bloquearProductos, registrarMovimiento } from '../stock/movimientos';
 import { devolverSeries, SeriesSchema } from '../stock/series';
 import { lineaGuardada } from './lineas-guardadas';
 import { VentasService } from './ventas.service';
+import { devolverVenta } from '../contratos/consumo';
 import { tasaIva } from '../impuestos/parametros';
 
 export const DevolucionSchema = z.object({
@@ -170,6 +171,7 @@ export class DevolucionesService {
           }
         }
       }
+      await devolverVenta(q, s.tenantId, ventaId, d.id, lineas.map((l) => ({ lineaId: l.venta.contrato_linea_id as string | null, cantidad: l.cantidad })));
       await devolverSeries(
         q, { tenantId: s.tenantId, sucursalId: venta.sucursal_id, ventaId, devolucionId: d.id, usuarioId: s.usuarioId, reingresa: d.reingresaStock, motivo: d.motivo },
         lineas.map((l) => ({

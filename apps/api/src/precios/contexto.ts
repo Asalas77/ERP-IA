@@ -1,6 +1,7 @@
 import { ContextoPrecios, ListaPrecios, Momento, momentoEnChile, Promocion } from '@erpia/dominio';
 import { Q } from '../comun/db.service';
 import { sumarDias } from '../comun/fechas';
+import { lineasVigentes } from '../contratos/vigentes';
 import { impuestosDeVenta } from '../impuestos/adicionales-venta';
 
 /**
@@ -121,7 +122,11 @@ export async function cargarContextoPrecios(q: Q, a: AmbitoPrecios): Promise<Con
       WHERE (lista_id IS NULL OR lista_id = $1) AND ($2::uuid[] IS NULL OR producto_id = ANY($2::uuid[])) ORDER BY producto_id, desde`,
     [lista?.id ?? null, a.productoIds ?? null],
   );
+  const contratos = a.clienteId
+    ? await lineasVigentes(q, { tipo: 'venta', parteId: a.clienteId, sucursalId: a.sucursalId, fecha: momento.fecha, productoIds: a.productoIds })
+    : {};
   return {
+    ...(Object.keys(contratos).length ? { contratos } : {}),
     lista,
     tramos: tramos.map((t) => ({ productoId: t.producto_id, listaId: t.lista_id, desde: Number(t.desde), precio: Number(t.precio) })),
     promociones: await promocionesCercanas(q, a, momento.fecha, superiores),

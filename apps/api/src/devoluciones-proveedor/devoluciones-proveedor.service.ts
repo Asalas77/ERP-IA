@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
+import { anularDevolucionProveedor, devolverAProveedor } from '../contratos/consumo';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { siguiente } from '../caja/lineas';
 import { DbService, type Q } from '../comun/db.service';
@@ -129,6 +130,7 @@ export class DevolucionesProveedorService {
         });
         lineas.push({ linea: i + 1, producto_id: l.productoId, cantidad: l.cantidad, costo_unitario: m.costoUnitario, costo: Math.round(l.cantidad * m.costoUnitario), series: l.series ?? [] });
       }
+      await devolverAProveedor(q, s.tenantId, d.id, d.proveedorId, d.compraId ?? null, d.lineas);
       const costo = lineas.reduce((t, l) => t + l.costo, 0);
       await q(
         `INSERT INTO devoluciones_proveedor (id, tenant_id, numero, fecha, proveedor_id, sucursal_id, compra_id, motivo, nota, costo, creado_por) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`,
@@ -179,6 +181,7 @@ export class DevolucionesProveedorService {
       );
       if (nota) throw new ConflictException(`La devolución N° ${d.numero} ya tiene una nota de crédito${nota.folio ? ` (N° ${nota.folio})` : ''}: no se puede anular`);
       await this.despachos.anularGuiaDeDevolucion(q, s, id, motivo);
+      await anularDevolucionProveedor(q, s.tenantId, id);
       const salidas = await q<{ producto_id: string; sucursal_id: string; cantidad: string; costo_unitario: string }>(
         `SELECT producto_id, sucursal_id, cantidad, costo_unitario FROM movimientos_stock WHERE origen_tipo = 'devolucion_proveedor' AND origen_id = $1 AND cantidad < 0 ORDER BY id`, [id],
       );

@@ -494,7 +494,7 @@ describe('documentos por correo', () => {
     it('textos propios con sus variables, y volver al inicial', async () => {
       const c = await ok('GET', '/correos/configuracion');
       expect(c).toMatchObject({ disponible: true, remitente: 'Ferretería El Perno SpA <no-responder@prueba.test>', facturasAutomaticas: false });
-      expect(c.plantillas.map((p: any) => [p.tipo, p.esInicial])).toEqual([['documento', true], ['cotizacion', true], ['orden_compra', true], ['estado_cuenta', true]]);
+      expect(c.plantillas.map((p: any) => [p.tipo, p.esInicial])).toEqual([['documento', true], ['cotizacion', true], ['orden_compra', true], ['estado_cuenta', true], ['solicitud_cotizacion', true]]);
       const guardar = (p: object) => llamar('PUT', '/correos/configuracion', { plantillas: [p] });
       expect((await guardar({ tipo: 'cotizacion', asunto: 'Precio {numero}', mensaje: 'Son {totl}' })).cuerpo.mensaje).toMatch(/No existe \{totl\}/);
       expect((await guardar({ tipo: 'cotizacion', asunto: 'Precio', mensaje: '{saldo}' })).estado).toBe(400);

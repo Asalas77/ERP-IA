@@ -36,6 +36,7 @@ export interface PrecioLinea {
   precioUnitario: number;
   lista: { id: string; nombre: string } | null;
   promocion: { id: string; nombre: string } | null;
+  contrato?: { id: string; numero: number } | null;
   /** Existencias en la sucursal; null si el producto no lleva stock. `comprometido` es de otros pedidos. */
   stock: number | null;
   comprometido: number | null;

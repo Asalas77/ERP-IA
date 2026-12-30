@@ -1,9 +1,9 @@
 import type { ZodTypeAny } from 'zod';
 import type { Q } from '../comun/db.service';
 import {
-  ClienteSchema, CobroSchema, CompraSchema, DespachoSchema, DocumentoSchema, PagoProveedorSchema, PedidoSchema, ProductoSchema, StockCambiadoSchema, TurnoSchema, VentaSchema,
+  ClienteSchema, CobroSchema, CompraSchema, DespachoSchema, DocumentoSchema, PagoProveedorSchema, PedidoSchema, ProductoSchema, SolicitudCompraSchema, ContratoSchema, StockCambiadoSchema, TurnoSchema, VentaSchema,
 } from './esquemas';
-import { CLIENTES, COBROS, COMPRAS, DESPACHOS, DOCUMENTOS, type Forma, PAGOS_PROVEEDORES, PEDIDOS, PRODUCTOS, TURNOS, VENTAS } from './formas';
+import { CLIENTES, COBROS, COMPRAS, DESPACHOS, DOCUMENTOS, type Forma, PAGOS_PROVEEDORES, PEDIDOS, PRODUCTOS, SOLICITUDES_COMPRA, CONTRATOS, TURNOS, VENTAS } from './formas';
 import type { PermisoIntegracion } from './permisos';
 
 /** Por qué se puede filtrar un evento. Los que no traen ese dato llegan siempre. */
@@ -53,6 +53,8 @@ const CATALOGO = {
   'despacho.anulado': { grupo: 'Pedidos y despachos', permiso: 'pedidos.leer', filtros: ['sucursal', 'monto'], datos: DespachoSchema, forma: DESPACHOS, descripcion: 'Una guía de despacho se anuló y su mercadería volvió al stock.' },
   'cobro.registrado': { grupo: 'Cobranza', permiso: 'cuentas_por_cobrar.leer', filtros: ['monto'], datos: CobroSchema, forma: COBROS, descripcion: 'Un cliente pagó, o dejó un anticipo.' },
   'cobro.anulado': { grupo: 'Cobranza', permiso: 'cuentas_por_cobrar.leer', filtros: ['monto'], datos: CobroSchema, forma: COBROS, descripcion: 'Un cobro se anuló: lo que había pagado vuelve a deberse.' },
+  'contrato.guardado': { grupo: 'Ventas', permiso: 'pedidos.leer', filtros: [], datos: ContratoSchema, forma: CONTRATOS, descripcion: 'Un contrato marco de venta se creó o cambió de condiciones o de estado.' },
+  'solicitud_compra.creada': { grupo: 'Compras', permiso: 'compras.leer', filtros: ['sucursal'], datos: SolicitudCompraSchema, forma: SOLICITUDES_COMPRA, descripcion: 'Alguien pidió comprar algo para su sucursal.' },
   'compra.aceptada': { grupo: 'Compras', permiso: 'compras.leer', filtros: ['sucursal', 'monto'], datos: CompraSchema, forma: COMPRAS, descripcion: 'Se aceptó un documento de un proveedor: queda por pagar y su mercadería entra al stock.' },
   'pago_proveedor.registrado': { grupo: 'Compras', permiso: 'compras.leer', filtros: ['monto'], datos: PagoProveedorSchema, forma: PAGOS_PROVEEDORES, descripcion: 'Se le pagó a un proveedor.' },
   'pago_proveedor.anulado': { grupo: 'Compras', permiso: 'compras.leer', filtros: ['monto'], datos: PagoProveedorSchema, forma: PAGOS_PROVEEDORES, descripcion: 'Un pago a proveedor se anuló.' },

@@ -1,6 +1,6 @@
 import { FormEvent, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
@@ -11,6 +11,7 @@ import { SelectorProveedor } from '../compras/SelectorProveedor';
 import { ESTADOS_ORDEN, type OrdenDetalle, type Proveedor } from '../compras/tipos';
 import { leerNumero, numero, pesosUnitarios, type FilaCompraSugerida, type GrupoProveedor, type RespuestaComprasSugeridas } from './tipos';
 import { useParametros } from '../../parametros';
+import type { PorCotizar } from '../compras/abastecimiento';
 
 const entero = (texto: string | null, porDefecto: number, min: number, max: number) => {
   const n = Number(texto);
@@ -28,6 +29,7 @@ export default function ComprasSugeridas() {
   const { puede } = useAuth();
   const crearOrdenes = puede('compras.editar');
   const qc = useQueryClient();
+  const navegar = useNavigate();
   const [parametros, setParametros] = useSearchParams();
   const { coberturaDias, salidasDias } = useParametros();
   const sucursalId = parametros.get('sucursalId') ?? '';
@@ -115,6 +117,15 @@ export default function ComprasSugeridas() {
     } finally {
       setEnviando(false);
     }
+  };
+
+  // Se llevan las filas marcadas; los proveedores se eligen en la cotización.
+  const pedirCotizacion = () => {
+    const filas = grupos.flatMap((g) => g.filas.map((f) => ({ f, e: estadoFila(g, f) }))).filter(({ e }) => e.marcada);
+    if (!filas.length) return setError('Marca al menos un producto.');
+    if (filas.some(({ e }) => !e.valida)) return setError('Revisa las cantidades antes de pedir la cotización.');
+    const estado: PorCotizar = { sucursalId: destino, lineas: filas.map(({ f, e }) => ({ producto: f.producto, descripcion: f.producto.nombre, cantidad: e.cant })) };
+    navegar('/cotizaciones-compra/nueva', { state: estado });
   };
 
   return (
@@ -283,7 +294,8 @@ export default function ComprasSugeridas() {
                     </label>
                   )}
                   {error && <Aviso tipo="error">{error}</Aviso>}
-                  <div>
+                  <div className="acciones-linea">
+                    <button type="button" className="boton secundario" onClick={pedirCotizacion} disabled={!elegidas.length}>Pedir cotización</button>
                     <button type="button" className="boton primario" onClick={crear} disabled={enviando || !elegidas.length}>
                       {enviando ? 'Creando…' : 'Crear órdenes de compra'}
                     </button>

@@ -20,6 +20,8 @@ import { cobrarGarantias, garantiasDeVenta, separarGarantias, totalGarantias } f
 import { guardarLineas, guardarPagos } from './guardar-venta';
 import { LineaSchema, prepararLineas, siguiente, totalesDe, validarCliente } from './lineas';
 import { PagoSchema, redondeoAlContado, revisarPagos } from './pagos';
+import { consumirVenta } from '../contratos/consumo';
+import { contratosDeLineas } from '../contratos/vigentes';
 import { tasaIva } from '../impuestos/parametros';
 import { pesos } from '../comun/pesos';
 
@@ -133,6 +135,7 @@ export class VentasService {
           descuento: totales.lineas[i].descuento, total: totales.lineas[i].total, exento: l.producto.exento, modificadores: l.opciones, nota: l.nota ?? null,
           precioBase: l.precioBase, listaId: l.listaId, promocion: l.promocion, descuentoPromocion: l.descuentoPromocion, series: l.series ?? [],
           impuesto: d.tipoDocumento === 'factura' && !l.producto.exento ? l.impuesto : null,
+          contratoLineaId: l.contratoLineaId,
         })),
       );
       await guardarPagos(q, s.tenantId, d.id, d.pagos);
@@ -146,6 +149,8 @@ export class VentasService {
         { tenantId: s.tenantId, sucursalId: turno.sucursal_id, origen: { tipo: 'venta', id: d.id }, motivo: `Venta ${numero}`, usuarioId: s.usuarioId },
         lineas.map((l, i) => ({ linea: i + 1, productoId: l.productoId, tipo: l.producto.tipo, cantidad: l.cantidad, modificadores: l.opciones.map((o) => o.id) })),
       );
+      // Después del stock, como en las compras: el mismo orden de bloqueos en todos los caminos.
+      await consumirVenta(q, s.tenantId, d.id);
       await cobrarGarantias(q, { tenantId: s.tenantId, sucursalId: turno.sucursal_id, ventaId: d.id, turnoId: turno.id, usuarioId: s.usuarioId, numero }, garantias);
       if (pedido !== null) {
         await crearComandas(
@@ -228,6 +233,7 @@ export class VentasService {
     const comandas = await q<{ estacion: string; lineas: unknown }>(`SELECT estacion, lineas FROM comandas WHERE venta_id = $1 ORDER BY estacion`, [id]);
     const conSeries = await productosConSeries(q, lineas.map((l) => l.producto_id));
     const vendidas = conSeries.size ? await seriesDeVenta(q, id) : new Map<number, { numero: string }[]>();
+    const contratos = await contratosDeLineas(q, lineas.map((l) => l.contrato_linea_id));
     const devueltaDe = (linea: unknown) => Number(devueltas.find((x) => Number(x.linea) === Number(linea))?.cantidad ?? 0);
     const [cliente] = v.cliente_id ? await q<Record<string, any>>(`SELECT id, rut, dv, razon_social FROM clientes WHERE id = $1`, [v.cliente_id]) : [];
     return {
@@ -254,6 +260,7 @@ export class VentasService {
         precioBase: l.precio_base === null ? null : Number(l.precio_base),
         promocion: l.promocion_id ? { id: l.promocion_id as string, nombre: (l.promocion_nombre ?? '') as string } : null,
         descuentoPromocion: Number(l.descuento_promocion),
+        contrato: contratos.get(l.contrato_linea_id) ?? null,
         modificadores: l.modificadores, nota: l.nota,
         /** Números de serie entregados, los que siguen en manos del cliente y cuántos faltan por anotar. */
         series: l.series as string[],

@@ -18,7 +18,7 @@ import { aCorreo, CORREO_SQL } from './formas';
 import { paginaHtml, textoAHtml } from './html';
 import { contactoDe, marcaDe } from './marca';
 import { generarHoja } from './pdf/hoja';
-import { enUnaLinea, errorPlantilla, PERMISO_CORREO, PLANTILLAS, TIPOS_CORREO, TIPOS_DOCUMENTO, type TipoCorreo, type TipoDocumento } from './plantillas';
+import { enUnaLinea, errorPlantilla, PERMISO_CORREO, PLANTILLAS, TIPOS_CORREO, TIPOS_DOCUMENTO, type TipoCorreo, TIPOS_PLANTILLA, type TipoPlantilla } from './plantillas';
 import { textoDe } from './textos';
 
 const MAX_DESTINATARIOS = 10;
@@ -64,11 +64,11 @@ export const ConfiguracionCorreosSchema = z.object({
   plantillas: z
     .array(
       z.union([
-        z.object({ tipo: z.enum(TIPOS_DOCUMENTO), restaurar: z.literal(true) }).strict(),
-        z.object({ tipo: z.enum(TIPOS_DOCUMENTO), asunto: z.string().transform(enUnaLinea).pipe(z.string().min(1).max(200)), mensaje: z.string().trim().min(1).max(5000) }),
+        z.object({ tipo: z.enum(TIPOS_PLANTILLA), restaurar: z.literal(true) }).strict(),
+        z.object({ tipo: z.enum(TIPOS_PLANTILLA), asunto: z.string().transform(enUnaLinea).pipe(z.string().min(1).max(200)), mensaje: z.string().trim().min(1).max(5000) }),
       ]),
     )
-    .max(TIPOS_DOCUMENTO.length)
+    .max(TIPOS_PLANTILLA.length)
     .optional(),
 });
 
@@ -185,12 +185,12 @@ export class CorreosService {
 
   private async configuracionEn(q: Q, tenantId: string) {
     const [c] = await q<{ facturas_automaticas: boolean }>(`SELECT facturas_automaticas FROM correos_configuracion`);
-    const propias = new Map((await q<{ tipo: TipoDocumento; asunto: string; mensaje: string }>(`SELECT tipo, asunto, mensaje FROM plantillas_correo`)).map((p) => [p.tipo, p]));
+    const propias = new Map((await q<{ tipo: TipoPlantilla; asunto: string; mensaje: string }>(`SELECT tipo, asunto, mensaje FROM plantillas_correo`)).map((p) => [p.tipo, p]));
     return {
       disponible: this.correo.disponible,
       remitente: this.correo.disponible ? `${await nombreEmpresa(q, tenantId)} <${direccionRemitente()}>` : null,
       facturasAutomaticas: c?.facturas_automaticas ?? false,
-      plantillas: TIPOS_DOCUMENTO.map((tipo) => {
+      plantillas: TIPOS_PLANTILLA.map((tipo) => {
         const { nombre, variables, asunto, mensaje } = PLANTILLAS[tipo];
         const propia = propias.get(tipo);
         return { tipo, nombre, asunto: propia?.asunto ?? asunto, mensaje: propia?.mensaje ?? mensaje, variables, esInicial: !propia };
@@ -286,8 +286,8 @@ export class CorreosService {
       let { asunto, mensaje } = c as { asunto: string; mensaje: string };
       let html = textoAHtml(mensaje);
       const adjuntos = [...delSii];
-      const adjuntar = async (tipo: Exclude<TipoDocumento, 'documento'>, documentoId: string, rango?: { desde: string; hasta: string }) => {
-        const { hoja, nombre } = await this.pdf.hoja(q, tenantId, tipo, documentoId, rango);
+      const adjuntar = async (tipo: Exclude<TipoPlantilla, 'documento'>, documentoId: string, rango?: { desde: string; hasta: string }, proveedorId?: string) => {
+        const { hoja, nombre } = await this.pdf.hoja(q, tenantId, tipo, documentoId, rango, proveedorId);
         adjuntos.push({ nombre, tipo: 'application/pdf', contenido: await generarHoja(hoja) });
       };
       if (c.tipo === 'aviso_cobranza') {
@@ -301,6 +301,7 @@ export class CorreosService {
         await adjuntar('estado_cuenta', c.cliente_id);
       } else if (c.tipo === 'estado_cuenta') await adjuntar('estado_cuenta', c.documento_id, { desde: c.desde_texto, hasta: c.hasta_texto });
       else if (c.tipo === 'cotizacion' || c.tipo === 'orden_compra') await adjuntar(c.tipo, c.documento_id);
+      else if (c.tipo === 'solicitud_cotizacion') await adjuntar(c.tipo, c.documento_id, undefined, c.proveedor_id);
       const marca = await marcaDe(q);
       const empresa = await nombreEmpresa(q, tenantId);
       await q(`UPDATE correos_enviados SET entregando_en = now(), asunto = $2, mensaje = $3, adjuntos = $4 WHERE id = $1`, [id, asunto, mensaje, adjuntos.map((a) => a.nombre)]);

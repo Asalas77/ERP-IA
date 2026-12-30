@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
-import { formatearPesos } from '@erpia/dominio';
+import { formatearPesos, type LineaContrato } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
@@ -95,6 +95,16 @@ function FormOrden({ alCancelar, alCrear }: { alCancelar(): void; alCrear(o: Ord
   const [lineas, setLineas] = useState<LineaOrden[]>([{ producto: null, cantidad: '1', costoUnitario: '' }]);
   const [error, setError] = useState('');
   const sucursal = sucursalId || sucursales.data?.[0]?.id || '';
+  // Lo pactado con este proveedor: se propone en el costo y se avisa si se cambia.
+  const contratos = useQuery({
+    queryKey: ['contratos', 'vigentes', proveedor?.id, sucursal],
+    queryFn: async () => (await api.get<Record<string, LineaContrato>>('/contratos/vigentes', { params: { tipo: 'compra', proveedorId: proveedor!.id, sucursalId: sucursal } })).data,
+    enabled: !!proveedor && !!sucursal,
+  });
+  useEffect(() => {
+    const v = contratos.data;
+    if (v) setLineas((ls) => ls.map((l) => (l.producto && !l.costoUnitario && v[l.producto.id] ? { ...l, costoUnitario: String(v[l.producto.id].precio) } : l)));
+  }, [contratos.data, lineas.map((l) => l.producto?.id).join()]);
   const cambiar = (i: number, p: Partial<LineaOrden>) => setLineas(lineas.map((l, j) => (j === i ? { ...l, ...p } : l)));
   const neto = lineas.reduce((t, l) => t + Math.round((Number(l.cantidad) || 0) * (Number(l.costoUnitario) || 0)), 0);
   const control = useControlPresupuesto(sucursal, fechaEntrega, lineas);
@@ -145,6 +155,12 @@ function FormOrden({ alCancelar, alCrear }: { alCancelar(): void; alCrear(o: Ord
             <SelectorProducto etiqueta="Producto" valor={l.producto} alCambiar={(producto) => cambiar(i, { producto })} tipos={['simple', 'pesable']} />
             <Campo etiqueta="Cantidad" type="number" min={0.001} step="any" valor={l.cantidad} alCambiar={(cantidad) => cambiar(i, { cantidad })} required />
             <Campo etiqueta="Costo neto unitario" type="number" min={0} step="any" valor={l.costoUnitario} alCambiar={(costoUnitario) => cambiar(i, { costoUnitario })} required />
+            {(() => {
+              const c = l.producto && contratos.data?.[l.producto.id];
+              if (!c) return null;
+              const distinto = l.costoUnitario !== '' && Number(l.costoUnitario) !== c.precio;
+              return <p className={`chico ${distinto ? 'texto-peligro' : 'tenue'}`} role="status">Contrato N° {c.numero}: {formatearPesos(c.precio)}{distinto ? '. Cambiaste el precio pactado.' : ''}</p>;
+            })()}
             {lineas.length > 1 && <button type="button" className="boton fantasma chico" onClick={() => setLineas(lineas.filter((_, j) => j !== i))}>Quitar</button>}
           </div>
         ))}

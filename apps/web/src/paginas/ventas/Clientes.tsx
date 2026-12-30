@@ -10,6 +10,7 @@ import FormCliente, { EditarCliente } from '../../componentes/FormCliente';
 import { IconoMas } from '../../componentes/Iconos';
 import { rutVisible } from '../../formato';
 import type { Cliente } from '../../tipos';
+import PestanasFicha from '../contactos/Pestanas';
 
 export default function Clientes() {
   const { puede } = useAuth();
@@ -45,7 +46,11 @@ export default function Clientes() {
       {editando && (
         <section className="tarjeta">
           <h2>{editando === 'nuevo' ? 'Nuevo cliente' : `Editar ${editando.razonSocial}`}</h2>
-          {editando === 'nuevo' ? <FormCliente key="nuevo" alGuardar={listo} alCancelar={() => setEditando(null)} /> : <EditarCliente key={editando.id} id={editando.id} alGuardar={listo} alCancelar={() => setEditando(null)} />}
+          {editando === 'nuevo' ? <FormCliente key="nuevo" alGuardar={listo} alCancelar={() => setEditando(null)} /> : (
+            <PestanasFicha key={editando.id} de="clientes" id={editando.id} soloLectura={!puede('clientes.editar')}>
+              <EditarCliente id={editando.id} alGuardar={listo} alCancelar={() => setEditando(null)} />
+            </PestanasFicha>
+          )}
         </section>
       )}
       {editando && editando !== 'nuevo' && <CamposPropios key={editando.id} entidad="cliente" id={editando.id} {...campos} />}

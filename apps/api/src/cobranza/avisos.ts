@@ -132,7 +132,8 @@ export async function proponerAvisos(q: Q, clienteIds: string[] | null = null, h
   const clientes = new Map(
     (
       await q<{ id: string; razon_social: string; email: string | null; sin_avisos: boolean; ultimo: Date | null }>(
-        `SELECT c.id, c.razon_social, COALESCE(c.correo_cobranza, c.email) AS email, c.sin_avisos,
+        `SELECT c.id, c.razon_social, c.sin_avisos,
+                COALESCE((SELECT k.correo FROM contactos k WHERE k.cliente_id = c.id AND k.activo AND k.correo IS NOT NULL AND 'cobranza' = ANY(k.usos) ORDER BY k.orden LIMIT 1), c.correo_cobranza, c.email) AS email,
                 (SELECT max(COALESCE(co.enviado_en, a.creado_en)) FROM cobranza_avisos a JOIN correos_enviados co ON co.id = a.correo_id WHERE a.cliente_id = c.id AND co.estado IN ('pendiente', 'enviado')) AS ultimo
            FROM clientes c WHERE c.id = ANY($1::uuid[])`,
         [[...cuentas.keys()]],

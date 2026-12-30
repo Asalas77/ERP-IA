@@ -12,7 +12,7 @@ import { Permiso, tienePermiso } from '../permisos/catalogo';
 
 export const BuscarSchema = z.object({ texto: z.string().trim().min(2, 'Escribe al menos 2 caracteres').max(60) });
 
-type Tipo = 'producto' | 'cliente' | 'proveedor' | 'documento' | 'pedido' | 'guia' | 'cotizacion' | 'compra' | 'orden_compra' | 'traslado' | 'orden_servicio' | 'devolucion_proveedor';
+type Tipo = 'producto' | 'cliente' | 'proveedor' | 'documento' | 'pedido' | 'guia' | 'cotizacion' | 'compra' | 'orden_compra' | 'traslado' | 'orden_servicio' | 'devolucion_proveedor' | 'solicitud_compra' | 'cotizacion_compra' | 'contrato';
 
 const COLUMNAS = { id: 'uuid', numero: 'bigint', dte: 'int', nombre: 'text', detalle: 'text', monto: 'bigint', fecha: 'date' } as const;
 /** Las columnas de una fuente, siempre las mismas y con su tipo, para poder unirlas; las que no indica van nulas. */
@@ -45,6 +45,16 @@ const FUENTES: { tipo: Tipo; permiso?: Permiso; porNumero?: boolean; sql: string
     tipo: 'proveedor', permiso: 'compras.ver',
     sql: `${elegir('proveedor', { id: 'p.id', nombre: 'p.razon_social', detalle: "p.rut || '-' || p.dv" })} FROM b, proveedores p
            WHERE p.activo AND (${SIN_TILDES('p.razon_social')} LIKE ALL(b.patrones) OR p.rut = b.rut) ${POR_NOMBRE('p.razon_social')}`,
+  },
+  {
+    tipo: 'contrato', permiso: 'pedidos.ver',
+    sql: `${elegir('contrato', { id: 'k.id', numero: 'k.numero', nombre: 'p.razon_social', detalle: 'k.nombre', fecha: 'k.desde' })} FROM b, contratos k JOIN clientes p ON p.id = k.cliente_id
+           WHERE k.tipo = 'venta' AND (k.numero = b.numero OR ${SIN_TILDES('k.nombre')} LIKE ALL(b.patrones)) ORDER BY k.numero DESC LIMIT 5`,
+  },
+  {
+    tipo: 'contrato', permiso: 'compras.ver',
+    sql: `${elegir('contrato', { id: 'k.id', numero: 'k.numero', nombre: 'p.razon_social', detalle: 'k.nombre', fecha: 'k.desde' })} FROM b, contratos k JOIN proveedores p ON p.id = k.proveedor_id
+           WHERE k.tipo = 'compra' AND (k.numero = b.numero OR ${SIN_TILDES('k.nombre')} LIKE ALL(b.patrones)) ORDER BY k.numero DESC LIMIT 5`,
   },
   {
     // La orden de compra que dio el cliente puede llevar letras.
@@ -89,6 +99,16 @@ const FUENTES: { tipo: Tipo; permiso?: Permiso; porNumero?: boolean; sql: string
             FROM b, ordenes_compra o JOIN proveedores p ON p.id = o.proveedor_id WHERE o.numero = b.numero`,
   },
   {
+    tipo: 'solicitud_compra', permiso: 'compras.ver', porNumero: true,
+    sql: `${elegir('solicitud_compra', { id: 'x.id', numero: 'x.numero', nombre: 'su.nombre', detalle: 'x.motivo', fecha: DIA('x.creada_en') })}
+            FROM b, solicitudes_compra x JOIN sucursales su ON su.id = x.sucursal_id WHERE x.numero = b.numero`,
+  },
+  {
+    tipo: 'cotizacion_compra', permiso: 'compras.ver', porNumero: true,
+    sql: `${elegir('cotizacion_compra', { id: 'x.id', numero: 'x.numero', nombre: 'su.nombre', detalle: 'x.nota', fecha: DIA('x.creada_en') })}
+            FROM b, cotizaciones_compra x JOIN sucursales su ON su.id = x.sucursal_id WHERE x.numero = b.numero`,
+  },
+  {
     tipo: 'devolucion_proveedor', permiso: 'compras.ver', porNumero: true,
     sql: `${elegir('devolucion_proveedor', { id: 'd.id', numero: 'd.numero', nombre: 'p.razon_social', detalle: 'd.motivo', monto: 'd.costo', fecha: 'd.fecha' })}
             FROM b, devoluciones_proveedor d JOIN proveedores p ON p.id = d.proveedor_id WHERE d.numero = b.numero`,
@@ -108,7 +128,9 @@ const PALABRAS: [RegExp, Tipo[], number[]?][] = [
   [/^(notas?|nc|nd)$/, ['documento', 'compra'], [56, 61, 111, 112]],
   [/^guias?$/, ['documento', 'guia'], [52]],
   [/^pedidos?$/, ['pedido']],
-  [/^cotizacion(es)?$/, ['cotizacion']],
+  [/^contratos?$/, ['contrato']],
+  [/^cotizacion(es)?$/, ['cotizacion', 'cotizacion_compra']],
+  [/^solicitud(es)?$/, ['solicitud_compra']],
   [/^compras?$/, ['compra']],
   [/^(orden|ordenes|oc)$/, ['orden_compra', 'pedido', 'orden_servicio']],
   [/^(os|servicio|servicios|reparacion|reparaciones)$/, ['orden_servicio']],

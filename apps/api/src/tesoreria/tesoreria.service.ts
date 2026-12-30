@@ -1,3 +1,4 @@
+import { estimadasDeRecurrentes } from '../recurrentes/estimadas';
 import { createHash, randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
@@ -506,7 +507,7 @@ export class TesoreriaService {
         const suma = (k: keyof Omit<DiaFlujo, 'fecha' | 'saldo'>) => grupo.reduce((t, d) => t + d[k], 0);
         semanas.push({
           desde: grupo[0].fecha, hasta: grupo[grupo.length - 1].fecha, cobros: suma('cobros'), vencidoPorCobrar: suma('vencidoPorCobrar'), pagos: suma('pagos'),
-          cuotas: suma('cuotas'), inversiones: suma('inversiones'), crm: suma('crm'), neto: suma('neto'), saldo: grupo[grupo.length - 1].saldo,
+          cuotas: suma('cuotas'), inversiones: suma('inversiones'), crm: suma('crm'), estimadoCobros: suma('estimadoCobros'), estimadoPagos: suma('estimadoPagos'), neto: suma('neto'), saldo: grupo[grupo.length - 1].saldo,
         });
       }
       return { saldoInicial, semanas, conversiones, advertencias };
@@ -523,6 +524,9 @@ export interface DiaFlujo {
   cuotas: number;
   inversiones: number;
   crm: number;
+  /** Lo que dejarán las ventas y compras recurrentes automáticas. */
+  estimadoCobros: number;
+  estimadoPagos: number;
   neto: number;
   /** Saldo proyectado al final del día. */
   saldo: number;
@@ -611,7 +615,7 @@ export async function flujoDiario(
   );
   const lista: DiaFlujo[] = [];
   for (let fecha = hoy; fecha <= fin; fecha = sumarDias(fecha, 1)) {
-    lista.push({ fecha, cobros: 0, vencidoPorCobrar: 0, pagos: 0, cuotas: 0, inversiones: 0, crm: 0, neto: 0, saldo: 0 });
+    lista.push({ fecha, cobros: 0, vencidoPorCobrar: 0, pagos: 0, cuotas: 0, inversiones: 0, crm: 0, estimadoCobros: 0, estimadoPagos: 0, neto: 0, saldo: 0 });
   }
   const dia = (fecha: string) => lista[Math.max(0, Math.min(lista.length - 1, diasEntre(hoy, fecha)))];
   for (const c of cobros) {
@@ -628,9 +632,13 @@ export async function flujoDiario(
     else dia(x.fecha).cuotas += aPesos(monto, valor);
   }
   for (const i of inversiones) dia(i.fecha).inversiones += Number(i.monto);
+  for (const e of await estimadasDeRecurrentes(q, fin)) {
+    dia(e.fecha).estimadoCobros += e.cobro;
+    dia(e.fecha).estimadoPagos += e.pago;
+  }
   let saldo = saldoInicial;
   for (const d of lista) {
-    d.neto = d.cobros + d.vencidoPorCobrar + d.inversiones + d.crm - d.pagos - d.cuotas;
+    d.neto = d.cobros + d.vencidoPorCobrar + d.inversiones + d.crm + d.estimadoCobros - d.pagos - d.cuotas - d.estimadoPagos;
     saldo += d.neto;
     d.saldo = saldo;
   }

@@ -17,7 +17,7 @@ interface CampoConValor {
 
 /** Con qué permiso se llenan en cada ficha: los mismos que revisa la API. */
 const EDITAR = {
-  producto: 'productos.editar', cliente: 'clientes.editar', proveedor: 'compras.editar', pedido: 'pedidos.crear', orden_compra: 'compras.editar', activo: 'activos.gestionar',
+  contrato: 'contratos.gestionar', producto: 'productos.editar', cliente: 'clientes.editar', proveedor: 'compras.editar', pedido: 'pedidos.crear', orden_compra: 'compras.editar', activo: 'activos.gestionar',
 };
 
 const enTexto = (v: Valor) => (v === null ? '' : String(v));

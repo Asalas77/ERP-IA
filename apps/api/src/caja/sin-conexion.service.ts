@@ -21,6 +21,7 @@ import { guardarLineas, guardarPagos } from './guardar-venta';
 import { siguiente } from './lineas';
 import { PagoSchema, redondeoAlContado, revisarPagos } from './pagos';
 import { calcularEsperado } from './turnos.service';
+import { consumirVenta } from '../contratos/consumo';
 import { tasaIva } from '../impuestos/parametros';
 import { parametros } from '../parametros/parametros';
 
@@ -79,7 +80,7 @@ export const ListarSinConexionSchema = z.object({
 /** Por qué una venta queda por revisar. La web pone el texto. */
 export type Motivo =
   | 'precio_distinto' | 'exencion_distinta' | 'producto_inactivo' | 'descuento' | 'vendedor_sin_acceso' | 'subida_por_otro' | 'caja_no_habilitada'
-  | 'hora_corregida' | 'demora' | 'turno_cerrado' | 'periodo_cerrado' | 'repetida_distinta' | 'series' | 'modificadores';
+  | 'hora_corregida' | 'demora' | 'turno_cerrado' | 'periodo_cerrado' | 'repetida_distinta' | 'series' | 'modificadores' | 'contrato_excedido';
 
 /** Margen antes de desconfiar del reloj de la caja. */
 const TOLERANCIA_RELOJ = 2 * 60_000;
@@ -170,7 +171,8 @@ export class SinConexionService {
       if (vigentes === null) motivos.add('modificadores');
       extras.push(vigentes ?? l.modificadores.reduce((t, m) => t + m.precioExtra, 0));
     }
-    const enServidor = garantiaServidor - garantia + await this.totalSegunServidor(q, d, productos, extras, { sucursalId: turno.sucursal_id, clienteId: cliente?.id ?? null }, ocurrida);
+    const segun = await this.totalSegunServidor(q, d, productos, extras, { sucursalId: turno.sucursal_id, clienteId: cliente?.id ?? null }, ocurrida);
+    const enServidor = garantiaServidor - garantia + segun.total;
     if (enServidor !== totales.total) motivos.add('precio_distinto');
 
     const numero = await siguiente(q, s.tenantId, 'venta');
@@ -184,7 +186,7 @@ export class SinConexionService {
     await guardarLineas(
       q, s.tenantId, d.id,
       d.lineas.map((l, i) => ({
-        ...l, descuento: totales.lineas[i].descuento, total: totales.lineas[i].total,
+        ...l, contratoLineaId: segun.contratos[i], descuento: totales.lineas[i].descuento, total: totales.lineas[i].total,
         listaId: l.listaId && existentes.has(l.listaId) ? l.listaId : null, promocion: l.promocion && existentes.has(l.promocion.id) ? l.promocion : null,
       })),
     );
@@ -199,6 +201,8 @@ export class SinConexionService {
       { tenantId: s.tenantId, sucursalId: turno.sucursal_id, origen: { tipo: 'venta', id: d.id }, motivo: `Venta ${numero}`, usuarioId: d.vendedorId },
       d.lineas.map((l, i) => ({ linea: i + 1, productoId: l.productoId, tipo: productos.get(l.productoId)!.tipo, cantidad: l.cantidad, modificadores: l.modificadores.map((m) => m.id) })),
     );
+    // La venta ya ocurrió: consume aunque se pase del contrato, y entonces queda por revisar.
+    if (await consumirVenta(q, s.tenantId, d.id, { sinTope: (lineaId) => segun.exigentes.has(lineaId) })) motivos.add('contrato_excedido');
     anotarEvento(q, 'venta.registrada', d.id);
     if (d.pedido) {
       await crearComandas(
@@ -311,10 +315,30 @@ export class SinConexionService {
   /** El total con los precios de hoy y las promociones que corrían a la hora de la venta. */
   private async totalSegunServidor(q: Q, d: z.infer<typeof VentaSinConexionSchema>, productos: Awaited<ReturnType<SinConexionService['productos']>>, extras: number[], donde: { sucursalId: string; clienteId: string | null }, ocurrida: Date) {
     const contexto = await cargarContextoPrecios(q, { ...donde, productoIds: [...productos.keys()], momento: momentoEnChile(ocurrida) });
+    /*
+     * El contrato de cada línea lo decide el servidor, no la caja: es de contrato la que se cobró a su precio. A las demás se
+     * les aplica mientras quede cantidad: si la caja no lo sabía, el total no calza y queda por revisar.
+     */
+    const de = (i: number) => contexto.contratos?.[d.lineas[i].productoId];
+    const contratos = d.lineas.map((l, i) => (de(i) && !l.descuentoPromocion && l.precio === de(i)!.precio + extras[i] ? de(i)!.lineaId : null));
+    const usado = new Map<string, number>();
+    d.lineas.forEach((l, i) => { if (contratos[i]) usado.set(contratos[i]!, (usado.get(contratos[i]!) ?? 0) + l.cantidad); });
+    const aplica = d.lineas.map((l, i) => {
+      const c = de(i);
+      if (!c) return undefined;
+      if (contratos[i] || c.disponible === null) return c;
+      const antes = usado.get(c.lineaId) ?? 0;
+      if (antes + l.cantidad > c.disponible) return undefined;
+      usado.set(c.lineaId, antes + l.cantidad);
+      return c;
+    });
+    // Contratos donde pasarse se avisa: los que bloquean y aquellos cuyo precio no es el de la ficha.
+    const exigentes = new Set(Object.entries(contexto.contratos ?? {}).filter(([p, c]) => c.alAgotar === 'bloquear' || c.precio !== Number(productos.get(p)?.precio)).map(([, c]) => c.lineaId));
     const precios = preciar(
       d.lineas.map((l, i) => {
         const p = productos.get(l.productoId)!;
         return {
+          contrato: aplica[i],
           productoId: p.id, categoriaId: p.categoria_id, precio: Number(p.precio), extras: extras[i], cantidad: l.cantidad, porUnidad: !unidadAdmiteDecimales(p.unidad),
           // Si ganó una promoción, el descuento manual que se pidió ya no se sabe: la promoción se vuelve a calcular sola.
           descuentoPorcentaje: l.descuentoPorcentaje,
@@ -322,11 +346,12 @@ export class SinConexionService {
       }),
       contexto,
     );
-    return totalConIva(
+    const total = totalConIva(
       precios.map((p, i) => ({
         cantidad: d.lineas[i].cantidad, precioUnitario: p.precioUnitario, descuentoPorcentaje: p.descuentoPorcentaje, descuentoMonto: p.descuentoPromocion, exento: d.lineas[i].exento,
       })),
     );
+    return { total, contratos, exigentes };
   }
 
   private async referencias(q: Q, d: z.infer<typeof VentaSinConexionSchema>) {

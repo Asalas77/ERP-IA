@@ -39,6 +39,7 @@ export interface ItemMenu {
   exacto?: boolean;
   /** Si se indica, el ítem solo aparece en empresas de esos rubros. */
   rubros?: string[];
+  /** Muestra datos de toda la empresa: no aparece a quien está limitado a algunas sucursales. */
   empresa?: boolean;
   /** La bandeja del contador no depende del rol en la empresa activa, sino de las demás empresas del usuario. */
   bandeja?: boolean;
@@ -94,6 +95,8 @@ export const MENU: GrupoMenu[] = [
       { a: '/documentos', texto: 'Documentos', icono: <IconoHistorial />, permiso: 'documentos.leer', palabras: 'boletas facturas notas de credito sii pdf folio' },
       { a: '/ventas-sin-conexion', texto: 'Ventas sin conexión', icono: <IconoHistorial />, permiso: 'reportes.ver', palabras: 'offline internet corte caja revisar diferencia' },
       { a: '/exportaciones', texto: 'Exportaciones', icono: <IconoSubir />, permiso: 'documentos.leer', exacto: false, palabras: 'factura exportacion aduana dus' },
+      { a: '/contratos/lista/venta', texto: 'Contratos de venta', icono: <IconoLibro />, permiso: 'pedidos.ver', palabras: 'contrato marco precio pactado convenio' },
+      { a: '/recurrentes', texto: 'Recurrentes', icono: <IconoCalendario />, permiso: 'recurrentes.gestionar', exacto: false, palabras: 'repetir mensual suscripcion arriendo automatico' },
       { a: '/clientes', texto: 'Clientes', icono: <IconoUsuarios />, palabras: 'rut comprador' },
     ],
   },
@@ -119,6 +122,9 @@ export const MENU: GrupoMenu[] = [
     area: 'compras',
     items: [
       { a: '/compras', texto: 'Documentos de proveedores', icono: <IconoHistorial />, permiso: 'compras.ver', exacto: false, palabras: 'facturas recibidas aceptar reclamar gasto' },
+      { a: '/solicitudes-compra', texto: 'Solicitudes de compra', icono: <IconoCheck />, permiso: ['compras.solicitar', 'compras.ver'], exacto: false, palabras: 'pedir lo que falta requisicion' },
+      { a: '/cotizaciones-compra', texto: 'Cotizaciones a proveedores', icono: <IconoBalanza />, permiso: 'compras.ver', exacto: false, palabras: 'comparar precios adjudicar' },
+      { a: '/contratos/lista/compra', texto: 'Contratos de compra', icono: <IconoLibro />, permiso: 'compras.ver', palabras: 'contrato marco precio pactado convenio' },
       { a: '/ordenes-compra', texto: 'Órdenes de compra', icono: <IconoCarro />, permiso: 'compras.ver', exacto: false, palabras: 'oc pedir recepcion' },
       { a: '/devoluciones-proveedor', texto: 'Devoluciones a proveedores', icono: <IconoCamion />, permiso: 'compras.ver', exacto: false, palabras: 'devolver mercaderia nota de credito guia malo danado vencido' },
       { a: '/importaciones', texto: 'Importaciones', icono: <IconoCaja />, permiso: 'compras.ver', exacto: false, palabras: 'din internacion aduana' },

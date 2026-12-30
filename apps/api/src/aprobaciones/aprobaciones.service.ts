@@ -52,6 +52,7 @@ const PERMISOS: Record<TipoAprobacion, Permiso[]> = {
   pago_proveedor: ['pagos.crear'],
   nomina_pago: ['nominas.aprobar'],
   movimiento_stock: ['stock.ajustar'],
+  solicitud_compra: ['compras.solicitar'],
 };
 
 /** Las reglas de aprobación, las decisiones y la ejecución de lo aprobado. Pedirlas está en control.ts. */
@@ -185,6 +186,9 @@ export class AprobacionesService implements OnModuleInit {
       const etapas = a.etapas as Etapa[];
       if (decision === 'rechazada') {
         await q(`UPDATE aprobaciones SET estado = 'rechazada', resuelta_en = now() WHERE id = $1`, [id]);
+        if (a.tipo === 'solicitud_compra') {
+          await q(`UPDATE solicitudes_compra SET estado = 'rechazada', motivo_rechazo = left($2, 500) WHERE id = $1 AND estado = 'enviada'`, [a.documento_id, comentario]);
+        }
         await avisarSolicitante(q, s.tenantId, a, `fue rechazada: ${comentario}`);
       } else if (decisiones.filter((d) => d.etapa === a.etapa_actual && d.decision === 'aprobada').length >= etapas[a.etapa_actual - 1].minimo) {
         if (a.etapa_actual < etapas.length) {
@@ -268,6 +272,10 @@ export class AprobacionesService implements OnModuleInit {
       await this.pagos.crearEn(q, s, PagoSchema.parse(p));
     } else if (tipo === 'nomina_pago') {
       await this.nominas.aprobarEn(q, s, p.id);
+    } else if (tipo === 'solicitud_compra') {
+      // Aprobada queda como estaba, lista para quien compra.
+      const [x] = await q<{ estado: string }>(`SELECT estado FROM solicitudes_compra WHERE id = $1`, [p.id]);
+      if (x?.estado !== 'enviada') throw new ConflictException('La solicitud de compra ya se cerró');
     } else {
       const d = MovimientoSchema.parse(p.movimiento);
       if (p.stockAlPedir !== undefined) {

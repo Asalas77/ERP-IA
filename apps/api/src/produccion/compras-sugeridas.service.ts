@@ -91,6 +91,20 @@ export class ComprasSugeridasService {
           )
         ).map((u) => [u.producto_id, u]),
       );
+      // Un contrato de compra vigente propone su proveedor y su precio (prefiere el de la última compra).
+      const pactados = await q<{ producto_id: string; proveedor_id: string; precio: string; razon_social: string; rut: number | null; dv: string | null }>(
+        `SELECT l.producto_id, pr.id AS proveedor_id, l.precio, pr.razon_social, pr.rut, pr.dv
+           FROM contrato_lineas l JOIN contratos c ON c.id = l.contrato_id JOIN proveedores pr ON pr.id = c.proveedor_id
+          WHERE c.tipo = 'compra' AND c.estado = 'vigente' AND pr.activo AND $1::date BETWEEN c.desde AND c.hasta AND l.producto_id = ANY($2::uuid[])
+            AND (cardinality(c.sucursal_ids) = 0 OR $3::uuid = ANY(c.sucursal_ids)) AND (l.cantidad IS NULL OR l.cantidad > l.reservado + l.consumido)
+          ORDER BY c.numero`,
+        [hoyEnChile(), filas.map((p) => p.id), sucursal],
+      );
+      for (const id of new Set(pactados.map((x) => x.producto_id))) {
+        const suyos = pactados.filter((x) => x.producto_id === id);
+        const elegido = suyos.find((x) => x.proveedor_id === ultimas.get(id)?.proveedor_id) ?? suyos[0];
+        ultimas.set(id, { ...elegido, costo_unitario: elegido.precio });
+      }
       const sugeridas = filas
         .map((p) => {
           const u = ultimas.get(p.id);
