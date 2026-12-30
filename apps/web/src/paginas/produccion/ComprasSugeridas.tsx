@@ -5,7 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
-import { cantidad, plural } from '../../formato';
+import { cantidad, fechaDia, plural } from '../../formato';
 import { useAccesoSucursales, useSucursales } from '../../sucursales';
 import { SelectorProveedor } from '../compras/SelectorProveedor';
 import { ESTADOS_ORDEN, type OrdenDetalle, type Proveedor } from '../compras/tipos';
@@ -183,6 +183,8 @@ export default function ComprasSugeridas() {
                     <th scope="col" className="numero">Cobertura</th>
                     <th scope="col" className="numero">Comprometido</th>
                     <th scope="col" className="numero">En camino</th>
+                    <th scope="col" className="numero">Pronóstico</th>
+                    <th scope="col">Plazo</th>
                     <th scope="col" className="numero">Sugerido</th>
                     <th scope="col" className="numero">A pedir</th>
                     <th scope="col" className="numero">Costo unitario</th>
@@ -213,7 +215,7 @@ export default function ComprasSugeridas() {
                             />
                           )}
                         </th>
-                        <th scope="row" colSpan={9}>
+                        <th scope="row" colSpan={11}>
                           {nombre}
                           <span className="tenue chico">
                             {' '}· {plural(g.filas.length, 'producto')}
@@ -241,7 +243,8 @@ export default function ComprasSugeridas() {
                             </td>
                             <td>
                               {f.producto.nombre}
-                              <div className="tenue chico">{f.producto.sku}{f.stockMinimo > 0 ? ` · mínimo ${cantidad(f.stockMinimo, u)}` : ''}</div>
+                              <div className="tenue chico">{f.producto.sku}{f.stockMinimo > 0 ? ` · mínimo ${cantidad(f.stockMinimo, u)}` : ''}{f.preferido ? ' · proveedor preferido' : ''}</div>
+                              {f.aviso && <div className="chico texto-peligro">{f.aviso}</div>}
                             </td>
                             <td className={`numero${f.stock <= 0 ? ' texto-peligro' : ''}`}>{cantidad(f.stock, u)}</td>
                             <td className="numero">{numero(f.consumoDiario)}</td>
@@ -250,6 +253,13 @@ export default function ComprasSugeridas() {
                             </td>
                             <td className="numero">{f.comprometido ? numero(f.comprometido) : <span className="tenue">—</span>}</td>
                             <td className="numero">{f.enCamino ? numero(f.enCamino) : <span className="tenue">—</span>}</td>
+                            <td className="numero">{f.pronostico ? numero(f.pronostico) : <span className="tenue">—</span>}</td>
+                            <td className="chico">
+                              {!!f.plazoDias && <div>Demora {plural(f.plazoDias, 'día')}</div>}
+                              {f.pedirAntesDe && <div>Pedir antes del {fechaDia(f.pedirAntesDe)}</div>}
+                              {f.seAgotaEl && <div className="texto-peligro">Se agota el {fechaDia(f.seAgotaEl)}</div>}
+                              {!!(f.minimo || f.multiplo) && <div className="tenue">{[f.minimo ? `mínimo ${numero(f.minimo)}` : '', f.multiplo ? `múltiplo ${numero(f.multiplo)}` : ''].filter(Boolean).join(', ')}</div>}
+                            </td>
                             <td className="numero">{cantidad(f.sugerido, u)}</td>
                             <td className="numero">
                               {g.proveedor && crearOrdenes ? (

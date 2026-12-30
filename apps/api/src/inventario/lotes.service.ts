@@ -7,6 +7,7 @@ import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { diasEntre, hoyEnChile } from '../comun/fechas';
 import { anotarLotes, cantidadSinLote, cifra, CodigoLoteSchema, exigirControl, lotesEnStock, resolverLotes, VencimientoSchema } from '../stock/lotes';
+import { ajustarUbicaciones } from '../stock/ubicaciones';
 import { bloquearProductos } from '../stock/movimientos';
 import { loteEnTransito } from './en-transito';
 import { LoteConVencimiento, lotesConVencimiento, lotesPorSucursal } from './vencimientos';
@@ -109,6 +110,7 @@ export class LotesService {
       const lugar = { tenantId: s.tenantId, productoId: d.productoId, producto: p.nombre, sucursalId: d.sucursalId };
       const [lote] = await resolverLotes(q, lugar, [d], true);
       await anotarLotes(q, { ...lugar, movimientoId: null, motivo: d.motivo, usuarioId: s.usuarioId }, [{ loteId: lote.id, cantidad: d.cantidad }]);
+      await ajustarUbicaciones(q, { ...lugar, usuarioId: s.usuarioId, motivo: d.motivo });
       await this.auditar(q, s, lote.id, 'asignar', { producto: p.nombre, codigo: lote.codigo, sucursalId: d.sucursalId, cantidad: d.cantidad, motivo: d.motivo });
       return { lote: { id: lote.id, codigo: lote.codigo, vencimiento: lote.vencimiento }, sucursales: await lotesPorSucursal(q, d.productoId) };
     });
@@ -135,6 +137,7 @@ export class LotesService {
         { tenantId: s.tenantId, productoId: lote.producto_id, producto: lote.producto, sucursalId: d.sucursalId, movimientoId: null, motivo: d.motivo, usuarioId: s.usuarioId },
         [{ loteId: d.loteId, cantidad: -d.cantidad }],
       );
+      await ajustarUbicaciones(q, { tenantId: s.tenantId, productoId: lote.producto_id, sucursalId: d.sucursalId, usuarioId: s.usuarioId, motivo: d.motivo });
       await this.auditar(q, s, d.loteId, 'quitar', { producto: lote.producto, codigo: lote.codigo, sucursalId: d.sucursalId, cantidad: d.cantidad, motivo: d.motivo });
       return { lote: { id: d.loteId, codigo: lote.codigo, vencimiento: lote.vencimiento }, sucursales: await lotesPorSucursal(q, lote.producto_id) };
     });

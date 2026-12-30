@@ -38,6 +38,8 @@ const CamposProveedor = z.object({
   telefono: textoOpcional(20),
   contacto: textoOpcional(80),
   diasCredito: z.number().int().min(0).max(365).default(30),
+  /** Lo que demora en entregar, si el producto no dice otra cosa. */
+  plazoDias: z.number().int().min(0).max(365).nullish().transform((v) => v ?? null),
   banco: textoOpcional(40),
   tipoCuenta: z.enum(['corriente', 'vista', 'ahorro']).nullish().transform((v) => v ?? null),
   numeroCuenta: textoOpcional(30),
@@ -73,6 +75,7 @@ export const aProveedor = (p: Record<string, any>) => ({
   telefono: p.telefono as string | null,
   contacto: p.contacto as string | null,
   diasCredito: Number(p.dias_credito),
+  plazoDias: (p.plazo_dias ?? null) as number | null,
   banco: p.banco as string | null,
   tipoCuenta: p.tipo_cuenta as string | null,
   numeroCuenta: p.numero_cuenta as string | null,
@@ -101,6 +104,7 @@ const COLUMNAS: Record<string, string> = {
   razonSocial: 'razon_social', giro: 'giro', direccion: 'direccion', comuna: 'comuna', email: 'email', telefono: 'telefono',
   contacto: 'contacto', diasCredito: 'dias_credito', banco: 'banco', tipoCuenta: 'tipo_cuenta', numeroCuenta: 'numero_cuenta',
   categoriaGastoId: 'categoria_gasto_id', activo: 'activo', emailPagos: 'email_pagos', pais: 'pais', identificadorFiscal: 'identificador_fiscal', moneda: 'moneda',
+  plazoDias: 'plazo_dias',
 };
 
 @Injectable()
@@ -141,11 +145,11 @@ export class ProveedoresService {
       }
       const [p] = await q(
         `INSERT INTO proveedores (tenant_id, rut, dv, razon_social, giro, direccion, comuna, email, telefono, contacto, dias_credito,
-                                  banco, tipo_cuenta, numero_cuenta, categoria_gasto_id, email_pagos, extranjero, pais, identificador_fiscal, moneda)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING *`,
+                                  banco, tipo_cuenta, numero_cuenta, categoria_gasto_id, email_pagos, extranjero, pais, identificador_fiscal, moneda, plazo_dias)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21) RETURNING *`,
         [
           s.tenantId, d.rut?.cuerpo ?? null, d.rut?.dv ?? null, d.razonSocial, d.giro, d.direccion, d.comuna, d.email, d.telefono, d.contacto,
-          d.diasCredito, d.banco, d.tipoCuenta, d.numeroCuenta, d.categoriaGastoId, d.emailPagos, d.extranjero, d.pais, d.identificadorFiscal, d.moneda,
+          d.diasCredito, d.banco, d.tipoCuenta, d.numeroCuenta, d.categoriaGastoId, d.emailPagos, d.extranjero, d.pais, d.identificadorFiscal, d.moneda, d.plazoDias,
         ],
       );
       await this.auditoria.registrar(q, {

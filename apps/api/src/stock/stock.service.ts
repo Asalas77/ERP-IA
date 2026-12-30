@@ -29,6 +29,8 @@ export const MovimientoSchema = z
     series: SeriesSchema.optional(),
     /** En un conteo: acepta dar de baja los números que no se encontraron y traer los que figuraban en otra sucursal. */
     confirmarSeries: z.boolean().optional(),
+    /** Dónde queda lo que entra o de dónde sale, si la sucursal usa ubicaciones. */
+    ubicacionId: z.string().uuid().optional(),
   })
   .superRefine((d, ctx) => {
     const error = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
@@ -110,7 +112,7 @@ export class StockService {
       const bajas = cantidad < 0 && d.tipo !== 'conteo' ? await this.seriesDeBaja(q, d.productoId, d.sucursalId, -cantidad, d.series ?? []) : [];
       const { id: movimientoId, costoUnitario, ...r } = await registrarMovimiento(q, {
         tenantId: s.tenantId, productoId: d.productoId, sucursalId: d.sucursalId, tipo, cantidad,
-        costoUnitario: d.costoUnitario, motivo, usuarioId: s.usuarioId, lotes: d.lotes,
+        costoUnitario: d.costoUnitario, motivo, usuarioId: s.usuarioId, lotes: d.lotes, ubicaciones: d.ubicacionId ? [d.ubicacionId] : undefined,
         // Una receta puede dejar media unidad en un lote: al dar de baja ese lote se acepta la fracción.
         fraccionable: d.tipo === 'merma' && !!d.lotes?.length,
       });

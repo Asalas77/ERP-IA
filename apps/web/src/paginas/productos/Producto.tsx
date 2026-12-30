@@ -16,6 +16,9 @@ import PanelStock from './PanelStock';
 import SeccionLotes from './SeccionLotes';
 import SeccionSeries from './SeccionSeries';
 import SeccionPrecios from './SeccionPrecios';
+import SeccionUbicaciones from './SeccionUbicaciones';
+import SeccionReposicion from './SeccionReposicion';
+import SeccionAlternativos from './SeccionAlternativos';
 
 /** Crear (ruta /productos/nuevo) o ver y editar un producto, con su stock y kardex. */
 export default function Producto() {
@@ -54,6 +57,9 @@ export default function Producto() {
       {!nuevo && <SeccionPrecios producto={detalle.data!} />}
       {!nuevo && <SeccionLotes producto={detalle.data!} />}
       {!nuevo && <SeccionSeries producto={detalle.data!} />}
+      {!nuevo && <SeccionUbicaciones key={`u-${detalle.data!.id}`} producto={detalle.data!} />}
+      {!nuevo && <SeccionReposicion key={`r-${detalle.data!.id}`} producto={detalle.data!} />}
+      {!nuevo && <SeccionAlternativos key={`a-${detalle.data!.id}`} producto={detalle.data!} />}
     </div>
   );
 }

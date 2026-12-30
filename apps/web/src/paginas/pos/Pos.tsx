@@ -1,3 +1,4 @@
+import AvisoAlternativos from '../../componentes/AvisoAlternativos';
 import { FormEvent, type KeyboardEvent as EventoTeclado, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AxiosError } from 'axios';
@@ -810,6 +811,9 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
                             </div>
                           )}
                           {esMeson && l.producto.ubicacion && <div className="chico tenue">{l.producto.ubicacion}</div>}
+                          {esMeson && !corte && l.producto.stock !== null && l.cantidad > l.producto.stock && (
+                            <AvisoAlternativos productoId={l.producto.id} sucursalId={estado.caja.sucursal.id} clienteId={cliente?.id} alElegir={(a) => { const x = catalogo.porId.get(a.producto.id); if (x) agregar(x); }} />
+                          )}
                         </td>
                         <td className="numero">{textoCantidad(l.cantidad, l.producto.unidad)}</td>
                         <td className="numero">{formatearPesos(p.precioUnitario)}</td>

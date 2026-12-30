@@ -240,6 +240,15 @@ export interface FilaCompraSugerida {
   proveedor: { id: string; razonSocial: string } | null;
   costoUnitario: number;
   costoEstimado: number;
+  plazoDias: number | null;
+  minimo: number | null;
+  multiplo: number | null;
+  preferido: boolean;
+  /** Cuánto del cálculo viene del pronóstico. */
+  pronostico: number;
+  pedirAntesDe: string | null;
+  seAgotaEl: string | null;
+  aviso: string | null;
 }
 
 export interface GrupoProveedor {

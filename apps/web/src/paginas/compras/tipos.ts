@@ -63,6 +63,8 @@ export interface Proveedor {
   telefono: string | null;
   contacto: string | null;
   diasCredito: number;
+  /** Lo que demora en entregar. */
+  plazoDias?: number | null;
   banco: string | null;
   tipoCuenta: string | null;
   numeroCuenta: string | null;

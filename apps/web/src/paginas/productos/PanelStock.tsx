@@ -13,6 +13,7 @@ import { aEntradas, EditorLotes, errorLotes, type LoteEscrito } from '../inventa
 import EntradaSeries from '../inventario/EntradaSeries';
 import { datosError, NOMBRE_MOVIMIENTO } from '../inventario/tipos';
 import Modal from '../../componentes/Modal';
+import SelectorUbicacion from '../../componentes/SelectorUbicacion';
 
 const TIPOS = [
   { valor: 'ingreso', nombre: 'Ingreso', ayuda: 'Llegó mercadería' },
@@ -97,6 +98,7 @@ function FormMovimiento({ producto }: { producto: ProductoDetalle }) {
   const [motivo, setMotivo] = useState('');
   const [lotes, setLotes] = useState<LoteEscrito[]>([]);
   const [series, setSeries] = useState<string[]>([]);
+  const [ubicacionId, setUbicacionId] = useState('');
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [mensaje, setMensaje] = useState<{ tipo: 'exito' | 'error'; texto: string } | null>(null);
   const [porAprobar, setPorAprobar] = useState<Aprobacion | null>(null);
@@ -137,6 +139,7 @@ function FormMovimiento({ producto }: { producto: ProductoDetalle }) {
         cantidad: n,
         ...(tipo === 'ingreso' && costo ? { costoUnitario: parsearNumero(costo) ?? undefined } : {}),
         ...(motivo.trim() ? { motivo: motivo.trim() } : {}),
+        ...(ubicacionId && tipo !== 'conteo' ? { ubicacionId } : {}),
         ...(conLotes && lotes.length ? { lotes: aEntradas(lotes) } : {}),
         ...(conSeries && series.length ? { series } : {}),
         // Sin escanear nada, el conteo no toca los números; contar cero es no haber encontrado ninguno.
@@ -148,6 +151,8 @@ function FormMovimiento({ producto }: { producto: ProductoDetalle }) {
       setMotivo('');
       setLotes([]);
       setSeries([]);
+      setUbicacionId('');
+      void qc.invalidateQueries({ queryKey: ['ubicaciones'] });
       const solicitud = porAprobarDe(data);
       if (solicitud) setPorAprobar(solicitud);
       else setMensaje({ tipo: 'exito', texto: data.sinCambios ? 'El conteo coincide con el sistema: no hubo cambios' : `Movimiento registrado${data.series && resumenSeries(data.series) ? `. Números de serie: ${resumenSeries(data.series)}` : ''}` });
@@ -188,7 +193,7 @@ function FormMovimiento({ producto }: { producto: ProductoDetalle }) {
       {sucursales.length > 1 && (
         <div className="campo">
           <label htmlFor="sucursal-mov">Sucursal</label>
-          <select id="sucursal-mov" value={sucursalId} onChange={(e) => setSucursalId(e.target.value)}>
+          <select id="sucursal-mov" value={sucursalId} onChange={(e) => { setSucursalId(e.target.value); setUbicacionId(''); }}>
             {sucursales.map((s) => <option key={s.sucursal.id} value={s.sucursal.id}>{s.sucursal.nombre}</option>)}
           </select>
         </div>
@@ -207,6 +212,7 @@ function FormMovimiento({ producto }: { producto: ProductoDetalle }) {
           <Campo etiqueta={esPack ? 'Costo por pack (sin IVA)' : 'Costo unitario (sin IVA)'} inputMode="numeric" valor={costo} alCambiar={setCosto} error={errores.costoUnitario} ayuda="Opcional: actualiza el costo promedio" />
         )}
       </div>
+      {tipo !== 'conteo' && <SelectorUbicacion sucursalId={sucursalId} valor={ubicacionId} alCambiar={setUbicacionId} />}
       {conLotes && <EditorLotes lotes={lotes} alCambiar={setLotes} total={enUnidades} unidad={esPack ? 'UN' : producto.unidad} de={producto.nombre} />}
       {conSeries && <EntradaSeries id="series-mov" etiqueta="Números de serie que salen" maximo={salen} valor={series} alCambiar={setSeries} />}
       {cuentaSeries && (

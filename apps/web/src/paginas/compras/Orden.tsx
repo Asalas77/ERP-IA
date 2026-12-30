@@ -16,6 +16,7 @@ import { cantidad as textoCantidad, fechaDia, fechaHora, rutVisible } from '../.
 import { AprobacionDeFicha, AvisoPorAprobar } from '../aprobaciones/piezas';
 import type { Aprobacion } from '../aprobaciones/tipos';
 import { aEntradas, EditorLotes, errorLotes, type LoteEscrito } from '../inventario/EditorLotes';
+import SelectorUbicacion from '../../componentes/SelectorUbicacion';
 import Modal from '../../componentes/Modal';
 import { DetallePresupuestoOrden, textoControlOrden } from '../presupuestos/ControlOrden';
 import { DialogoAnticipo, refrescarPagos } from './AnticiposProveedor';
@@ -230,6 +231,7 @@ function FormRecepcion({ orden, alCancelar, alListo }: { orden: OrdenDetalle; al
   const pendientes = orden.lineas.filter((l) => l.recibida < l.cantidad);
   const [cantidades, setCantidades] = useState<Record<string, string>>(Object.fromEntries(pendientes.map((l) => [l.productoId, String(l.cantidad - l.recibida)])));
   const [lotes, setLotes] = useState<Record<string, LoteEscrito[]>>({});
+  const [ubicaciones, setUbicaciones] = useState<Record<string, string>>({});
   const [documento, setDocumento] = useState('');
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
@@ -241,7 +243,7 @@ function FormRecepcion({ orden, alCancelar, alListo }: { orden: OrdenDetalle; al
   const enviar = async (e: FormEvent) => {
     e.preventDefault();
     const lineas = pendientes
-      .map((l) => ({ productoId: l.productoId, cantidad: llego(l), ...(lotes[l.productoId]?.length ? { lotes: aEntradas(lotes[l.productoId]) } : {}) }))
+      .map((l) => ({ productoId: l.productoId, cantidad: llego(l), ...(ubicaciones[l.productoId] ? { ubicacionId: ubicaciones[l.productoId] } : {}), ...(lotes[l.productoId]?.length ? { lotes: aEntradas(lotes[l.productoId]) } : {}) }))
       .filter((l) => l.cantidad > 0);
     if (!lineas.length) return setError('Indica al menos una cantidad recibida');
     const mala = pendientes.find((l) => llego(l) > 0 && lotes[l.productoId]?.length && errorLotes(lotes[l.productoId], enUnidades(l)));
@@ -269,6 +271,7 @@ function FormRecepcion({ orden, alCancelar, alListo }: { orden: OrdenDetalle; al
               <tr key={l.productoId}>
                 <td>
                   {l.descripcion}
+                  {llego(l) > 0 && <SelectorUbicacion compacto sucursalId={orden.sucursal.id} valor={ubicaciones[l.productoId] ?? ''} alCambiar={(u) => setUbicaciones({ ...ubicaciones, [l.productoId]: u })} etiqueta={`Ubicación de ${l.descripcion}`} />}
                   {l.controlLotes && llego(l) > 0 && (
                     <EditorLotes lotes={lotes[l.productoId] ?? []} alCambiar={(x) => setLotes({ ...lotes, [l.productoId]: x })} total={enUnidades(l)} unidad={l.packCantidad ? 'UN' : l.unidad} de={l.descripcion} />
                   )}

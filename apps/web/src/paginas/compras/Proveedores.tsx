@@ -146,6 +146,7 @@ function FormProveedor({ proveedor, categorias, soloLectura, aviso, alGuardar, a
     telefono: proveedor?.telefono ?? '',
     contacto: proveedor?.contacto ?? '',
     diasCredito: String(proveedor?.diasCredito ?? 30),
+    plazoDias: String(proveedor?.plazoDias ?? ''),
     banco: proveedor?.banco ?? '',
     tipoCuenta: proveedor?.tipoCuenta ?? '',
     numeroCuenta: proveedor?.numeroCuenta ?? '',
@@ -166,6 +167,7 @@ function FormProveedor({ proveedor, categorias, soloLectura, aviso, alGuardar, a
       ...Object.fromEntries(Object.entries(resto).map(([k, v]) => [k, typeof v === 'string' ? v.trim() || null : v])),
       razonSocial: f.razonSocial.trim(),
       diasCredito: Number(f.diasCredito) || 0,
+      plazoDias: f.plazoDias.trim() === '' ? null : Number(f.plazoDias),
     };
     // Los campos de moneda extranjera solo se envían para los extranjeros: un proveedor chileno se guarda igual que antes.
     const datosExtranjero = extranjero ? { pais, identificadorFiscal: identificadorFiscal.trim(), moneda } : {};
@@ -186,6 +188,7 @@ function FormProveedor({ proveedor, categorias, soloLectura, aviso, alGuardar, a
             { dato: 'Dirección', en: (p) => p.direccion, mio: f.direccion, claves: ['direccion'] },
             { dato: 'Comuna', en: (p) => p.comuna, mio: f.comuna, claves: ['comuna'] },
             { dato: 'Días de crédito', en: (p) => p.diasCredito, mio: datos.diasCredito, claves: ['diasCredito'] },
+            { dato: 'Plazo de entrega', en: (p) => p.plazoDias, mio: datos.plazoDias, claves: ['plazoDias'] },
             { dato: 'Gasto habitual', en: (p) => gasto(p.categoriaGastoId), mio: gasto(f.categoriaGastoId || null), claves: ['categoriaGastoId'] },
             { dato: 'Banco', en: (p) => p.banco, mio: f.banco, claves: ['banco'] },
             { dato: 'Tipo de cuenta', en: (p) => tipoDeCuenta(p.tipoCuenta), mio: tipoDeCuenta(f.tipoCuenta), claves: ['tipoCuenta'] },
@@ -263,6 +266,7 @@ function FormProveedor({ proveedor, categorias, soloLectura, aviso, alGuardar, a
           <Campo etiqueta="Dirección" maxLength={70} valor={f.direccion} alCambiar={(direccion) => cambiar({ direccion })} />
           <Campo etiqueta="Comuna" maxLength={40} valor={f.comuna} alCambiar={(comuna) => cambiar({ comuna })} />
           <Campo etiqueta="Días de crédito" type="number" min={0} max={365} valor={f.diasCredito} alCambiar={(diasCredito) => cambiar({ diasCredito })} ayuda="0 si paga al contado. Define el vencimiento de sus documentos." />
+          <Campo etiqueta="Plazo de entrega (días)" type="number" min={0} max={365} valor={f.plazoDias} alCambiar={(plazoDias) => cambiar({ plazoDias })} ayuda="Opcional. Lo usan las compras sugeridas." />
           <label className="campo">
             <span className="etiqueta">Gasto habitual</span>
             <select value={f.categoriaGastoId} onChange={(e) => cambiar({ categoriaGastoId: e.target.value })}>

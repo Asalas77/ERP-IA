@@ -23,6 +23,7 @@ import { comprometidoDe } from './comprometido';
 import { aDocumentoBreve, Cantidad, Fecha, Motivo, numeroONulo, textoOpcional } from './comun';
 import { impuestosDeVenta } from '../impuestos/adicionales-venta';
 import { ajustarPedido } from '../contratos/consumo';
+import { ajustarPreparaciones } from './preparacion-ajuste';
 import { contratosDeLineas } from '../contratos/vigentes';
 import { tasaIva } from '../impuestos/parametros';
 import { aprobacionDe, cancelarDe, conControl, enCursoDe, exigirSinAprobacionEnCurso, type Solicitud } from '../aprobaciones/control';
@@ -308,6 +309,7 @@ export class PedidosService {
       if (p.estado !== 'confirmado') throw new ConflictException(`El pedido N° ${p.numero} está ${ESTADO_TEXTO[p.estado]}: solo se cierra uno confirmado`);
       if (!(await this.conEntregas(q, id))) throw new ConflictException('Del pedido no se ha entregado nada: anúlalo en vez de cerrarlo');
       await q(`UPDATE pedidos SET estado = 'cerrado', cerrado_en = now(), cerrado_por = $2, motivo_cierre = $3 WHERE id = $1`, [id, s.usuarioId, d.motivo]);
+      await ajustarPreparaciones(q, id);
       await ajustarPedido(q, s.tenantId, id);
       anotarEvento(q, 'pedido.cerrado', id);
       await this.auditar(q, s, id, 'cerrar', { motivo: d.motivo });
@@ -324,6 +326,7 @@ export class PedidosService {
       if (await this.conEntregas(q, id)) throw new ConflictException('Del pedido ya se entregó o facturó mercadería: anula las guías o ciérralo');
       await q(`UPDATE pedidos SET estado = 'anulado', anulado_por = $2, anulado_en = now(), motivo_anulacion = $3 WHERE id = $1`, [id, s.usuarioId, d.motivo ?? null]);
       if (p.cotizacion_id) await q(`UPDATE cotizaciones SET estado = 'vigente' WHERE id = $1 AND estado = 'pedida'`, [p.cotizacion_id]);
+      await ajustarPreparaciones(q, id);
       await ajustarPedido(q, s.tenantId, id);
       anotarEvento(q, 'pedido.anulado', id);
       await cancelarDe(q, s, 'pedido', id);

@@ -4,6 +4,7 @@ import { Q } from '../comun/db.service';
 import { anotarStock } from '../integracion/anotar';
 import { EN_TRANSITO } from '../inventario/en-transito';
 import { exigirControl, moverLotes, ParteLote } from './lotes';
+import { moverUbicaciones } from './ubicaciones';
 
 export type TipoMovimiento =
   | 'inicial' | 'ingreso' | 'ajuste' | 'merma' | 'venta' | 'devolucion' | 'produccion_consumo' | 'produccion_ingreso' | 'traslado_salida' | 'traslado_entrada'
@@ -46,6 +47,8 @@ export interface NuevoMovimiento {
   lotes?: LoteMovimiento[];
   /** En una devolución, con qué salió la mercadería: vuelve a los mismos lotes (hito M2). */
   devuelveDe?: OrigenSalida;
+  /** Ubicaciones indicadas, en orden de preferencia: de dónde sale o, la primera, dónde queda lo que entra. */
+  ubicaciones?: string[];
 }
 
 /** Con qué documento salió la mercadería: la venta misma, en la venta a empresas su guía de despacho (hito M3), o la devolución al proveedor. */
@@ -134,7 +137,13 @@ export async function registrarMovimiento(
   }
   if (m.lotes?.length) exigirControl(base);
 
-  const [sucursal] = await q<{ activa: boolean }>(`SELECT activa FROM sucursales WHERE id = $1`, [m.sucursalId]);
+  // `ubicado`: aunque se hayan desactivado las ubicaciones, lo que quedó en ellas no puede superar el stock.
+  const [sucursal] = await q<{ activa: boolean; usa_ubicaciones: boolean; ubicado: boolean }>(
+    `SELECT activa, usa_ubicaciones,
+            EXISTS (SELECT 1 FROM stock_ubicaciones u WHERE u.tenant_id = s.tenant_id AND u.sucursal_id = s.id AND u.producto_id = $2) AS ubicado
+       FROM sucursales s WHERE id = $1`,
+    [m.sucursalId, base.id],
+  );
   if (!sucursal) throw new NotFoundException('La sucursal no existe');
   if (!sucursal.activa) throw new BadRequestException('La sucursal está inactiva');
 
@@ -179,5 +188,11 @@ export async function registrarMovimiento(
         cantidad: Number(movimiento.cantidad), saldo, lotes: m.lotes, devuelveDe: m.devuelveDe,
       })
     : [];
+  if (sucursal.usa_ubicaciones || sucursal.ubicado) {
+    await moverUbicaciones(q, {
+      tenantId: m.tenantId, productoId: base.id, sucursalId: m.sucursalId, movimientoId: id, usuarioId: m.usuarioId, tipo: m.tipo,
+      cantidad: Number(movimiento.cantidad), saldo, usa: sucursal.usa_ubicaciones, indicadas: m.ubicaciones, lotes,
+    });
+  }
   return { id, productoId: base.id, cantidad, saldo, costoUnitario: redondear4(costoMovimiento), lotes };
 }

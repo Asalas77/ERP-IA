@@ -105,6 +105,7 @@ export const MENU: GrupoMenu[] = [
     area: 'empresas',
     items: [
       { a: '/pedidos', texto: 'Pedidos', icono: <IconoLibro />, permiso: 'pedidos.ver', exacto: false, palabras: 'orden de venta nota de venta reserva' },
+      { a: '/pedidos/preparacion', texto: 'Preparación', icono: <IconoCaja />, permiso: 'pedidos.preparar', exacto: false, palabras: 'preparar pedidos picking bultos bodega' },
       { a: '/despachos', texto: 'Guías de despacho', icono: <IconoCamion />, permiso: 'pedidos.ver', exacto: false, palabras: 'despacho entrega transporte chofer patente' },
       { a: '/despachos/por-facturar', texto: 'Guías por facturar', icono: <IconoHistorial />, permiso: 'pedidos.facturar', palabras: 'facturar guias fin de mes' },
     ],
@@ -239,6 +240,8 @@ export const MENU: GrupoMenu[] = [
       { a: '/productos/importar', texto: 'Importar productos', icono: <IconoSubir />, permiso: 'productos.editar', palabras: 'excel csv planilla carga masiva' },
       { a: '/inventario/traslados', texto: 'Traslados', icono: <IconoCamion />, permiso: 'stock.trasladar', exacto: false, palabras: 'mover bodega sucursal' },
       { a: '/inventario/vencimientos', texto: 'Lotes y vencimientos', icono: <IconoCalendario />, permiso: 'stock.ajustar', palabras: 'caducidad fecha merma trazabilidad' },
+      { a: '/inventario/ubicaciones', texto: 'Ubicaciones', icono: <IconoSucursal />, permiso: ['stock.ajustar', 'stock.trasladar', 'ventas.crear'], exacto: false, palabras: 'bodega pasillo estante rack contar reponer mover etiquetas' },
+      { a: '/inventario/pronosticos', texto: 'Pronósticos', icono: <IconoCalendario />, permiso: 'compras.editar', palabras: 'venta esperada fiestas temporada reposicion' },
       { a: '/inventario/series', texto: 'Series y garantías', icono: <IconoEtiqueta />, permiso: ['ventas.crear', 'stock.ajustar'], exacto: false, rubros: ['ferreteria', 'minimarket', 'botilleria'], palabras: 'numero de serie imei postventa' },
     ],
   },

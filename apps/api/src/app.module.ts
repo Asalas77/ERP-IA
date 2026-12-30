@@ -124,6 +124,7 @@ import { XbrlService } from './ifrs/xbrl.service';
 import * as adjuntos from './adjuntos';
 import * as aprobaciones from './aprobaciones';
 import * as devolucionesProveedor from './devoluciones-proveedor';
+import * as reposicion from './reposicion';
 import * as relacionados from './relacionados';
 import * as camposPropios from './campos-propios';
 import * as contactos from './contactos';
@@ -141,8 +142,9 @@ import * as precios from './precios';
 import * as reportesMedida from './reportes-medida';
 import * as recurrentes from './recurrentes';
 import * as solicitudesCompra from './solicitudes-compra';
+import * as ubicaciones from './ubicaciones';
 
-const areas = [contactos, contratos, aprobaciones, mesas, propinas, precios, inventario, servicio, pedidos, devolucionesProveedor, reportesMedida, asistente, buscador, autorizaciones, adjuntos, relacionados, camposPropios, correos, recurrentes, solicitudesCompra];
+const areas = [reposicion, contactos, contratos, aprobaciones, mesas, propinas, precios, inventario, servicio, pedidos, devolucionesProveedor, reportesMedida, asistente, buscador, autorizaciones, adjuntos, relacionados, camposPropios, correos, recurrentes, solicitudesCompra, ubicaciones];
 
 @Module({
   imports: [JwtModule.register({})],

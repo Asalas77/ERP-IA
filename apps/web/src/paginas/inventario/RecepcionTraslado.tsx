@@ -5,12 +5,14 @@ import { Aviso } from '../../componentes/Campos';
 import { useConfirmar } from '../../componentes/Confirmar';
 import { cantidad, plural } from '../../formato';
 import BuscadorCodigos from './BuscadorCodigos';
+import SelectorUbicacion from '../../componentes/SelectorUbicacion';
 import { aCampo, type LineaTraslado, type TrasladoDetalle } from './tipos';
 
 /** Contar lo que llegó, con el lector o a mano. Lo que falta exige decir qué pasó y sale como merma. */
 export default function RecepcionTraslado({ traslado: t, alRecibir }: { traslado: TrasladoDetalle; alRecibir(t: TrasladoDetalle): Promise<void> }) {
   const { confirmar } = useConfirmar();
   const [llego, setLlego] = useState<Record<number, string>>({});
+  const [ubicaciones, setUbicaciones] = useState<Record<number, string>>({});
   const [motivos, setMotivos] = useState<Record<number, string>>({});
   /** Números de serie que no llegaron, por línea. */
   const [perdidas, setPerdidas] = useState<Record<number, string[]>>({});
@@ -49,7 +51,7 @@ export default function RecepcionTraslado({ traslado: t, alRecibir }: { traslado
     setOcupado(true);
     try {
       const { data } = await api.post<TrasladoDetalle>(`/inventario/traslados/${t.id}/recibir`, {
-        lineas: t.lineas.map((l) => ({ linea: l.linea, recibida: recibidaDe(l), ...(faltaDe(l) > 0 ? { motivoDiferencia: motivos[l.linea].trim(), seriesFaltantes: perdidasDe(l) } : {}) })),
+        lineas: t.lineas.map((l) => ({ linea: l.linea, recibida: recibidaDe(l), ...(ubicaciones[l.linea] ? { ubicacionId: ubicaciones[l.linea] } : {}), ...(faltaDe(l) > 0 ? { motivoDiferencia: motivos[l.linea].trim(), seriesFaltantes: perdidasDe(l) } : {}) })),
       });
       await alRecibir(data);
     } catch (e) {
@@ -85,7 +87,10 @@ export default function RecepcionTraslado({ traslado: t, alRecibir }: { traslado
               const falta = faltaDe(l);
               return (
                 <tr key={l.linea}>
-                  <td>{l.producto.nombre}<div className="tenue chico">{l.producto.sku}</div></td>
+                  <td>
+                    {l.producto.nombre}<div className="tenue chico">{l.producto.sku}</div>
+                    <SelectorUbicacion compacto sucursalId={t.destino.id} valor={ubicaciones[l.linea] ?? ''} alCambiar={(u) => setUbicaciones({ ...ubicaciones, [l.linea]: u })} etiqueta={`Ubicación de ${l.producto.nombre}`} />
+                  </td>
                   <td className="numero">{cantidad(l.cantidad, l.producto.unidad)}</td>
                   <td className="numero">
                     <input className="corto" inputMode="decimal" placeholder="0" aria-label={`Cantidad que llegó de ${l.producto.nombre}`} aria-invalid={problema ? true : undefined} value={llego[l.linea] ?? ''} onChange={(e) => setLlego({ ...llego, [l.linea]: e.target.value })} />

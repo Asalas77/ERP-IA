@@ -63,6 +63,8 @@ export interface Sucursal {
   codigoSii: number | null;
   activa: boolean;
   cajas: Caja[];
+  /** Lleva stock por ubicaciones (bodega y sala). */
+  usaUbicaciones?: boolean;
   /** Lista de precios de la sucursal; null: precio de góndola (M1). */
   listaPrecioId?: string | null;
   /** Cambia cada vez que se guarda la ficha: con ella se nota si otra persona la editó (componentes/EdicionSimultanea). */

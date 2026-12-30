@@ -10,6 +10,8 @@ import { marcarPendientes } from '../integracion/anotar';
 import { parametros } from '../parametros/parametros';
 import { ConfirmarPedidoSchema, PedidosService } from '../pedidos/pedidos.service';
 import { type Permiso, tienePermiso } from '../permisos/catalogo';
+import { resumenDe } from '../comun/version';
+import { contarEn, ContarSchema } from '../ubicaciones/conteo';
 import { MovimientoSchema, StockService } from '../stock/stock.service';
 import { bloquearProductos } from '../stock/movimientos';
 import { NominasService } from '../tesoreria/nominas.service';
@@ -276,6 +278,11 @@ export class AprobacionesService implements OnModuleInit {
       // Aprobada queda como estaba, lista para quien compra.
       const [x] = await q<{ estado: string }>(`SELECT estado FROM solicitudes_compra WHERE id = $1`, [p.id]);
       if (x?.estado !== 'enviada') throw new ConflictException('La solicitud de compra ya se cerró');
+    } else if (p.conteo) {
+      const { ubicacionId, datos } = p.conteo;
+      const r = await contarEn(q, s, this.stock, this.auditoria, ubicacionId, ContarSchema.parse(datos));
+      // `esperado` es lo que quedó antes de ajustar: si no es lo de cuando se contó, la diferencia ya no vale.
+      if (resumenDe(r.esperado) !== resumenDe(p.esperado)) throw new ConflictException('La ubicación cambió desde que se contó: cancela la solicitud y cuenta de nuevo');
     } else {
       const d = MovimientoSchema.parse(p.movimiento);
       if (p.stockAlPedir !== undefined) {

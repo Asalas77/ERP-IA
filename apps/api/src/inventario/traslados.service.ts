@@ -50,6 +50,8 @@ export const RecibirTrasladoSchema = z.object({
         motivoDiferencia: z.string().trim().max(200).nullish(),
         /** Qué números de serie no llegaron, si faltó algo de un producto que los lleva: quedan de baja. */
         seriesFaltantes: z.array(NumeroSerieSchema).max(1000).default([]),
+        /** Dónde queda lo que llegó, si la sucursal usa ubicaciones. */
+        ubicacionId: z.string().uuid().optional(),
       }),
     )
     .min(1)
@@ -172,12 +174,12 @@ export class TrasladosService {
         throw new BadRequestException('Indica cuánto llegó de cada producto del traslado');
       }
       const recepcion = lineas.map((l) => {
-        const { recibida, motivoDiferencia, seriesFaltantes } = llego.get(l.linea)!;
+        const { recibida, motivoDiferencia, seriesFaltantes, ubicacionId } = llego.get(l.linea)!;
         exigirEntero(l.nombre, l.unidad, recibida);
         const falta = redondear3(l.cantidad - recibida);
         if (falta < 0) throw new BadRequestException(`De ${l.nombre} se enviaron ${cifra(l.cantidad)}: no se pueden recibir ${cifra(recibida)}. Lo que llegó de más ingrésalo como un ajuste`);
         if (falta > 0 && !motivoDiferencia) throw new BadRequestException(`Faltan ${cifra(falta)} de ${l.nombre}: indica qué pasó`);
-        return { ...l, recibida, falta, seriesFaltantes, motivo: falta > 0 ? motivoDiferencia! : null };
+        return { ...l, recibida, falta, seriesFaltantes, motivo: falta > 0 ? motivoDiferencia! : null, ubicaciones: ubicacionId ? [ubicacionId] : undefined };
       });
       await bloquearProductos(q, lineas.map((l) => l.productoId));
       await this.recibirSeries(q, s, t, recepcion);
@@ -186,13 +188,13 @@ export class TrasladosService {
       for (const l of recepcion) {
         const entrada = await registrarMovimiento(q, {
           tenantId: s.tenantId, productoId: l.productoId, sucursalId: t.destino_id, tipo: 'traslado_entrada', cantidad: l.cantidad, costoUnitario: l.costoUnitario,
-          motivo: `Traslado N° ${t.numero} desde ${t.origen}`, usuarioId: s.usuarioId, origen, lotes: paraMover(lotes.get(l.productoId)), fraccionable: true,
+          motivo: `Traslado N° ${t.numero} desde ${t.origen}`, usuarioId: s.usuarioId, origen, lotes: paraMover(lotes.get(l.productoId)), fraccionable: true, ubicaciones: l.ubicaciones,
         });
         if (l.falta === 0) continue;
         // Sin `origen`: es una merma como las que se registran a mano, con su propio asiento.
         const merma = await registrarMovimiento(q, {
           tenantId: s.tenantId, productoId: l.productoId, sucursalId: t.destino_id, tipo: 'merma', cantidad: -l.falta, motivo: `Traslado N° ${t.numero}: ${l.motivo}`,
-          usuarioId: s.usuarioId, lotes: lotesQueFaltan(entrada, l.falta), fraccionable: true,
+          usuarioId: s.usuarioId, lotes: lotesQueFaltan(entrada, l.falta), fraccionable: true, ubicaciones: l.ubicaciones,
         });
         await contabilizar(q, s.tenantId, { tipo: 'movimiento_stock', id: merma.id }, s.usuarioId);
       }

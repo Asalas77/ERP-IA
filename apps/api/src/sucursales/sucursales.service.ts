@@ -29,6 +29,8 @@ export const ActualizarSucursalSchema = z.object({
   codigoSii: z.number().int().positive().nullable().optional(),
   listaPrecioId: ListaPrecio,
   activa: z.boolean().optional(),
+  /** Ubicaciones dentro de la sucursal. Al desactivarlas no se borra nada. */
+  usaUbicaciones: z.boolean().optional(),
 });
 export const CajaSchema = z.object({ nombre: z.string().trim().min(1).max(40), modoPos: z.enum(MODOS_POS) });
 export const ActualizarCajaSchema = z.object({
@@ -47,6 +49,7 @@ interface FilaSucursal {
   codigo_sii: number | null;
   lista_precio_id: string | null;
   activa: boolean;
+  usa_ubicaciones: boolean;
 }
 interface FilaCaja {
   id: string;
@@ -59,9 +62,9 @@ interface FilaCaja {
 }
 
 const aSucursal = (f: FilaSucursal) => ({
-  id: f.id, nombre: f.nombre, direccion: f.direccion, comuna: f.comuna, codigoSii: f.codigo_sii, listaPrecioId: f.lista_precio_id, activa: f.activa,
+  id: f.id, nombre: f.nombre, direccion: f.direccion, comuna: f.comuna, codigoSii: f.codigo_sii, listaPrecioId: f.lista_precio_id, activa: f.activa, usaUbicaciones: f.usa_ubicaciones,
   /** Sus cajas se editan aparte: no cuentan. */
-  version: resumenDe([f.nombre, f.direccion, f.comuna, f.codigo_sii, f.lista_precio_id, f.activa]),
+  version: resumenDe([f.nombre, f.direccion, f.comuna, f.codigo_sii, f.lista_precio_id, f.activa, f.usa_ubicaciones]),
 });
 const aCaja = (f: FilaCaja) => ({ id: f.id, sucursalId: f.sucursal_id, nombre: f.nombre, modoPos: f.modo_pos, activa: f.activa, sinConexion: f.sin_conexion, seriePedido: f.serie_pedido });
 
@@ -127,7 +130,7 @@ export class SucursalesService {
       const { listaPrecioId, ...propios } = datos;
       const lista = await cambioDeLista(q, s, antes.lista_precio_id, listaPrecioId);
       const { sql, valores } = setParcial({
-        nombre: datos.nombre, direccion: datos.direccion, comuna: datos.comuna, codigo_sii: datos.codigoSii, lista_precio_id: listaPrecioId, activa: datos.activa,
+        nombre: datos.nombre, direccion: datos.direccion, comuna: datos.comuna, codigo_sii: datos.codigoSii, lista_precio_id: listaPrecioId, activa: datos.activa, usa_ubicaciones: datos.usaUbicaciones,
       });
       const [despues] = sql ? await q<FilaSucursal>(`UPDATE sucursales SET ${sql} WHERE id = $1 RETURNING *`, [id, ...valores]) : [antes];
       const cambios = { ...this.auditoria.diferencias(aSucursal(antes), propios), ...lista };

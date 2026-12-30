@@ -41,6 +41,7 @@ export const RecepcionSchema = z.object({
         productoId: z.string().uuid(), cantidad: z.number().positive().max(1e9), costoUnitario: z.number().min(0).max(1e10).optional(),
         /** Lotes que llegaron (hito M2), en unidades del producto. Lo que no se indique entra sin lote. */
         lotes: LotesEntradaSchema.optional(),
+        ubicacionId: z.string().uuid().optional(),
       }),
     )
     .min(1)
@@ -321,6 +322,7 @@ export class OrdenesService {
         await registrarMovimiento(q, {
           tenantId: s.tenantId, productoId: l.productoId, sucursalId: o.sucursal_id, tipo: 'ingreso', cantidad: l.cantidad, costoUnitario: costo,
           motivo: `Recepción N° ${numero} (OC N° ${o.numero})`, usuarioId: s.usuarioId, origen: { tipo: 'recepcion', id: r.id }, lotes: l.lotes,
+          ubicaciones: l.ubicacionId ? [l.ubicacionId] : undefined,
         });
         await q(`INSERT INTO recepcion_lineas (tenant_id, recepcion_id, linea, producto_id, cantidad, costo_unitario, impuesto_unitario) VALUES ($1,$2,$3,$4,$5,$6,$7)`, [
           s.tenantId, r.id, ++i, l.productoId, l.cantidad, costo, impuesto,

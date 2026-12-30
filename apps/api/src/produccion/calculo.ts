@@ -1,4 +1,5 @@
 import { netoDesdeBruto, unidadAdmiteDecimales } from '@erpia/dominio';
+import { redondearPedido, ventaDiaria } from '../reposicion/calculo';
 
 /**
  * Reglas del hito C8.2 (recetas, producción y compras sugeridas) como funciones puras: consumo por unidad con merma y
@@ -190,6 +191,12 @@ export interface DatosMrp {
   /** Pedido y no recibido en órdenes de compra aprobadas, más lo que viene de otra sucursal. */
   enCamino: number;
   costoUnitario: number;
+  /** Días del histórico en que no hubo qué vender: no bajan la venta diaria. */
+  diasSinStock?: number;
+  /** Lo que el pronóstico agrega (o quita) a la venta normal del período. */
+  pronostico?: number;
+  compraMinima?: number | null;
+  multiplo?: number | null;
 }
 
 export interface SugerenciaMrp {
@@ -212,9 +219,9 @@ export function redondearCompra(cantidad: number, unidad: string): number {
  * redondeada hacia arriba. El consumo diario es el promedio de las salidas de los días del histórico.
  */
 export function sugerirCompra(d: DatosMrp, dias: number, historico: number): SugerenciaMrp {
-  const consumoDiario = Math.max(0, d.salidas) / historico;
-  const necesidad = consumoDiario * dias + d.comprometido + d.stockMinimo - d.stock - d.enCamino;
-  const sugerido = redondearCompra(necesidad, d.unidad);
+  const consumoDiario = ventaDiaria(d.salidas, historico, d.diasSinStock ?? 0);
+  const necesidad = consumoDiario * dias + (d.pronostico ?? 0) + d.comprometido + d.stockMinimo - d.stock - d.enCamino;
+  const sugerido = redondearPedido(necesidad, d.unidad, d.compraMinima ?? null, d.multiplo ?? null);
   return {
     consumoDiario: redondear3(consumoDiario),
     diasCobertura: consumoDiario > 0 ? redondear(Math.max(0, d.stock) / consumoDiario, 1) : null,

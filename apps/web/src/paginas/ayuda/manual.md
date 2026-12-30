@@ -238,6 +238,18 @@ El **Kardex** de la ficha muestra cada movimiento.
 
 En **Inventario › Traslados**, crea el traslado y envíalo. La mercadería queda en camino hasta que la otra sucursal la recibe. Si tu acceso está limitado a algunas sucursales, envías desde ellas a cualquiera y recibes lo que les llega. Lo que no llega queda como merma de quien recibe.
 
+### Saber dónde está cada cosa
+
+En **Configuración › Sucursales** elige **Usar ubicaciones**. Puedes crearlas por rango (por ejemplo, de A-01-1 a A-10-4), ver cómo quedan antes de crearlas e imprimir sus etiquetas. Si tus fichas ya tienen la ubicación escrita, te ofrecemos crearlas desde ahí.
+
+En **Inventario › Ubicaciones**:
+
+- **Mover:** escanea de dónde sale, a dónde va y el producto. No cambia el stock.
+- **Contar:** entra a una ubicación, elige **Contar** y anota lo que hay. Marca «Conté todo» para dejar en cero lo que no anotes.
+- **Por reponer:** muestra lo que está bajo el mínimo y tiene reserva; un botón lo mueve.
+
+En la ficha del producto ves dónde está y eliges su ubicación habitual, con mínimo y máximo. Al recibir, ingresar o dar de baja mercadería puedes indicar la ubicación; si no, el sistema elige. Vender nunca se bloquea por esto.
+
 ### Precios especiales y promociones
 
 - **Precios › Promociones:** descuentos en porcentaje, precio fijo o lleva y paga (3x2), con fechas, días y horas.
@@ -284,6 +296,10 @@ Sirve para vender con despacho y factura, sin pasar por la caja:
 4. Registra el pago del cliente en **Cobranza**.
 
 ![Pedido confirmado, con los pasos que siguen: entregar, facturar y cobrar](pedido)
+
+### Preparar pedidos
+
+En **Venta a empresas › Preparación** marca los pedidos y elige **Preparar**. Desde el celular verás una línea a la vez: dónde está, cuánto es y un campo para escanear y comprobar. Si falta algo, anota cuánto preparaste y por qué. Indica el bulto de cada línea y, al final, su peso si quieres. Con todo anotado elige **Terminar preparación** y después **Despachar**: sale una guía por pedido. Si alguna falla, las demás quedan hechas y te decimos cuál faltó. Si se corta la conexión, lo anotado sigue en pantalla: toca **Reintentar**.
 
 ### Vender a crédito y cobrar
 
@@ -366,6 +382,14 @@ El stock baja al registrar la devolución, no con la nota de crédito. Pasados {
 ### Saber qué comprar
 
 **Producción › Compras sugeridas** calcula qué comprar según lo que vendes y lo que queda.
+
+### Reposición, pronósticos y alternativos
+
+En la ficha del producto, **Reposición** guarda a quién se le compra, cuánto demora, la compra mínima y el múltiplo. **Compras sugeridas** los usa: te dice antes de cuándo pedir y avisa si se va a agotar antes de que llegue.
+
+En **Inventario › Pronósticos** anota lo que esperas vender en fechas especiales, como un porcentaje sobre lo normal o una cantidad fija. Se puede copiar al año siguiente.
+
+En **Alternativos** (ficha del producto) eliges qué ofrecer cuando no alcanza el stock. El aviso aparece en la caja en modo mesón y en los pedidos; nunca frena la venta.
 
 ### Recetas y producción
 

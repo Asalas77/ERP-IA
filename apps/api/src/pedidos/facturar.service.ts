@@ -15,6 +15,7 @@ import { anotarEvento } from '../integracion/anotar';
 import { descontarVenta } from '../produccion/consumo-venta';
 import { exigirSeriesDeLineas, facturarEntregadas, venderSeries } from '../stock/series';
 import { cerrarCompletos, Fecha, LineasParciales, MAX_LINEAS_DTE, SeriesDespues } from './comun';
+import { ajustarPreparaciones, bloquearPreparacion } from './preparacion-ajuste';
 import { bloquearGuias, lineasPedidas, sumarAlPedido } from './despachos.service';
 import { fechaDeFactura, impedimentoDelMes } from './plazos';
 import { impuestosDeVenta } from '../impuestos/adicionales-venta';
@@ -148,6 +149,7 @@ export class FacturarService {
       if (!p) throw new NotFoundException('El pedido no existe');
       if (await this.repetida(q, d.id)) return null;
       if (p.estado !== 'confirmado') throw new ConflictException(`El pedido N° ${p.numero} no está confirmado: no se puede facturar`);
+      await bloquearPreparacion(q, pedidoId);
       const lineas = await lineasPedidas(q, pedidoId, d.lineas);
       const conSeries = lineas.map((l, i) => ({ linea: i + 1, productoId: l.producto_id as string, descripcion: l.descripcion as string, cantidad: l.pedida, series: l.series }));
       if (!d.seriesDespues) await exigirSeriesDeLineas(q, conSeries);
@@ -164,7 +166,9 @@ export class FacturarService {
         { tenantId: s.tenantId, sucursalId: p.sucursal_id, origen: { tipo: 'venta', id: d.id }, motivo: `Venta ${factura.numero}`, usuarioId: s.usuarioId },
         lineas.map((l, i) => ({ linea: i + 1, productoId: l.producto_id, tipo: l.tipo, cantidad: l.pedida, modificadores: [] })),
       );
-      return this.terminar(q, s, d, { ...factura, clienteId: p.cliente_id }, lineas.map((l) => ({ pedidoId, linea: Number(l.linea), despachada: l.pedida, facturada: l.pedida })), { pedido: Number(p.numero) });
+      const documentoId = await this.terminar(q, s, d, { ...factura, clienteId: p.cliente_id }, lineas.map((l) => ({ pedidoId, linea: Number(l.linea), despachada: l.pedida, facturada: l.pedida })), { pedido: Number(p.numero) });
+      await ajustarPreparaciones(q, pedidoId);
+      return documentoId;
   }
 
   private async repetida(q: Q, id: string): Promise<boolean> {

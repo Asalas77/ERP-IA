@@ -1,5 +1,5 @@
 import { Q } from '../comun/db.service';
-import { NuevoMovimiento, OrigenSalida, redondear3, registrarMovimiento, registrarMovimientos } from '../stock/movimientos';
+import { LoteMovimiento, NuevoMovimiento, OrigenSalida, redondear3, registrarMovimiento, registrarMovimientos } from '../stock/movimientos';
 import { consumoPorUnidad } from './calculo';
 import { recetasVigentes } from './datos';
 
@@ -12,6 +12,9 @@ export interface LineaStock {
   cantidad: number;
   /** Ids de las opciones de modificadores elegidas. */
   modificadores: string[];
+  /** En una guía preparada: de dónde y de qué lotes se tomó. */
+  ubicaciones?: string[];
+  lotes?: LoteMovimiento[];
 }
 
 interface Contexto {
@@ -49,7 +52,7 @@ export async function descontarVenta(q: Q, c: Contexto, lineas: LineaStock[]): P
     if (receta?.modo !== 'venta') {
       movimientos.push({
         tenantId: c.tenantId, productoId: l.productoId, sucursalId: c.sucursalId, tipo: 'venta', cantidad: -l.cantidad,
-        motivo: c.motivo, usuarioId: c.usuarioId, origen: c.origen,
+        motivo: c.motivo, usuarioId: c.usuarioId, origen: c.origen, ubicaciones: l.ubicaciones, lotes: l.lotes,
       });
       continue;
     }

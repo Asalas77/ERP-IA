@@ -12,6 +12,7 @@ export const CATALOGO_PERMISOS = [
   { clave: 'devoluciones.crear', alcance: 'sucursal', grupo: 'Ventas', descripcion: 'Hacer devoluciones con nota de crédito' },
   { clave: 'pedidos.ver', alcance: 'sucursal', grupo: 'Venta a empresas', descripcion: 'Ver pedidos de venta y guías de despacho' },
   { clave: 'pedidos.crear', alcance: 'sucursal', grupo: 'Venta a empresas', descripcion: 'Crear, confirmar, cerrar y anular pedidos de venta' },
+  { clave: 'pedidos.preparar', alcance: 'sucursal', grupo: 'Venta a empresas', descripcion: 'Preparar pedidos para despacharlos' },
   { clave: 'despachos.emitir', alcance: 'sucursal', grupo: 'Venta a empresas', descripcion: 'Emitir y anular guías de despacho' },
   { clave: 'pedidos.facturar', alcance: 'sucursal', grupo: 'Venta a empresas', descripcion: 'Facturar pedidos y guías de despacho' },
   { clave: 'contratos.gestionar', alcance: 'sucursal', grupo: 'Venta a empresas', descripcion: 'Crear, activar, terminar y anular contratos marco de venta y de compra' },
@@ -128,7 +129,7 @@ export const ROLES_PREDETERMINADOS: {
       'compras.ver', 'compras.editar', 'cobranza.ver', 'cobros.crear', 'impuestos.ver', 'presupuestos.ver',
       'recetas.ver', 'recetas.editar', 'produccion.operar', 'produccion.ver',
       'stock.trasladar', 'pedidos.ver', 'pedidos.crear', 'despachos.emitir', 'pedidos.facturar', 'reportes.disenar', 'asistente.usar', 'servicio.gestionar', 'contratos.gestionar',
-      'compras.solicitar', 'recurrentes.gestionar',
+      'compras.solicitar', 'recurrentes.gestionar', 'pedidos.preparar',
     ],
   },
   { nombre: 'Mozo', esDueno: false, soloRestaurante: true, permisos: ['mesas.atender'] },
@@ -136,7 +137,7 @@ export const ROLES_PREDETERMINADOS: {
   {
     nombre: 'Bodega',
     esDueno: false,
-    permisos: ['productos.editar', 'stock.ajustar', 'compras.ver', 'compras.solicitar', 'produccion.operar', 'produccion.ver', 'stock.trasladar', 'pedidos.ver', 'despachos.emitir'],
+    permisos: ['productos.editar', 'stock.ajustar', 'compras.ver', 'compras.solicitar', 'produccion.operar', 'produccion.ver', 'stock.trasladar', 'pedidos.ver', 'despachos.emitir', 'pedidos.preparar'],
   },
   {
     nombre: 'Contador',

@@ -13,10 +13,11 @@ import { FacturacionService } from '../facturacion/facturacion.service';
 import type { Transporte } from '../facturacion/mapeo';
 import { anotarEvento } from '../integracion/anotar';
 import { descontarVenta } from '../produccion/consumo-venta';
-import { redondear3, registrarMovimientos } from '../stock/movimientos';
+import { LoteMovimiento, redondear3, registrarMovimientos } from '../stock/movimientos';
 import { entregarSeries, exigirSeriesDeLineas, recuperarEntregadas } from '../stock/series';
 import { aDocumentoBreve, LineasParciales, MAX_LINEAS_DTE, Motivo, numeroONulo, SeriesDespues, textoOpcional } from './comun';
 import { impedimentoDelMes, plazoFactura } from './plazos';
+import { ajustarPreparaciones, bloquearPreparacion, despachadoDesde, exigirLista } from './preparacion-ajuste';
 import { DestinoSchema, TransporteSchema } from './transporte';
 import { rutProveedor } from '../compras/proveedores';
 import { impuestosDeVenta } from '../impuestos/adicionales-venta';
@@ -53,6 +54,12 @@ export const ListarDespachosSchema = z.object({
 });
 export const LibroGuiasSchema = z.object({ mes: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Usa el formato AAAA-MM') });
 
+/** Una guía que sale de una preparación: de dónde y de qué lotes se tomó cada línea del pedido. */
+export interface Preparado {
+  preparacionId: string;
+  lineas: Map<number, { ubicaciones: string[]; lotes: LoteMovimiento[] }>;
+}
+
 type TipoDespacho = 'venta' | 'traslado' | 'devolucion';
 
 const PEDIR_TRANSPORTE = 'Indica cómo viaja la mercadería: la guía de despacho electrónica lo exige';
@@ -76,12 +83,14 @@ export class DespachosService {
    * Entrega todo o parte de un pedido: saca la mercadería del stock, la deja por facturar al costo y prepara la guía
    * electrónica. Sin facturación electrónica queda como nota de entrega interna.
    */
-  async despachar(s: Sesion, pedidoId: string, d: z.infer<typeof DespachoSchema>) {
+  async despachar(s: Sesion, pedidoId: string, d: z.infer<typeof DespachoSchema>, preparado?: Preparado) {
     const documentoId = await this.db.tx(s.tenantId, async (q): Promise<string | null> => {
       const [p] = await q<Record<string, any>>(`SELECT * FROM pedidos WHERE id = $1 FOR UPDATE`, [pedidoId]);
       if (!p) throw new NotFoundException('El pedido no existe');
       if (await this.repetida(q, d.id, 'pedido_id', pedidoId)) return null;
       if (p.estado !== 'confirmado') throw new ConflictException(`El pedido N° ${p.numero} no está confirmado: no se puede despachar`);
+      const preparacion = await bloquearPreparacion(q, pedidoId);
+      if (preparado) exigirLista(preparacion, preparado.preparacionId);
       await validarCliente(q, 'factura', p.cliente_id);
       const electronica = await this.facturacion.activa(q, s.tenantId);
       if (electronica && !d.transporte) throw new BadRequestException(PEDIR_TRANSPORTE);
@@ -116,9 +125,14 @@ export class DespachosService {
       await descontarVenta(
         q,
         { tenantId: s.tenantId, sucursalId: p.sucursal_id, origen: { tipo: 'despacho', id: d.id }, motivo: `Guía ${numero}`, usuarioId: s.usuarioId },
-        lineas.map((l, i) => ({ linea: i + 1, productoId: l.producto_id, tipo: l.tipo, cantidad: l.pedida, modificadores: [] })),
+        lineas.map((l, i) => {
+          const tomado = preparado?.lineas.get(Number(l.linea));
+          return { linea: i + 1, productoId: l.producto_id, tipo: l.tipo, cantidad: l.pedida, modificadores: [], ubicaciones: tomado?.ubicaciones, lotes: tomado?.lotes.length ? tomado.lotes : undefined };
+        }),
       );
       await sumarAlPedido(q, pedidoId, lineas.map((l) => ({ linea: Number(l.linea), despachada: l.pedida, facturada: 0 })));
+      if (preparado) await despachadoDesde(q, preparado.preparacionId, pedidoId, d.id);
+      else await ajustarPreparaciones(q, pedidoId);
       await contabilizar(q, s.tenantId, { tipo: 'despacho', id: d.id }, s.usuarioId);
       await this.auditar(q, s, d.id, 'emitir', { numero, pedido: Number(p.numero), total: totales.total });
       if (!electronica) return null;

@@ -113,3 +113,82 @@
     page: auto;
   }
 }
+
+/* Ubicaciones: etiquetas para imprimir. */
+.etiquetas-ubicacion,
+.hoja-preparacion {
+  display: none;
+}
+
+@media print {
+  .etiquetas-ubicacion {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 4mm;
+  }
+
+  .etiquetas-ubicacion > div {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 3mm;
+    border: 1px dashed #000;
+    break-inside: avoid;
+    color: #000;
+    text-align: center;
+  }
+
+  .etiquetas-ubicacion svg {
+    width: 30mm;
+    height: 30mm;
+  }
+
+  .etiquetas-ubicacion strong {
+    font-size: 16pt;
+  }
+
+  .hoja-preparacion {
+    display: block;
+  }
+}
+
+.acciones-tactil .boton,
+.preparar .boton,
+.preparar input,
+.preparar select {
+  min-height: 44px;
+}
+
+.pestanas-ubicacion {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.foto-preparar {
+  max-width: 100%;
+  max-height: 180px;
+  align-self: center;
+}
+
+.donde-preparar {
+  margin: 0;
+  font-size: 2rem;
+  font-weight: 700;
+}
+
+.donde-preparar span {
+  font-size: 1.1rem;
+  font-weight: 400;
+}
+
+.cuanto-preparar {
+  margin: 4px 0 0;
+  font-size: 2.4rem;
+  font-weight: 700;
+}
+
+.preparar progress {
+  display: block;
+  width: 100%;
+}

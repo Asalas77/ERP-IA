@@ -1,14 +1,20 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { normalizarRut } from '@erpia/dominio';
 import { z } from 'zod';
-import { DbService } from '../comun/db.service';
+import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
-import { hoyEnChile } from '../comun/fechas';
+import { hoyEnChile, sumarDias } from '../comun/fechas';
 import { OrdenesService } from '../compras/ordenes.service';
 import { EN_TRANSITO } from '../inventario/en-transito';
 import { comprometidoDe } from '../pedidos/comprometido';
 import { agruparPorProveedor, redondear2, redondear3, sugerirCompra } from './calculo';
 import { parametros } from '../parametros/parametros';
+import { verTodo } from '../permisos/sucursales';
+import { categoriasConSuperiores } from '../precios/contexto';
+import { costosDeCompra } from '../recurrentes/costos';
+import {
+  cuandoPedir, demandaDelDia, DiaStock, diasSinStock, extraPronostico, Pronostico, pronosticosDe, seAgotaEl, Segmento, ventaDiaria,
+} from '../reposicion/calculo';
 
 export const ComprasSugeridasSchema = z.object({
   sucursalId: z.string().uuid().optional(),
@@ -23,6 +29,114 @@ export const CrearOrdenesSugeridasSchema = z.object({
     .min(1)
     .max(300),
 });
+
+interface Propuesta {
+  proveedor_id: string;
+  razon_social: string;
+  rut: number | null;
+  dv: string | null;
+  costo_unitario: string;
+}
+type Pactado = Omit<Propuesta, 'costo_unitario'> & { producto_id: string; precio: string };
+type Condicion = Omit<Propuesta, 'costo_unitario'> & {
+  producto_id: string; preferido: boolean; plazo_dias: number | null; compra_minima: string | null; multiplo: string | null; costo_pactado: string | null;
+};
+
+/**
+ * A quién comprar y a cuánto: el proveedor preferido; si no hay, el del contrato o el de la última compra. El precio del
+ * contrato manda sobre el pactado en la ficha, y ese sobre el de la última compra.
+ */
+async function elegirProveedores(
+  q: Q, sucursal: string | null, ids: string[], ultimas: Map<string, Propuesta>, pactados: Pactado[], condiciones: Condicion[],
+): Promise<Map<string, Propuesta>> {
+  const elegidos = new Map<string, Propuesta>();
+  /** Preferidos sin precio conocido: se les busca el de su última orden. */
+  const sinPrecio = new Map<string, string[]>();
+  for (const id of ids) {
+    const preferido = condiciones.find((x) => x.producto_id === id && x.preferido);
+    const contratos = pactados.filter((x) => x.producto_id === id);
+    const ultima = ultimas.get(id);
+    const proveedor = preferido ?? contratos.find((x) => x.proveedor_id === ultima?.proveedor_id) ?? contratos[0] ?? ultima;
+    if (!proveedor) continue;
+    const contrato = contratos.find((x) => x.proveedor_id === proveedor.proveedor_id);
+    const ficha = condiciones.find((x) => x.producto_id === id && x.proveedor_id === proveedor.proveedor_id)?.costo_pactado;
+    const costo = contrato?.precio ?? ficha ?? (ultima?.proveedor_id === proveedor.proveedor_id ? ultima.costo_unitario : undefined);
+    const { proveedor_id, razon_social, rut, dv } = proveedor;
+    elegidos.set(id, { proveedor_id, razon_social, rut, dv, costo_unitario: costo ?? '0' });
+    if (costo === undefined) sinPrecio.set(proveedor_id, [...(sinPrecio.get(proveedor_id) ?? []), id]);
+  }
+  for (const [proveedorId, productos] of sinPrecio) {
+    const costos = await costosDeCompra(q, proveedorId, productos, sucursal ?? undefined);
+    for (const id of productos) elegidos.get(id)!.costo_unitario = String(costos.get(id) ?? 0);
+  }
+  return elegidos;
+}
+
+/** Días sin stock de cada producto entre dos fechas, desde el kardex y en una sola consulta. */
+async function quiebres(q: Q, sucursal: string | null, ids: string[], desde: string, hasta: string): Promise<Map<string, number>> {
+  const filas = await q<{ producto_id: string; dia: string; maximo: string; cierre: string; salida: boolean }>(
+    `WITH m AS (
+       SELECT producto_id, id, creado_en, tipo, cantidad, (creado_en AT TIME ZONE 'America/Santiago')::date AS dia,
+              sum(cantidad) OVER (PARTITION BY producto_id ORDER BY creado_en, id) AS saldo
+         FROM movimientos_stock WHERE ($1::uuid IS NULL OR sucursal_id = $1) AND producto_id = ANY($2::uuid[])),
+     d AS (
+       SELECT producto_id, dia, max(saldo) AS maximo, (array_agg(saldo ORDER BY creado_en DESC, id DESC))[1] AS cierre,
+              bool_or(cantidad < 0 AND tipo IN ('venta', 'produccion_consumo', 'merma')) AS salida
+         FROM m WHERE dia <= $4::date GROUP BY producto_id, dia)
+     SELECT producto_id, dia::text AS dia, maximo, cierre, salida FROM d WHERE dia >= $3::date
+     UNION ALL
+     (SELECT DISTINCT ON (producto_id) producto_id, dia::text, maximo, cierre, salida FROM d WHERE dia < $3::date ORDER BY producto_id, d.dia DESC)`,
+    [sucursal, ids, desde, hasta],
+  );
+  const porProducto = new Map<string, { apertura: number | null; dias: Map<string, DiaStock> }>();
+  for (const f of filas) {
+    let x = porProducto.get(f.producto_id);
+    if (!x) porProducto.set(f.producto_id, (x = { apertura: null, dias: new Map() }));
+    if (f.dia < desde) x.apertura = Number(f.cierre);
+    else x.dias.set(f.dia, { maximo: Number(f.maximo), cierre: Number(f.cierre), salida: f.salida });
+  }
+  return new Map([...porProducto].map(([id, x]) => [id, diasSinStock(x.apertura, x.dias, desde, hasta)]));
+}
+
+async function pronosticosDesde(q: Q, hoy: string): Promise<Pronostico[]> {
+  const filas = await q<Record<string, any>>(
+    `SELECT producto_id, categoria_id, sucursal_id, desde::text AS desde, hasta::text AS hasta, tipo, valor FROM pronosticos WHERE hasta >= $1::date`,
+    [hoy],
+  );
+  return filas.map((f) => ({
+    productoId: f.producto_id, categoriaId: f.categoria_id, sucursalId: f.sucursal_id, desde: f.desde, hasta: f.hasta, tipo: f.tipo, valor: Number(f.valor),
+  }));
+}
+
+/** Parte la venta diaria de un producto entre las sucursales que se están mirando, según lo que vendió cada una. */
+async function repartoPorSucursal(q: Q, s: Sesion, sucursal: string | null, hoy: string, historico: number) {
+  // El peso de cada una se mide contra toda la empresa, aunque la persona no vea las demás.
+  const { sucursales, salidas } = await verTodo(q, async () => ({
+    sucursales: (await q<{ id: string }>(`SELECT id FROM sucursales WHERE activa`)).map((x) => x.id),
+    salidas: await q<{ producto_id: string; sucursal_id: string; cantidad: string }>(
+      `SELECT producto_id, sucursal_id, greatest(sum(-cantidad), 0) AS cantidad FROM movimientos_stock
+        WHERE tipo IN ('venta', 'devolucion', 'produccion_consumo', 'merma') AND (creado_en AT TIME ZONE 'America/Santiago')::date > $1::date - $2::int
+        GROUP BY 1, 2`,
+      [hoy, historico],
+    ),
+  }));
+  const vistas = sucursal ? [sucursal] : sucursales.filter((id) => !s.sucursales || s.sucursales.includes(id));
+  const porProducto = new Map<string, Map<string, number>>();
+  for (const x of salidas) {
+    if (!porProducto.has(x.producto_id)) porProducto.set(x.producto_id, new Map());
+    porProducto.get(x.producto_id)!.set(x.sucursal_id, Number(x.cantidad));
+  }
+  return (productoId: string, venta: number): Segmento[] => {
+    const suyas = porProducto.get(productoId) ?? new Map<string, number>();
+    const empresa = [...suyas.values()].reduce((t, n) => t + n, 0);
+    const miradas = vistas.reduce((t, id) => t + (suyas.get(id) ?? 0), 0);
+    return vistas.map((id) => ({
+      sucursalId: id,
+      base: venta * (miradas > 0 ? (suyas.get(id) ?? 0) / miradas : 1 / vistas.length),
+      peso: empresa > 0 ? (suyas.get(id) ?? 0) / empresa : 1 / sucursales.length,
+    }));
+  };
+}
 
 /** Cantidad en la unidad del producto base: una línea de un pack cuenta sus unidades. */
 const EN_BASE = `CASE WHEN lp.tipo = 'pack' THEN lp.pack_cantidad ELSE 1 END`;
@@ -46,10 +160,10 @@ export class ComprasSugeridasService {
       const p = await parametros(q);
       const dias = f.dias ?? p.coberturaDias, historico = f.historico ?? p.salidasDias;
       const filas = await q<{
-        id: string; sku: string; nombre: string; unidad: string; tipo: string; stock_minimo: string; costo_promedio: string; stock: string; salidas: string;
+        id: string; categoria_id: string | null; sku: string; nombre: string; unidad: string; tipo: string; stock_minimo: string; costo_promedio: string; stock: string; salidas: string;
         comprometido: string; en_camino: string;
       }>(
-        `SELECT p.id, p.sku, p.nombre, p.unidad, p.tipo, p.stock_minimo, p.costo_promedio,
+        `SELECT p.id, p.categoria_id, p.sku, p.nombre, p.unidad, p.tipo, p.stock_minimo, p.costo_promedio,
                 COALESCE((SELECT sum(st.cantidad) FROM stock st WHERE st.producto_id = p.id AND ($1::uuid IS NULL OR st.sucursal_id = $1)), 0) AS stock,
                 COALESCE((SELECT sum(-m.cantidad) FROM movimientos_stock m
                            WHERE m.producto_id = p.id AND m.tipo IN ('venta', 'devolucion', 'produccion_consumo', 'merma') AND ($1::uuid IS NULL OR m.sucursal_id = $1)
@@ -100,22 +214,44 @@ export class ComprasSugeridasService {
           ORDER BY c.numero`,
         [hoyEnChile(), filas.map((p) => p.id), sucursal],
       );
-      for (const id of new Set(pactados.map((x) => x.producto_id))) {
-        const suyos = pactados.filter((x) => x.producto_id === id);
-        const elegido = suyos.find((x) => x.proveedor_id === ultimas.get(id)?.proveedor_id) ?? suyos[0];
-        ultimas.set(id, { ...elegido, costo_unitario: elegido.precio });
-      }
+      const condiciones = await q<Condicion>(
+        `SELECT c.producto_id, c.proveedor_id, c.preferido, c.plazo_dias, c.compra_minima, c.multiplo, c.costo_pactado, pr.razon_social, pr.rut, pr.dv
+           FROM producto_proveedores c JOIN proveedores pr ON pr.id = c.proveedor_id WHERE pr.activo AND c.producto_id = ANY($1::uuid[])`,
+        [filas.map((p) => p.id)],
+      );
+      const elegidos = await elegirProveedores(q, sucursal, filas.map((p) => p.id), ultimas, pactados, condiciones);
+      const plazos = new Map(
+        (await q<{ id: string; plazo_dias: number | null }>(`SELECT id, plazo_dias FROM proveedores WHERE plazo_dias IS NOT NULL`)).map((x) => [x.id, x.plazo_dias!]),
+      );
+      const hoy = hoyEnChile();
+      const sinStock = p.reposicionIgnorarQuiebres ? await quiebres(q, sucursal, filas.map((x) => x.id), sumarDias(hoy, 1 - historico), hoy) : new Map<string, number>();
+      const pronosticos = await pronosticosDesde(q, hoy);
+      const segmentosDe = pronosticos.length ? await repartoPorSucursal(q, s, sucursal, hoy, historico) : null;
+      const categorias = pronosticos.length ? await categoriasConSuperiores(q) : new Map<string, string[]>();
       const sugeridas = filas
         .map((p) => {
-          const u = ultimas.get(p.id);
+          const u = elegidos.get(p.id);
           const costoUnitario = redondear2(Number(u?.costo_unitario ?? p.costo_promedio));
           const datos = {
             unidad: p.unidad, stock: Number(p.stock), stockMinimo: Number(p.stock_minimo), salidas: Number(p.salidas),
             comprometido: redondear3(Number(p.comprometido) + (enPedidos.get(p.id) ?? 0)),
             enCamino: redondear3(Number(p.en_camino)), costoUnitario,
           };
-          const r = sugerirCompra(datos, dias, historico);
+          const c = condiciones.find((x) => x.producto_id === p.id && x.proveedor_id === u?.proveedor_id);
+          const plazoDias = c?.plazo_dias ?? (u ? plazos.get(u.proveedor_id) : undefined) ?? 0;
+          const diasQuiebre = sinStock.get(p.id) ?? 0;
+          const venta = ventaDiaria(datos.salidas, historico, diasQuiebre);
+          const suyos = pronosticosDe(pronosticos, p.id, (p.categoria_id && categorias.get(p.categoria_id)) || []);
+          const segmentos = suyos.length ? segmentosDe!(p.id, venta) : [];
+          const pronostico = extraPronostico(hoy, dias + plazoDias, venta, segmentos, suyos);
+          const compraMinima = c?.compra_minima ? Number(c.compra_minima) : null, multiplo = c?.multiplo ? Number(c.multiplo) : null;
+          const r = sugerirCompra({ ...datos, diasSinStock: diasQuiebre, pronostico, compraMinima, multiplo }, dias + plazoDias, historico);
+          const agota = r.sugerido > 0
+            ? seAgotaEl(hoy, datos.stock + datos.enCamino - datos.comprometido, suyos.length ? (f) => demandaDelDia(f, segmentos, suyos) : () => venta)
+            : null;
           return {
+            plazoDias, minimo: compraMinima, multiplo, preferido: Boolean(c?.preferido), pronostico: redondear3(pronostico), seAgotaEl: agota,
+            ...cuandoPedir(hoy, agota, plazoDias),
             producto: { id: p.id, sku: p.sku, nombre: p.nombre, unidad: p.unidad, tipo: p.tipo },
             nombre: p.nombre,
             stock: redondear3(datos.stock), stockMinimo: datos.stockMinimo, consumoDiario: r.consumoDiario, diasCobertura: r.diasCobertura,

@@ -1,3 +1,4 @@
+import AvisoAlternativos from '../../componentes/AvisoAlternativos';
 import { useEffect, useRef, useState } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router';
@@ -292,6 +293,12 @@ export default function EditorPedido({ pedido, aviso, alRehacer }: {
                         {l.producto.nombre}
                         <div className="tenue chico">{l.producto.sku}</div>
                         {c?.bajoCosto && <div className="chico texto-peligro">Se vende bajo el costo</div>}
+                        {!!c?.falta && (
+                          <AvisoAlternativos
+                            productoId={l.producto.id} sucursalId={sucursalId} clienteId={cliente?.id}
+                            alElegir={(a) => cambiar((ls) => (ls.some((x) => x.producto.id === a.producto.id) ? ls : [...ls, { clave: crypto.randomUUID(), producto: { id: a.producto.id, nombre: a.producto.nombre, sku: a.producto.sku, unidad: a.producto.unidad as Linea['producto']['unidad'] }, cantidad: l.cantidad, descuento: '' }]))}
+                          />
+                        )}
                       </td>
                       <td className="numero">
                         {c ? (c.disponible === null ? '—' : cantidad(c.disponible, l.producto.unidad)) : ''}

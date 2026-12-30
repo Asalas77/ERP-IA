@@ -10,6 +10,7 @@ import { MODOS_POS, plural } from '../../formato';
 import { useSucursales } from '../../sucursales';
 import type { Caja, ModoPos, Sucursal } from '../../tipos';
 import { SelectorLista, useListasPrecios } from '../precios/SelectorLista';
+import UbicacionesSucursal from './UbicacionesSucursal';
 
 export default function ConfigSucursales() {
   const { puede } = useAuth();
@@ -162,6 +163,7 @@ function TarjetaSucursal({ sucursal, editable }: { sucursal: Sucursal; editable:
         )}
       </div>
       {error && <Aviso tipo="error">{error}</Aviso>}
+      {editable && <UbicacionesSucursal sucursal={sucursal} />}
       <ul className="lista-cajas">
         {sucursal.cajas.map((c) => <FilaCaja key={c.id} caja={c} editable={editable} />)}
       </ul>
