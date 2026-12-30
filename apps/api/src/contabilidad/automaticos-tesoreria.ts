@@ -41,14 +41,15 @@ export async function deNotaDebito(ctx: Contexto, id: string): Promise<Borrador 
 
 /**
  * Cobro a cliente: Debe según el medio (banco de su cuenta de tesorería, caja, cheques en cartera, Transbank o
- * proveedores por compensación); Haber Clientes por las ventas y cheques protestados por los cheques regularizados.
+ * proveedores por compensación); Haber Clientes por las ventas, cheques protestados por los cheques regularizados y
+ * anticipos de clientes por lo que sobra y queda a su favor.
  */
 export async function deCobro(ctx: Contexto, id: string): Promise<Borrador | null> {
   const [c] = await ctx.q<{
-    numero: string; cliente_id: string; fecha: Date | string; medio: string; estado: string; monto: string; cuenta_tesoreria_id: string | null; razon_social: string;
+    numero: string; cliente_id: string; fecha: Date | string; medio: string; estado: string; monto: string; anticipo: string; cuenta_tesoreria_id: string | null; razon_social: string;
     proveedor_id: string | null; moneda: Moneda | null; monto_origen: string | null; tipo_cambio: string | null; moneda_cuenta: string | null;
   }>(
-    `SELECT c.numero, c.cliente_id, c.fecha, c.medio, c.estado, c.monto, c.cuenta_tesoreria_id, cl.razon_social,
+    `SELECT c.numero, c.cliente_id, c.fecha, c.medio, c.estado, c.monto, c.anticipo, c.cuenta_tesoreria_id, cl.razon_social,
             (SELECT p.id FROM proveedores p WHERE p.rut = cl.rut) AS proveedor_id, c.moneda, c.monto_origen, c.tipo_cambio, ct.moneda AS moneda_cuenta
        FROM cobros c JOIN clientes cl ON cl.id = c.cliente_id LEFT JOIN cuentas_tesoreria ct ON ct.id = c.cuenta_tesoreria_id WHERE c.id = $1`,
     [id],
@@ -85,6 +86,7 @@ export async function deCobro(ctx: Contexto, id: string): Promise<Borrador | nul
     await p.debe('proveedores', monto, { auxiliarTipo: 'proveedor', auxiliarId: c.proveedor_id });
   } else await p.debe(await cuentaTesoreria(ctx, c.cuenta_tesoreria_id), monto);
   for (const a of aplicaciones) await p.haber(a.cheque ? 'cheques_protestados' : 'clientes', Number(a.monto), CLIENTE(c.cliente_id));
+  await p.haber('anticipos_clientes', Number(c.anticipo), CLIENTE(c.cliente_id));
   return { fecha: fechaIso(c.fecha)!, glosa: `Cobro N° ${c.numero} a ${c.razon_social} (${c.medio})`, partida: p };
 }
 

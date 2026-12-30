@@ -13,7 +13,8 @@ import { FacturacionService } from '../facturacion/facturacion.service';
 import { cuentaOBanco } from '../tesoreria/cuentas';
 import { CobrosService } from './cobros.service';
 import { partidasPorCobrar, Tramo, TRAMOS, tramoDe } from './antiguedad';
-import { deudaCliente, PROTESTO_PENDIENTE_SQL } from './credito';
+import { cobrosConAnticipo } from './anticipos';
+import { deudaCliente, PROTESTO_PENDIENTE_SQL, saldoAFavorCliente } from './credito';
 import { tasaIva } from '../impuestos/parametros';
 import { parametros } from '../parametros/parametros';
 import { pesos } from '../comun/pesos';
@@ -63,23 +64,28 @@ export class CobranzaService {
 
   /**
    * Antigüedad de las cuentas por cobrar por cliente, en tramos según los días desde el vencimiento. Incluye los cheques
-   * protestados sin regularizar (desde la fecha del protesto).
+   * protestados sin regularizar (desde la fecha del protesto). El saldo a favor va aparte, sin restarlo: un cliente que solo
+   * tiene eso también aparece.
    */
   antiguedad(s: Sesion, f: z.infer<typeof AntiguedadSchema>) {
     const al = f.al ?? hoyEnChile();
     return this.db.tx(s.tenantId, async (q) => {
       // La misma lógica de antigüedad que usa el deterioro de deudores IFRS (cobranza/antiguedad.ts).
       const partidas = await partidasPorCobrar(q);
-      const ids = [...new Set(partidas.map((p) => p.clienteId))];
+      const favor = new Map<string, number>();
+      for (const c of await cobrosConAnticipo(q, {})) if (c.disponible > 0) favor.set(c.clienteId, (favor.get(c.clienteId) ?? 0) + c.disponible);
+      const ids = [...new Set([...partidas.map((p) => p.clienteId), ...favor.keys()])];
       const clientes = ids.length ? await q<Record<string, any>>(`SELECT * FROM clientes WHERE id = ANY($1::uuid[])`, [ids]) : [];
-      const porCliente = new Map<string, { cliente: Record<string, unknown>; tramos: Record<Tramo, number>; total: number }>();
-      const totales = { ...vacio(), total: 0 };
+      const porCliente = new Map<string, { cliente: Record<string, unknown>; tramos: Record<Tramo, number>; total: number; saldoAFavor: number }>();
+      const totales = { ...vacio(), total: 0, saldoAFavor: 0 };
       for (const c of clientes) {
         porCliente.set(c.id, {
           cliente: { id: c.id, rut: rutCliente(c.rut, c.dv), razonSocial: c.razon_social, bloqueado: c.bloqueado, limiteCredito: Number(c.limite_credito) },
           tramos: vacio(),
           total: 0,
+          saldoAFavor: favor.get(c.id) ?? 0,
         });
+        totales.saldoAFavor += favor.get(c.id) ?? 0;
       }
       for (const p of partidas) {
         const saldo = p.saldo;
@@ -102,6 +108,7 @@ export class CobranzaService {
       const [c] = await q<Record<string, any>>(`SELECT * FROM clientes WHERE id = $1`, [clienteId]);
       if (!c) throw new NotFoundException('El cliente no existe');
       const deuda = await deudaCliente(q, clienteId);
+      const saldoAFavor = await saldoAFavorCliente(q, clienteId);
       const ventas = await this.ventasEn(q, { clienteId, limite: 500 });
       const ids = await q<{ id: string }>(`SELECT id FROM cobros WHERE cliente_id = $1 ORDER BY fecha DESC, numero DESC LIMIT 100`, [clienteId]);
       const cheques = await q<Record<string, any>>(
@@ -111,9 +118,10 @@ export class CobranzaService {
         [clienteId],
       );
       return {
-        cliente: aCliente(c, deuda),
+        cliente: aCliente(c, deuda, saldoAFavor),
         deuda,
-        disponible: Math.max(0, Number(c.limite_credito) - deuda),
+        saldoAFavor,
+        disponible: Math.max(0, Number(c.limite_credito) - deuda + saldoAFavor),
         ventas,
         cobros: await this.cobros.varios(q, ids.map((x) => x.id)),
         cheques: cheques.map((ch) => ({
@@ -140,7 +148,7 @@ export class CobranzaService {
       if (Object.keys(cambios).length) {
         await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'cliente', entidadId: clienteId, accion: 'credito', cambios, ip: s.ip });
       }
-      return aCliente(despues, await deudaCliente(q, clienteId));
+      return aCliente(despues, await deudaCliente(q, clienteId), await saldoAFavorCliente(q, clienteId));
     });
   }
 

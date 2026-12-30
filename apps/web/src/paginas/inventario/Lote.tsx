@@ -16,6 +16,7 @@ const ORIGENES: Record<string, { texto: string; ruta: string; permiso: string }>
   importacion: { texto: 'Importación', ruta: '/importaciones', permiso: 'compras.ver' },
   orden_produccion: { texto: 'Orden de producción', ruta: '/produccion', permiso: 'produccion.ver' },
   despacho: { texto: 'Guía de despacho', ruta: '/despachos', permiso: 'pedidos.ver' },
+  devolucion_proveedor: { texto: 'Devolución a proveedor', ruta: '/devoluciones-proveedor', permiso: 'compras.ver' },
   traslado: { texto: 'Traslado', ruta: '/inventario/traslados', permiso: 'stock.trasladar' },
 };
 

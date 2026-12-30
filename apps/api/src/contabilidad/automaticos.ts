@@ -11,11 +11,13 @@ import {
 import { deIlaCredito, dePagoF29, deIvaProporcional, deReembolsoAnticipo } from './automaticos-impuestos';
 import { deAltaActivo, deBajaActivo, deDepreciacion } from './automaticos-activos';
 import { deAjusteIfrs, deIngresoDiferido } from './automaticos-ajustes';
+import { deUsoAnticipoCliente, deUsoAnticipoProveedor } from './automaticos-anticipos';
 import { deDiferenciaCambio } from '../monedas/automaticos-moneda';
 import { deCosteoImportacion, dePagoDin } from '../importaciones/automaticos-importacion';
 import { deOrdenProduccion } from '../produccion/automaticos-produccion';
 import { deTraslado } from '../inventario/automaticos-traslado';
 import { agregarCostoGuias, deDespacho } from '../pedidos/automaticos-despacho';
+import { ACREDITADO_SQL, deCierreDevolucionProveedor, deDevolucionProveedor } from '../devoluciones-proveedor/automaticos-devolucion';
 import { tasaIva } from '../impuestos/parametros';
 import { pesos } from '../comun/pesos';
 
@@ -45,6 +47,10 @@ export const ORIGENES = [
   'garantia_devuelta',
   // Propinas entregadas al personal.
   'propina_entregada',
+  // Saldo a favor de un cliente o con un proveedor: aplicado a sus documentos o devuelto en dinero.
+  'uso_anticipo_cliente', 'uso_anticipo_proveedor',
+  // Mercadería devuelta a un proveedor, y su cierre sin nota de crédito (los dos con el id de la devolución).
+  'devolucion_proveedor', 'cierre_devolucion_proveedor',
 ] as const;
 export type Origen = (typeof ORIGENES)[number];
 
@@ -536,7 +542,8 @@ async function deRecepcion(ctx: Contexto, id: string): Promise<Borrador | null> 
  * Documento de proveedor aceptado. Mercadería: Debe inventario (o recepciones por facturar por lo ya recibido contra la
  * orden, con la diferencia a diferencias de precio); gasto: la cuenta de su categoría; IVA crédito o no recuperable;
  * Haber proveedores (u honorarios por pagar) por lo que se le debe, y la retención (honorarios o IVA retenido de la
- * factura de compra). La nota de crédito es al revés.
+ * factura de compra). La nota de crédito es al revés; si acredita una devolución de mercadería, lo que costó lo acreditado
+ * sale de la mercadería devuelta y la diferencia con el neto de la nota va a diferencias de precio.
  */
 async function deCompra(ctx: Contexto, id: string): Promise<Borrador | null> {
   const q = ctx.q;
@@ -578,7 +585,13 @@ async function deCompra(ctx: Contexto, id: string): Promise<Borrador | null> {
     principal ??= { cuentaId: await ctx.det.cuenta(clave, referenciaId) };
     await p.debe(clave, s * monto, { referenciaId, centroCostoId });
   };
-  for (const [i, monto] of montos.entries()) {
+  if (c.devolucion_proveedor_id) {
+    const [{ costo }] = await q<{ costo: string }>(`SELECT COALESCE(sum(costo), 0) AS costo FROM devolucion_proveedor_creditos WHERE compra_id = $1`, [id]);
+    await p.haber('devoluciones_proveedor', Number(costo), { centroCostoId });
+    principal = { cuentaId: await ctx.det.cuenta('diferencia_precio') };
+    await p.haber(principal, montos.reduce((t, m) => t + m, 0) - Number(costo), { centroCostoId });
+  }
+  for (const [i, monto] of c.devolucion_proveedor_id ? [] : [...montos.entries()]) {
     const l = lineas[i];
     if (importacion && !l?.clase_activo_id) {
       await cargar('mercaderias_transito', monto, null);
@@ -619,7 +632,8 @@ async function deCompra(ctx: Contexto, id: string): Promise<Borrador | null> {
 }
 
 /**
- * Pago a proveedor: Debe proveedores (u honorarios por pagar) / Haber banco o caja (efectivo).
+ * Pago a proveedor: Debe proveedores (u honorarios por pagar), y anticipos a proveedores por lo que se pagó sin documento /
+ * Haber banco o caja (efectivo).
  *
  * En moneda extranjera (hito C7.1): Debe proveedores por lo rebajado de los documentos a su valor registrado (el del
  * documento o el último ajustado), en moneda de origen; Haber la tesorería por lo pagado al tipo de cambio del pago
@@ -628,9 +642,9 @@ async function deCompra(ctx: Contexto, id: string): Promise<Borrador | null> {
 async function dePago(ctx: Contexto, id: string): Promise<Borrador | null> {
   const [pg] = await ctx.q<{
     numero: string; proveedor_id: string; fecha: Date | string; medio: string; estado: string; razon_social: string; cuenta_id: string | null;
-    monto: string; moneda: Moneda; monto_origen: string | null; tipo_cambio: string | null; moneda_cuenta: string | null;
+    monto: string; anticipo: string; moneda: Moneda; monto_origen: string | null; tipo_cambio: string | null; moneda_cuenta: string | null;
   }>(
-    `SELECT p.numero, p.proveedor_id, p.fecha, p.medio, p.estado, pr.razon_social, ct.cuenta_id, p.monto, p.moneda, p.monto_origen, p.tipo_cambio,
+    `SELECT p.numero, p.proveedor_id, p.fecha, p.medio, p.estado, pr.razon_social, ct.cuenta_id, p.monto, p.anticipo, p.moneda, p.monto_origen, p.tipo_cambio,
             ct.moneda AS moneda_cuenta
        FROM pagos_proveedores p JOIN proveedores pr ON pr.id = p.proveedor_id LEFT JOIN cuentas_tesoreria ct ON ct.id = p.cuenta_tesoreria_id
       WHERE p.id = $1`,
@@ -653,6 +667,8 @@ async function dePago(ctx: Contexto, id: string): Promise<Borrador | null> {
     await p.debe(a.honorarios ? 'honorarios_por_pagar' : 'proveedores', monto, { auxiliarTipo: 'proveedor', auxiliarId: pg.proveedor_id, origen });
     total += monto;
   }
+  await p.debe('anticipos_proveedores', Number(pg.anticipo), { auxiliarTipo: 'proveedor', auxiliarId: pg.proveedor_id });
+  total += Number(pg.anticipo);
   const tesoreria = pg.medio === 'efectivo' ? 'caja' : pg.cuenta_id ? { cuentaId: pg.cuenta_id } : 'banco';
   if (pg.moneda === 'CLP') {
     await p.haber(tesoreria, total);
@@ -708,6 +724,10 @@ const CONSTRUCTORES: Record<Origen, (ctx: Contexto, id: string) => Promise<Borra
   venta_tardia: deVentaTardia,
   garantia_devuelta: deGarantiaDevuelta,
   propina_entregada: dePropinaEntregada,
+  uso_anticipo_cliente: deUsoAnticipoCliente,
+  uso_anticipo_proveedor: deUsoAnticipoProveedor,
+  devolucion_proveedor: deDevolucionProveedor,
+  cierre_devolucion_proveedor: deCierreDevolucionProveedor,
 };
 
 /* ------------------------------------------------------------------------------------------------ pendientes */
@@ -752,6 +772,15 @@ export const HECHOS_SQL = `
   SELECT 'nota_debito', v.id::text, ${FECHA_CL('v.creada_en')}::date FROM ventas v WHERE v.tipo_documento = 'nota_debito' AND v.estado = 'pagada'
   UNION ALL
   SELECT 'cobro', c.id::text, c.fecha FROM cobros c WHERE c.estado = 'vigente'
+  UNION ALL
+  SELECT 'uso_anticipo_cliente', u.id::text, u.fecha FROM usos_anticipo_cliente u WHERE u.estado = 'vigente'
+  UNION ALL
+  SELECT 'uso_anticipo_proveedor', u.id::text, u.fecha FROM usos_anticipo_proveedor u WHERE u.estado = 'vigente'
+  UNION ALL
+  SELECT 'devolucion_proveedor', dp.id::text, dp.fecha FROM devoluciones_proveedor dp WHERE dp.estado <> 'anulada' AND dp.costo > 0
+  UNION ALL
+  SELECT 'cierre_devolucion_proveedor', dp.id::text, ${FECHA_CL('dp.cerrada_en')}::date FROM devoluciones_proveedor dp
+   WHERE dp.estado = 'cerrada' AND dp.costo > ${ACREDITADO_SQL('dp.id')}
   UNION ALL
   SELECT 'deposito_cheque', ch.id::text, ch.fecha_deposito FROM cheques ch WHERE ch.tipo = 'recibido' AND ch.fecha_deposito IS NOT NULL
   UNION ALL

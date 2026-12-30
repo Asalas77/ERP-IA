@@ -21,6 +21,7 @@ export default function CuentasPorCobrar() {
   const r = consulta.data;
   const totalGeneral = r ? r.totales.total ?? r.clientes.reduce((t, c) => t + c.total, 0) : 0;
   const vencido = r ? TRAMOS_COBRANZA.filter((t) => t.clave !== 'al_dia').reduce((s, t) => s + (r.totales[t.clave] ?? 0), 0) : 0;
+  const aFavor = r?.totales.saldoAFavor ?? 0;
   const filtro = texto.trim().toLowerCase();
   const clientes = (r?.clientes ?? []).filter((c) => !filtro || c.cliente.razonSocial.toLowerCase().includes(filtro) || (c.cliente.rut ?? '').replace(/\./g, '').includes(filtro.replace(/\./g, '')));
 
@@ -29,17 +30,18 @@ export default function CuentasPorCobrar() {
       <header className="pagina-encabezado con-accion">
         <div>
           <h1>Cuentas por cobrar</h1>
-          <p className="tenue">Facturas a crédito con saldo y cheques protestados, agrupados según cuántos días llevan vencidos.</p>
+          <p className="tenue">Facturas a crédito con saldo y cheques protestados, agrupados según cuántos días llevan vencidos. El saldo a favor de los clientes va aparte: no se resta.</p>
         </div>
         <Link to="/cobranza/cobros" className="boton secundario">Ver cobros</Link>
       </header>
       {consulta.error && <Aviso tipo="error">{mensajeError(consulta.error)}</Aviso>}
 
       {r && (
-        <section className="tarjeta cifras">
+        <section className="tarjeta cifras cifras-4">
           <div><span className="tenue chico">Total por cobrar</span><strong>{formatearPesos(totalGeneral)}</strong></div>
           <div><span className="tenue chico">Vencido</span><strong className={vencido ? 'texto-peligro' : undefined}>{formatearPesos(vencido)}</strong></div>
           <div><span className="tenue chico">Más de 90 días</span><strong className={r.totales.mas_90 ? 'texto-peligro' : undefined}>{formatearPesos(r.totales.mas_90 ?? 0)}</strong></div>
+          <div><span className="tenue chico">Saldo a favor de clientes</span><strong>{formatearPesos(aFavor)}</strong></div>
         </section>
       )}
 
@@ -59,6 +61,7 @@ export default function CuentasPorCobrar() {
                   <th scope="col">Cliente</th>
                   {TRAMOS_COBRANZA.map((t) => <th scope="col" key={t.clave} className="numero solo-escritorio">{t.texto}</th>)}
                   <th scope="col" className="numero">Total</th>
+                  {aFavor > 0 && <th scope="col" className="numero">A favor</th>}
                 </tr>
               </thead>
               <tbody>
@@ -77,6 +80,7 @@ export default function CuentasPorCobrar() {
                       </td>
                     ))}
                     <td className="numero"><strong>{formatearPesos(c.total)}</strong></td>
+                    {aFavor > 0 && <td className="numero">{c.saldoAFavor > 0 ? formatearPesos(c.saldoAFavor) : <span className="tenue">—</span>}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -86,6 +90,7 @@ export default function CuentasPorCobrar() {
                     <th scope="row">Total</th>
                     {TRAMOS_COBRANZA.map((t) => <th role="cell" key={t.clave} className="numero solo-escritorio">{formatearPesos(r.totales[t.clave] ?? 0)}</th>)}
                     <th role="cell" className="numero">{formatearPesos(totalGeneral)}</th>
+                    {aFavor > 0 && <th role="cell" className="numero">{formatearPesos(aFavor)}</th>}
                   </tr>
                 </tfoot>
               )}

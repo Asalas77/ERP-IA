@@ -217,13 +217,14 @@ export async function crearApiSiiFalsa(
       if (json.idDoc?.tipoDte === 110 && !(json.exportacion?.aduana && json.exportacion?.extranjero && json.receptor?.direccion)) {
         return responder(res, 422, { code: 'DOCUMENTO_INVALIDO', detail: 'exportacion: es obligatorio en los documentos de exportación (110, 111, 112)' });
       }
-      // Hito M3: lo que API_SII exige de una guía de despacho (52): tipo de traslado, datos del transporte y precio si es venta.
+      // Hito M3: lo que API_SII exige de una guía de despacho (52): tipo de traslado, datos del transporte y precio si es
+      // venta; si no lo es (un traslado interno, 5, o una devolución, 7), el precio o el motivo por el que falta.
       if (json.idDoc?.tipoDte === 52) {
         const { idDoc, traslado: t, detalle } = json;
         const falta = !idDoc.indTraslado ? 'idDoc.indTraslado'
           : !(t?.categoria && t.destino?.direccion && t.destino?.comuna) ? 'traslado'
           : t.categoria === 'autogestionado' && !(t.transportista?.rut && t.chofer?.rut && t.chofer?.nombre && t.patente && t.fechaSalida) ? 'traslado: datos del transporte'
-          : idDoc.indTraslado === 1 && detalle.some((l: { precioUnitario?: number }) => !((l.precioUnitario ?? 0) > 0)) ? 'detalle.precioUnitario'
+          : detalle.some((l: { precioUnitario?: number }) => !((l.precioUnitario ?? 0) > 0)) && (idDoc.indTraslado === 1 || !t.motivoSinPrecio) ? (idDoc.indTraslado === 1 ? 'detalle.precioUnitario' : 'traslado.motivoSinPrecio')
           : null;
         if (falta) return responder(res, 422, { code: 'DOCUMENTO_INVALIDO', detail: `${falta}: es obligatorio en la guía de despacho (52)` });
       }

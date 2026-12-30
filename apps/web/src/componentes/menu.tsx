@@ -111,8 +111,9 @@ export const MENU: GrupoMenu[] = [
     items: [
       { a: '/compras', texto: 'Documentos de proveedores', icono: <IconoHistorial />, permiso: 'compras.ver', exacto: false, palabras: 'facturas recibidas aceptar reclamar gasto' },
       { a: '/ordenes-compra', texto: 'Órdenes de compra', icono: <IconoCarro />, permiso: 'compras.ver', exacto: false, palabras: 'oc pedir recepcion' },
+      { a: '/devoluciones-proveedor', texto: 'Devoluciones a proveedores', icono: <IconoCamion />, permiso: 'compras.ver', exacto: false, palabras: 'devolver mercaderia nota de credito guia malo danado vencido' },
       { a: '/importaciones', texto: 'Importaciones', icono: <IconoCaja />, permiso: 'compras.ver', exacto: false, palabras: 'din internacion aduana' },
-      { a: '/cuentas-por-pagar', texto: 'Cuentas por pagar', icono: <IconoCaja />, permiso: 'compras.ver', palabras: 'deuda proveedores vencimientos' },
+      { a: '/cuentas-por-pagar', texto: 'Cuentas por pagar', icono: <IconoCaja />, permiso: 'compras.ver', palabras: 'deuda proveedores vencimientos anticipo adelanto saldo a favor' },
       { a: '/proveedores', texto: 'Proveedores', icono: <IconoEmpresa />, permiso: 'compras.ver', palabras: 'rut vendedor' },
     ],
   },
@@ -142,8 +143,8 @@ export const MENU: GrupoMenu[] = [
     grupo: 'Cobranza',
     area: 'cobranza',
     items: [
-      { a: '/cobranza', texto: 'Cuentas por cobrar', icono: <IconoCaja />, permiso: 'cobranza.ver', exacto: false, palabras: 'fiado deuda morosos credito' },
-      { a: '/cobranza/cobros', texto: 'Cobros', icono: <IconoHistorial />, permiso: 'cobranza.ver', palabras: 'pagos recibidos abono' },
+      { a: '/cobranza', texto: 'Cuentas por cobrar', icono: <IconoCaja />, permiso: 'cobranza.ver', exacto: false, palabras: 'fiado deuda morosos credito anticipo adelanto saldo a favor' },
+      { a: '/cobranza/cobros', texto: 'Cobros', icono: <IconoHistorial />, permiso: 'cobranza.ver', palabras: 'pagos recibidos abono anticipo' },
     ],
   },
   {

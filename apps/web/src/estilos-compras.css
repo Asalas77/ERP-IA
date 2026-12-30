@@ -133,3 +133,29 @@ input.corto {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* Devoluciones a proveedores: se elige el lote de donde sale y cuánto. */
+.fila-lote.fila-lote-sale {
+  grid-template-columns: minmax(150px, 3fr) minmax(70px, 1fr) auto;
+}
+
+.fila-lote-sale select {
+  width: 100%;
+  min-width: 0;
+}
+
+.error-cantidad {
+  max-width: 190px;
+  margin: 4px 0 0 auto;
+  white-space: normal;
+}
+
+@media (max-width: 760px) {
+  .fila-lote.fila-lote-sale {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+
+  .fila-lote-sale .campo:first-child {
+    grid-column: 1 / -1;
+  }
+}

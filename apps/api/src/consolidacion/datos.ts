@@ -32,29 +32,54 @@ export async function patrimonioInicio(q: Q, hasta: string) {
 }
 
 /**
- * Saldos al corte con las otras empresas, por su RUT: por cobrar (líneas con auxiliar cliente: debe − haber) y por
- * pagar (auxiliar proveedor: haber − debe), libro IFRS y sin los cierres anuales.
+ * La línea está en la cuenta de anticipos de la determinación. Si la empresa la dejó en la misma cuenta que sus clientes o
+ * proveedores, no hay cómo separarlos y van juntos.
  */
-export async function saldosConRuts(q: Q, ruts: number[], hasta: string): Promise<{ porCobrar: Map<number, number>; porPagar: Map<number, number> }> {
+const EN_ANTICIPOS = (clave: 'anticipos_clientes' | 'anticipos_proveedores', junto: 'clientes' | 'proveedores') =>
+  `(l.cuenta_id IN (SELECT cuenta_id FROM determinacion_cuentas WHERE clave = '${clave}') AND l.cuenta_id NOT IN (SELECT cuenta_id FROM determinacion_cuentas WHERE clave = '${junto}'))`;
+
+export interface SaldosConRuts {
+  porCobrar: Map<number, number>;
+  porPagar: Map<number, number>;
+  /** Lo que la otra empresa pagó por adelantado a esta (un pasivo) y lo que esta le adelantó a la otra (un activo). */
+  anticiposRecibidos: Map<number, number>;
+  anticiposEntregados: Map<number, number>;
+}
+
+/**
+ * Saldos al corte con las otras empresas, por su RUT: por cobrar (líneas con auxiliar cliente: debe − haber) y por
+ * pagar (auxiliar proveedor: haber − debe), libro IFRS y sin los cierres anuales. Los anticipos van aparte: están en otras
+ * líneas de la situación financiera.
+ */
+export async function saldosConRuts(q: Q, ruts: number[], hasta: string): Promise<SaldosConRuts> {
   const porCobrar = new Map<number, number>(), porPagar = new Map<number, number>();
-  if (!ruts.length) return { porCobrar, porPagar };
-  const clientes = await q<{ rut: number; saldo: string }>(
-    `SELECT cl.rut, sum(l.debe - l.haber) AS saldo
+  const anticiposRecibidos = new Map<number, number>(), anticiposEntregados = new Map<number, number>();
+  if (!ruts.length) return { porCobrar, porPagar, anticiposRecibidos, anticiposEntregados };
+  const clientes = await q<{ rut: number; saldo: string; anticipos: string }>(
+    `SELECT cl.rut, COALESCE(sum(l.debe - l.haber) FILTER (WHERE NOT ${EN_ANTICIPOS('anticipos_clientes', 'clientes')}), 0) AS saldo,
+            COALESCE(sum(l.haber - l.debe) FILTER (WHERE ${EN_ANTICIPOS('anticipos_clientes', 'clientes')}), 0) AS anticipos
        FROM asiento_lineas l JOIN asientos a ON a.id = l.asiento_id JOIN clientes cl ON cl.id = l.auxiliar_id
       WHERE l.auxiliar_tipo = 'cliente' AND l.libro IN ('ambos', 'ifrs') AND a.fecha <= $1::date AND ${SIN_CIERRES} AND cl.rut = ANY($2::int[])
       GROUP BY cl.rut`,
     [hasta, ruts],
   );
-  for (const c of clientes) porCobrar.set(Number(c.rut), Number(c.saldo));
-  const proveedores = await q<{ rut: number; saldo: string }>(
-    `SELECT p.rut, sum(l.haber - l.debe) AS saldo
+  for (const c of clientes) {
+    porCobrar.set(Number(c.rut), Number(c.saldo));
+    anticiposRecibidos.set(Number(c.rut), Number(c.anticipos));
+  }
+  const proveedores = await q<{ rut: number; saldo: string; anticipos: string }>(
+    `SELECT p.rut, COALESCE(sum(l.haber - l.debe) FILTER (WHERE NOT ${EN_ANTICIPOS('anticipos_proveedores', 'proveedores')}), 0) AS saldo,
+            COALESCE(sum(l.debe - l.haber) FILTER (WHERE ${EN_ANTICIPOS('anticipos_proveedores', 'proveedores')}), 0) AS anticipos
        FROM asiento_lineas l JOIN asientos a ON a.id = l.asiento_id JOIN proveedores p ON p.id = l.auxiliar_id
       WHERE l.auxiliar_tipo = 'proveedor' AND l.libro IN ('ambos', 'ifrs') AND a.fecha <= $1::date AND ${SIN_CIERRES} AND p.rut = ANY($2::int[])
       GROUP BY p.rut`,
     [hasta, ruts],
   );
-  for (const p of proveedores) porPagar.set(Number(p.rut), Number(p.saldo));
-  return { porCobrar, porPagar };
+  for (const p of proveedores) {
+    porPagar.set(Number(p.rut), Number(p.saldo));
+    anticiposEntregados.set(Number(p.rut), Number(p.anticipos));
+  }
+  return { porCobrar, porPagar, anticiposRecibidos, anticiposEntregados };
 }
 
 /**

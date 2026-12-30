@@ -95,17 +95,23 @@ export interface PedidoDetalle extends PedidoResumen {
   totales: Totales;
   guias: { id: string; numero: number; fecha: string; estado: DespachoResumen['estado']; total: number; documento: DocumentoBreve | null }[];
   facturas: { id: string; numero: number; fecha: string; total: number; saldo: number; vencimiento: string | null; estadoCobro: string | null; documento: DocumentoBreve | null }[];
+  /** Cobros que dejaron saldo a favor por este pedido. */
+  anticipos: { cobroId: string; numero: number; fecha: string; anticipo: number; disponible: number }[];
+  /** Todo el saldo a favor del cliente; null si la persona no ve la cobranza. */
+  saldoAFavor: number | null;
 }
 
 export interface DespachoResumen {
   id: string;
   numero: number;
-  tipo: 'venta' | 'traslado';
+  tipo: 'venta' | 'traslado' | 'devolucion';
   estado: 'emitido' | 'facturado' | 'anulado';
   fecha: string;
   cliente: { id: string; rut: string; razonSocial: string } | null;
   pedido: { id: string; numero: number } | null;
   traslado: { id: string; numero: number; destino: string } | null;
+  /** La devolución que acompaña y el proveedor que la recibe. */
+  devolucionProveedor: { id: string; numero: number; proveedor: { id: string; rut: string | null; razonSocial: string } } | null;
   total: number;
   /** null: nota de entrega interna, hecha sin facturación electrónica. */
   documento: DocumentoBreve | null;
@@ -152,7 +158,7 @@ export interface GrupoPorFacturar {
 export interface LibroGuias {
   mes: string;
   datos: {
-    id: string; folio: number | null; numero: number; fecha: string; rut: string; cliente: string; tipo: 'venta' | 'traslado'; neto: number; exento: number; iva: number; total: number;
+    id: string; folio: number | null; numero: number; fecha: string; rut: string; cliente: string; tipo: 'venta' | 'traslado' | 'devolucion'; neto: number; exento: number; iva: number; total: number;
     estado: 'vigente' | 'anulada'; factura: { numero: number; folio: number | null } | null;
   }[];
   totales: { vigentes: number; anuladas: number; neto: number; exento: number; iva: number; total: number };
@@ -171,9 +177,11 @@ export const ESTADOS_DESPACHO: Record<DespachoResumen['estado'], { texto: string
   facturado: { texto: 'Facturada', tono: 'exito' },
   anulado: { texto: 'Anulada', tono: 'neutra' },
 };
-/** La guía de un traslado interno no se factura: vigente es solo «Emitida». */
+export const TIPOS_DESPACHO: Record<DespachoResumen['tipo'], string> = { venta: 'Venta', traslado: 'Traslado interno', devolucion: 'Devolución a proveedor' };
+
+/** La guía de un traslado interno o de una devolución no se factura: vigente es solo «Emitida». */
 export const estadoDespacho = (d: { tipo?: DespachoResumen['tipo']; estado: DespachoResumen['estado'] }) =>
-  d.tipo === 'traslado' && d.estado === 'emitido' ? { texto: 'Emitida', tono: 'exito' as Tono } : ESTADOS_DESPACHO[d.estado];
+  d.tipo && d.tipo !== 'venta' && d.estado === 'emitido' ? { texto: 'Emitida', tono: 'exito' as Tono } : ESTADOS_DESPACHO[d.estado];
 
 /** Lo que se usa de la venta que devuelve la API al facturar. */
 export interface FacturaEmpresa {

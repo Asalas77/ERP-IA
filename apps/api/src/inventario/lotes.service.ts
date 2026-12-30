@@ -44,9 +44,11 @@ const RASTRO = `
   LEFT JOIN compras c ON m.origen_tipo = 'compra' AND c.id = m.origen_id
   LEFT JOIN recepciones r ON m.origen_tipo = 'recepcion' AND r.id = m.origen_id
   LEFT JOIN importaciones i ON m.origen_tipo = 'importacion' AND i.id = m.origen_id
-  LEFT JOIN proveedores p ON p.id = COALESCE(c.proveedor_id, r.proveedor_id, i.proveedor_id)
+  LEFT JOIN devoluciones_proveedor dp ON m.origen_tipo = 'devolucion_proveedor' AND dp.id = m.origen_id
+  LEFT JOIN proveedores p ON p.id = COALESCE(c.proveedor_id, r.proveedor_id, i.proveedor_id, dp.proveedor_id)
   LEFT JOIN devoluciones dv ON m.origen_tipo = 'devolucion' AND dv.id = m.origen_id
   LEFT JOIN despachos de ON m.origen_tipo = 'despacho' AND de.id = m.origen_id
+  LEFT JOIN despachos dg ON dg.devolucion_proveedor_id = dp.id
   LEFT JOIN ventas v ON v.id = CASE WHEN m.origen_tipo IN ('venta', 'anulacion_venta') THEN m.origen_id ELSE dv.venta_id END
   LEFT JOIN clientes cl ON cl.id = COALESCE(v.cliente_id, dv.cliente_id, de.cliente_id)
  WHERE ml.lote_id = $1`;
@@ -54,6 +56,7 @@ const RASTRO = `
 const MOVIMIENTO: Record<string, string> = {
   inicial: 'Stock inicial', ingreso: 'Ingreso', ajuste: 'Ajuste', merma: 'Merma', venta: 'Venta', devolucion: 'Devolución', produccion_consumo: 'Consumo en producción',
   produccion_ingreso: 'Producción', traslado_salida: 'Sale en traslado', traslado_entrada: 'Entra por traslado', asignacion: 'Asignado a mano',
+  devolucion_proveedor: 'Devolución a proveedor',
 };
 const DOCUMENTO: Record<number, string> = {
   33: 'Factura', 34: 'Factura exenta', 39: 'Boleta', 41: 'Boleta exenta', 52: 'Guía de despacho', 61: 'Nota de crédito', 110: 'Factura de exportación', 112: 'Nota de crédito de exportación',
@@ -228,7 +231,7 @@ export class LotesService {
               p.id AS proveedor_id, p.razon_social AS proveedor, p.rut AS proveedor_rut, p.dv AS proveedor_dv,
               cl.id AS cliente_id, cl.razon_social AS cliente, cl.rut AS cliente_rut, cl.dv AS cliente_dv, cl.telefono, cl.email,
               CASE WHEN dv.id IS NOT NULL THEN (SELECT to_jsonb(d) FROM (SELECT id, tipo_dte, folio FROM documentos WHERE devolucion_id = dv.id ORDER BY creado_en DESC LIMIT 1) d)
-                   WHEN de.id IS NOT NULL THEN (SELECT to_jsonb(d) FROM (SELECT id, tipo_dte, folio FROM documentos WHERE despacho_id = de.id) d)
+                   WHEN COALESCE(de.id, dg.id) IS NOT NULL THEN (SELECT to_jsonb(d) FROM (SELECT id, tipo_dte, folio FROM documentos WHERE despacho_id = COALESCE(de.id, dg.id)) d)
                    WHEN v.id IS NOT NULL THEN (SELECT to_jsonb(d) FROM (SELECT id, tipo_dte, folio FROM documentos WHERE venta_id = v.id) d) END AS documento,
               CASE WHEN m.origen_tipo = 'orden_produccion' THEN
                 (SELECT jsonb_agg(DISTINCT jsonb_build_object('id', ol.id, 'codigo', ol.codigo, 'producto', op.nombre))

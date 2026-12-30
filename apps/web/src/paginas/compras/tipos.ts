@@ -1,4 +1,5 @@
 /** Tipos y textos del módulo de compras: documentos de proveedores, órdenes de compra y pagos. */
+import type { UsoAnticipo } from '../../componentes/Anticipos';
 import { rutVisible, type CodigoMoneda } from '../../formato';
 import type { PresupuestoOrden } from '../presupuestos/tipos';
 
@@ -40,6 +41,9 @@ export const ESTADOS_ORDEN: Record<string, { texto: string; tono: Tono }> = {
 };
 
 export const MEDIOS_PAGO: Record<string, string> = { transferencia: 'Transferencia', cheque: 'Cheque', efectivo: 'Efectivo', tarjeta: 'Tarjeta' };
+
+/** En los pagos de un documento, «anticipo» es lo que se pagó usando uno. */
+export const nombreMedioPago = (medio: string) => (medio === 'anticipo' ? 'Con un anticipo' : MEDIOS_PAGO[medio] ?? medio);
 
 export interface Proveedor {
   id: string;
@@ -191,6 +195,10 @@ export interface CompraDetalle extends Omit<Compra, 'proveedor'> {
     cuadra: boolean;
     lineas: { productoId: string; nombre: string; pedido: number; recibido: number; facturado: number; costoOrden: number | null; costoFactura: number | null; avisos: string[] }[];
   } | null;
+  /** Nota de crédito: la devolución de mercadería que acredita. */
+  devolucionProveedor: { id: string; numero: number } | null;
+  /** Nota de crédito por aceptar: devoluciones del mismo proveedor que esperan una. */
+  devolucionesPorAcreditar?: DevolucionBreve[];
 }
 
 export interface ResumenCompras {
@@ -232,6 +240,8 @@ export interface OrdenDetalle extends Orden {
   lineas: { linea: number; productoId: string; descripcion: string; sku: string; unidad: string; cantidad: number; costoUnitario: number; recibida: number; controlLotes?: boolean; packCantidad?: number | null }[];
   recepciones: { id: string; numero: number; recibidaEn: string; documento: string | null; recibidaPor: string }[];
   documentos: DocumentoCorto[];
+  /** Pagos adelantados al proveedor por esta orden. */
+  anticipos: { pagoId: string; numero: number; fecha: string; anticipo: number; disponible: number }[];
 }
 
 export type Tramo = 'porVencer' | 'd1a30' | 'd31a60' | 'd61a90' | 'mas90';
@@ -244,11 +254,13 @@ export const TRAMOS: { clave: Tramo; texto: string }[] = [
 ];
 
 export interface CuentasPorPagar {
-  totales: { saldo: number; vencido: number; venceEstaSemana: number; tramos: Record<Tramo, number> };
+  /** El saldo a favor (anticipos sin usar) va aparte: no se resta del saldo. */
+  totales: { saldo: number; vencido: number; venceEstaSemana: number; tramos: Record<Tramo, number>; saldoAFavor: number };
   proveedores: {
     proveedor: ProveedorCorto;
     saldo: number;
     vencido: number;
+    saldoAFavor: number;
     proximoVencimiento: string | null;
     tramos: Record<Tramo, number>;
     /** Saldo en la moneda de origen, para los proveedores en moneda extranjera (C7.1). */
@@ -273,6 +285,87 @@ export interface Pago {
   nota: string | null;
   estado: string;
   proveedor: ProveedorCorto;
+  /** Lo pagado por adelantado, sin documento. */
+  anticipo: number;
+  anticipoDisponible: number;
+  ordenCompra: { id: string; numero: number } | null;
+  usosAnticipo: UsoAnticipoProveedor[];
+}
+
+/** Lo que se hizo con un anticipo a un proveedor: pagar documentos o recibir el dinero de vuelta. */
+export interface UsoAnticipoProveedor extends UsoAnticipo {
+  lineas: { pagoId: string; pagoNumero: number; compraId: string | null; folio: number | null; tipo: string | null; monto: number }[];
+}
+
+/** GET /pagos-proveedores/anticipos: solo pagos con algo disponible. */
+export interface AnticiposProveedores {
+  total: number;
+  proveedores: {
+    proveedor: { id: string; rut: string | null; razonSocial: string };
+    disponible: number;
+    pagos: { pagoId: string; numero: number; fecha: string; medio: string; anticipo: number; disponible: number; ordenCompra: { id: string; numero: number } | null }[];
+  }[];
+}
+
+/* ------------------------------------------------------------------ devoluciones a proveedores */
+
+export type EstadoDevolucion = 'emitida' | 'acreditada' | 'cerrada' | 'anulada';
+
+export const ESTADOS_DEVOLUCION: Record<EstadoDevolucion, { texto: string; tono: Tono }> = {
+  emitida: { texto: 'Espera nota de crédito', tono: 'practica' },
+  acreditada: { texto: 'Acreditada', tono: 'exito' },
+  cerrada: { texto: 'Cerrada sin nota', tono: 'neutra' },
+  anulada: { texto: 'Anulada', tono: 'neutra' },
+};
+
+export interface DevolucionBreve {
+  id: string;
+  numero: number;
+  fecha: string;
+  estado: EstadoDevolucion;
+  motivo: string;
+  proveedor: { id: string; rut: string | null; razonSocial: string };
+  sucursal: { id: string; nombre: string };
+  compra: { id: string; tipo: string; folio: number | null } | null;
+  /** Al costo promedio del momento en que salió. */
+  costo: number;
+  /** Parte del costo que ninguna nota de crédito ha cubierto. */
+  pendiente: number;
+  /** Días desde que se emitió. */
+  dias: number;
+  guia: { despachoId: string; numero: number; folio: number | null; estado: string } | null;
+}
+
+export interface Devolucion extends DevolucionBreve {
+  lineas: {
+    linea: number;
+    producto: { id: string; sku: string; nombre: string; unidad: string };
+    cantidad: number;
+    costoUnitario: number;
+    costo: number;
+    acreditada: number;
+    lotes: { numero: string; cantidad: number }[];
+    series: string[];
+  }[];
+  notasCredito: { id: string; folio: number | null; fecha: string; total: number; estado: string }[];
+  nota: string | null;
+  motivoCierre: string | null;
+  asientoId: string | null;
+  creadoPor: string;
+  creadoEn: string;
+}
+
+/** GET /compras/:id/devolvible */
+export interface Devolvible {
+  compra: { id: string; tipo: string; folio: number | null; sucursalId: string };
+  proveedor: { id: string; rut: string | null; razonSocial: string };
+  lineas: {
+    producto: { id: string; sku: string; nombre: string; unidad: string; controlLotes: boolean; controlSeries: boolean };
+    comprada: number;
+    devuelta: number;
+    disponible: number;
+    stock: number;
+  }[];
 }
 
 /** Hoy en Chile, AAAA-MM-DD. */

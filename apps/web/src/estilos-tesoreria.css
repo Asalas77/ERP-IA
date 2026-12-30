@@ -273,3 +273,20 @@ tr.semana-negativa td {
     background: none !important;
   }
 }
+
+/* Saldo a favor de un cliente o con un proveedor. */
+.saldo-favor-encabezado {
+  flex-wrap: wrap;
+}
+
+.saldo-favor-origenes {
+  padding: 0 16px 8px;
+}
+
+.saldo-favor-aviso {
+  padding: 0 16px 8px;
+}
+
+.cobro-credito p {
+  margin: 0;
+}

@@ -38,6 +38,7 @@ import { ActivosController } from './activos/activos.controller';
 import { ActivosService } from './activos/activos.service';
 import { ComprasService } from './compras/compras.service';
 import { OrdenesService } from './compras/ordenes.service';
+import { AnticiposProveedorService } from './compras/anticipos.service';
 import { PagosService } from './compras/pagos.service';
 import { ProveedoresController, ProveedoresService } from './compras/proveedores';
 import { RestauranteController, RestauranteService } from './restaurante/restaurante';
@@ -77,6 +78,7 @@ import { UsuariosController } from './usuarios/usuarios.controller';
 import { UsuariosService } from './usuarios/usuarios.service';
 import { CobranzaController } from './cobranza/cobranza.controller';
 import { CobranzaService } from './cobranza/cobranza.service';
+import { AnticiposClienteService } from './cobranza/anticipos.service';
 import { CobrosService } from './cobranza/cobros.service';
 import { ConciliacionService } from './tesoreria/conciliacion.service';
 import { NominasService } from './tesoreria/nominas.service';
@@ -114,6 +116,7 @@ import { RevisionesService } from './ifrs/revisiones.service';
 import { XbrlService } from './ifrs/xbrl.service';
 // Cada área nueva publica sus controladores y servicios en su propio index.ts.
 import * as adjuntos from './adjuntos';
+import * as devolucionesProveedor from './devoluciones-proveedor';
 import * as relacionados from './relacionados';
 import * as camposPropios from './campos-propios';
 import * as asistente from './asistente';
@@ -127,7 +130,7 @@ import * as pedidos from './pedidos';
 import * as precios from './precios';
 import * as reportesMedida from './reportes-medida';
 
-const areas = [mesas, propinas, precios, inventario, servicio, pedidos, reportesMedida, asistente, buscador, autorizaciones, adjuntos, relacionados, camposPropios];
+const areas = [mesas, propinas, precios, inventario, servicio, pedidos, devolucionesProveedor, reportesMedida, asistente, buscador, autorizaciones, adjuntos, relacionados, camposPropios];
 
 @Module({
   imports: [JwtModule.register({})],
@@ -204,6 +207,7 @@ const areas = [mesas, propinas, precios, inventario, servicio, pedidos, reportes
     SinConexionService,
     VentasService,
     CobrosService,
+    AnticiposClienteService,
     CobranzaService,
     ConciliacionService,
     TesoreriaService,
@@ -217,6 +221,7 @@ const areas = [mesas, propinas, precios, inventario, servicio, pedidos, reportes
     ComprasService,
     OrdenesService,
     PagosService,
+    AnticiposProveedorService,
     ContabilidadService,
     LibrosService,
     CierreService,

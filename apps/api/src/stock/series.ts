@@ -6,7 +6,7 @@ import { Q } from '../comun/db.service';
 export const NumeroSerieSchema = z.string().trim().toUpperCase().regex(NUMERO_SERIE, 'Un número de serie tiene hasta 60 caracteres, sin espacios ni comas');
 export const SeriesSchema = z.array(NumeroSerieSchema).max(1000);
 
-export type TipoMovimientoSerie = 'ingreso' | 'venta' | 'devolucion' | 'baja' | 'alta' | 'traslado' | 'entrega';
+export type TipoMovimientoSerie = 'ingreso' | 'venta' | 'devolucion' | 'baja' | 'alta' | 'traslado' | 'entrega' | 'devolucion_proveedor';
 
 interface LineaConSeries {
   linea: number;

@@ -12,8 +12,10 @@ import { useConfirmar } from '../../componentes/Confirmar';
 import { esPesos, fechaDia, formatearMoneda, textoTipoCambio } from '../../formato';
 import { aEntradas, aEscritos, errorLotes, LotesDeLinea, type LoteEscrito } from '../inventario/EditorLotes';
 import Modal from '../../componentes/Modal';
+import { refrescarDevoluciones } from './Devolucion';
 import { SelectorClasificacion, useClasesActivo } from './SelectorClasificacion';
-import { ESTADOS_COMPRA, identificacionProveedor, MEDIOS_PAGO, nombreCompra, USOS_IVA, type CategoriaGasto, type CompraDetalle, type LineaCompra, type Orden } from './tipos';
+import AcreditarDevolucion from './AcreditarDevolucion';
+import { ESTADOS_COMPRA, identificacionProveedor, nombreCompra, nombreMedioPago, USOS_IVA, type CategoriaGasto, type CompraDetalle, type LineaCompra, type Orden } from './tipos';
 
 interface Borrador {
   descripcion: string;
@@ -65,6 +67,8 @@ export default function Compra() {
   const [lineas, setLineas] = useState<Borrador[]>([]);
   const [ordenId, setOrdenId] = useState('');
   const [ingresaStock, setIngresaStock] = useState(true);
+  /** Nota de crédito: la devolución de mercadería que acredita al aceptarla. */
+  const [devolucionId, setDevolucionId] = useState('');
   const [cambiado, setCambiado] = useState(false);
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
@@ -74,6 +78,7 @@ export default function Compra() {
     setLineas(c.lineas.map(aBorrador));
     setOrdenId(c.ordenCompraId ?? '');
     setIngresaStock(c.ingresaStock);
+    setDevolucionId(c.devolucionProveedor?.id ?? '');
     setCambiado(false);
   }, [c]);
 
@@ -81,6 +86,7 @@ export default function Compra() {
   if (!c) return <div className="pagina tenue">Cargando…</div>;
 
   const editable = c.estado === 'por_revisar' && puede('compras.editar');
+  const devolvible = c.estado === 'aceptada' && !['nota_credito', 'nota_debito', 'boleta_honorarios'].includes(c.tipo) && puede('compras.editar') && c.lineas.some((l) => l.productoId);
   const estado = ESTADOS_COMPRA[c.estado] ?? { texto: c.estado, tono: 'neutra' as const };
   const pendienteSii = c.origen === 'api_sii' && c.estadoSii === 'pendiente';
   const plazoVencido = !!c.plazoReclamo && c.plazoReclamo < new Date().toLocaleDateString('sv-SE', { timeZone: 'America/Santiago' });
@@ -130,12 +136,19 @@ export default function Compra() {
   const aceptar = () =>
     ejecutar(async () => {
       if (cambiado) await guardar();
-      await api.post(`/compras/${c.id}/aceptar`, {});
+      await api.post(`/compras/${c.id}/aceptar`, {
+        // Nulo deshace la que se indicó al registrar la nota.
+        devolucionProveedorId: c.tipo === 'nota_credito' ? devolucionId || (c.devolucionProveedor ? null : undefined) : undefined,
+      });
+      await refrescarDevoluciones(qc);
     });
   const anular = async () => {
-    const seguir = await confirmar({ titulo: `¿Anular ${nombreCompra(c.tipo, c.folio)}?`, detalle: 'Si ingresó mercadería, se descuenta del stock.', accion: 'Anular documento', peligro: true });
+    const seguir = await confirmar({ titulo: `¿Anular ${nombreCompra(c.tipo, c.folio)}?`, detalle: c.devolucionProveedor && c.estado === 'aceptada' ? `La devolución N° ${c.devolucionProveedor.numero} vuelve a quedar a la espera de su nota de crédito.` : 'Si ingresó mercadería, se descuenta del stock.', accion: 'Anular documento', peligro: true });
     if (!seguir) return;
-    void ejecutar(() => api.post(`/compras/${c.id}/anular`));
+    void ejecutar(async () => {
+      await api.post(`/compras/${c.id}/anular`);
+      if (c.tipo === 'nota_credito') await refrescarDevoluciones(qc);
+    });
   };
 
   return (
@@ -153,6 +166,7 @@ export default function Compra() {
           {c.estado === 'aceptada' && c.origen === 'api_sii' && !c.acuseRecibo && puede('compras.editar') && (
             <button className="boton secundario" onClick={() => setDialogo('acuse')}>Acuse de recibo</button>
           )}
+          {devolvible && <Link to={`/devoluciones-proveedor/nueva?compraId=${c.id}`} className="boton secundario">Devolver mercadería</Link>}
           {c.origen === 'manual' && c.estado !== 'anulada' && puede('compras.editar') && (
             <button className="boton secundario" onClick={anular} disabled={ocupado}>Anular</button>
           )}
@@ -191,6 +205,10 @@ export default function Compra() {
       {c.referencia && (
         <Aviso tipo="info">Corrige a <Link to={`/compras/${c.referencia.id}`}>{nombreCompra(c.referencia.tipo, c.referencia.folio)}</Link> y rebaja su saldo.</Aviso>
       )}
+      {!editable && c.devolucionProveedor && (
+        <Aviso tipo="info">Acredita la <Link to={`/devoluciones-proveedor/${c.devolucionProveedor.id}`}>devolución de mercadería N° {c.devolucionProveedor.numero}</Link>.</Aviso>
+      )}
+      {editable && c.tipo === 'nota_credito' && <AcreditarDevolucion devoluciones={c.devolucionesPorAcreditar ?? []} neto={c.neto + c.exento} valor={devolucionId} alCambiar={setDevolucionId} />}
 
       <section className="tarjeta sin-relleno">
         <div className="tarjeta-encabezado">
@@ -309,7 +327,7 @@ export default function Compra() {
                 {c.ordenCompraId && !ordenes.data?.some((o) => o.id === c.ordenCompraId) && <option value={c.ordenCompraId}>La orden asociada</option>}
               </select>
             </label>
-            {!c.importacion && <label className="casilla">
+            {!c.importacion && c.tipo !== 'nota_credito' && <label className="casilla">
               <input type="checkbox" checked={ingresaStock} onChange={(e) => { setIngresaStock(e.target.checked); setCambiado(true); }} />
               <span>Al aceptarlo, la mercadería entra al stock<small className="tenue"> (si la orden ya se recibió en bodega, no se suma dos veces)</small></span>
             </label>}
@@ -344,9 +362,9 @@ export default function Compra() {
         <section className="tarjeta">
           <h2>Pagos y notas</h2>
           <ul className="lista-simple">
-            {c.pagos.map((p) => (
-              <li key={p.id}>
-                Pago N° {p.numero} · {fechaDia(p.fecha)} · {MEDIOS_PAGO[p.medio] ?? p.medio} · <strong>{formatearPesos(p.monto)}</strong>
+            {c.pagos.map((p, i) => (
+              <li key={i}>
+                Pago N° {p.numero} · {fechaDia(p.fecha)} · {nombreMedioPago(p.medio)} · <strong>{formatearPesos(p.monto)}</strong>
                 {!esPesos(p.moneda) && p.montoOrigen != null && <span className="tenue"> · {formatearMoneda(p.montoOrigen, p.moneda)}{p.tipoCambio ? ` a ${textoTipoCambio(p.tipoCambio)}` : ''}</span>}
               </li>
             ))}

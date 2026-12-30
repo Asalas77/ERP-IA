@@ -129,10 +129,11 @@ describe.skipIf(!disponible)('contrato de la venta a empresas con el código rea
   const totalDe = (modo: 'boleta' | 'factura', ls: { cantidad: number; precioUnitario: number; descuentoPorcentaje: number; descuentoMonto?: number; exento: boolean }[]) => calcularTotales(ls, modo, 19).total;
   const destino = { direccion: 'Bodega 12', comuna: 'Maipú', ciudad: null };
   const origen = { direccion: 'Calle 1', comuna: 'Ñuñoa' };
-  const guia = (tipo: 'venta' | 'traslado', transporte: unknown) =>
+  const guia = (tipo: 'venta' | 'traslado' | 'devolucion', transporte: unknown) =>
     cuerpoGuia({ tasaIva: 19,
       id: randomUUID(), numero: 1, tipo, fecha: hoyEnChile(), lineas, receptor, origen, destino, transporte: TransporteSchema.parse(transporte) as Transporte,
       ...(tipo === 'venta' ? { referencias: [{ tipo: 801 as const, folio: 'OC-55', fecha: hoyEnChile() }] } : {}),
+      ...(tipo === 'devolucion' ? { motivoDevolucion: 'Llegó vencida', referencias: [{ tipo: 33 as const, folio: 881, fecha: hoyEnChile(), rutEmisor: '76086428-5' }] } : {}),
     });
   const propio = { categoria: 'autogestionado', transportista: { rut: '76.086.428-5' }, chofer: { rut: '12.345.678-5', nombre: 'Juan Pérez' }, patente: 'BCDF12', fechaSalida: hoyEnChile(), horaSalida: '09:30' };
 
@@ -161,6 +162,14 @@ describe.skipIf(!disponible)('contrato de la venta a empresas con el código rea
 
   it('guía de un traslado interno, sin precios', () => {
     expect(revisar(guia('traslado', propio)).mntTotal).toBe(0);
+  });
+
+  it('guía de una devolución a proveedor (indicador 7): sin precios, con el motivo y la factura del proveedor', () => {
+    const cuerpo = guia('devolucion', propio);
+    expect(cuerpo.idDoc.indTraslado).toBe(7);
+    expect(revisar(cuerpo).mntTotal).toBe(0);
+    const { motivoSinPrecio: _, ...traslado } = cuerpo.traslado as Record<string, unknown>;
+    expect(() => revisar({ ...cuerpo, traslado })).toThrow(/motivo/);
   });
 
   it('la revisión detecta una guía incompleta', () => {

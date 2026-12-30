@@ -55,16 +55,21 @@ export default function Despacho() {
         <div>
           <p className="miga"><Link to="/despachos">Guías de despacho</Link></p>
           <h1>Guía N° {d.numero} <span className={`insignia ${estado.tono}`}>{estado.texto}</span></h1>
-          <p>{d.cliente ? <>{d.cliente.razonSocial} <span className="tenue">{rutVisible(d.cliente.rut)}</span></> : `Traslado a la sucursal ${d.traslado?.destino}`}</p>
+          <p>
+            {d.devolucionProveedor ? <>Devolución a {d.devolucionProveedor.proveedor.razonSocial} <span className="tenue">{rutVisible(d.devolucionProveedor.proveedor.rut)}</span></>
+              : d.cliente ? <>{d.cliente.razonSocial} <span className="tenue">{rutVisible(d.cliente.rut)}</span></> : `Traslado a la sucursal ${d.traslado?.destino}`}
+          </p>
           <p className="tenue chico">
             {fechaDia(d.fecha)} · Emitida por {d.emision.por}
             {d.pedido && <> · <Link to={`/pedidos/${d.pedido.id}`}>Pedido N° {d.pedido.numero}</Link></>}
+            {d.devolucionProveedor && <> · {puede('compras.ver') ? <Link to={`/devoluciones-proveedor/${d.devolucionProveedor.id}`}>Devolución N° {d.devolucionProveedor.numero}</Link> : `Devolución N° ${d.devolucionProveedor.numero}`}</>}
             {d.traslado && <> · <Link to={`/inventario/traslados/${d.traslado.id}`}>Traslado N° {d.traslado.numero}</Link></>}
             {d.ordenCliente && ` · Orden de compra ${d.ordenCliente}`}
           </p>
         </div>
         <div className="acciones-linea">
-          {d.estado === 'emitido' && puede('despachos.emitir') && <button type="button" className="boton secundario" disabled={ocupado} onClick={anular}>Anular guía</button>}
+          {/* La guía de una devolución se anula con ella: la mercadería vuelve al stock. */}
+          {d.estado === 'emitido' && d.tipo !== 'devolucion' && puede('despachos.emitir') && <button type="button" className="boton secundario" disabled={ocupado} onClick={anular}>Anular guía</button>}
           {venta && d.estado === 'emitido' && puede('pedidos.facturar') && <Link className="boton primario" to={`/despachos/por-facturar?cliente=${d.cliente?.id}`}>Facturar</Link>}
         </div>
       </header>

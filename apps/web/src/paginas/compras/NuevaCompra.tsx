@@ -8,14 +8,14 @@ import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';
 import { SelectorProducto } from '../../componentes/SelectorProducto';
-import { aPesos, esPesos, formatearMoneda, leerDecimalMoneda, MONEDAS_RESPALDO, type CodigoMoneda } from '../../formato';
+import { aPesos, esPesos, fechaDia, formatearMoneda, leerDecimalMoneda, MONEDAS_RESPALDO, type CodigoMoneda } from '../../formato';
 import type { Sucursal } from '../../tipos';
 import type { ImportacionDetalle } from '../importaciones/tipos';
 import { aEntradas, errorLotes, LotesDeLinea, type LoteEscrito } from '../inventario/EditorLotes';
 import { CampoTipoCambio } from '../monedas/comun';
 import { SelectorClasificacion, useClasesActivo } from './SelectorClasificacion';
 import { SelectorProveedor } from './SelectorProveedor';
-import { hoy, TIPO_FACTURA_EXTRANJERA, TIPOS_COMPRA, type CategoriaGasto, type Compra, type Proveedor, type TipoCompra } from './tipos';
+import { hoy, nombreCompra, TIPO_FACTURA_EXTRANJERA, TIPOS_COMPRA, type CategoriaGasto, type Compra, type DevolucionBreve, type Proveedor, type TipoCompra } from './tipos';
 
 interface Linea {
   descripcion: string;
@@ -63,6 +63,20 @@ export default function NuevaCompra() {
   /** Impuestos adicionales escritos a mano; null: los calculados con el impuesto de cada producto. */
   const [costoEscrito, setCostoEscrito] = useState<string | null>(null);
   const [anticipoEscrito, setAnticipoEscrito] = useState<string | null>(null);
+  // Una nota de crédito dice qué factura corrige y, si es por mercadería devuelta, qué devolución acredita.
+  const [referenciaId, setReferenciaId] = useState('');
+  const [devolucionId, setDevolucionId] = useState('');
+  const esNota = tipo === 'nota_credito' && !!proveedor;
+  const facturas = useQuery({
+    queryKey: ['compras', 'corregibles', proveedor?.id],
+    queryFn: async () => (await api.get<Compra[]>('/compras', { params: { proveedorId: proveedor!.id, estado: 'aceptada', limite: 200 } })).data.filter((c) => ['factura', 'factura_exenta', 'factura_compra', 'nota_debito'].includes(c.tipo)),
+    enabled: esNota,
+  });
+  const devoluciones = useQuery({
+    queryKey: ['devoluciones-proveedor', 'por-acreditar', proveedor?.id],
+    queryFn: async () => (await api.get<{ datos: DevolucionBreve[] }>('/devoluciones-proveedor', { params: { proveedorId: proveedor!.id, estado: 'emitida', limite: 200 } })).data.datos,
+    enabled: esNota,
+  });
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
   const sucursal = sucursalId || sucursales.data?.[0]?.id || '';
@@ -100,6 +114,8 @@ export default function NuevaCompra() {
 
   const elegirProveedor = (p: Proveedor | null) => {
     setProveedor(p);
+    setReferenciaId('');
+    setDevolucionId('');
     if (p?.extranjero) {
       setTipo(TIPO_FACTURA_EXTRANJERA.valor);
       setMoneda(imp && imp.proveedor.id === p.id ? imp.moneda : p.moneda ?? 'USD');
@@ -127,6 +143,7 @@ export default function NuevaCompra() {
         // En moneda extranjera el precio unitario va en la moneda del documento; la API calcula los pesos con el tipo de cambio.
         ...(enOrigen ? { moneda, tipoCambio } : {}),
         ...(importacionId ? { importacionId } : {}),
+        ...(tipo === 'nota_credito' ? { referenciaId: referenciaId || undefined, devolucionProveedorId: devolucionId || undefined } : {}),
         ...(impuestoCosto > 0 ? { impuestoCosto } : {}),
         ...(ivaAnticipado > 0 ? { ivaAnticipado } : {}),
         lineas: lineas.map((l) => ({
@@ -180,6 +197,25 @@ export default function NuevaCompra() {
             </label>
             {tipo !== 'sin_documento' && tipo !== TIPO_FACTURA_EXTRANJERA.valor && <Campo etiqueta="Folio" type="number" min={1} valor={folio} alCambiar={setFolio} required />}
             {tipo === TIPO_FACTURA_EXTRANJERA.valor && <Campo etiqueta="N° de factura (opcional)" type="number" min={1} valor={folio} alCambiar={setFolio} />}
+            {esNota && (
+              <label className="campo">
+                <span className="etiqueta">Factura que corrige</span>
+                <select value={referenciaId} onChange={(e) => setReferenciaId(e.target.value)} required>
+                  <option value="" disabled>{facturas.data?.length === 0 ? 'No hay facturas aceptadas de este proveedor' : 'Elige la factura…'}</option>
+                  {facturas.data?.map((c) => <option key={c.id} value={c.id}>{nombreCompra(c.tipo, c.folio)} · {fechaDia(c.fechaEmision)} · {formatearPesos(c.total)}</option>)}
+                </select>
+              </label>
+            )}
+            {esNota && !!devoluciones.data?.length && (
+              <label className="campo">
+                <span className="etiqueta">Devolución que acredita (opcional)</span>
+                <select value={devolucionId} onChange={(e) => setDevolucionId(e.target.value)}>
+                  <option value="">Ninguna: es por otra cosa</option>
+                  {devoluciones.data.map((d) => <option key={d.id} value={d.id}>N° {d.numero} · {fechaDia(d.fecha)} · {formatearPesos(d.pendiente)} por acreditar</option>)}
+                </select>
+                <small className="campo-ayuda">Si devolviste mercadería, elígela: al aceptar la nota queda acreditada.</small>
+              </label>
+            )}
             <Campo etiqueta="Fecha de emisión" type="date" valor={fechaEmision} alCambiar={setFechaEmision} required max={hoy()} />
             {extranjero && (
               <label className="campo">

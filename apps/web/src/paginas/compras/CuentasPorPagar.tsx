@@ -11,6 +11,7 @@ import { aPesos, esPesos, fechaDia, formatearMoneda, leerDecimalMoneda, siglaMon
 import { CampoTipoCambio } from '../monedas/comun';
 import { SelectorCuentaTesoreria } from '../tesoreria/comun';
 import Modal from '../../componentes/Modal';
+import { DialogoAnticipo, refrescarPagos, SaldoConProveedor } from './AnticiposProveedor';
 import { hoy, identificacionProveedor, MEDIOS_PAGO, nombreCompra, TRAMOS, type Compra, type CuentasPorPagar as TCuentas, type Pago, type ProveedorCorto } from './tipos';
 
 /** Lo que se debe a proveedores, por antigüedad, y el registro de los pagos. */
@@ -19,18 +20,16 @@ export default function CuentasPorPagar() {
   const { preguntar } = useConfirmar();
   const qc = useQueryClient();
   const [pagando, setPagando] = useState<ProveedorCorto | null>(null);
+  const [anticipando, setAnticipando] = useState(false);
+  const [saldoDe, setSaldoDe] = useState<ProveedorCorto | null>(null);
   const [error, setError] = useState('');
   const resumen = useQuery({ queryKey: ['cuentas-por-pagar'], queryFn: async () => (await api.get<TCuentas>('/cuentas-por-pagar')).data });
   const pagos = useQuery({ queryKey: ['pagos-proveedores'], queryFn: async () => (await api.get<Pago[]>('/pagos-proveedores', { params: { limite: 20 } })).data });
 
-  const refrescar = async () => {
-    await qc.invalidateQueries({ queryKey: ['cuentas-por-pagar'] });
-    await qc.invalidateQueries({ queryKey: ['pagos-proveedores'] });
-    await qc.invalidateQueries({ queryKey: ['compras'] });
-  };
+  const refrescar = () => refrescarPagos(qc);
   const anular = async (p: Pago) => {
     const motivo = await preguntar({
-      titulo: `¿Anular el pago N° ${p.numero} de ${formatearPesos(p.monto)}?`, detalle: 'La deuda vuelve a quedar pendiente.', etiqueta: 'Motivo', accion: 'Anular pago', peligro: true,
+      titulo: `¿Anular el pago N° ${p.numero} de ${formatearPesos(p.monto)}?`, detalle: p.anticipo ? `Se quitan los ${formatearPesos(p.anticipo)} que dejó a tu favor${p.anticipo < p.monto ? ' y la deuda vuelve a quedar pendiente' : ''}.` : 'La deuda vuelve a quedar pendiente.', etiqueta: 'Motivo', accion: 'Anular pago', peligro: true,
     });
     if (!motivo) return;
     setError('');
@@ -43,19 +42,24 @@ export default function CuentasPorPagar() {
   };
 
   const r = resumen.data;
+  const aFavor = r?.totales.saldoAFavor ?? 0;
   return (
     <div className="pagina">
-      <header className="pagina-encabezado">
-        <h1>Cuentas por pagar</h1>
-        <p className="tenue">Documentos aceptados con saldo. La retención de honorarios no se le paga al proveedor: va al SII en el F29.</p>
+      <header className="pagina-encabezado con-accion">
+        <div>
+          <h1>Cuentas por pagar</h1>
+          <p className="tenue">Documentos aceptados con saldo. La retención de honorarios no se le paga al proveedor: va al SII en el F29.</p>
+        </div>
+        {puede('pagos.crear') && <button type="button" className="boton secundario" onClick={() => setAnticipando(true)}>Registrar anticipo</button>}
       </header>
       {(error || resumen.error) && <Aviso tipo="error">{error || mensajeError(resumen.error)}</Aviso>}
 
       {r && (
-        <section className="tarjeta cifras">
+        <section className="tarjeta cifras cifras-4">
           <div className="cifra"><span className="tenue chico">Total por pagar</span><strong>{formatearPesos(r.totales.saldo)}</strong></div>
           <div className="cifra"><span className="tenue chico">Vencido</span><strong className={r.totales.vencido ? 'texto-peligro' : undefined}>{formatearPesos(r.totales.vencido)}</strong></div>
           <div className="cifra"><span className="tenue chico">Vence en 7 días</span><strong>{formatearPesos(r.totales.venceEstaSemana)}</strong></div>
+          <div className="cifra"><span className="tenue chico">Anticipos sin usar</span><strong>{formatearPesos(aFavor)}</strong></div>
         </section>
       )}
 
@@ -70,6 +74,7 @@ export default function CuentasPorPagar() {
                   <th scope="col">Proveedor</th>
                   {TRAMOS.map((t) => <th scope="col" key={t.clave} className="numero solo-escritorio">{t.texto}</th>)}
                   <th scope="col" className="numero">Saldo</th>
+                  {aFavor > 0 && <th scope="col" className="numero">A favor</th>}
                   <th />
                 </tr>
               </thead>
@@ -89,6 +94,11 @@ export default function CuentasPorPagar() {
                       <strong>{formatearPesos(p.saldo)}</strong>
                       {p.saldosOrigen?.map((o) => <div key={o.moneda} className="tenue chico">{formatearMoneda(o.saldo, o.moneda)}</div>)}
                     </td>
+                    {aFavor > 0 && (
+                      <td className="numero">
+                        {p.saldoAFavor > 0 ? <button type="button" className="enlace-boton" aria-label={`Ver el saldo a favor con ${p.proveedor.razonSocial}`} onClick={() => setSaldoDe(p.proveedor)}>{formatearPesos(p.saldoAFavor)}</button> : <span className="tenue">—</span>}
+                      </td>
+                    )}
                     <td className="numero">{puede('pagos.crear') && p.saldo > 0 && <button className="boton secundario chico" onClick={() => setPagando(p.proveedor)}>Pagar</button>}</td>
                   </tr>
                 ))}
@@ -99,6 +109,7 @@ export default function CuentasPorPagar() {
                     <th scope="row">Total</th>
                     {TRAMOS.map((t) => <th role="cell" key={t.clave} className="numero solo-escritorio">{formatearPesos(r.totales.tramos[t.clave])}</th>)}
                     <th role="cell" className="numero">{formatearPesos(r.totales.saldo)}</th>
+                    {aFavor > 0 && <th role="cell" className="numero">{formatearPesos(aFavor)}</th>}
                     <th />
                   </tr>
                 </tfoot>
@@ -131,10 +142,12 @@ export default function CuentasPorPagar() {
                         {p.diferenciaCambio ? ` · ${p.diferenciaCambio > 0 ? 'pérdida' : 'ganancia'} ${formatearPesos(Math.abs(p.diferenciaCambio))}` : ''}
                       </div>
                     )}
+                    {p.anticipo > 0 && <div className="tenue chico">{p.anticipo === p.monto ? 'Anticipo' : `${formatearPesos(p.anticipo)} de anticipo`}{p.ordenCompra ? `, orden N° ${p.ordenCompra.numero}` : ''}</div>}
                   </td>
                   <td className="numero">
                     <div className="acciones-fila">
                       <BotonRelacionados tipo="pago" id={p.id} />
+                      {p.anticipo > 0 && p.estado === 'vigente' && <button type="button" className="boton fantasma chico" onClick={() => setSaldoDe(p.proveedor)}>Usos del anticipo</button>}
                       {p.estado === 'vigente' && puede('pagos.crear') && <button className="boton fantasma chico" onClick={() => anular(p)}>Anular</button>}
                     </div>
                   </td>
@@ -145,13 +158,15 @@ export default function CuentasPorPagar() {
         )}
       </section>
 
-      {pagando && <DialogoPago proveedor={pagando} alCerrar={() => setPagando(null)} alPagar={refrescar} />}
+      {pagando && <DialogoPago proveedor={pagando} saldoAFavor={r?.proveedores.find((p) => p.proveedor.id === pagando.id)?.saldoAFavor ?? 0} alCerrar={() => setPagando(null)} alPagar={refrescar} />}
+      {anticipando && <DialogoAnticipo alCerrar={() => setAnticipando(false)} alListo={async () => { setAnticipando(false); await refrescar(); }} />}
+      {saldoDe && <SaldoConProveedor proveedor={saldoDe} alCerrar={() => setSaldoDe(null)} />}
     </div>
   );
 }
 
 /** Pago a un proveedor: se eligen los documentos (por defecto, los más antiguos primero) y cuánto se abona a cada uno. */
-function DialogoPago({ proveedor, alCerrar, alPagar }: { proveedor: ProveedorCorto; alCerrar(): void; alPagar(): Promise<void> }) {
+function DialogoPago({ proveedor, saldoAFavor, alCerrar, alPagar }: { proveedor: ProveedorCorto; saldoAFavor: number; alCerrar(): void; alPagar(): Promise<void> }) {
   const pendientes = useQuery({
     queryKey: ['cuentas-por-pagar', proveedor.id],
     queryFn: async () => (await api.get<Compra[]>(`/cuentas-por-pagar/${proveedor.id}`)).data.filter((c) => (c.saldo ?? 0) > 0),
@@ -228,6 +243,7 @@ function DialogoPago({ proveedor, alCerrar, alPagar }: { proveedor: ProveedorCor
   return (
     <Modal titulo={`Pagar a ${proveedor.razonSocial}`} alCerrar={alCerrar} ancho>
       <form className="formulario" onSubmit={pagar}>
+        {saldoAFavor > 0 && <Aviso>Ya tienes {formatearPesos(saldoAFavor)} a favor con este proveedor. Antes de pagar de nuevo, puedes usarlo: cierra y toca el monto en «A favor».</Aviso>}
         <table className="tabla">
           <thead><tr><th /><th scope="col">Documento</th><th scope="col">Vence</th><th scope="col" className="numero">Saldo</th><th scope="col" className="numero">A pagar</th></tr></thead>
           <tbody>

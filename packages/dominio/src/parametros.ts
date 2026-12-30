@@ -33,6 +33,7 @@ const CATALOGO = {
   salidasDias: { grupo: 'Compras e inventario', nombre: 'Historia de salidas', ayuda: 'Días hacia atrás con que se calcula la venta diaria de cada producto', unidad: 'días', inicial: 28, minimo: 7, maximo: 365 },
   recetaAlertaCosto: { grupo: 'Compras e inventario', nombre: 'Alza de costo de una receta', ayuda: 'Desde qué diferencia con su costo estándar se destaca una receta', unidad: '%', inicial: 5, minimo: 0.1, maximo: 100, decimales: 1 },
   promocionDiasAntes: { grupo: 'Compras e inventario', nombre: 'Comparación de una promoción', ayuda: 'Días previos con que se compara la venta de una promoción. Conviene que sean semanas completas', unidad: 'días', inicial: 28, minimo: 7, maximo: 364 },
+  devolucionProveedorDias: { grupo: 'Compras e inventario', nombre: 'Devolución sin nota de crédito', ayuda: 'Desde cuántos días después de devolver mercadería a un proveedor se avisa que falta su nota de crédito', unidad: 'días', inicial: 30, minimo: 1, maximo: 365 },
   trasladoDias: { grupo: 'Compras e inventario', nombre: 'Traslado sin recibir', ayuda: 'Desde cuántos días en camino se avisa', unidad: 'días', inicial: 3, minimo: 1, maximo: 60 },
 
   castigoDias: { grupo: 'Cobranza y bancos', nombre: 'Castigo de una deuda', ayuda: 'Solo se castiga una deuda vencida hace más días que estos. Consulta a tu contador antes de bajarlo', unidad: 'días', inicial: 90, minimo: 0, maximo: 1825 },

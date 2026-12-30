@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { AdicionalVenta, calcularTotales, unidadAdmiteDecimales } from '@erpia/dominio';
 import { z } from 'zod';
@@ -16,6 +17,7 @@ import { entregarSeries, exigirSeriesDeLineas, recuperarEntregadas } from '../st
 import { aDocumentoBreve, LineasParciales, MAX_LINEAS_DTE, Motivo, numeroONulo, SeriesDespues, textoOpcional } from './comun';
 import { impedimentoDelMes, plazoFactura } from './plazos';
 import { DestinoSchema, TransporteSchema } from './transporte';
+import { rutProveedor } from '../compras/proveedores';
 import { impuestosDeVenta } from '../impuestos/adicionales-venta';
 import { tasaIva } from '../impuestos/parametros';
 import { parametros } from '../parametros/parametros';
@@ -39,7 +41,7 @@ export const GuiaTrasladoSchema = z.object({
 export const AnularDespachoSchema = z.object({ motivo: Motivo });
 export const ListarDespachosSchema = z.object({
   estado: z.enum(['emitido', 'facturado', 'anulado']).optional(),
-  tipo: z.enum(['venta', 'traslado']).optional(),
+  tipo: z.enum(['venta', 'traslado', 'devolucion']).optional(),
   clienteId: z.string().uuid().optional(),
   trasladoId: z.string().uuid().optional(),
   /** Número interno, folio o cliente. */
@@ -49,6 +51,8 @@ export const ListarDespachosSchema = z.object({
 });
 export const LibroGuiasSchema = z.object({ mes: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Usa el formato AAAA-MM') });
 
+type TipoDespacho = 'venta' | 'traslado' | 'devolucion';
+
 const PEDIR_TRANSPORTE = 'Indica cómo viaja la mercadería: la guía de despacho electrónica lo exige';
 
 /** Bloquea los pedidos y después sus guías, siempre en orden de id, y entrega las guías como quedaron. */
@@ -57,7 +61,7 @@ export async function bloquearGuias(q: Q, ids: string[]): Promise<Record<string,
   return q(`SELECT *, fecha::text AS fecha FROM despachos WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, [ids]);
 }
 
-/** Guías de despacho (hito M3): la entrega de un pedido, que se factura después, o un traslado entre sucursales. */
+/** Guías de despacho (hito M3): la entrega de un pedido, que se factura después, un traslado entre sucursales o una devolución a un proveedor. */
 @Injectable()
 export class DespachosService {
   constructor(
@@ -158,6 +162,56 @@ export class DespachosService {
   }
 
   /**
+   * Guía que acompaña una devolución a proveedor, dentro de la transacción que saca la mercadería: el stock y el asiento son
+   * de la devolución. Devuelve el documento por emitir, o null sin facturación electrónica (queda como guía interna).
+   */
+  async guiaDeDevolucion(
+    q: Q, s: Sesion,
+    d: {
+      devolucionId: string; numero: number; proveedorId: string; sucursalId: string; destino?: z.infer<typeof DestinoSchema>; transporte?: Transporte; nota: string | null;
+      lineas: { productoId: string; cantidad: number; series: string[] }[];
+    },
+  ): Promise<{ despachoId: string; numero: number; documentoId: string | null }> {
+    const electronica = await this.facturacion.activa(q, s.tenantId);
+    if (electronica && !d.transporte) throw new BadRequestException(PEDIR_TRANSPORTE);
+    const [p] = await q<{ razon_social: string; rut: number | null; giro: string | null; direccion: string | null; comuna: string | null }>(
+      `SELECT razon_social, rut, giro, direccion, comuna FROM proveedores WHERE id = $1`, [d.proveedorId],
+    );
+    if (electronica) {
+      if (p.rut === null) throw new BadRequestException(`${p.razon_social} no tiene RUT chileno: no se le puede emitir una guía electrónica`);
+      if (!(p.giro && p.direccion && p.comuna)) throw new BadRequestException(`Para emitir la guía, ${p.razon_social} necesita giro, dirección y comuna: complétalos en su ficha`);
+      exigirMaximo(d.lineas.length);
+    }
+    const destino = d.destino ?? (p.direccion && p.comuna ? { direccion: p.direccion.slice(0, 70), comuna: p.comuna.slice(0, 20), ciudad: null } : null);
+    if (!destino) throw new BadRequestException('Indica a qué dirección y comuna va la mercadería');
+    const productos = new Map(
+      (await q<{ id: string; nombre: string; exento: boolean }>(`SELECT id, nombre, exento FROM productos WHERE id = ANY($1::uuid[])`, [d.lineas.map((l) => l.productoId)])).map((x) => [x.id, x]),
+    );
+    const despachoId = randomUUID();
+    const numero = await this.insertar(q, s, {
+      id: despachoId, tipo: 'devolucion', sucursalId: d.sucursalId, clienteId: null, pedidoId: null, trasladoId: null, devolucionProveedorId: d.devolucionId, destino, transporte: d.transporte, nota: d.nota,
+      totales: { neto: 0, exento: 0, iva: 0, impuestoAdicional: 0, adicionales: [], total: 0 },
+      lineas: d.lineas.map((l) => ({
+        producto_id: l.productoId, descripcion: productos.get(l.productoId)!.nombre, cantidad: l.cantidad, precio: 0, pct: 0, descuento: 0, total: 0, exento: productos.get(l.productoId)!.exento, pedido_linea: null, series: l.series,
+      })),
+    });
+    await this.auditar(q, s, despachoId, 'emitir', { numero, devolucionProveedor: d.numero });
+    return { despachoId, numero, documentoId: electronica ? await this.facturacion.prepararDocumento(q, s.tenantId, { despachoId, tipoDte: 52, total: 0 }) : null };
+  }
+
+  /** La guía de una devolución que se anula, con las mismas reglas que las demás: sin folio no se emite; con folio, queda anulada en el libro. */
+  async anularGuiaDeDevolucion(q: Q, s: Sesion, devolucionId: string, motivo: string): Promise<void> {
+    const [g] = await q<{ id: string }>(`SELECT id FROM despachos WHERE devolucion_proveedor_id = $1 AND estado <> 'anulado' FOR UPDATE`, [devolucionId]);
+    if (g) await this.dejarAnulada(q, s, g.id, motivo);
+  }
+
+  private async dejarAnulada(q: Q, s: Sesion, id: string, motivo: string) {
+    await q(`UPDATE despachos SET estado = 'anulado', anulado_por = $2, anulado_en = now(), motivo_anulacion = $3 WHERE id = $1`, [id, s.usuarioId, motivo]);
+    await q(`UPDATE documentos SET estado = 'anulado', ultimo_error = NULL, actualizado_en = now() WHERE despacho_id = $1 AND folio IS NULL`, [id]);
+    await this.auditar(q, s, id, 'anular', { motivo });
+  }
+
+  /**
    * Anula una guía sin facturar. La de venta devuelve la mercadería al stock con el costo con que salió y la deja otra vez
    * por entregar en su pedido. Si el documento aún no tenía folio, no se emite. Si ya lo tenía, al SII no se le informa: la
    * guía queda como anulada en el libro de guías (https://www.sii.cl/preguntas_frecuentes/factura_electronica/001_003_2167.htm).
@@ -168,8 +222,12 @@ export class DespachosService {
       if (!g) throw new NotFoundException('La guía de despacho no existe');
       if (g.estado === 'anulado') throw new ConflictException(`La guía N° ${g.numero} ya está anulada`);
       if (g.estado === 'facturado') throw new ConflictException(`La guía N° ${g.numero} ya está facturada: corrige con una nota de crédito de la factura`);
-      await q(`UPDATE despachos SET estado = 'anulado', anulado_por = $2, anulado_en = now(), motivo_anulacion = $3 WHERE id = $1`, [id, s.usuarioId, d.motivo]);
-      await q(`UPDATE documentos SET estado = 'anulado', ultimo_error = NULL, actualizado_en = now() WHERE despacho_id = $1 AND folio IS NULL`, [id]);
+      if (g.tipo === 'devolucion') {
+        throw new ConflictException({
+          message: `La guía N° ${g.numero} es de una devolución a proveedor: anula la devolución y la guía se anula con ella`, codigo: 'de_devolucion', devolucionProveedorId: g.devolucion_proveedor_id,
+        });
+      }
+      await this.dejarAnulada(q, s, id, d.motivo);
       if (g.tipo === 'venta') {
         const salidas = await q<Record<string, any>>(
           `SELECT producto_id, sucursal_id, producto_venta_id, venta_linea, cantidad, costo_unitario FROM movimientos_stock
@@ -188,7 +246,6 @@ export class DespachosService {
         await q(`UPDATE pedidos SET estado = 'confirmado', cerrado_en = NULL, cerrado_por = NULL, motivo_cierre = NULL WHERE id = $1 AND estado = 'cerrado'`, [g.pedido_id]);
         await anularContabilizacion(q, s.tenantId, { tipo: 'despacho', id }, { glosa: `Anulación de la guía de despacho N° ${g.numero}: ${d.motivo}`, usuarioId: s.usuarioId });
       }
-      await this.auditar(q, s, id, 'anular', { motivo: d.motivo });
       return this.obtenerEn(q, id);
     });
   }
@@ -198,8 +255,9 @@ export class DespachosService {
       const desde = `
         FROM despachos d LEFT JOIN clientes c ON c.id = d.cliente_id LEFT JOIN documentos doc ON doc.despacho_id = d.id
         LEFT JOIN pedidos p ON p.id = d.pedido_id LEFT JOIN traslados t ON t.id = d.traslado_id LEFT JOIN sucursales sd ON sd.id = t.destino_id
+        LEFT JOIN devoluciones_proveedor dp ON dp.id = d.devolucion_proveedor_id LEFT JOIN proveedores pv ON pv.id = dp.proveedor_id
        WHERE ($1::text IS NULL OR d.estado = $1) AND ($2::text IS NULL OR d.tipo = $2) AND ($3::uuid IS NULL OR d.cliente_id = $3) AND ($4::uuid IS NULL OR d.traslado_id = $4)
-         AND ($5::text IS NULL OR d.numero::text = $5 OR doc.folio::text = $5 OR c.razon_social ILIKE '%' || $5 || '%')`;
+         AND ($5::text IS NULL OR d.numero::text = $5 OR doc.folio::text = $5 OR c.razon_social ILIKE '%' || $5 || '%' OR pv.razon_social ILIKE '%' || $5 || '%')`;
       const params = [f.estado ?? null, f.tipo ?? null, f.clienteId ?? null, f.trasladoId ?? null, f.buscar || null];
       const [{ total }] = await q<{ total: number }>(`SELECT count(*)::int AS total ${desde}`, params);
       const filas = await q<Record<string, any>>(`${COLUMNAS_RESUMEN} ${desde} ORDER BY d.fecha DESC, d.numero DESC LIMIT $6 OFFSET $7`, [...params, f.limite, f.desde]);
@@ -272,8 +330,9 @@ export class DespachosService {
     return this.db.tx(s.tenantId, async (q) => {
       const filas = await q<Record<string, any>>(
         `SELECT d.id, d.numero, d.fecha::text AS fecha, d.tipo, d.estado, d.neto, d.exento, d.iva, d.impuesto_adicional, d.total, doc.folio, v.numero AS venta_numero, dv.folio AS factura_folio,
-                COALESCE(c.rut, te.rut) AS rut, COALESCE(c.dv, te.dv) AS dv, COALESCE(c.razon_social, te.razon_social) AS razon_social
+                COALESCE(c.rut, pv.rut, te.rut) AS rut, COALESCE(c.dv, pv.dv, te.dv) AS dv, COALESCE(c.razon_social, pv.razon_social, te.razon_social) AS razon_social
            FROM despachos d JOIN tenants te ON te.id = d.tenant_id LEFT JOIN clientes c ON c.id = d.cliente_id LEFT JOIN documentos doc ON doc.despacho_id = d.id
+           LEFT JOIN devoluciones_proveedor dp ON dp.id = d.devolucion_proveedor_id LEFT JOIN proveedores pv ON pv.id = dp.proveedor_id
            LEFT JOIN ventas v ON v.id = d.venta_id LEFT JOIN documentos dv ON dv.venta_id = d.venta_id
           WHERE d.fecha >= ($1 || '-01')::date AND d.fecha < ($1 || '-01')::date + interval '1 month' AND NOT (d.estado = 'anulado' AND doc.folio IS NULL)
           ORDER BY doc.folio NULLS LAST, d.numero`,
@@ -281,7 +340,7 @@ export class DespachosService {
       );
       const datos = filas.map((f) => ({
         id: f.id as string, folio: numeroONulo(f.folio), numero: Number(f.numero), fecha: f.fecha as string, rut: rutCliente(f.rut, f.dv), cliente: f.razon_social as string,
-        tipo: f.tipo as 'venta' | 'traslado', neto: Number(f.neto), exento: Number(f.exento), iva: Number(f.iva), impuestoAdicional: Number(f.impuesto_adicional), total: Number(f.total),
+        tipo: f.tipo as TipoDespacho, neto: Number(f.neto), exento: Number(f.exento), iva: Number(f.iva), impuestoAdicional: Number(f.impuesto_adicional), total: Number(f.total),
         estado: (f.estado === 'anulado' ? 'anulada' : 'vigente') as 'vigente' | 'anulada',
         factura: f.venta_numero === null ? null : { numero: Number(f.venta_numero), folio: numeroONulo(f.factura_folio) },
       }));
@@ -300,7 +359,7 @@ export class DespachosService {
     const filas = [
       ['Folio', 'N° interno', 'Fecha', 'RUT', 'Cliente', 'Tipo', 'Neto', 'Exento', 'IVA', 'Impuesto adicional', 'Total', 'Estado', 'Factura'],
       ...datos.map((d) => [
-        d.folio, d.numero, d.fecha, d.rut, d.cliente, d.tipo === 'venta' ? 'Venta' : 'Traslado interno', d.neto, d.exento, d.iva, d.impuestoAdicional, d.total,
+        d.folio, d.numero, d.fecha, d.rut, d.cliente, { venta: 'Venta', traslado: 'Traslado interno', devolucion: 'Devolución a proveedor' }[d.tipo], d.neto, d.exento, d.iva, d.impuestoAdicional, d.total,
         d.estado === 'vigente' ? 'Vigente' : 'Anulada', d.factura && (d.factura.folio ?? `Interna ${d.factura.numero}`),
       ]),
     ];
@@ -319,7 +378,7 @@ export class DespachosService {
   private async insertar(
     q: Q, s: Sesion,
     d: {
-      id: string; tipo: 'venta' | 'traslado'; sucursalId: string; clienteId: string | null; pedidoId: string | null; trasladoId: string | null;
+      id: string; tipo: TipoDespacho; sucursalId: string; clienteId: string | null; pedidoId: string | null; trasladoId: string | null; devolucionProveedorId?: string;
       destino: z.infer<typeof DestinoSchema>; transporte?: Transporte; nota: string | null; totales: { neto: number; exento: number; iva: number; impuestoAdicional: number; adicionales: AdicionalVenta[]; total: number };
       lineas: { producto_id: string; descripcion: string; cantidad: number; precio: number; pct: number; descuento: number; total: number; exento: boolean; pedido_linea: number | null; series: string[] }[];
     },
@@ -327,12 +386,12 @@ export class DespachosService {
     const numero = await siguiente(q, s.tenantId, 'despacho');
     await q(
       `INSERT INTO despachos (id, tenant_id, numero, tipo, sucursal_id, cliente_id, pedido_id, traslado_id, fecha, destino_direccion, destino_comuna, destino_ciudad, transporte, nota,
-                              neto, exento, iva, total, creado_por, impuesto_adicional, detalle_adicional)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)`,
+                              neto, exento, iva, total, creado_por, impuesto_adicional, detalle_adicional, devolucion_proveedor_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22)`,
       [
         d.id, s.tenantId, numero, d.tipo, d.sucursalId, d.clienteId, d.pedidoId, d.trasladoId, hoyEnChile(), d.destino.direccion, d.destino.comuna, d.destino.ciudad,
         JSON.stringify(d.transporte ?? {}), d.nota, d.totales.neto, d.totales.exento, d.totales.iva, d.totales.total, s.usuarioId,
-        d.totales.impuestoAdicional, JSON.stringify(d.totales.adicionales),
+        d.totales.impuestoAdicional, JSON.stringify(d.totales.adicionales), d.devolucionProveedorId ?? null,
       ],
     );
     await q(
@@ -357,6 +416,7 @@ export class DespachosService {
               (SELECT nombre FROM usuarios WHERE id = d.creado_por) AS creado_por_nombre, (SELECT nombre FROM usuarios WHERE id = d.anulado_por) AS anulado_por_nombre
          FROM despachos d JOIN sucursales su ON su.id = d.sucursal_id LEFT JOIN clientes c ON c.id = d.cliente_id LEFT JOIN documentos doc ON doc.despacho_id = d.id
          LEFT JOIN pedidos p ON p.id = d.pedido_id LEFT JOIN traslados t ON t.id = d.traslado_id LEFT JOIN sucursales sd ON sd.id = t.destino_id
+         LEFT JOIN devoluciones_proveedor dp ON dp.id = d.devolucion_proveedor_id LEFT JOIN proveedores pv ON pv.id = dp.proveedor_id
          LEFT JOIN ventas v ON v.id = d.venta_id LEFT JOIN documentos dv ON dv.venta_id = d.venta_id
         WHERE d.id = $1`,
       [id],
@@ -389,17 +449,25 @@ export class DespachosService {
 const COLUMNAS_RESUMEN = `
   SELECT d.id, d.numero, d.tipo, d.estado, d.fecha::text AS fecha, d.total, d.cliente_id, c.razon_social, c.rut, c.dv, d.pedido_id, p.numero AS pedido_numero,
          d.traslado_id, t.numero AS traslado_numero, sd.nombre AS traslado_destino,
+         d.devolucion_proveedor_id, dp.numero AS devolucion_numero, dp.proveedor_id, pv.razon_social AS proveedor, pv.rut AS proveedor_rut, pv.dv AS proveedor_dv,
          doc.id AS documento_id, doc.tipo_dte, doc.folio, doc.estado AS documento_estado, doc.ultimo_error`;
 
 const aResumen = (d: Record<string, any>) => ({
   id: d.id as string,
   numero: Number(d.numero),
-  tipo: d.tipo as 'venta' | 'traslado',
+  tipo: d.tipo as TipoDespacho,
   estado: d.estado as 'emitido' | 'facturado' | 'anulado',
   fecha: d.fecha as string,
   cliente: d.cliente_id ? { id: d.cliente_id as string, rut: rutCliente(d.rut, d.dv), razonSocial: d.razon_social as string } : null,
   pedido: d.pedido_id ? { id: d.pedido_id as string, numero: Number(d.pedido_numero) } : null,
   traslado: d.traslado_id ? { id: d.traslado_id as string, numero: Number(d.traslado_numero), destino: d.traslado_destino as string } : null,
+  /** La devolución que acompaña y el proveedor que la recibe. */
+  devolucionProveedor: d.devolucion_proveedor_id
+    ? {
+        id: d.devolucion_proveedor_id as string, numero: Number(d.devolucion_numero),
+        proveedor: { id: d.proveedor_id as string, rut: rutProveedor(d.proveedor_rut, d.proveedor_dv), razonSocial: d.proveedor as string },
+      }
+    : null,
   total: Number(d.total),
   documento: aDocumentoBreve(d),
 });

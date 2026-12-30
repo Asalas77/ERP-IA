@@ -9,6 +9,7 @@ import { Aviso } from '../../componentes/Campos';
 import Relacionados from '../../componentes/Relacionados';
 import { useConfirmar } from '../../componentes/Confirmar';
 import { fechaDia, fechaHora, rutVisible } from '../../formato';
+import AnticiposPedido from './AnticiposPedido';
 import { refrescarVenta } from './comun';
 import DetallePedido from './DetallePedido';
 import EditorPedido from './EditorPedido';
@@ -109,6 +110,7 @@ function Existente({ id }: { id: string }) {
       {!editable && p.nota && <p className="tenue">Nota: {p.nota}</p>}
       {editable ? <EditorPedido pedido={p} /> : p.estado === 'borrador' ? <Aviso>Este pedido sigue en borrador: todavía no compromete mercadería.</Aviso> : null}
       {!editable && <DetallePedido pedido={p} />}
+      <AnticiposPedido pedido={p} />
       <CamposPropios entidad="pedido" id={p.id} />
       <Relacionados tipo="pedido" documento={p} />
       <Adjuntos entidad="pedido" id={p.id} />

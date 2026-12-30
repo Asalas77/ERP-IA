@@ -431,12 +431,13 @@ export class FacturacionService {
       const params = [filtro.estado ?? null, filtro.tipoDte ?? null];
       const [{ total }] = await q<{ total: number }>(`SELECT count(*)::int AS total FROM documentos d WHERE ${condicion}`, params);
       const filas = await q<Record<string, any>>(
-        `SELECT d.*, v.numero AS venta_numero, de.numero AS despacho_numero, de.estado AS despacho_estado, c.razon_social AS cliente
+        `SELECT d.*, v.numero AS venta_numero, de.numero AS despacho_numero, de.estado AS despacho_estado, COALESCE(c.razon_social, pv.razon_social) AS cliente
            FROM documentos d
            LEFT JOIN ventas v ON v.id = d.venta_id
            LEFT JOIN devoluciones dv ON dv.id = d.devolucion_id
            LEFT JOIN despachos de ON de.id = d.despacho_id
            LEFT JOIN clientes c ON c.id = COALESCE(v.cliente_id, dv.cliente_id, de.cliente_id)
+           LEFT JOIN devoluciones_proveedor dp ON dp.id = de.devolucion_proveedor_id LEFT JOIN proveedores pv ON pv.id = dp.proveedor_id
           WHERE ${condicion}
           ORDER BY d.creado_en DESC LIMIT $3 OFFSET $4`,
         [...params, filtro.limite, filtro.desde],
@@ -518,7 +519,7 @@ export class FacturacionService {
     });
   }
 
-  /** Guía de despacho (hito M3): de venta, con los precios del pedido, o de traslado entre sucursales, a nombre de la empresa. */
+  /** Guía de despacho (hito M3): de venta, con los precios del pedido; de traslado entre sucursales, a nombre de la empresa; o de devolución, a nombre del proveedor. */
   private async cuerpoDespacho(q: Q, doc: Record<string, any>) {
     const [d] = await q<Record<string, any>>(
       `SELECT d.*, d.fecha::text AS fecha, s.direccion AS origen_direccion, s.comuna AS origen_comuna
@@ -530,17 +531,31 @@ export class FacturacionService {
       [d.id],
     );
     const t = await this.tenantEn(q, doc.tenant_id);
+    const [dev] = d.devolucion_proveedor_id
+      ? await q<Record<string, any>>(
+          `SELECT dp.motivo, p.rut, p.dv, p.razon_social, p.giro, p.direccion, p.comuna, p.email, c.tipo_dte, c.folio, c.fecha_emision::text AS fecha_compra
+             FROM devoluciones_proveedor dp JOIN proveedores p ON p.id = dp.proveedor_id LEFT JOIN compras c ON c.id = dp.compra_id WHERE dp.id = $1`,
+          [d.devolucion_proveedor_id],
+        )
+      : [];
+    // La factura del proveedor de donde viene la mercadería, si es electrónica.
+    const facturaProveedor: ReferenciaDocumento[] = dev?.folio && [33, 34].includes(Number(dev.tipo_dte))
+      ? [{ tipo: Number(dev.tipo_dte) as 33 | 34, folio: Number(dev.folio), fecha: dev.fecha_compra, rutEmisor: normalizarRut({ cuerpo: Number(dev.rut), dv: dev.dv }) }]
+      : [];
     return cuerpoGuia({
+      motivoDevolucion: dev?.motivo,
       tasaIva: await tasaIva(q, d.fecha),
       id: d.id, numero: Number(d.numero), tipo: d.tipo, fecha: d.fecha, lineas: lineas.map(aLinea),
       receptor: d.cliente_id
         ? await this.receptor(q, d.cliente_id)
+        : dev
+        ? { rut: Number(dev.rut), dv: dev.dv, razonSocial: dev.razon_social, giro: dev.giro, direccion: dev.direccion, comuna: dev.comuna, ciudad: null, email: dev.email }
         : { rut: Number(t.rut), dv: t.dv, razonSocial: t.razon_social, giro: t.giro, direccion: t.direccion, comuna: t.comuna, ciudad: t.ciudad, email: null },
       origen: d.origen_direccion && d.origen_comuna ? { direccion: d.origen_direccion.slice(0, 70), comuna: d.origen_comuna.slice(0, 20) } : null,
       destino: { direccion: d.destino_direccion, comuna: d.destino_comuna, ciudad: d.destino_ciudad },
       transporte: d.transporte as Transporte,
       adicionales: d.detalle_adicional,
-      referencias: await this.ordenesDeCompra(q, d.pedido_id ? [d.pedido_id] : []),
+      referencias: [...facturaProveedor, ...(await this.ordenesDeCompra(q, d.pedido_id ? [d.pedido_id] : []))],
     });
   }
 

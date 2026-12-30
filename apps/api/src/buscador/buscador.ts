@@ -12,7 +12,7 @@ import { Permiso, tienePermiso } from '../permisos/catalogo';
 
 export const BuscarSchema = z.object({ texto: z.string().trim().min(2, 'Escribe al menos 2 caracteres').max(60) });
 
-type Tipo = 'producto' | 'cliente' | 'proveedor' | 'documento' | 'pedido' | 'guia' | 'cotizacion' | 'compra' | 'orden_compra' | 'traslado' | 'orden_servicio';
+type Tipo = 'producto' | 'cliente' | 'proveedor' | 'documento' | 'pedido' | 'guia' | 'cotizacion' | 'compra' | 'orden_compra' | 'traslado' | 'orden_servicio' | 'devolucion_proveedor';
 
 const COLUMNAS = { id: 'uuid', numero: 'bigint', dte: 'int', nombre: 'text', detalle: 'text', monto: 'bigint', fecha: 'date' } as const;
 /** Las columnas de una fuente, siempre las mismas y con su tipo, para poder unirlas; las que no indica van nulas. */
@@ -55,15 +55,17 @@ const FUENTES: { tipo: Tipo; permiso?: Permiso; porNumero?: boolean; sql: string
   },
   {
     tipo: 'documento', permiso: 'documentos.leer', porNumero: true,
-    sql: `${elegir('documento', { id: 'd.id', numero: 'd.folio', dte: 'd.tipo_dte', nombre: 'c.razon_social', monto: 'd.monto_total', fecha: 'd.fecha_emision' })}
+    sql: `${elegir('documento', { id: 'd.id', numero: 'd.folio', dte: 'd.tipo_dte', nombre: 'COALESCE(c.razon_social, pv.razon_social)', monto: 'd.monto_total', fecha: 'd.fecha_emision' })}
             FROM b, documentos d LEFT JOIN ventas v ON v.id = d.venta_id LEFT JOIN devoluciones dv ON dv.id = d.devolucion_id
             LEFT JOIN despachos de ON de.id = d.despacho_id LEFT JOIN clientes c ON c.id = COALESCE(v.cliente_id, dv.cliente_id, de.cliente_id)
+            LEFT JOIN devoluciones_proveedor dp ON dp.id = de.devolucion_proveedor_id LEFT JOIN proveedores pv ON pv.id = dp.proveedor_id
            WHERE d.folio = b.numero AND d.tipo_dte = ANY(b.tipos_dte) ORDER BY d.creado_en DESC LIMIT 5`,
   },
   {
     tipo: 'guia', permiso: 'pedidos.ver', porNumero: true,
-    sql: `${elegir('guia', { id: 'd.id', numero: 'd.numero', nombre: 'c.razon_social', detalle: 'd.destino_comuna', monto: 'd.total', fecha: 'd.fecha' })}
-            FROM b, despachos d LEFT JOIN clientes c ON c.id = d.cliente_id WHERE d.numero = b.numero`,
+    sql: `${elegir('guia', { id: 'd.id', numero: 'd.numero', nombre: 'COALESCE(c.razon_social, pv.razon_social)', detalle: 'd.destino_comuna', monto: 'd.total', fecha: 'd.fecha' })}
+            FROM b, despachos d LEFT JOIN clientes c ON c.id = d.cliente_id LEFT JOIN devoluciones_proveedor dp ON dp.id = d.devolucion_proveedor_id
+            LEFT JOIN proveedores pv ON pv.id = dp.proveedor_id WHERE d.numero = b.numero`,
   },
   {
     tipo: 'cotizacion', permiso: 'ventas.crear', porNumero: true,
@@ -87,6 +89,11 @@ const FUENTES: { tipo: Tipo; permiso?: Permiso; porNumero?: boolean; sql: string
             FROM b, ordenes_compra o JOIN proveedores p ON p.id = o.proveedor_id WHERE o.numero = b.numero`,
   },
   {
+    tipo: 'devolucion_proveedor', permiso: 'compras.ver', porNumero: true,
+    sql: `${elegir('devolucion_proveedor', { id: 'd.id', numero: 'd.numero', nombre: 'p.razon_social', detalle: 'd.motivo', monto: 'd.costo', fecha: 'd.fecha' })}
+            FROM b, devoluciones_proveedor d JOIN proveedores p ON p.id = d.proveedor_id WHERE d.numero = b.numero`,
+  },
+  {
     tipo: 'traslado', permiso: 'stock.trasladar', porNumero: true,
     sql: `${elegir('traslado', { id: 't.id', numero: 't.numero', nombre: "so.nombre || ' → ' || sd.nombre", fecha: DIA('t.creado_en') })}
             FROM b, traslados t JOIN sucursales so ON so.id = t.origen_id JOIN sucursales sd ON sd.id = t.destino_id WHERE t.numero = b.numero`,
@@ -106,6 +113,7 @@ const PALABRAS: [RegExp, Tipo[], number[]?][] = [
   [/^(orden|ordenes|oc)$/, ['orden_compra', 'pedido', 'orden_servicio']],
   [/^(os|servicio|servicios|reparacion|reparaciones)$/, ['orden_servicio']],
   [/^traslados?$/, ['traslado']],
+  [/^devolucion(es)?$/, ['devolucion_proveedor']],
 ];
 
 /** Sin tildes ni mayúsculas, igual que SIN_TILDES. */
@@ -114,7 +122,7 @@ const comoPatron = (palabra: string) => palabra.replace(/[\\%_]/g, '\\$&');
 
 /** Lee un número con o sin la palabra que lo acompaña. "cemento 25" no es un número: es un producto. */
 function leerNumero(limpio: string) {
-  const m = /^(?:([a-z]+)\s+(?:de\s+[a-z]+\s+)?)?(?:n[°ºo.]*\s*|#\s*)?(\d{1,12})$/.exec(limpio);
+  const m = /^(?:([a-z]+)\s+(?:(?:de|a)\s+[a-z]+\s+)?)?(?:n[°ºo.]*\s*|#\s*)?(\d{1,12})$/.exec(limpio);
   if (!m) return { numero: null, en: undefined };
   const en = m[1] ? PALABRAS.find(([forma]) => forma.test(m[1])) : undefined;
   const sirve = !m[1] || en || /^(n|nro|num|numero|folio)$/.test(m[1]);

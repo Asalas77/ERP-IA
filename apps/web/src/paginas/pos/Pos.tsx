@@ -257,14 +257,15 @@ function Venta({ estado, alCambiarCaja, alRefrescar }: { estado: EstadoCaja; alC
   const [resultadoActivo, setResultadoActivo] = useState(-1);
   const [listaCerrada, setListaCerrada] = useState(false);
   const listaAbierta = resultados.length > 0 && !listaCerrada;
-  // Factura a un cliente con límite de crédito: el cobro ofrece "A crédito". Los datos del cliente se refrescan al cobrar.
+  // Factura a un cliente con límite de crédito o con saldo a favor: el cobro ofrece "A crédito". Los datos del cliente se refrescan al cobrar.
   const datosCliente = creditoCliente.data ?? cliente;
   const ofertaCredito: CreditoCliente | undefined =
-    tipoDocumento === 'factura' && datosCliente && (datosCliente.limiteCredito ?? 0) > 0
+    tipoDocumento === 'factura' && datosCliente && (datosCliente.limiteCredito ?? 0) + (datosCliente.saldoAFavor ?? 0) > 0
       ? {
           vence: sumarDias(datosCliente.diasCredito ?? 30),
           limite: datosCliente.limiteCredito ?? 0,
-          disponible: (datosCliente.limiteCredito ?? 0) - (datosCliente.deuda ?? 0),
+          disponible: (datosCliente.limiteCredito ?? 0) - (datosCliente.deuda ?? 0) + (datosCliente.saldoAFavor ?? 0),
+          saldoAFavor: datosCliente.saldoAFavor ?? 0,
           bloqueado: datosCliente.bloqueado ?? false,
         }
       : undefined;

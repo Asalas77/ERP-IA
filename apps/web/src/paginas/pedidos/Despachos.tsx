@@ -40,7 +40,7 @@ export default function Despachos() {
       <header className="pagina-encabezado con-accion">
         <div>
           <h1>Guías de despacho</h1>
-          <p className="tenue">Acompañan a la mercadería mientras viaja. Se emiten desde un pedido confirmado o desde un traslado en camino.</p>
+          <p className="tenue">Acompañan a la mercadería mientras viaja. Se emiten desde un pedido confirmado, un traslado en camino o una devolución a un proveedor.</p>
         </div>
         {puede('pedidos.facturar') && <Link to="/despachos/por-facturar" className="boton primario">Guías por facturar</Link>}
       </header>
@@ -51,15 +51,16 @@ export default function Despachos() {
       {libro ? <LibroGuias /> : (
         <>
           <section className="tarjeta filtros">
-            <input type="search" aria-label="Buscar" placeholder="N°, folio o cliente" value={buscar} onChange={(e) => cambiar({ buscar: e.target.value })} />
+            <input type="search" aria-label="Buscar" placeholder="N°, folio, cliente o proveedor" value={buscar} onChange={(e) => cambiar({ buscar: e.target.value })} />
             <select aria-label="Estado" value={estado} onChange={(e) => cambiar({ estado: e.target.value })}>
               <option value="">Todos los estados</option>
               {Object.entries(ESTADOS_DESPACHO).map(([k, v]) => <option key={k} value={k}>{k === 'emitido' ? 'Emitidas, sin facturar' : `${v.texto}s`}</option>)}
             </select>
             <select aria-label="Tipo" value={tipo} onChange={(e) => cambiar({ tipo: e.target.value })}>
-              <option value="">Ventas y traslados</option>
+              <option value="">Todos los tipos</option>
               <option value="venta">Ventas</option>
               <option value="traslado">Traslados internos</option>
+              <option value="devolucion">Devoluciones a proveedores</option>
             </select>
           </section>
           {lista.error && <Aviso tipo="error">{mensajeError(lista.error)}</Aviso>}
@@ -77,8 +78,8 @@ export default function Despachos() {
                       <tr key={d.id} onClick={() => navegar(`/despachos/${d.id}`)}>
                         <td><Link className="enlace-fila" to={`/despachos/${d.id}`} onClick={(e) => e.stopPropagation()}>N° {d.numero}</Link><div className="tenue chico">{fechaDia(d.fecha)}</div></td>
                         <td>
-                          {d.cliente?.razonSocial ?? `Sucursal ${d.traslado?.destino}`}
-                          <div className="tenue chico">{d.pedido ? `Pedido N° ${d.pedido.numero}` : `Traslado N° ${d.traslado?.numero}`}</div>
+                          {d.devolucionProveedor?.proveedor.razonSocial ?? d.cliente?.razonSocial ?? `Sucursal ${d.traslado?.destino}`}
+                          <div className="tenue chico">{d.devolucionProveedor ? `Devolución N° ${d.devolucionProveedor.numero}` : d.pedido ? `Pedido N° ${d.pedido.numero}` : `Traslado N° ${d.traslado?.numero}`}</div>
                         </td>
                         <td className="solo-escritorio">{d.documento ? (d.documento.folio ?? <span className="tenue">{ESTADOS_DOCUMENTO[d.documento.estado]?.texto}</span>) : <span className="tenue">Interna</span>}</td>
                         <td className="numero">{d.tipo === 'venta' ? formatearPesos(d.total) : '—'}</td>

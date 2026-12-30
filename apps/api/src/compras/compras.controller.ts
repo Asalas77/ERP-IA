@@ -5,6 +5,8 @@ import { z } from 'zod';
 import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
 import { AceptarSchema, AcuseSchema, ClasificarSchema, CompraManualSchema, ComprasService, ListarComprasSchema, ReclamarSchema, UsoIvaSchema } from './compras.service';
+import { AnularUsoSchema } from '../comun/anticipos';
+import { AnticiposProveedorService, AplicarAnticipoProveedorSchema, DevolverAnticipoProveedorSchema, ListarAnticiposProveedorSchema } from './anticipos.service';
 import { AprobarOrdenSchema, ListarOrdenesSchema, OrdenesService, OrdenSchema, RecepcionSchema } from './ordenes.service';
 import { ListarPagosSchema, PagoSchema, PagosService } from './pagos.service';
 
@@ -17,6 +19,7 @@ export class ComprasController {
     private readonly compras: ComprasService,
     private readonly ordenes: OrdenesService,
     private readonly pagos: PagosService,
+    private readonly anticipos: AnticiposProveedorService,
   ) {}
 
   /* ------------------------------------------------------------ documentos de proveedores */
@@ -172,6 +175,36 @@ export class ComprasController {
   @Consulta(ListarPagosSchema)
   listarPagos(@SesionActual() s: Sesion, @Query() consulta: unknown) {
     return this.pagos.listar(s, ListarPagosSchema.parse(consulta));
+  }
+
+  /** Los anticipos de cada proveedor que aún no se usan. */
+  @Requiere('compras.ver')
+  @Get('pagos-proveedores/anticipos')
+  @Consulta(ListarAnticiposProveedorSchema)
+  listarAnticipos(@SesionActual() s: Sesion, @Query() consulta: unknown) {
+    return this.anticipos.listar(s, ListarAnticiposProveedorSchema.parse(consulta));
+  }
+
+  @Requiere('pagos.crear')
+  @Post('pagos-proveedores/anticipos/aplicar')
+  @Cuerpo(AplicarAnticipoProveedorSchema)
+  aplicarAnticipo(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.anticipos.aplicar(s, AplicarAnticipoProveedorSchema.parse(cuerpo));
+  }
+
+  @Requiere('pagos.crear')
+  @Post('pagos-proveedores/anticipos/devolver')
+  @Cuerpo(DevolverAnticipoProveedorSchema)
+  devolverAnticipo(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.anticipos.devolver(s, DevolverAnticipoProveedorSchema.parse(cuerpo));
+  }
+
+  @Requiere('pagos.crear')
+  @HttpCode(200)
+  @Post('pagos-proveedores/anticipos/usos/:id/anular')
+  @Cuerpo(AnularUsoSchema)
+  anularUsoAnticipo(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.anticipos.anular(s, parsearId(id), AnularUsoSchema.parse(cuerpo).motivo);
   }
 
   @Requiere('compras.ver')

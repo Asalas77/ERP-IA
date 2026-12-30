@@ -216,6 +216,8 @@ export interface Cliente {
   activo?: boolean;
   /** Deuda vigente: saldo de facturas a crédito pendientes más cheques protestados. */
   deuda?: number;
+  /** Anticipos recibidos y sin usar: aumentan lo que puede comprar a crédito. */
+  saldoAFavor?: number;
   /** Lista de precios del cliente; null: la de la sucursal (M1). */
   listaPrecioId?: string | null;
 }

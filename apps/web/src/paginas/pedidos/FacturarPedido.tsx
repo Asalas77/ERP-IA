@@ -3,6 +3,7 @@ import { api, mensajeError } from '../../api';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { hoy } from '../compras/tipos';
 import Modal from '../../componentes/Modal';
+import { CasillaSaldoAFavor } from './AnticiposPedido';
 import CantidadesPedido, { leerCantidades, todoLoPendiente } from './CantidadesPedido';
 import SeriesPedido, { agregarSeries, SIN_SERIES } from './SeriesPedido';
 import type { FacturaEmpresa, PedidoDetalle } from './tipos';
@@ -13,6 +14,9 @@ export default function FacturarPedido({ pedido: p, alGuardar, alCerrar }: { ped
   const [cantidades, setCantidades] = useState(() => todoLoPendiente(p.lineas));
   const [series, setSeries] = useState(SIN_SERIES);
   const [vencimiento, setVencimiento] = useState('');
+  const favor = p.saldoAFavor ?? 0;
+  // Si el anticipo se recibió por este pedido, lo natural es usarlo aquí.
+  const [usarSaldo, setUsarSaldo] = useState(() => (p.anticipos ?? []).some((a) => a.disponible > 0));
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
 
@@ -25,7 +29,7 @@ export default function FacturarPedido({ pedido: p, alGuardar, alCerrar }: { ped
     setError('');
     setOcupado(true);
     try {
-      alGuardar((await api.post<FacturaEmpresa>(`/pedidos/${p.id}/facturar`, { id, lineas, seriesDespues: series.despues, vencimiento: vencimiento || undefined })).data);
+      alGuardar((await api.post<FacturaEmpresa>(`/pedidos/${p.id}/facturar`, { id, lineas, seriesDespues: series.despues, vencimiento: vencimiento || undefined, aplicarSaldoAFavor: (favor > 0 && usarSaldo) || undefined })).data);
     } catch (err) {
       setError(mensajeError(err));
       setOcupado(false);
@@ -43,6 +47,7 @@ export default function FacturarPedido({ pedido: p, alGuardar, alCerrar }: { ped
         ) : (
           <p className="tenue">Al contado: queda por cobrar en Cobranza con vencimiento hoy.</p>
         )}
+        {favor > 0 && <CasillaSaldoAFavor disponible={favor} alContado={p.condicion === 'contado'} valor={usarSaldo} alCambiar={setUsarSaldo} />}
         {error && <Aviso tipo="error">{error}</Aviso>}
         <div className="acciones">
           <button type="button" className="boton secundario" onClick={alCerrar}>Cancelar</button>

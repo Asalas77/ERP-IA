@@ -248,6 +248,20 @@ El límite y el plazo se fijan en la ficha del cliente, con **Condiciones de cr�
 
 En **Cobranza › Cuentas por cobrar** ves quién debe y hace cuánto. Para anotar un pago, entra al cliente y presiona **Registrar cobro**: se aplica primero a las facturas más antiguas.
 
+### Recibir un anticipo
+
+Si un cliente paga más de lo que debe, o paga antes de que le factures, lo que sobra puede quedar como **saldo a favor**.
+
+1. En la ficha del cliente presiona **Registrar cobro** y escribe lo que pagó. Desde un pedido, usa **Registrar anticipo**.
+2. Si el cliente debe algo, elige qué hacer con el dinero: **Pagar lo más antiguo**, **Elegir qué facturas paga** o **Dejarlo todo como anticipo**. Si paga de más, marca **Dejar como saldo a favor**.
+3. Al facturar un pedido o sus guías, marca **Usar el saldo a favor**. Lo que falte queda por cobrar; si el pedido es al contado, vence ese mismo día. Para una factura ya emitida, entra al cliente y presiona **Usar en facturas**.
+
+- Puedes indicar para qué pedido es el anticipo.
+- Con **Devolver dinero** registras lo que le devuelves.
+- Cada uso queda en la ficha y se puede anular.
+- El saldo a favor aumenta lo que el cliente puede comprar a crédito.
+- Si el anticipo es por un servicio, el IVA se genera al recibir el pago: emite la factura ese día y confírmalo con tu contador.
+
 ### Servicio técnico
 
 En ferretería y minimarket, **Ventas › Servicio técnico** sigue cada equipo desde que lo recibes hasta que lo entregas. Con **Enviar a la caja**, la reparación se cobra como una cotización.
@@ -262,6 +276,25 @@ En ferretería y minimarket, **Ventas › Servicio técnico** sigue cada equipo 
 4. Paga en **Cuentas por pagar**.
 
 Con la facturación electrónica conectada, las facturas de proveedores se traen con **Traer del SII**. Registra una a mano solo si no aparece.
+
+### Pagar un anticipo a un proveedor
+
+1. En la orden de compra presiona **Pagar anticipo**, o en **Compras › Cuentas por pagar** presiona **Registrar anticipo**.
+2. Escribe el monto y cómo lo pagaste.
+3. Cuando aceptes la factura, entra a **Cuentas por pagar**, toca el monto en **A favor** del proveedor y presiona **Usar en documentos**.
+
+Si el proveedor te devuelve el dinero, usa **Registrar devolución del dinero** en ese mismo lugar.
+
+### Devolver mercadería a un proveedor
+
+1. Abre la compra en **Documentos de proveedores** y presiona **Devolver mercadería**. También puedes partir en **Compras › Devoluciones a proveedores**.
+2. Escribe cuánto devuelves de cada producto y el motivo. Si el producto lleva lotes o números de serie, indícalos.
+3. Con la facturación electrónica conectada, deja marcada **Emitir guía de despacho electrónica** y completa el transporte.
+4. Cuando llegue la nota de crédito, ábrela, elige la devolución que acredita y presiona **Aceptar documento**.
+
+El stock baja al registrar la devolución, no con la nota de crédito. Pasados {{devolucionProveedorDias}} días sin nota de crédito, aparece un aviso en Inicio. Si el proveedor no la va a emitir, usa **Cerrar sin nota de crédito**: lo pendiente queda como pérdida.
+
+### Saber qué comprar
 
 **Producción › Compras sugeridas** calcula qué comprar según lo que vendes y lo que queda.
 
@@ -376,5 +409,7 @@ En **Configuración › Facturación electrónica**, sigue los cuatro pasos en o
 | PPM | Pago mensual a cuenta del impuesto a la renta |
 | ILA | Impuesto adicional a bebidas y alcoholes |
 | Kardex | Historia de los movimientos de un producto |
+| Saldo a favor | Dinero ya pagado que todavía no se usa en una factura |
+| Nota de crédito | Documento que rebaja o anula una factura |
 | Conciliar | Calzar los movimientos del banco con lo registrado en la app |
 | Comanda | Pedido que recibe la cocina o el bar |

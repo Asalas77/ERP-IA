@@ -10,7 +10,8 @@ import { Permiso, tienePermiso } from '../permisos/catalogo';
 
 /**
  * Documentos relacionados: desde cualquiera, toda su cadena. En ventas, cotización → pedido → guía → factura → nota de
- * crédito y cobro; en compras, orden o importación → recepción y factura → nota y pago.
+ * crédito y cobro; en compras, orden o importación → recepción y factura → devolución de mercadería, nota y pago. Un anticipo
+ * une su cobro con el pedido y con las ventas que paga, y su pago con la orden de compra y con los documentos que paga.
  */
 
 const DIA = (columna: string) => `(${columna} AT TIME ZONE 'America/Santiago')::date`;
@@ -45,9 +46,14 @@ const TIPOS = {
   orden_compra: { permiso: 'compras.ver', sql: `SELECT x.id, x.numero, NULL AS clase, x.estado, ${DIA('x.creada_en')} AS fecha, x.neto AS monto, ${SIN_DTE} FROM ordenes_compra x` },
   recepcion: { permiso: 'compras.ver', sql: `SELECT x.id, x.numero, NULL AS clase, 'registrada' AS estado, ${DIA('x.recibida_en')} AS fecha, NULL::bigint AS monto, ${SIN_DTE} FROM recepciones x` },
   compra: { permiso: 'compras.ver', sql: `SELECT x.id, x.folio AS numero, x.tipo AS clase, x.estado, x.fecha_emision AS fecha, x.total AS monto, ${SIN_DTE} FROM compras x` },
+  devolucion_proveedor: { permiso: 'compras.ver', sql: `SELECT x.id, x.numero, NULL AS clase, x.estado, x.fecha, x.costo AS monto, ${SIN_DTE} FROM devoluciones_proveedor x` },
   pago: { permiso: 'compras.ver', sql: `SELECT x.id, x.numero, x.medio AS clase, x.estado, x.fecha, x.monto, ${SIN_DTE} FROM pagos_proveedores x` },
 } as const satisfies Record<string, { permiso: Permiso; sql: string }>;
 type Tipo = keyof typeof TIPOS;
+
+/** Lo que se pagó con un anticipo, mientras el uso siga vigente. */
+const USOS = (de: 'cliente' | 'proveedor', documento: string, origen: string) =>
+  `(SELECT l.${documento}, l.${origen} FROM usos_anticipo_${de}_lineas l JOIN usos_anticipo_${de} u ON u.id = l.uso_id WHERE u.estado = 'vigente') usos`;
 
 /** Los vínculos: de qué documento sale cada uno. */
 const VINCULOS: { de: Tipo; a: Tipo; tabla: string; colDe: string; colA: string }[] = [
@@ -63,11 +69,19 @@ const VINCULOS: { de: Tipo; a: Tipo; tabla: string; colDe: string; colA: string 
   { de: 'venta', a: 'devolucion', tabla: 'devoluciones', colDe: 'venta_id', colA: 'id' },
   { de: 'venta', a: 'venta', tabla: 'ventas', colDe: 'venta_referencia_id', colA: 'id' },
   { de: 'venta', a: 'cobro', tabla: 'cobro_aplicaciones', colDe: 'venta_id', colA: 'cobro_id' },
+  { de: 'venta', a: 'cobro', tabla: USOS('cliente', 'venta_id', 'cobro_id'), colDe: 'venta_id', colA: 'cobro_id' },
+  { de: 'pedido', a: 'cobro', tabla: 'cobros', colDe: 'pedido_id', colA: 'id' },
   { de: 'orden_compra', a: 'recepcion', tabla: 'recepciones', colDe: 'orden_compra_id', colA: 'id' },
   { de: 'orden_compra', a: 'compra', tabla: 'compras', colDe: 'orden_compra_id', colA: 'id' },
   { de: 'importacion', a: 'compra', tabla: 'compras', colDe: 'importacion_id', colA: 'id' },
   { de: 'compra', a: 'compra', tabla: 'compras', colDe: 'referencia_id', colA: 'id' },
   { de: 'compra', a: 'pago', tabla: 'pago_aplicaciones', colDe: 'compra_id', colA: 'pago_id' },
+  { de: 'compra', a: 'pago', tabla: USOS('proveedor', 'compra_id', 'pago_id'), colDe: 'compra_id', colA: 'pago_id' },
+  { de: 'orden_compra', a: 'pago', tabla: 'pagos_proveedores', colDe: 'orden_compra_id', colA: 'id' },
+  { de: 'compra', a: 'devolucion_proveedor', tabla: 'devoluciones_proveedor', colDe: 'compra_id', colA: 'id' },
+  // La nota de crédito que acredita la devolución, y la guía con que viajó.
+  { de: 'devolucion_proveedor', a: 'compra', tabla: 'compras', colDe: 'devolucion_proveedor_id', colA: 'id' },
+  { de: 'devolucion_proveedor', a: 'despacho', tabla: 'despachos', colDe: 'devolucion_proveedor_id', colA: 'id' },
 ];
 
 /** Un cobro o un pago cubre facturas que no tienen nada que ver entre sí: la cadena llega hasta él, y solo sigue si se partió de ahí. */

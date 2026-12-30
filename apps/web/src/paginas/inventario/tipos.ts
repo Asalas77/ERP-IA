@@ -167,7 +167,7 @@ export interface LoteDetalle {
 }
 
 export const NOMBRE_MOVIMIENTO: Record<string, string> = {
-  inicial: 'Stock inicial', ingreso: 'Ingreso', ajuste: 'Ajuste', merma: 'Merma', venta: 'Venta', devolucion: 'Devolución', produccion_consumo: 'Consumo de producción',
+  inicial: 'Stock inicial', ingreso: 'Ingreso', ajuste: 'Ajuste', merma: 'Merma', venta: 'Venta', devolucion: 'Devolución', devolucion_proveedor: 'Devolución a proveedor', produccion_consumo: 'Consumo de producción',
   produccion_ingreso: 'Ingreso de producción', traslado_salida: 'Salida por traslado', traslado_entrada: 'Entrada por traslado', asignacion: 'Cambio de lote a mano',
 };
 

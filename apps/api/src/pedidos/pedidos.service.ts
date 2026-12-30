@@ -7,11 +7,13 @@ import { bloquearCotizacion, preciosCotizados } from '../caja/cotizaciones.servi
 import { LineaSchema, prepararLineas, siguiente, totalesDe, validarCliente } from '../caja/lineas';
 import { veCostos } from '../catalogo/productos.service';
 import { rutCliente } from '../clientes/clientes';
-import { exposicionCliente, problemaDeCredito } from '../cobranza/credito';
+import { cobrosConAnticipo } from '../cobranza/anticipos';
+import { exposicionCliente, problemaDeCredito, saldoAFavorCliente } from '../cobranza/credito';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { hoyEnChile } from '../comun/fechas';
 import { FacturacionService } from '../facturacion/facturacion.service';
+import { tienePermiso } from '../permisos/catalogo';
 import { costosDeHoy } from '../precios/comun';
 import { redondear3 } from '../stock/movimientos';
 import { comprometidoDe } from './comprometido';
@@ -129,7 +131,7 @@ export class PedidosService {
         const { lineas, totales } = await this.preciar(q, s, d, null);
         await this.insertar(q, s, { ...d, cotizacionId: null }, lineas.map(aLineaNueva), totales);
       }
-      return this.obtenerEn(q, d.id);
+      return this.obtenerEn(q, s, d.id);
     });
   }
 
@@ -151,7 +153,7 @@ export class PedidosService {
         lineas, totalesDeLineas(lineas, await tasaIva(q), await impuestosDeVenta(q, clienteId, hoyEnChile(), lineas.map((l) => l.producto_id))),
       );
       await q(`UPDATE cotizaciones SET estado = 'pedida' WHERE id = $1`, [c.id]);
-      return this.obtenerEn(q, id);
+      return this.obtenerEn(q, s, id);
     });
   }
 
@@ -173,7 +175,7 @@ export class PedidosService {
       await q(`DELETE FROM pedido_lineas WHERE pedido_id = $1`, [id]);
       await this.insertarLineas(q, s.tenantId, id, lineas.map(aLineaNueva), totales);
       await this.auditar(q, s, id, 'editar', { clienteId: d.clienteId, total: totales.total });
-      return this.obtenerEn(q, id);
+      return this.obtenerEn(q, s, id);
     });
   }
 
@@ -219,7 +221,7 @@ export class PedidosService {
       }
       await q(`UPDATE pedidos SET estado = 'confirmado', confirmado_por = $2, confirmado_en = now() WHERE id = $1`, [id, s.usuarioId]);
       await this.auditar(q, s, id, 'confirmar', { total, ...autorizacion });
-      return this.obtenerEn(q, id);
+      return this.obtenerEn(q, s, id);
     });
   }
 
@@ -231,7 +233,7 @@ export class PedidosService {
       if (!(await this.conEntregas(q, id))) throw new ConflictException('Del pedido no se ha entregado nada: anúlalo en vez de cerrarlo');
       await q(`UPDATE pedidos SET estado = 'cerrado', cerrado_en = now(), cerrado_por = $2, motivo_cierre = $3 WHERE id = $1`, [id, s.usuarioId, d.motivo]);
       await this.auditar(q, s, id, 'cerrar', { motivo: d.motivo });
-      return this.obtenerEn(q, id);
+      return this.obtenerEn(q, s, id);
     });
   }
 
@@ -245,7 +247,7 @@ export class PedidosService {
       await q(`UPDATE pedidos SET estado = 'anulado', anulado_por = $2, anulado_en = now(), motivo_anulacion = $3 WHERE id = $1`, [id, s.usuarioId, d.motivo ?? null]);
       if (p.cotizacion_id) await q(`UPDATE cotizaciones SET estado = 'vigente' WHERE id = $1 AND estado = 'pedida'`, [p.cotizacion_id]);
       await this.auditar(q, s, id, 'anular', { estadoAnterior: p.estado, motivo: d.motivo ?? null });
-      return this.obtenerEn(q, id);
+      return this.obtenerEn(q, s, id);
     });
   }
 
@@ -274,7 +276,7 @@ export class PedidosService {
   }
 
   obtener(s: Sesion, id: string) {
-    return this.db.tx(s.tenantId, (q) => this.obtenerEn(q, id));
+    return this.db.tx(s.tenantId, (q) => this.obtenerEn(q, s, id));
   }
 
   /* ------------------------------------------------------------------------------------------------ interno */
@@ -344,7 +346,7 @@ export class PedidosService {
   }
 
   /** El pedido con todo lo que le ha pasado: lo entregado y facturado de cada línea, sus guías y sus facturas. */
-  private async obtenerEn(q: Q, id: string) {
+  private async obtenerEn(q: Q, s: Sesion, id: string) {
     const [p] = await q<Record<string, any>>(
       `SELECT p.*, p.fecha_entrega::text AS fecha_entrega, ${ATRASADO.replace('$HOY', '$2')} AS atrasado, av.entrega, av.facturacion,
               c.rut, c.dv, c.razon_social, c.giro, c.direccion, c.comuna, c.ciudad, su.nombre AS sucursal, u.nombre AS vendedor, co.numero AS cotizacion_numero,
@@ -378,6 +380,9 @@ export class PedidosService {
         WHERE v.pedido_id = $1 OR v.id IN (SELECT venta_id FROM despachos WHERE pedido_id = $1) ORDER BY v.creada_en, v.numero`,
       [id],
     );
+    // Los anticipos son de cobranza: sin ese permiso no se muestran.
+    const veCobranza = tienePermiso(s, 'cobranza.ver');
+    const anticipos = veCobranza ? await cobrosConAnticipo(q, { pedidoId: id }) : [];
     const de = (campo: 'confirmado' | 'cerrado' | 'anulado') =>
       p[`${campo}_en`] ? { en: p[`${campo}_en`] as Date, por: (p[`${campo}_por_nombre`] ?? null) as string | null } : null;
     return {
@@ -416,6 +421,10 @@ export class PedidosService {
         id: v.id as string, numero: Number(v.numero), fecha: v.fecha as string, total: Number(v.total), saldo: Number(v.saldo), vencimiento: v.vencimiento as string | null,
         estadoCobro: v.estado_cobro as string | null, documento: aDocumentoBreve(v),
       })),
+      /** Lo que el cliente pagó por adelantado por este pedido. */
+      anticipos: anticipos.map((c) => ({ cobroId: c.id, numero: c.numero, fecha: c.fecha, anticipo: c.anticipo, disponible: c.disponible })),
+      /** Todo lo que el cliente tiene a favor, también por otros pedidos. Nulo si la persona no ve la cobranza. */
+      saldoAFavor: veCobranza ? await saldoAFavorCliente(q, p.cliente_id) : null,
     };
   }
 }

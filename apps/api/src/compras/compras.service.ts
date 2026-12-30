@@ -21,6 +21,9 @@ import { leerDetalleDte, LineaDte } from './dte-xml';
 import { ImpuestosDte, otrosImpuestosDe, repartirImpuestoDeCompra } from './impuestos-adicionales';
 import { parametrosTributarios } from '../impuestos/parametros';
 import { aProveedor, proveedorPorRut, rutProveedor } from './proveedores';
+import { PAGADO_CON_ANTICIPOS_SQL } from './anticipos';
+import { listarDevoluciones } from '../devoluciones-proveedor/consultas';
+import { acreditarDevolucion, creditosDeNota, exigirPorAcreditar, reabrirDevolucion } from '../devoluciones-proveedor/creditos';
 import { exigirImportacionAbierta, importacionResumida, vincularCompra } from '../importaciones/vinculos';
 import { USOS_IVA, type UsoIva } from '../impuestos/f29';
 import { parametros } from '../parametros/parametros';
@@ -85,6 +88,8 @@ export const CompraManualSchema = z.object({
   ivaAnticipado: z.number().int().min(0).max(1e12).default(0),
   /** Para qué se usa la compra: decide cuánto de su IVA da crédito. Por defecto, como la última compra al mismo proveedor. */
   usoIva: z.enum(USOS_IVA).optional(),
+  /** Solo en una nota de crédito: la devolución de mercadería que acreditará al aceptarla. */
+  devolucionProveedorId: z.string().uuid().optional(),
 });
 
 export const ClasificarSchema = z.object({
@@ -112,10 +117,15 @@ export const ListarComprasSchema = z.object({
 export const ReclamarSchema = z.object({ glosa: z.string().trim().min(3).max(256) });
 export const AcuseSchema = z.object({ recinto: z.string().trim().min(2).max(80), rutFirma: z.string().trim().min(3).max(12) });
 export const UsoIvaSchema = z.object({ uso: z.enum(USOS_IVA) });
-export const AceptarSchema = z.object({ categoriaGastoId: z.string().uuid().optional() });
+export const AceptarSchema = z.object({
+  categoriaGastoId: z.string().uuid().optional(),
+  /** Solo en una nota de crédito: la devolución de mercadería que acredita. Sin él, la que se indicó al registrarla; nulo, ninguna. */
+  devolucionProveedorId: z.string().uuid().nullish(),
+});
 
 /**
- * Lo que cada documento le debe al proveedor: total menos la retención (que va al SII), pagos y notas de crédito. En
+ * Lo que cada documento le debe al proveedor: total menos la retención (que va al SII), pagos, anticipos aplicados y notas
+ * de crédito. Los anticipos sin usar no se restan. En
  * moneda extranjera (hito C7.1), `saldo` es el valor registrado en pesos (al tipo del documento más los ajustes
  * mensuales registrados) y `saldo_origen`, lo que falta pagar en la moneda del documento (NULL en pesos).
  */
@@ -127,6 +137,7 @@ export const SALDOS_SQL = `
               ELSE c.total - c.retencion
                    - COALESCE((SELECT sum(a.monto) FROM pago_aplicaciones a JOIN pagos_proveedores p ON p.id = a.pago_id
                                 WHERE a.compra_id = c.id AND p.estado = 'vigente'), 0)
+                   - ${PAGADO_CON_ANTICIPOS_SQL('c.id')}
                    - COALESCE((SELECT sum(n.total) FROM compras n WHERE n.referencia_id = c.id AND n.tipo = 'nota_credito' AND n.estado = 'aceptada'), 0)
                    + CASE WHEN c.moneda = 'CLP' THEN 0 ELSE ${AJUSTES_SQL('proveedor', 'c.id', "'infinity'::date")} END
          END AS saldo,
@@ -332,12 +343,20 @@ export class ComprasService {
     );
     const pagos = await q(
       `SELECT p.id, p.numero, p.fecha, p.medio, a.monto, a.monto_origen FROM pago_aplicaciones a JOIN pagos_proveedores p ON p.id = a.pago_id
-        WHERE a.compra_id = $1 AND p.estado = 'vigente' ORDER BY p.fecha`,
+        WHERE a.compra_id = $1 AND p.estado = 'vigente'
+       UNION ALL
+       -- Lo pagado con un anticipo: el pago de donde salió, con la fecha en que se usó.
+       SELECT p.id, p.numero, u.fecha, 'anticipo', sum(ul.monto), NULL FROM usos_anticipo_proveedor_lineas ul JOIN usos_anticipo_proveedor u ON u.id = ul.uso_id
+              JOIN pagos_proveedores p ON p.id = ul.pago_id
+        WHERE ul.compra_id = $1 AND u.estado = 'vigente' GROUP BY p.id, u.id
+        ORDER BY 3, 2`,
       [id],
     );
     const notas = await q(`SELECT id, tipo, folio, total, estado FROM compras WHERE referencia_id = $1 ORDER BY fecha_emision`, [id]);
     const [referencia] = c.referencia_id ? await q(`SELECT id, tipo, folio, total FROM compras WHERE id = $1`, [c.referencia_id]) : [];
     const [proveedor] = await q(`SELECT * FROM proveedores WHERE id = $1`, [c.proveedor_id]);
+    const [devolucion] = c.devolucion_proveedor_id ? await q<{ id: string; numero: string }>(`SELECT id, numero FROM devoluciones_proveedor WHERE id = $1`, [c.devolucion_proveedor_id]) : [];
+    const porAcreditar = c.tipo === 'nota_credito' && c.estado === 'por_revisar' ? (await listarDevoluciones(q, { estado: 'emitida', proveedorId: c.proveedor_id, limite: 200, desde: 0 })).datos : [];
     return {
       ...aCompra(c),
       proveedor: aProveedor(proveedor),
@@ -364,6 +383,10 @@ export class ComprasService {
       referencia: referencia ? { id: referencia.id as string, tipo: referencia.tipo as string, folio: referencia.folio === null ? null : Number(referencia.folio), total: Number(referencia.total) } : null,
       cruce: c.orden_compra_id ? await this.cruce(q, c.orden_compra_id, id) : null,
       importacion: c.importacion_id ? await importacionResumida(q, c.importacion_id) : null,
+      /** Nota de crédito: la devolución de mercadería que acredita (o acreditará al aceptarla). */
+      devolucionProveedor: devolucion ? { id: devolucion.id, numero: Number(devolucion.numero) } : null,
+      /** Nota de crédito por aceptar: las devoluciones a ese proveedor que esperan una. */
+      devolucionesPorAcreditar: porAcreditar,
     };
   }
 
@@ -424,6 +447,10 @@ export class ComprasService {
         const [ref] = await q<{ moneda: string }>(`SELECT moneda FROM compras WHERE id = $1`, [d.referenciaId]);
         if (ref && ref.moneda !== 'CLP') throw new BadRequestException('Un documento en moneda extranjera no se corrige con una nota de crédito');
       }
+      if (d.devolucionProveedorId) {
+        if (d.tipo !== 'nota_credito') throw new BadRequestException('Solo una nota de crédito acredita una devolución de mercadería');
+        await exigirPorAcreditar(q, { devolucionId: d.devolucionProveedorId, proveedorId: d.proveedorId });
+      }
       await this.validarLineas(q, d.lineas);
       const enMoneda = d.moneda !== 'CLP';
       const tipoCambio = enMoneda ? await tipoCambioDe(q, d.moneda, d.fechaEmision, d.tipoCambio) : null;
@@ -432,12 +459,12 @@ export class ComprasService {
       const [c] = await q(
         `INSERT INTO compras (tenant_id, proveedor_id, tipo, tipo_dte, folio, fecha_emision, fecha_vencimiento, neto, exento, iva, iva_no_recuperable,
                               retencion, total, origen, sucursal_id, orden_compra_id, referencia_id, ingresa_stock, nota, creada_por,
-                              moneda, tipo_cambio, neto_origen, exento_origen, total_origen, otros_impuestos, impuesto_costo, iva_anticipado)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'manual',$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27) RETURNING id`,
+                              moneda, tipo_cambio, neto_origen, exento_origen, total_origen, otros_impuestos, impuesto_costo, iva_anticipado, devolucion_proveedor_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'manual',$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27,$28) RETURNING id`,
         [
           s.tenantId, d.proveedorId, d.tipo, DTE_POR_TIPO[d.tipo] ?? null, d.folio ?? null, d.fechaEmision, vencimiento, t.neto, t.exento, t.iva,
           t.ivaNoRecuperable, t.retencion, t.total + otrosImpuestos, d.sucursalId, d.ordenCompraId ?? null, d.referenciaId ?? null, INGRESAN_STOCK.includes(d.tipo),
-          d.nota ?? null, s.usuarioId, d.moneda, tipoCambio, t.origen?.neto ?? null, t.origen?.exento ?? null, t.origen?.total ?? null, otrosImpuestos, d.impuestoCosto, d.ivaAnticipado,
+          d.nota ?? null, s.usuarioId, d.moneda, tipoCambio, t.origen?.neto ?? null, t.origen?.exento ?? null, t.origen?.total ?? null, otrosImpuestos, d.impuestoCosto, d.ivaAnticipado, d.devolucionProveedorId ?? null,
         ],
       ).catch((e) => {
         if (/compras_documento_idx/.test(String(e?.message))) throw new ConflictException('Ese documento de ese proveedor ya está registrado');
@@ -619,17 +646,20 @@ export class ComprasService {
       const ingresos = await ingresarStockCompra(q, s, c);
       await q(
         `UPDATE compras SET estado = 'aceptada', revisada_por = $2, revisada_en = now(),
-                            estado_sii = CASE WHEN $3 THEN 'aceptado' ELSE estado_sii END
+                            estado_sii = CASE WHEN $3 THEN 'aceptado' ELSE estado_sii END,
+                            devolucion_proveedor_id = $4
           WHERE id = $1`,
-        [id, s.usuarioId, previa.avisarSii],
+        [id, s.usuarioId, previa.avisarSii, previa.devolucionId],
       );
+      // Antes del asiento, que necesita saber cuánto de la devolución acredita la nota.
+      if (previa.devolucionId) await acreditarDevolucion(q, s, this.auditoria, { notaId: id, devolucionId: previa.devolucionId, proveedorId: c.proveedor_id });
       // Queda por pagar: su asiento contra proveedores, con el IVA crédito y la mercadería o el gasto.
       await contabilizar(q, s.tenantId, { tipo: 'compra', id }, s.usuarioId);
       // Las líneas de activo fijo quedan dadas de alta como activos en uso (su asiento es el de la compra).
       const activos = await altaDesdeCompra(q, s.tenantId, id, s.usuarioId);
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'compra', entidadId: id, accion: 'aceptar',
-        cambios: { total: Number(c.total), productosIngresados: ingresos, avisoSii: previa.avisarSii, activos }, ip: s.ip,
+        cambios: { total: Number(c.total), productosIngresados: ingresos, avisoSii: previa.avisarSii, activos, ...(previa.devolucionId ? { devolucionProveedorId: previa.devolucionId } : {}) }, ip: s.ip,
       });
       return this.obtenerEn(q, id);
     });
@@ -652,8 +682,12 @@ export class ComprasService {
     if (c.tipo === 'nota_credito' && !c.referencia_id) {
       // Una nota de crédito sin factura asociada queda como saldo a favor con el proveedor; se permite.
     }
+    if (d.devolucionProveedorId && c.tipo !== 'nota_credito') throw new BadRequestException('Solo una nota de crédito acredita una devolución de mercadería');
+    const devolucionId = (d.devolucionProveedorId === undefined ? c.devolucion_proveedor_id : d.devolucionProveedorId) as string | null;
+    // También antes de avisar al SII: después ya no hay vuelta atrás.
+    if (devolucionId) await creditosDeNota(q, { notaId: id, devolucionId, proveedorId: c.proveedor_id, bloquear: false });
     const vencido = c.plazo_reclamo ? diasEntre(hoyEnChile(), fechaIso(c.plazo_reclamo)!) < 0 : true;
-    return { avisarSii: c.origen === 'api_sii' && c.estado_sii === 'pendiente' && !vencido, apiSiiId: c.api_sii_id as string, sinLineas: !lineas.length };
+    return { avisarSii: c.origen === 'api_sii' && c.estado_sii === 'pendiente' && !vencido, apiSiiId: c.api_sii_id as string, sinLineas: !lineas.length, devolucionId };
   }
 
   /**
@@ -746,6 +780,13 @@ export class ComprasService {
         [id],
       );
       if (Number(pagos) > 0) throw new ConflictException('El documento tiene pagos: anula primero los pagos');
+      const usos = await q<{ numero: string }>(
+        `SELECT DISTINCT u.numero FROM usos_anticipo_proveedor_lineas l JOIN usos_anticipo_proveedor u ON u.id = l.uso_id WHERE l.compra_id = $1 AND u.estado = 'vigente' ORDER BY u.numero`,
+        [id],
+      );
+      if (usos.length) throw new ConflictException(`El documento se pagó con anticipos: anula primero ${usos.length === 1 ? 'el uso' : 'los usos'} N° ${usos.map((u) => u.numero).join(', ')} del anticipo`);
+      const [devuelta] = await q<{ numero: string }>(`SELECT numero FROM devoluciones_proveedor WHERE compra_id = $1 AND estado <> 'anulada' ORDER BY numero LIMIT 1`, [id]);
+      if (devuelta) throw new ConflictException(`Parte de su mercadería se devolvió al proveedor: anula primero la devolución N° ${devuelta.numero}`);
       if (c.importacion_id) await exigirImportacionAbierta(q, c.importacion_id, 'anular uno de sus documentos');
       // Sus activos fijos se borran si aún no tienen depreciación ni baja.
       if (c.estado === 'aceptada') await quitarActivosDeCompra(q, id);
@@ -767,6 +808,7 @@ export class ComprasService {
       }
       await q(`UPDATE compras SET estado = 'anulada' WHERE id = $1`, [id]);
       if (c.estado === 'aceptada') {
+        if (c.devolucion_proveedor_id) await reabrirDevolucion(q, s, this.auditoria, { devolucionId: c.devolucion_proveedor_id, motivo: `se anuló la nota de crédito${c.folio ? ` N° ${c.folio}` : ''}` });
         await anularContabilizacion(q, s.tenantId, { tipo: 'compra', id }, {
           glosa: `Anulación de ${etiquetaTipo(c.tipo).toLowerCase()}${c.folio ? ` N° ${c.folio}` : ''}`, usuarioId: s.usuarioId,
         });

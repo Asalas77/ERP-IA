@@ -1,11 +1,15 @@
 import { FormEvent, useState, type ReactNode } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
+import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { aPesos, esPesos, fechaDia, formatearMoneda, leerDecimalMoneda, siglaMoneda, type CodigoMoneda } from '../../formato';
 import { CampoTipoCambio } from '../monedas/comun';
 import { hoy } from '../compras/tipos';
+import { datosError } from '../inventario/tipos';
 import Modal from '../../componentes/Modal';
+import { ESTADOS_PEDIDO, type PedidoResumen } from '../pedidos/tipos';
 import { aEntero, SelectorCuentaTesoreria } from '../tesoreria/comun';
 import { BANCOS, type Cheque } from '../tesoreria/tipos';
 import { MEDIOS_COBRO, nombreVenta, type MedioCobro, type VentaCredito } from './tipos';
@@ -34,22 +38,24 @@ function repartir(partidas: Partida[], monto: number): Record<string, string> {
 
 /**
  * Registrar un cobro a un cliente: medio, cuenta, monto y a qué facturas (o cheques protestados) se aplica.
- * Por defecto se aplica a las más antiguas; los montos se pueden cambiar a mano.
+ * Por defecto paga las más antiguas; también se eligen a mano, o todo queda como anticipo aunque el cliente deba. Lo que
+ * sobra puede quedar como saldo a favor, unido a un pedido si se quiere.
  */
 export default function DialogoCobro(props: PropsCobro) {
   // Moneda extranjera (C7.2): un cobro es en una sola moneda. Con solo ventas en pesos, el diálogo es el de siempre.
   const pendientes = props.ventas.filter((v) => v.estadoCobro === 'pendiente' && v.saldo > 0);
   const extranjeras = [...new Set(pendientes.map(monedaDe).filter((m) => !esPesos(m)))];
   const hayPesos = pendientes.some((v) => esPesos(monedaDe(v))) || props.chequesProtestados.length > 0;
-  const [moneda, setMoneda] = useState<CodigoMoneda>(() => (hayPesos || !extranjeras.length ? 'CLP' : extranjeras[0]));
+  // El saldo a favor es solo en pesos: el anticipo de un pedido parte en pesos aunque deba en otra moneda.
+  const [moneda, setMoneda] = useState<CodigoMoneda>(() => (hayPesos || props.pedido || !extranjeras.length ? 'CLP' : extranjeras[0]));
   const selector = extranjeras.length > 0 && (
     <label className="campo">
       <span className="etiqueta">Moneda del cobro</span>
       <select value={moneda} onChange={(e) => setMoneda(e.target.value as CodigoMoneda)}>
-        {hayPesos && <option value="CLP">Pesos (CLP)</option>}
+        <option value="CLP">Pesos (CLP)</option>
         {extranjeras.map((m) => <option key={m} value={m}>{siglaMoneda(m)}</option>)}
       </select>
-      <small className="campo-ayuda">Un cobro en una moneda solo se aplica a las facturas de esa moneda.</small>
+      <small className="campo-ayuda">Un cobro en una moneda solo se aplica a las facturas de esa moneda. El saldo a favor se deja en pesos.</small>
     </label>
   );
   if (!esPesos(moneda)) return <CobroEnMoneda key={moneda} {...props} moneda={moneda} selector={selector} />;
@@ -60,9 +66,19 @@ interface PropsCobro {
   cliente: { id: string; razonSocial: string };
   ventas: VentaCredito[];
   chequesProtestados: Cheque[];
+  /** El cobro es un anticipo de este pedido. */
+  pedido?: { id: string; numero: number };
   alCerrar(): void;
   alCobrar(): Promise<void>;
 }
+
+/** Qué se hace con lo recibido cuando el cliente debe algo. */
+type Destino = 'antiguas' | 'elegir' | 'anticipo';
+const DESTINOS: { valor: Destino; texto: string }[] = [
+  { valor: 'antiguas', texto: 'Pagar lo más antiguo' },
+  { valor: 'elegir', texto: 'Elegir qué facturas paga' },
+  { valor: 'anticipo', texto: 'Dejarlo todo como anticipo' },
+];
 
 const monedaDe = (v: VentaCredito): CodigoMoneda => v.moneda ?? 'CLP';
 
@@ -70,57 +86,75 @@ function CobroPesos({
   cliente,
   ventas,
   chequesProtestados,
+  pedido,
   alCerrar,
   alCobrar,
   selector,
 }: PropsCobro & { selector: ReactNode }) {
+  const { puede } = useAuth();
+  const qc = useQueryClient();
   const partidas: Partida[] = [
     ...ventas.filter((v) => v.estadoCobro === 'pendiente' && v.saldo > 0).map((v) => ({ clave: `v-${v.id}`, ventaId: v.id, texto: nombreVenta(v), fecha: v.vencimiento ?? v.fecha, saldo: v.saldo })),
-    ...chequesProtestados.map((c) => ({ clave: `c-${c.id}`, chequeId: c.id, texto: `Cheque protestado N° ${c.numero ?? ''}`, fecha: c.fechaCobro ?? '', saldo: c.monto })),
+    ...chequesProtestados.map((c) => ({ clave: `c-${c.id}`, chequeId: c.id, texto: `Cheque protestado N° ${c.numero ?? ''}`, fecha: c.fechaCobro ?? '', saldo: c.pendiente ?? c.monto })).filter((c) => c.saldo > 0),
   ].sort((a, b) => a.fecha.localeCompare(b.fecha));
   const deudaTotal = partidas.reduce((t, p) => t + p.saldo, 0);
 
   const [medio, setMedio] = useState<MedioCobro>('transferencia');
   const [cuentaId, setCuentaId] = useState('');
   const [fecha, setFecha] = useState(hoy());
-  const [monto, setMonto] = useState(String(deudaTotal || ''));
+  const [monto, setMonto] = useState(pedido ? '' : String(deudaTotal || ''));
   const [referencia, setReferencia] = useState('');
   const [nota, setNota] = useState('');
   const [banco, setBanco] = useState('');
   const [numeroCheque, setNumeroCheque] = useState('');
   const [fechaCobro, setFechaCobro] = useState(hoy());
-  const [montos, setMontos] = useState<Record<string, string>>(() => repartir(partidas, deudaTotal));
-  const [editado, setEditado] = useState(false);
+  const [destinoElegido, setDestino] = useState<Destino>(pedido ? 'anticipo' : 'antiguas');
+  /** Lo escrito a mano, al elegir las facturas. */
+  const [escritos, setEscritos] = useState<Record<string, string>>({});
+  const [dejar, setDejar] = useState(false);
+  const [pedidoId, setPedidoId] = useState(pedido?.id ?? '');
   const [error, setError] = useState('');
   const [enviando, setEnviando] = useState(false);
 
   const valor = aEntero(monto);
-  const aplicado = Object.values(montos).reduce((t, m) => t + aEntero(m), 0);
+  // Una compensación no deja saldo a favor: ahí no entró dinero.
+  const admiteSaldo = medio !== 'compensacion';
+  const destino: Destino = destinoElegido === 'anticipo' && !admiteSaldo ? 'antiguas' : destinoElegido;
+  const montos = destino === 'elegir' ? escritos : destino === 'antiguas' ? repartir(partidas, valor) : {};
+  const aplicado = partidas.reduce((t, p) => t + aEntero(montos[p.clave] ?? ''), 0);
+  /** Lo recibido que no paga nada. */
+  const sobra = valor - aplicado;
+  const quedaAFavor = sobra > 0 && admiteSaldo;
+  /** Todo es anticipo: porque se eligió o porque no hay nada que pagar. No hace falta confirmarlo con la casilla. */
+  const todoAFavor = destino === 'anticipo' || !partidas.length;
+  const deja = todoAFavor || dejar;
 
-  const cambiarMonto = (t: string) => {
-    setMonto(t);
-    if (!editado) setMontos(repartir(partidas, aEntero(t)));
-  };
-  const cambiarAplicacion = (clave: string, t: string) => {
-    setEditado(true);
-    setMontos({ ...montos, [clave]: t });
-  };
-  const reiniciar = () => {
-    setEditado(false);
-    setMontos(repartir(partidas, valor));
+  const pedidos = useQuery({
+    queryKey: ['pedidos', 'de-cliente', cliente.id],
+    queryFn: async () => (await api.get<{ datos: PedidoResumen[] }>('/pedidos', { params: { clienteId: cliente.id, limite: 50 } })).data.datos.filter((p) => p.estado !== 'anulado'),
+    enabled: quedaAFavor && deja && !pedido && puede('pedidos.ver'),
+  });
+
+  const elegirDestino = (d: Destino) => {
+    // Al elegir a mano se parte de lo que se estaba viendo.
+    if (d === 'elegir') setEscritos(montos);
+    setDestino(d);
+    setError('');
   };
 
   const cobrar = async (e: FormEvent) => {
     e.preventDefault();
     if (valor <= 0) return setError('Indica el monto cobrado');
-    if (valor > deudaTotal && partidas.length) return setError(`El cobro supera la deuda del cliente (${formatearPesos(deudaTotal)})`);
     const aplicaciones = partidas
       .map((p) => ({ ventaId: p.ventaId, chequeId: p.chequeId, monto: aEntero(montos[p.clave] ?? '') }))
       .filter((a) => a.monto > 0);
     for (const p of partidas) {
+      if (aEntero(montos[p.clave] ?? '') < 0) return setError('Los montos no pueden ser negativos');
       if (aEntero(montos[p.clave] ?? '') > p.saldo) return setError(`A ${p.texto} se le aplica más que su saldo (${formatearPesos(p.saldo)})`);
     }
-    if (aplicaciones.length && aplicado !== valor) return setError(`Lo aplicado (${formatearPesos(aplicado)}) debe sumar el monto del cobro (${formatearPesos(valor)})`);
+    if (sobra < 0) return setError(`Lo aplicado (${formatearPesos(aplicado)}) supera el monto del cobro (${formatearPesos(valor)})`);
+    if (sobra > 0 && !admiteSaldo) return setError(`Sobran ${formatearPesos(sobra)}: una compensación no deja saldo a favor. Corrige el monto o aplícalo completo`);
+    if (sobra > 0 && !deja) return setError(`Sobran ${formatearPesos(sobra)}: déjalos como saldo a favor o corrige el monto`);
     setError('');
     setEnviando(true);
     try {
@@ -133,30 +167,35 @@ function CobroPesos({
         referencia: referencia.trim() || undefined,
         nota: nota.trim() || undefined,
         cheque: medio === 'cheque' ? { banco, numero: numeroCheque.trim(), fechaCobro } : undefined,
-        aplicaciones: aplicaciones.length ? aplicaciones : undefined,
+        // Vacías: nada se paga y todo queda a favor. Sin el dato, la API pagaría lo más antiguo.
+        aplicaciones,
+        saldoAFavor: quedaAFavor || undefined,
+        pedidoId: (quedaAFavor && pedidoId) || undefined,
       });
       await alCobrar();
     } catch (err) {
       setError(mensajeError(err));
+      // Otra persona cobró entretanto: con la deuda al día aparece lo que sobra.
+      if (datosError<{ deuda: number; excedente: number }>(err)?.codigo === 'cobro_excede_deuda') void qc.invalidateQueries({ queryKey: ['cobranza', 'cliente', cliente.id] });
       setEnviando(false);
     }
   };
 
   return (
-    <Modal titulo={`Registrar cobro a ${cliente.razonSocial}`} alCerrar={alCerrar} ancho>
+    <Modal titulo={pedido ? `Registrar anticipo del pedido N° ${pedido.numero}` : `Registrar cobro a ${cliente.razonSocial}`} alCerrar={alCerrar} ancho>
       <form className="formulario" onSubmit={cobrar}>
         <div className="rejilla-2">
           {selector}
           <label className="campo">
             <span className="etiqueta">Medio</span>
             <select value={medio} onChange={(e) => setMedio(e.target.value as MedioCobro)}>
-              {Object.entries(MEDIOS_COBRO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              {Object.entries(MEDIOS_COBRO).filter(([k]) => !pedido || k !== 'compensacion').map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
             {medio === 'compensacion' && <small className="campo-ayuda">Solo si el cliente también es proveedor: se descuenta de lo que le debemos.</small>}
           </label>
           {medio === 'transferencia' && <SelectorCuentaTesoreria etiqueta="Cuenta donde llegó" valor={cuentaId} alCambiar={setCuentaId} />}
           <Campo etiqueta="Fecha" type="date" valor={fecha} alCambiar={setFecha} required max={hoy()} />
-          <Campo etiqueta="Monto cobrado" inputMode="numeric" valor={monto} alCambiar={cambiarMonto} required />
+          <Campo etiqueta="Monto cobrado" inputMode="numeric" valor={monto} alCambiar={setMonto} required />
           {medio === 'cheque' && (
             <>
               <label className="campo">
@@ -173,12 +212,19 @@ function CobroPesos({
           {medio !== 'cheque' && <Campo etiqueta="Referencia (opcional)" valor={referencia} alCambiar={setReferencia} maxLength={60} placeholder={medio === 'transferencia' ? 'N° de operación' : ''} />}
         </div>
 
-        {partidas.length > 0 ? (
-          <>
-            <div className="tarjeta-encabezado">
-              <h3 className="subtitulo">Se aplica a</h3>
-              {editado && <button type="button" className="boton fantasma chico" onClick={reiniciar}>Repartir de nuevo (más antiguas primero)</button>}
+        {partidas.length > 0 && (
+          <fieldset className="transporte">
+            <legend>¿Qué hacer con este dinero?</legend>
+            <p className="tenue chico">{cliente.razonSocial} debe {formatearPesos(deudaTotal)}.</p>
+            <div className="opciones-transporte">
+              {DESTINOS.filter((d) => admiteSaldo || d.valor !== 'anticipo').map((d) => (
+                <label key={d.valor} className="casilla"><input type="radio" name="destino-cobro" checked={destino === d.valor} onChange={() => elegirDestino(d.valor)} /> {d.texto}</label>
+              ))}
             </div>
+          </fieldset>
+        )}
+        {destino === 'anticipo' && partidas.length > 0 ? null : partidas.length > 0 ? (
+          <>
             <table className="tabla compacta">
               <thead><tr><th scope="col">Documento</th><th scope="col">Vence</th><th scope="col" className="numero">Saldo</th><th scope="col" className="numero">Aplicar</th></tr></thead>
               <tbody>
@@ -188,7 +234,9 @@ function CobroPesos({
                     <td className={p.fecha && p.fecha < hoy() ? 'texto-peligro' : undefined}>{p.fecha ? fechaDia(p.fecha) : '—'}</td>
                     <td className="numero">{formatearPesos(p.saldo)}</td>
                     <td className="numero">
-                      <input className="corto" inputMode="numeric" aria-label={`Monto aplicado a ${p.texto}`} value={montos[p.clave] ?? ''} onChange={(e) => cambiarAplicacion(p.clave, e.target.value)} />
+                      {destino === 'elegir' ? (
+                        <input className="corto" inputMode="numeric" aria-label={`Monto aplicado a ${p.texto}`} value={escritos[p.clave] ?? ''} onChange={(e) => setEscritos({ ...escritos, [p.clave]: e.target.value })} />
+                      ) : montos[p.clave] ? formatearPesos(aEntero(montos[p.clave])) : <span className="tenue">—</span>}
                     </td>
                   </tr>
                 ))}
@@ -196,14 +244,44 @@ function CobroPesos({
               <tfoot>
                 <tr>
                   <th scope="row" colSpan={3}>Aplicado</th>
-                  <th role="cell" className={`numero${aplicado !== valor ? ' texto-peligro' : ''}`}>{formatearPesos(aplicado)}</th>
+                  <th role="cell" className={`numero${sobra < 0 || (sobra > 0 && !(admiteSaldo && deja)) ? ' texto-peligro' : ''}`}>{formatearPesos(aplicado)}</th>
                 </tr>
               </tfoot>
             </table>
           </>
         ) : (
-          <p className="tenue">El cliente no tiene facturas pendientes.</p>
+          <p className="tenue">El cliente no tiene facturas pendientes{admiteSaldo ? ': lo que recibas queda como saldo a favor' : ', así que no hay qué compensar'}.</p>
         )}
+        {quedaAFavor && (
+          <div className="cobro-credito">
+            {todoAFavor ? (
+              <span><strong>{formatearPesos(sobra)} quedan como saldo a favor.</strong>{partidas.length > 0 && ` No pagan nada todavía: el cliente sigue debiendo ${formatearPesos(deudaTotal)}.`}</span>
+            ) : (
+              <>
+                <span>{valor > deudaTotal ? `El cobro supera la deuda: sobran ${formatearPesos(sobra)}.` : `Quedan ${formatearPesos(sobra)} sin aplicar.`}</span>
+                <label className="casilla">
+                  <input type="checkbox" checked={dejar} onChange={(e) => setDejar(e.target.checked)} />
+                  Dejar {formatearPesos(sobra)} como saldo a favor
+                </label>
+              </>
+            )}
+            {deja && (
+              <>
+                {pedido ? <p className="tenue chico">Queda unido al pedido N° {pedido.numero}. Al facturarlo podrás usarlo.</p> : pedidos.data && pedidos.data.length > 0 && (
+                  <label className="campo">
+                    <span className="etiqueta">Pedido (opcional)</span>
+                    <select value={pedidoId} onChange={(e) => setPedidoId(e.target.value)}>
+                      <option value="">Ninguno</option>
+                      {pedidos.data.map((p) => <option key={p.id} value={p.id}>N° {p.numero} · {formatearPesos(p.total)} · {ESTADOS_PEDIDO[p.estado].texto}</option>)}
+                    </select>
+                  </label>
+                )}
+                <p className="tenue chico">Si es por un servicio, el IVA se genera al recibir el pago: emite la factura ahora. Confírmalo con tu contador.</p>
+              </>
+            )}
+          </div>
+        )}
+        {pedido && valor > 0 && sobra <= 0 && <Aviso tipo="practica">Con este monto no queda anticipo: todo paga lo que el cliente ya debe.</Aviso>}
         <Campo etiqueta="Nota (opcional)" valor={nota} alCambiar={setNota} maxLength={200} />
         {error && <Aviso tipo="error">{error}</Aviso>}
         <div className="acciones">

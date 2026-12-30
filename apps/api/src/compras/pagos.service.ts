@@ -8,12 +8,14 @@ import { fechaIso, hoyEnChile } from '../comun/fechas';
 import { siguiente } from '../caja/lineas';
 import { anularContabilizacion, contabilizar } from '../contabilidad/automaticos';
 import { cuentaOBanco, descartarPropuestas } from '../tesoreria/cuentas';
+import { MontoSchema } from '../comun/anticipos';
+import { DISPONIBLE_PAGO_SQL, pagosConAnticipo, type UsoAnticipoProveedor, usosDePagos } from './anticipos';
 import { aCompra, SALDOS_SQL } from './compras.service';
 import { partePesos, valoresDocumentos } from '../monedas/saldos';
 import { nombreCorto, tipoCambioDe } from '../monedas/tipos-cambio';
 import { rutProveedor } from './proveedores';
 
-export const PagoSchema = z.object({
+const CamposPago = z.object({
   proveedorId: z.string().uuid(),
   fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   medio: z.enum(['transferencia', 'cheque', 'efectivo', 'tarjeta']),
@@ -21,12 +23,16 @@ export const PagoSchema = z.object({
   nota: z.string().trim().max(300).optional(),
   /**
    * En pesos, `monto`. En moneda extranjera (hito C7.1), `montoOrigen` en la moneda del documento, que debe ser la del
-   * pago.
+   * pago. Pueden faltar si todo es un anticipo.
    */
   aplicaciones: z
     .array(z.object({ compraId: z.string().uuid(), monto: z.number().int().positive().max(1e13).optional(), montoOrigen: z.number().positive().max(1e12).optional() }))
-    .min(1)
-    .max(200),
+    .max(200)
+    .default([]),
+  /** Pesos que se pagan por adelantado, sin documento: quedan a favor de la empresa. */
+  anticipo: MontoSchema.optional(),
+  /** La orden de compra por la que se paga el anticipo. */
+  ordenCompraId: z.string().uuid().optional(),
   /** Moneda del pago: la de los documentos que paga. */
   moneda: z.enum(CODIGOS_MONEDA).default('CLP'),
   /** Tipo de cambio del pago; por defecto, el vigente a la fecha. */
@@ -41,6 +47,9 @@ export const PagoSchema = z.object({
     })
     .optional(),
 });
+export const PagoSchema = CamposPago
+  .refine((d) => d.aplicaciones.length || d.anticipo, { message: 'Elige qué se paga o indica un anticipo', path: ['aplicaciones'] })
+  .refine((d) => !d.ordenCompraId || d.anticipo, { message: 'La orden de compra solo se indica en un anticipo', path: ['ordenCompraId'] });
 
 export const ListarPagosSchema = z.object({
   proveedorId: z.string().uuid().optional(),
@@ -66,36 +75,44 @@ export class PagosService {
 
   /**
    * Cuentas por pagar por proveedor, con la antigüedad de la deuda. Las notas de crédito sin factura asociada
-   * aparecen como saldo a favor y rebajan el total del proveedor.
+   * rebajan el total del proveedor. Los anticipos sin usar van aparte, en `saldoAFavor`, sin restarlos: un proveedor que
+   * solo tiene anticipos también aparece.
    */
   async resumen(s: Sesion) {
     const hoy = hoyEnChile();
-    const filas = await this.db.tx(s.tenantId, (q) =>
-      q<{ proveedor_id: string; rut: number | null; dv: string | null; razon_social: string; saldo: string; dias: number; fecha_vencimiento: Date | string; moneda: Moneda; saldo_origen: string | null }>(
+    const { filas, anticipos, conAnticipos } = await this.db.tx(s.tenantId, async (q) => {
+      const anticipos = (await pagosConAnticipo(q, {})).filter((p) => p.disponible > 0);
+      const conAnticipos = await q<{ id: string; rut: number | null; dv: string | null; razon_social: string }>(`SELECT id, rut, dv, razon_social FROM proveedores WHERE id = ANY($1::uuid[])`, [[...new Set(anticipos.map((p) => p.proveedorId))]]);
+      const filas = await q<{ proveedor_id: string; rut: number | null; dv: string | null; razon_social: string; saldo: string; dias: number; fecha_vencimiento: Date | string; moneda: Moneda; saldo_origen: string | null }>(
         `WITH saldos AS (${SALDOS_SQL})
          SELECT c.proveedor_id, p.rut, p.dv, p.razon_social, sa.saldo, c.fecha_vencimiento, ($1::date - c.fecha_vencimiento) AS dias, c.moneda, sa.saldo_origen
            FROM compras c JOIN saldos sa ON sa.id = c.id JOIN proveedores p ON p.id = c.proveedor_id
           WHERE sa.saldo <> 0`,
         [hoy],
-      ),
-    );
+      );
+      return { filas, anticipos, conAnticipos };
+    });
     const vacio = () => ({ porVencer: 0, d1a30: 0, d31a60: 0, d61a90: 0, mas90: 0 }) as Record<Tramo, number>;
     const porProveedor = new Map<
       string,
       {
         proveedor: { id: string; rut: string | null; razonSocial: string }; saldo: number; vencido: number; proximoVencimiento: string | null; tramos: Record<Tramo, number>;
-        saldosOrigen: { moneda: Moneda; saldo: number }[];
+        saldosOrigen: { moneda: Moneda; saldo: number }[]; saldoAFavor: number;
       }
     >();
-    const totales = { saldo: 0, vencido: 0, tramos: vacio(), venceEstaSemana: 0 };
+    const delProveedor = (p: { id: string; rut: number | null; dv: string | null; razon_social: string }) => {
+      let fila = porProveedor.get(p.id);
+      if (!fila) {
+        fila = { proveedor: { id: p.id, rut: rutProveedor(p.rut, p.dv), razonSocial: p.razon_social }, saldo: 0, vencido: 0, proximoVencimiento: null, tramos: vacio(), saldosOrigen: [], saldoAFavor: 0 };
+        porProveedor.set(p.id, fila);
+      }
+      return fila;
+    };
+    const totales = { saldo: 0, vencido: 0, tramos: vacio(), venceEstaSemana: 0, saldoAFavor: 0 };
     for (const f of filas) {
       const saldo = Number(f.saldo);
       const dias = Number(f.dias);
-      let p = porProveedor.get(f.proveedor_id);
-      if (!p) {
-        p = { proveedor: { id: f.proveedor_id, rut: rutProveedor(f.rut, f.dv), razonSocial: f.razon_social }, saldo: 0, vencido: 0, proximoVencimiento: null, tramos: vacio(), saldosOrigen: [] };
-        porProveedor.set(f.proveedor_id, p);
-      }
+      const p = delProveedor({ ...f, id: f.proveedor_id });
       if (f.moneda !== 'CLP' && f.saldo_origen !== null) {
         const enMoneda = p.saldosOrigen.find((x) => x.moneda === f.moneda);
         if (enMoneda) enMoneda.saldo = redondearMoneda(enMoneda.saldo + Number(f.saldo_origen), f.moneda);
@@ -115,6 +132,10 @@ export class PagosService {
         if (!p.proximoVencimiento || venc < p.proximoVencimiento) p.proximoVencimiento = venc;
         if (dias >= -7) totales.venceEstaSemana += saldo;
       }
+    }
+    for (const a of anticipos) {
+      delProveedor(conAnticipos.find((p) => p.id === a.proveedorId)!).saldoAFavor += a.disponible;
+      totales.saldoAFavor += a.disponible;
     }
     return { totales, proveedores: [...porProveedor.values()].sort((a, b) => b.vencido - a.vencido || b.saldo - a.saldo) };
   }
@@ -139,6 +160,7 @@ export class PagosService {
 
   /** Registra el pago dentro de una transacción (la usan también las nóminas de pago). Devuelve su id. */
   async crearEn(q: Q, s: Sesion, d: z.infer<typeof PagoSchema>): Promise<string> {
+    const anticipo = d.anticipo ?? 0;
     const [proveedor] = await q<{ rut: number | null; dv: string | null; razon_social: string; identificador_fiscal: string | null }>(
       `SELECT id, rut, dv, razon_social, identificador_fiscal FROM proveedores WHERE id = $1`,
       [d.proveedorId],
@@ -149,7 +171,7 @@ export class PagosService {
     const moneda = d.moneda ?? 'CLP';
     const enMoneda = moneda !== 'CLP';
     // Bloquea los documentos para que dos pagos simultáneos no paguen dos veces el mismo saldo.
-    await q(`SELECT id FROM compras WHERE id = ANY($1::uuid[]) FOR UPDATE`, [ids]);
+    await q(`SELECT id FROM compras WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, [ids]);
     const saldos = await q<{ id: string; proveedor_id: string; estado: string; tipo: string; folio: string | null; saldo: string; moneda: Moneda }>(
       `WITH saldos AS (${SALDOS_SQL}) SELECT c.id, c.proveedor_id, c.estado, c.tipo, c.folio, c.moneda, sa.saldo FROM compras c JOIN saldos sa ON sa.id = c.id WHERE c.id = ANY($1::uuid[])`,
       [ids],
@@ -175,6 +197,12 @@ export class PagosService {
       }
     }
     if (!enMoneda && d.tipoCambio !== undefined) throw new BadRequestException('Un pago en pesos no lleva tipo de cambio');
+    if (enMoneda && anticipo) throw new BadRequestException('Los anticipos a proveedores se pagan en pesos: registra aparte el pago en moneda extranjera');
+    if (d.ordenCompraId) {
+      const [o] = await q<{ numero: string; proveedor_id: string; estado: string }>(`SELECT numero, proveedor_id, estado FROM ordenes_compra WHERE id = $1`, [d.ordenCompraId]);
+      if (!o || o.proveedor_id !== d.proveedorId) throw new BadRequestException('La orden de compra no existe o es de otro proveedor');
+      if (o.estado === 'anulada') throw new BadRequestException(`La orden de compra N° ${o.numero} está anulada`);
+    }
 
     // En moneda extranjera: lo que se rebaja de cada documento en pesos (a su valor registrado) y lo pagado al día.
     let tipoCambio: number | null = null;
@@ -198,7 +226,7 @@ export class PagosService {
     } else {
       for (const a of d.aplicaciones) aplicaciones.push({ compraId: a.compraId, monto: a.monto!, montoOrigen: null });
     }
-    const monto = enMoneda ? aPesos(montoOrigen!, tipoCambio!) : aplicaciones.reduce((t, a) => t + a.monto, 0);
+    const monto = enMoneda ? aPesos(montoOrigen!, tipoCambio!) : aplicaciones.reduce((t, a) => t + a.monto, 0) + anticipo;
     // Todo pago que no es en efectivo sale de una cuenta de tesorería: la indicada o el banco por defecto.
     const cuenta = d.medio === 'efectivo' ? null : await cuentaOBanco(q, s.tenantId, d.cuentaTesoreriaId);
     if (cuenta && cuenta.moneda !== 'CLP' && cuenta.moneda !== moneda) {
@@ -206,11 +234,12 @@ export class PagosService {
     }
     const numero = await siguiente(q, s.tenantId, 'pago_proveedor');
     const [p] = await q(
-      `INSERT INTO pagos_proveedores (tenant_id, numero, proveedor_id, fecha, medio, monto, referencia, nota, creado_por, cuenta_tesoreria_id, moneda, monto_origen, tipo_cambio)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+      `INSERT INTO pagos_proveedores (tenant_id, numero, proveedor_id, fecha, medio, monto, referencia, nota, creado_por, cuenta_tesoreria_id, moneda, monto_origen, tipo_cambio,
+                                      anticipo, orden_compra_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
       [
         s.tenantId, numero, d.proveedorId, d.fecha, d.medio, monto, d.referencia ?? d.cheque?.numero ?? null, d.nota ?? null, s.usuarioId, cuenta?.id ?? null,
-        moneda, montoOrigen, tipoCambio,
+        moneda, montoOrigen, tipoCambio, anticipo, d.ordenCompraId ?? null,
       ],
     );
     if (d.medio === 'cheque') {
@@ -233,7 +262,7 @@ export class PagosService {
     await contabilizar(q, s.tenantId, { tipo: 'pago_proveedor', id: p.id }, s.usuarioId);
     await this.auditoria.registrar(q, {
       tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'pago_proveedor', entidadId: p.id, accion: 'crear',
-      cambios: { numero, monto, medio: d.medio, documentos: d.aplicaciones.length, ...(enMoneda ? { moneda, montoOrigen, tipoCambio } : {}) }, ip: s.ip,
+      cambios: { numero, monto, medio: d.medio, documentos: d.aplicaciones.length, ...(anticipo ? { anticipo, ...(d.ordenCompraId ? { ordenCompraId: d.ordenCompraId } : {}) } : {}), ...(enMoneda ? { moneda, montoOrigen, tipoCambio } : {}) }, ip: s.ip,
     });
     return p.id as string;
   }
@@ -248,6 +277,16 @@ export class PagosService {
         [id],
       );
       if (conciliado) throw new ConflictException('El pago ya está conciliado con la cartola: deshaz la conciliación antes de anularlo');
+      const usos = await q<{ id: string; numero: string }>(
+        `SELECT DISTINCT u.id, u.numero FROM usos_anticipo_proveedor_lineas l JOIN usos_anticipo_proveedor u ON u.id = l.uso_id WHERE l.pago_id = $1 AND u.estado = 'vigente' ORDER BY u.numero`,
+        [id],
+      );
+      if (usos.length) {
+        throw new ConflictException({
+          message: `El anticipo de este pago ya se usó: anula primero ${usos.length === 1 ? 'el uso' : 'los usos'} N° ${usos.map((u) => u.numero).join(', ')}`,
+          codigo: 'anticipo_usado', usos: usos.map((u) => ({ id: u.id, numero: Number(u.numero) })),
+        });
+      }
       await q(`UPDATE cheques SET estado = 'anulado', actualizado_en = now() WHERE pago_proveedor_id = $1`, [id]);
       await descartarPropuestas(q, 'pago_proveedor', id);
       await q(`UPDATE pagos_proveedores SET estado = 'anulado', anulado_por = $2, anulado_en = now(), nota = left(coalesce(nota || ' · ', '') || 'Anulado: ' || $3, 300) WHERE id = $1`, [id, s.usuarioId, motivo]);
@@ -258,15 +297,11 @@ export class PagosService {
   }
 
   async listar(s: Sesion, f: z.infer<typeof ListarPagosSchema>) {
-    const filas = await this.db.tx(s.tenantId, (q) =>
-      q(
-        `SELECT p.*, pr.rut, pr.dv, pr.razon_social, (SELECT sum(a.monto) FROM pago_aplicaciones a WHERE a.pago_id = p.id) AS rebajado
-           FROM pagos_proveedores p JOIN proveedores pr ON pr.id = p.proveedor_id
-          WHERE ($1::uuid IS NULL OR p.proveedor_id = $1) ORDER BY p.fecha DESC, p.numero DESC LIMIT $2`,
-        [f.proveedorId ?? null, f.limite],
-      ),
-    );
-    return filas.map(aPago);
+    return this.db.tx(s.tenantId, async (q) => {
+      const filas = await q(`${SELECT_PAGO} WHERE ($1::uuid IS NULL OR px.proveedor_id = $1) ORDER BY px.fecha DESC, px.numero DESC LIMIT $2`, [f.proveedorId ?? null, f.limite]);
+      const usos = await usosDePagos(q, filas.filter((p) => Number(p.anticipo) > 0).map((p) => p.id));
+      return filas.map((p) => aPago(p, usos.get(p.id)));
+    });
   }
 
   obtener(s: Sesion, id: string) {
@@ -274,19 +309,14 @@ export class PagosService {
   }
 
   private async obtenerEn(q: Q, id: string) {
-    const [p] = await q(
-      `SELECT p.*, pr.rut, pr.dv, pr.razon_social, u.nombre AS creado_por_nombre, (SELECT sum(a.monto) FROM pago_aplicaciones a WHERE a.pago_id = p.id) AS rebajado
-         FROM pagos_proveedores p
-         JOIN proveedores pr ON pr.id = p.proveedor_id JOIN usuarios u ON u.id = p.creado_por WHERE p.id = $1`,
-      [id],
-    );
+    const [p] = await q(`${SELECT_PAGO} WHERE px.id = $1`, [id]);
     if (!p) throw new NotFoundException('El pago no existe');
     const aplicaciones = await q(
       `SELECT a.monto, a.monto_origen, c.id, c.tipo, c.folio, c.fecha_emision, c.total, c.moneda FROM pago_aplicaciones a JOIN compras c ON c.id = a.compra_id WHERE a.pago_id = $1 ORDER BY c.fecha_emision`,
       [id],
     );
     return {
-      ...aPago(p),
+      ...aPago(p, (await usosDePagos(q, [id])).get(id)),
       creadoPor: p.creado_por_nombre as string,
       aplicaciones: aplicaciones.map((a) => ({
         compraId: a.id as string, tipo: a.tipo as string, folio: a.folio === null ? null : Number(a.folio), fechaEmision: fechaIso(a.fecha_emision), total: Number(a.total), monto: Number(a.monto),
@@ -296,7 +326,13 @@ export class PagosService {
   }
 }
 
-function aPago(p: Record<string, any>) {
+const SELECT_PAGO = `
+  SELECT px.*, pr.rut, pr.dv, pr.razon_social, us.nombre AS creado_por_nombre, o.numero AS orden_numero, ${DISPONIBLE_PAGO_SQL} AS disponible,
+         COALESCE((SELECT sum(a.monto) FROM pago_aplicaciones a WHERE a.pago_id = px.id), 0) AS rebajado
+    FROM pagos_proveedores px JOIN proveedores pr ON pr.id = px.proveedor_id JOIN usuarios us ON us.id = px.creado_por LEFT JOIN ordenes_compra o ON o.id = px.orden_compra_id`;
+
+function aPago(p: Record<string, any>, usosAnticipo: UsoAnticipoProveedor[] = []) {
+  const anticipo = Number(p.anticipo);
   return {
     id: p.id as string,
     numero: Number(p.numero),
@@ -310,7 +346,12 @@ function aPago(p: Record<string, any>) {
     moneda: (p.moneda ?? 'CLP') as Moneda,
     montoOrigen: p.monto_origen === null || p.monto_origen === undefined ? null : Number(p.monto_origen),
     tipoCambio: p.tipo_cambio === null || p.tipo_cambio === undefined ? null : Number(p.tipo_cambio),
-    montoRebajado: p.rebajado === null || p.rebajado === undefined ? Number(p.monto) : Number(p.rebajado),
-    diferenciaCambio: p.rebajado === null || p.rebajado === undefined ? 0 : Number(p.monto) - Number(p.rebajado),
+    montoRebajado: Number(p.rebajado),
+    diferenciaCambio: Number(p.monto) - anticipo - Number(p.rebajado),
+    /** Lo pagado por adelantado, y lo que queda de eso por usar. */
+    anticipo,
+    anticipoDisponible: Number(p.disponible),
+    ordenCompra: p.orden_compra_id ? { id: p.orden_compra_id as string, numero: Number(p.orden_numero) } : null,
+    usosAnticipo,
   };
 }

@@ -7,7 +7,8 @@ import { Sesion } from '../comun/decoradores';
 import { siguiente } from '../caja/lineas';
 import { anularContabilizacion, contabilizar } from '../contabilidad/automaticos';
 import { cuentaOBanco, descartarPropuestas } from '../tesoreria/cuentas';
-import { PROTESTO_PENDIENTE_SQL } from './credito';
+import { usosDeCobros } from './anticipos';
+import { DISPONIBLE_COBRO_SQL, PROTESTO_PENDIENTE_SQL } from './credito';
 import { rutCliente } from '../clientes/clientes';
 import { partePesos, valoresVentas } from '../monedas/saldos';
 import { tipoCambioDe } from '../monedas/tipos-cambio';
@@ -38,7 +39,10 @@ export const CobroSchema = z.object({
       fechaCobro: Fecha.optional(),
     })
     .optional(),
-  /** Sin aplicaciones, el cobro se aplica a las ventas más antiguas (FIFO). */
+  /**
+   * Sin aplicaciones, el cobro se aplica a las ventas más antiguas (FIFO). Una lista vacía con `saldoAFavor` no paga nada:
+   * todo queda a favor, aunque el cliente deba (el abono de un pedido nuevo con otra factura aún sin vencer).
+   */
   aplicaciones: z
     .array(
       z
@@ -54,6 +58,10 @@ export const CobroSchema = z.object({
     )
     .max(200)
     .optional(),
+  /** Lo que sobra después de pagar queda como saldo a favor del cliente. Sin esto, cobrar de más se rechaza. */
+  saldoAFavor: z.boolean().optional(),
+  /** El pedido por el que se recibe el anticipo. */
+  pedidoId: z.string().uuid().optional(),
 });
 export type NuevoCobro = z.infer<typeof CobroSchema>;
 
@@ -85,6 +93,7 @@ export class CobrosService {
   async crearEn(q: Q, s: Sesion, d: NuevoCobro): Promise<string> {
     const [cliente] = await q<{ id: string; rut: number | null; dv: string | null; razon_social: string }>(`SELECT id, rut, dv, razon_social FROM clientes WHERE id = $1`, [d.clienteId]);
     if (!cliente) throw new NotFoundException('El cliente no existe');
+    if (d.moneda && d.moneda !== 'CLP' && (d.saldoAFavor || d.pedidoId)) throw new BadRequestException('Un cobro en moneda extranjera no deja saldo a favor: los anticipos se reciben en pesos');
     if (d.moneda && d.moneda !== 'CLP') return this.crearEnMoneda(q, s, d, d.moneda, cliente.razon_social);
     if (d.monto === undefined) throw new BadRequestException('Indica el monto del cobro');
     if (d.tipoCambio !== undefined || d.montoOrigen !== undefined) throw new BadRequestException('Un cobro en pesos no lleva tipo de cambio ni monto en moneda extranjera');
@@ -108,13 +117,22 @@ export class CobrosService {
         WHERE ch.cliente_id = $1 AND ch.tipo = 'recibido' AND ch.estado = 'protestado' ORDER BY ch.fecha_protesto, ch.id`,
       [d.clienteId],
     );
-    const aplicaciones = d.aplicaciones?.length ? this.validarAplicaciones({ ...d, monto }, ventas, cheques) : this.fifo(monto, ventas, cheques);
+    const todoAFavor = d.aplicaciones?.length === 0 && d.saldoAFavor;
+    const aplicaciones = d.aplicaciones?.length ? this.validarAplicaciones({ ...d, monto }, ventas, cheques) : todoAFavor ? [] : this.fifo(monto, ventas, cheques);
+    const anticipo = monto - aplicaciones.reduce((t, a) => t + a.monto, 0);
+    if (anticipo > 0) {
+      if (!d.saldoAFavor) throw this.excede(monto, anticipo, Boolean(d.aplicaciones?.length), ventas, cheques);
+      if (d.medio === 'compensacion') throw new BadRequestException('Un cobro por compensación no deja saldo a favor: compensa solo lo que el cliente debe');
+    }
+    if (d.pedidoId) await this.validarPedido(q, d.pedidoId, d.clienteId, anticipo);
 
     const numero = await siguiente(q, s.tenantId, 'cobro');
     const [c] = await q<{ id: string }>(
-      `INSERT INTO cobros (tenant_id, numero, cliente_id, fecha, medio, cuenta_tesoreria_id, monto, referencia, nota, creado_por)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-      [s.tenantId, numero, d.clienteId, d.fecha, d.medio, cuenta?.id ?? null, monto, d.referencia ?? d.cheque?.numero ?? null, d.nota ?? null, s.usuarioId],
+      `INSERT INTO cobros (tenant_id, numero, cliente_id, fecha, medio, cuenta_tesoreria_id, monto, referencia, nota, creado_por, anticipo, pedido_id)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING id`,
+      [
+        s.tenantId, numero, d.clienteId, d.fecha, d.medio, cuenta?.id ?? null, monto, d.referencia ?? d.cheque?.numero ?? null, d.nota ?? null, s.usuarioId, anticipo, d.pedidoId ?? null,
+      ],
     );
     await q(
       `INSERT INTO cobro_aplicaciones (tenant_id, cobro_id, linea, venta_id, cheque_id, monto)
@@ -140,7 +158,7 @@ export class CobrosService {
     await contabilizar(q, s.tenantId, { tipo: 'cobro', id: c.id }, s.usuarioId);
     await this.auditoria.registrar(q, {
       tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'cobro', entidadId: c.id, accion: 'crear',
-      cambios: { numero, monto, medio: d.medio, aplicaciones: aplicaciones.length }, ip: s.ip,
+      cambios: { numero, monto, medio: d.medio, aplicaciones: aplicaciones.length, ...(anticipo ? { anticipo, ...(d.pedidoId ? { pedidoId: d.pedidoId } : {}) } : {}) }, ip: s.ip,
     });
     return c.id;
   }
@@ -228,6 +246,26 @@ export class CobrosService {
     );
   }
 
+  /** Se cobra más de lo que se paga y no se pidió dejarlo a favor: el rechazo trae los números para ofrecerlo. */
+  private excede(
+    monto: number, excedente: number, elegidas: boolean,
+    ventas: { saldo: string; estado_cobro: string | null; estado: string }[], cheques: { pendiente: string }[],
+  ) {
+    const deuda = ventas.filter((v) => v.estado === 'pagada' && v.estado_cobro === 'pendiente').reduce((t, v) => t + Number(v.saldo), 0)
+      + cheques.reduce((t, ch) => t + Math.max(0, Number(ch.pendiente)), 0);
+    const message = elegidas
+      ? `Las aplicaciones suman ${pesos(monto - excedente)} y el cobro es de ${pesos(monto)}`
+      : `El cobro supera la deuda del cliente: debe ${pesos(deuda)} y se cobran ${pesos(monto)}`;
+    return new BadRequestException({ message, codigo: 'cobro_excede_deuda', deuda, excedente });
+  }
+
+  private async validarPedido(q: Q, pedidoId: string, clienteId: string, anticipo: number) {
+    const [p] = await q<{ numero: string; cliente_id: string; estado: string }>(`SELECT numero, cliente_id, estado FROM pedidos WHERE id = $1`, [pedidoId]);
+    if (!p || p.cliente_id !== clienteId) throw new BadRequestException('El pedido no existe o es de otro cliente');
+    if (p.estado === 'anulado') throw new BadRequestException(`El pedido N° ${p.numero} está anulado`);
+    if (anticipo <= 0) throw new BadRequestException(`El cobro se usa completo en lo que el cliente debe: no queda saldo a favor para el pedido N° ${p.numero}`);
+  }
+
   private validarAplicaciones(
     d: NuevoCobro,
     ventas: { id: string; numero: string; saldo: string; estado_cobro: string | null; estado: string }[],
@@ -237,7 +275,8 @@ export class CobrosService {
     const claves = aplicaciones.map((a) => a.ventaId ?? a.chequeId);
     if (new Set(claves).size !== claves.length) throw new BadRequestException('Una venta o cheque aparece dos veces en el cobro');
     const suma = aplicaciones.reduce((t, a) => t + a.monto!, 0);
-    if (suma !== d.monto) throw new BadRequestException(`Las aplicaciones suman ${pesos(suma)} y el cobro es de ${pesos(d.monto!)}`);
+    // Si suman menos, lo que sobra puede quedar a favor del cliente.
+    if (suma > d.monto!) throw new BadRequestException(`Las aplicaciones suman ${pesos(suma)} y el cobro es de ${pesos(d.monto!)}`);
     for (const a of aplicaciones) {
       if (a.ventaId) {
         const v = ventas.find((x) => x.id === a.ventaId);
@@ -253,7 +292,7 @@ export class CobrosService {
     return aplicaciones.map((a) => ({ ventaId: a.ventaId, chequeId: a.chequeId, monto: a.monto! }));
   }
 
-  /** Sin aplicaciones: a las ventas más antiguas y después a los cheques protestados. */
+  /** Sin aplicaciones: a las ventas más antiguas y después a los cheques protestados, hasta donde haya deuda. */
   private fifo(
     monto: number,
     ventas: { id: string; saldo: string; estado_cobro: string | null; estado: string }[],
@@ -275,10 +314,6 @@ export class CobrosService {
       aplicaciones.push({ chequeId: ch.id, monto: m });
       resto -= m;
     }
-    if (resto > 0) {
-      const deuda = monto - resto;
-      throw new BadRequestException(`El cobro supera la deuda del cliente: debe ${pesos(deuda)} y se cobran ${pesos(monto)}`);
-    }
     return aplicaciones;
   }
 
@@ -293,6 +328,16 @@ export class CobrosService {
       }
       const [conciliado] = await q(`SELECT 1 FROM conciliaciones WHERE referencia_tipo = 'cobro' AND referencia_id = $1 AND estado = 'confirmada'`, [id]);
       if (conciliado) throw new ConflictException('El cobro ya está conciliado con la cartola: deshaz la conciliación antes de anularlo');
+      const usos = await q<{ id: string; numero: string }>(
+        `SELECT DISTINCT u.id, u.numero FROM usos_anticipo_cliente_lineas l JOIN usos_anticipo_cliente u ON u.id = l.uso_id WHERE l.cobro_id = $1 AND u.estado = 'vigente' ORDER BY u.numero`,
+        [id],
+      );
+      if (usos.length) {
+        throw new ConflictException({
+          message: `El saldo a favor que dejó este cobro ya se usó: anula primero ${usos.length === 1 ? 'el uso' : 'los usos'} N° ${usos.map((u) => u.numero).join(', ')}`,
+          codigo: 'anticipo_usado', usos: usos.map((u) => ({ id: u.id, numero: Number(u.numero) })),
+        });
+      }
       const aplicaciones = await q<{ venta_id: string | null; monto: string; monto_origen: string | null }>(`SELECT venta_id, monto, monto_origen FROM cobro_aplicaciones WHERE cobro_id = $1`, [id]);
       // Hito C7.2: en moneda extranjera se devuelve el saldo en origen.
       for (const a of aplicaciones.filter((x) => x.venta_id && x.monto_origen !== null)) await this.moverSaldoOrigen(q, a.venta_id!, Number(a.monto_origen));
@@ -338,10 +383,10 @@ export class CobrosService {
   async varios(q: Q, ids: string[]) {
     if (!ids.length) return [];
     const filas = await q<Record<string, any>>(
-      `SELECT c.*, c.fecha::text AS fecha_texto, cl.rut, cl.dv, cl.razon_social, ct.nombre AS cuenta_nombre,
-              (SELECT a.id FROM asientos a WHERE a.origen = 'cobro' AND a.origen_id = c.id::text AND a.vigente AND a.tipo <> 'reversa' LIMIT 1) AS asiento_id
-         FROM cobros c JOIN clientes cl ON cl.id = c.cliente_id LEFT JOIN cuentas_tesoreria ct ON ct.id = c.cuenta_tesoreria_id
-        WHERE c.id = ANY($1::uuid[])`,
+      `SELECT cx.*, cx.fecha::text AS fecha_texto, cl.rut, cl.dv, cl.razon_social, ct.nombre AS cuenta_nombre, p.numero AS pedido_numero, ${DISPONIBLE_COBRO_SQL} AS disponible,
+              (SELECT a.id FROM asientos a WHERE a.origen = 'cobro' AND a.origen_id = cx.id::text AND a.vigente AND a.tipo <> 'reversa' LIMIT 1) AS asiento_id
+         FROM cobros cx JOIN clientes cl ON cl.id = cx.cliente_id LEFT JOIN cuentas_tesoreria ct ON ct.id = cx.cuenta_tesoreria_id LEFT JOIN pedidos p ON p.id = cx.pedido_id
+        WHERE cx.id = ANY($1::uuid[])`,
       [ids],
     );
     const aplicaciones = await q<Record<string, any>>(
@@ -355,6 +400,7 @@ export class CobrosService {
       `SELECT id, cobro_id, banco, numero, estado, fecha_cobro::text AS fecha_cobro FROM cheques WHERE cobro_id = ANY($1::uuid[]) AND tipo = 'recibido'`,
       [ids],
     );
+    const usos = await usosDeCobros(q, filas.filter((c) => Number(c.anticipo) > 0).map((c) => c.id));
     const porId = new Map(filas.map((c) => [c.id as string, c]));
     return ids
       .map((id) => porId.get(id))
@@ -363,7 +409,8 @@ export class CobrosService {
         const ch = cheques.find((x) => x.cobro_id === c.id);
         const propias = aplicaciones.filter((a) => a.cobro_id === c.id);
         const moneda = (c.moneda ?? 'CLP') as 'CLP' | 'USD' | 'EUR';
-        const rebajado = moneda === 'CLP' ? Number(c.monto) : propias.reduce((t, a) => t + Number(a.monto), 0);
+        const anticipo = Number(c.anticipo);
+        const rebajado = moneda === 'CLP' ? Number(c.monto) - anticipo : propias.reduce((t, a) => t + Number(a.monto), 0);
         return {
           id: c.id as string,
           numero: Number(c.numero),
@@ -375,7 +422,7 @@ export class CobrosService {
           montoOrigen: c.monto_origen === null || c.monto_origen === undefined ? null : Number(c.monto_origen),
           tipoCambio: c.tipo_cambio === null || c.tipo_cambio === undefined ? null : Number(c.tipo_cambio),
           montoRebajado: rebajado,
-          diferenciaCambio: Number(c.monto) - rebajado,
+          diferenciaCambio: Number(c.monto) - anticipo - rebajado,
           estado: c.estado as string,
           referencia: c.referencia as string | null,
           nota: c.nota as string | null,
@@ -391,6 +438,11 @@ export class CobrosService {
               monto: Number(a.monto),
               montoOrigen: a.monto_origen === null ? null : Number(a.monto_origen),
             })),
+          /** Lo recibido que no pagó nada, y lo que queda de eso por usar. */
+          anticipo,
+          anticipoDisponible: Number(c.disponible),
+          pedido: c.pedido_id ? { id: c.pedido_id as string, numero: Number(c.pedido_numero) } : null,
+          usosAnticipo: usos.get(c.id) ?? [],
           asientoId: (c.asiento_id ?? null) as string | null,
           creadoEn: c.creado_en,
         };

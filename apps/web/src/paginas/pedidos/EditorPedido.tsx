@@ -13,7 +13,7 @@ import { aCampo, BuscadorCliente, BuscadorProducto, Precio, refrescarVenta, Tota
 import { useConfirmarPedido } from './confirmarPedido';
 import type { LineaCalculada, PedidoDetalle, Totales as TTotales } from './tipos';
 
-type ClienteElegido = Pick<Cliente, 'id' | 'rut' | 'razonSocial' | 'facturable' | 'direccion' | 'comuna'> & { limiteCredito?: number };
+type ClienteElegido = Pick<Cliente, 'id' | 'rut' | 'razonSocial' | 'facturable' | 'direccion' | 'comuna'> & { limiteCredito?: number; saldoAFavor?: number };
 
 interface Linea {
   clave: string;
@@ -115,8 +115,8 @@ export default function EditorPedido({ pedido }: { pedido?: PedidoDetalle }) {
     setCliente(c);
     setCambiado(true);
     setCompletando(null);
-    // Sin crédito, el pedido parte al contado: a crédito no se podría confirmar.
-    if (c.limiteCredito === 0) cambiarDatos({ condicion: 'contado' });
+    // Sin crédito ni saldo a favor, el pedido parte al contado: a crédito no se podría confirmar.
+    if (c.limiteCredito === 0 && !c.saldoAFavor) cambiarDatos({ condicion: 'contado' });
     setTimeout(() => campoProducto.current?.focus());
   };
 

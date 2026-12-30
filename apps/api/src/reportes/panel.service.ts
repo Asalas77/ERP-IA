@@ -9,6 +9,7 @@ import { diasEntre, hoyEnChile, sumarDias } from '../comun/fechas';
 import { ComprasService, SALDOS_SQL } from '../compras/compras.service';
 import { EstadosService } from '../contabilidad/estados.service';
 import { asegurarPlan } from '../contabilidad/plan';
+import { ACREDITADO_SQL } from '../devoluciones-proveedor/automaticos-devolucion';
 import { FacturacionService } from '../facturacion/facturacion.service';
 import { entradaF29, manualDe } from '../impuestos/datos';
 import { calcularF29, LineaF29, montoDe, periodoAnterior } from '../impuestos/f29';
@@ -18,7 +19,7 @@ import { StockService } from '../stock/stock.service';
 import { asegurarCuentasTesoreria } from '../tesoreria/cuentas';
 import { flujoDiario, TesoreriaService } from '../tesoreria/tesoreria.service';
 import {
-  Alerta, alertaCaidaVentas, alertaCajaNegativa, alertaF29, alertaFacturasVencidas, alertaMargenNegativo, alertaPlazoReclamo, alertasDocumentos,
+  Alerta, alertaCaidaVentas, alertaCajaNegativa, alertaDevolucionesSinNota, alertaF29, alertaFacturasVencidas, alertaMargenNegativo, alertaPlazoReclamo, alertasDocumentos,
   alertasGastoInusual, alertaPresupuesto, alertaStockBajo, GastoProveedor, ordenarAlertas,
 } from './alertas';
 import { cuentasSobrePresupuesto } from '../presupuestos/datos';
@@ -274,6 +275,15 @@ export class PanelService {
     );
     await revisar('cobranza', () =>
       this.db.tx(s.tenantId, async (q) => alertaFacturasVencidas((await partidasPorCobrar(q)).map((x) => ({ saldo: x.saldo, diasVencida: diasEntre(x.desde, hoy) })), p.avisoCobranzaDias)),
+    );
+    await revisar('devoluciones', () =>
+      this.db.tx(s.tenantId, async (q) => {
+        const [d] = await q<{ cantidad: number; pendiente: string }>(
+          `SELECT count(*)::int AS cantidad, COALESCE(sum(dp.costo - ${ACREDITADO_SQL('dp.id')}), 0) AS pendiente FROM devoluciones_proveedor dp WHERE dp.estado = 'emitida' AND dp.fecha < $1::date - $2::int`,
+          [hoy, p.devolucionProveedorDias],
+        );
+        return alertaDevolucionesSinNota({ cantidad: d.cantidad, pendiente: Number(d.pendiente) }, p.devolucionProveedorDias);
+      }),
     );
     if (previos.negativos) alertas.push(...alertaMargenNegativo(previos.negativos));
     await revisar('stock', async () => alertaStockBajo((await this.stock.alertas(s)).length));

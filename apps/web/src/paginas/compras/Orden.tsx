@@ -14,6 +14,7 @@ import { cantidad as textoCantidad, fechaDia, fechaHora } from '../../formato';
 import { aEntradas, EditorLotes, errorLotes, type LoteEscrito } from '../inventario/EditorLotes';
 import Modal from '../../componentes/Modal';
 import { DetallePresupuestoOrden, textoControlOrden } from '../presupuestos/ControlOrden';
+import { DialogoAnticipo, refrescarPagos } from './AnticiposProveedor';
 import { ESTADOS_COMPRA, ESTADOS_ORDEN, identificacionProveedor, nombreCompra, type OrdenDetalle } from './tipos';
 
 /** Cierra la frase con punto sin repetirlo cuando la hora ya termina en «a. m.» o «p. m.». */
@@ -30,6 +31,7 @@ export default function Orden() {
   const [error, setError] = useState('');
   const [recibiendo, setRecibiendo] = useState(false);
   const [aprobandoExceso, setAprobandoExceso] = useState(false);
+  const [anticipando, setAnticipando] = useState(false);
   const o = consulta.data;
 
   if (consulta.error) return <div className="pagina"><Aviso tipo="error">{mensajeError(consulta.error)}</Aviso></div>;
@@ -133,6 +135,10 @@ export default function Orden() {
         </dl>
       </section>
       {o.nota && <p className="tenue">Nota: {o.nota}</p>}
+      <AnticiposOrden orden={o} alAnticipar={puede('pagos.crear') && o.estado !== 'anulada' ? () => setAnticipando(true) : undefined} />
+      {anticipando && (
+        <DialogoAnticipo proveedor={o.proveedor} orden={{ id: o.id, numero: o.numero }} alCerrar={() => setAnticipando(false)} alListo={async () => { setAnticipando(false); await refrescarPagos(qc); }} />
+      )}
       <CamposPropios entidad="orden_compra" id={o.id} />
       <Relacionados tipo="orden_compra" documento={o} />
       <Adjuntos entidad="orden_compra" id={o.id} />
@@ -151,6 +157,37 @@ export default function Orden() {
         </section>
       )}
     </div>
+  );
+}
+
+/** Lo que ya se le pagó al proveedor por adelantado por esta orden. */
+function AnticiposOrden({ orden: o, alAnticipar }: { orden: OrdenDetalle; alAnticipar?(): void }) {
+  const anticipos = o.anticipos ?? [];
+  if (!anticipos.length && !alAnticipar) return null;
+  const disponible = anticipos.reduce((t, a) => t + a.disponible, 0);
+  return (
+    <section className={`tarjeta${anticipos.length ? '' : ' no-imprimir'}`}>
+      <div className="tarjeta-encabezado saldo-favor-encabezado">
+        <h2>Anticipos pagados</h2>
+        {alAnticipar && <button type="button" className="boton secundario chico no-imprimir" onClick={alAnticipar}>Pagar anticipo</button>}
+      </div>
+      {anticipos.length === 0 ? (
+        <p className="tenue">Todavía no le has pagado nada por adelantado de esta orden.</p>
+      ) : (
+        <ul className="lista-simple">
+          {anticipos.map((a) => (
+            <li key={a.pagoId}>
+              <span>Pago N° {a.numero} <span className="tenue chico">{fechaDia(a.fecha)}</span></span>
+              <span className="existencia">
+                {formatearPesos(a.anticipo)}
+                {a.disponible < a.anticipo && <small className="tenue linea-dialogo">{a.disponible > 0 ? `quedan ${formatearPesos(a.disponible)}` : 'ya usado'}</small>}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {disponible > 0 && <p className="tenue chico no-imprimir">{o.estado === 'anulada' ? 'La orden se anuló: usa' : 'Cuando llegue la factura, usa'} el anticipo desde <Link to="/cuentas-por-pagar">Cuentas por pagar</Link>.</p>}
+    </section>
   );
 }
 

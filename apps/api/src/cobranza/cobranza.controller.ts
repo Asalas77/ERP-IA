@@ -8,6 +8,8 @@ import { parsearId } from '../comun/id';
 import {
   AntiguedadSchema, CalcularInteresesSchema, CastigarSchema, CederSchema, CobranzaService, EmitirInteresesSchema, PagadaPorDeudorSchema, VentasCobranzaSchema,
 } from './cobranza.service';
+import { AnularUsoSchema } from '../comun/anticipos';
+import { AnticiposClienteService, AplicarAnticipoClienteSchema, DevolverAnticipoClienteSchema, ListarAnticiposClienteSchema } from './anticipos.service';
 import { CobroSchema, CobrosService, ListarCobrosSchema } from './cobros.service';
 
 const AnularSchema = z.object({ motivo: z.string().trim().min(3).max(120).default('Anulado por el usuario') });
@@ -18,6 +20,7 @@ export class CobranzaController {
   constructor(
     private readonly cobranza: CobranzaService,
     private readonly cobros: CobrosService,
+    private readonly anticipos: AnticiposClienteService,
   ) {}
 
   @Requiere('cobranza.ver')
@@ -93,6 +96,36 @@ export class CobranzaController {
   @Consulta(ListarCobrosSchema)
   listarCobros(@SesionActual() s: Sesion, @Query() consulta: unknown) {
     return this.cobros.listar(s, ListarCobrosSchema.parse(consulta));
+  }
+
+  /** Lo que cada cliente tiene a su favor y de qué cobros viene. */
+  @Requiere('cobranza.ver')
+  @Get('cobros/anticipos')
+  @Consulta(ListarAnticiposClienteSchema)
+  listarAnticipos(@SesionActual() s: Sesion, @Query() consulta: unknown) {
+    return this.anticipos.listar(s, ListarAnticiposClienteSchema.parse(consulta));
+  }
+
+  @Requiere('cobros.crear')
+  @Post('cobros/anticipos/aplicar')
+  @Cuerpo(AplicarAnticipoClienteSchema)
+  aplicarAnticipo(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.anticipos.aplicar(s, AplicarAnticipoClienteSchema.parse(cuerpo));
+  }
+
+  @Requiere('cobros.crear')
+  @Post('cobros/anticipos/devolver')
+  @Cuerpo(DevolverAnticipoClienteSchema)
+  devolverAnticipo(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    return this.anticipos.devolver(s, DevolverAnticipoClienteSchema.parse(cuerpo));
+  }
+
+  @Requiere('cobros.crear')
+  @HttpCode(200)
+  @Post('cobros/anticipos/usos/:id/anular')
+  @Cuerpo(AnularUsoSchema)
+  anularUsoAnticipo(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
+    return this.anticipos.anular(s, parsearId(id), AnularUsoSchema.parse(cuerpo).motivo);
   }
 
   @Requiere('cobranza.ver')

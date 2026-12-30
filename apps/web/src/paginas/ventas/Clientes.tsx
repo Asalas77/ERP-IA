@@ -71,7 +71,9 @@ export default function Clientes() {
                   <td className="solo-escritorio tenue">{c.comuna ?? '—'}</td>
                   <td>{c.extranjero ? <span className="insignia neutra">Exportación</span> : c.facturable ? <span className="insignia exito">Lista</span> : <span className="insignia neutra">Faltan datos</span>}</td>
                   <td className="numero">
-                    {c.deuda ? (verCobranza ? <Link to={`/cobranza/clientes/${c.id}`}>{formatearPesos(c.deuda)}</Link> : formatearPesos(c.deuda)) : <span className="tenue">—</span>}
+                    {/* Sin deuda también se entra a su cuenta: ahí se recibe un anticipo. */}
+                    {verCobranza ? <Link to={`/cobranza/clientes/${c.id}`} aria-label={`Cuenta de ${c.razonSocial}`}>{c.deuda ? formatearPesos(c.deuda) : 'Ver cuenta'}</Link> : c.deuda ? formatearPesos(c.deuda) : <span className="tenue">—</span>}
+                    {!!c.saldoAFavor && <div className="tenue chico">{formatearPesos(c.saldoAFavor)} a favor</div>}
                   </td>
                   <td className="numero">{editable && <button className="boton fantasma chico" onClick={() => setEditando(c)}>Editar</button>}</td>
                 </tr>

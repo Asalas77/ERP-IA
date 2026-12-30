@@ -188,7 +188,7 @@ function AnotarEnVenta({ inicial, alCerrar }: { inicial: string; alCerrar(): voi
   );
 }
 
-const MOVIMIENTO: Record<string, string> = { ingreso: 'Ingreso', venta: 'Venta', devolucion: 'Devolución', baja: 'Baja', alta: 'Recuperada', traslado: 'Traslado', entrega: 'Entrega' };
+const MOVIMIENTO: Record<string, string> = { ingreso: 'Ingreso', venta: 'Venta', devolucion: 'Devolución', baja: 'Baja', alta: 'Recuperada', traslado: 'Traslado', entrega: 'Entrega', devolucion_proveedor: 'Devuelta al proveedor' };
 
 /** Un número de serie, con su garantía y todo lo que le ha pasado. */
 export function DetalleSerie() {

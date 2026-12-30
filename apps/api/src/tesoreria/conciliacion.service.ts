@@ -7,7 +7,7 @@ import { Sesion } from '../comun/decoradores';
 import { sumarDias } from '../comun/fechas';
 import { anularContabilizacion, contabilizar } from '../contabilidad/automaticos';
 import { parametrosTributarios } from '../impuestos/parametros';
-import { CandidatosCalce, DocumentoCalce, MovimientoCalce, normalizarGlosa, proponer, Propuesta, redondearConfianza, TipoDocumentoCalce } from './calce';
+import { CandidatosCalce, DocumentoCalce, MovimientoCalce, normalizarGlosa, proponer, Propuesta, redondearConfianza, TipoDocumentoCalce, TIPOS_DOCUMENTO_CALCE } from './calce';
 import { bancoPorDefecto, cuentaTesoreria } from './cuentas';
 import { parametros } from '../parametros/parametros';
 import { pesos } from '../comun/pesos';
@@ -16,7 +16,7 @@ export const ConfirmarSchema = z.object({ ids: z.array(z.string().uuid()).min(1)
 export const ConciliarSchema = z.union([
   z.object({
     referencia: z.object({
-      tipo: z.enum(['pago_proveedor', 'cobro', 'deposito_cheque', 'cheque_girado', 'movimiento_caja', 'reembolso_anticipo', 'propina']),
+      tipo: z.enum(TIPOS_DOCUMENTO_CALCE),
       id: z.string().trim().min(1).max(80),
     }),
   }),
@@ -96,7 +96,8 @@ const SIN_CONCILIACION = (tipo: string, columna: string) =>
 
 /**
  * Lo registrado que debería aparecer en la cartola de una cuenta: pagos (no en cheque), cobros por transferencia,
- * depósitos de cheques, cheques girados y retiros de caja (depósitos del efectivo), sin conciliación viva.
+ * depósitos de cheques, cheques girados, anticipos devueltos y retiros de caja (depósitos del efectivo), sin conciliación
+ * viva.
  */
 async function documentosDe(q: Q, cuentaId: string, desde: string, hasta: string): Promise<DocumentoCalce[]> {
   const [{ t }] = await q<{ t: string }>(`SELECT current_setting('app.tenant_id') AS t`);
@@ -166,6 +167,10 @@ async function documentosDe(q: Q, cuentaId: string, desde: string, hasta: string
     [cuentaId, desde, hasta],
   );
   docs.push(...propinas.map(aPropina));
+  for (const tipo of ['anticipo_cliente_devuelto', 'anticipo_proveedor_devuelto'] as const) {
+    const devueltos = await q<Record<string, any>>(`${SELECT_DEVUELTO[tipo]} AND u.cuenta_tesoreria_id = $1 AND u.fecha BETWEEN $2 AND $3 AND ${SIN_CONCILIACION(tipo, 'u.id')}`, [cuentaId, desde, hasta]);
+    docs.push(...devueltos.map((u) => aDevuelto(tipo, u)));
+  }
   if (cuenta.tipo === 'banco') {
     const retiros = await q<Record<string, any>>(
       `SELECT m.id::text AS id, (m.creado_en AT TIME ZONE 'America/Santiago')::date::text AS fecha, m.monto, m.motivo, c.nombre AS caja
@@ -189,6 +194,19 @@ const aReembolso = (r: Record<string, any>): DocumentoCalce => ({
 const SELECT_PROPINAS = `SELECT l.id, (e.creada_en AT TIME ZONE 'America/Santiago')::date::text AS fecha, l.monto, l.nombre
   FROM propinas_entrega_lineas l JOIN propinas_entregas e ON e.id = l.entrega_id WHERE e.estado = 'vigente' AND e.medio = 'transferencia'`;
 const aPropina = (p: Record<string, any>): DocumentoCalce => ({ tipo: 'propina', id: p.id, fecha: p.fecha, monto: -Number(p.monto), texto: `Propinas de ${p.nombre}`, claves: [] });
+
+/** Anticipos devueltos por transferencia: la empresa a un cliente, o un proveedor a la empresa. */
+type TipoDevuelto = 'anticipo_cliente_devuelto' | 'anticipo_proveedor_devuelto';
+const SELECT_DEVUELTO: Record<TipoDevuelto, string> = {
+  anticipo_cliente_devuelto: `SELECT u.id, u.numero, u.fecha::text AS fecha, -u.monto AS monto, x.rut, x.razon_social
+    FROM usos_anticipo_cliente u JOIN clientes x ON x.id = u.cliente_id WHERE u.tipo = 'devolucion' AND u.medio = 'transferencia' AND u.estado = 'vigente'`,
+  anticipo_proveedor_devuelto: `SELECT u.id, u.numero, u.fecha::text AS fecha, u.monto, x.rut, x.razon_social
+    FROM usos_anticipo_proveedor u JOIN proveedores x ON x.id = u.proveedor_id WHERE u.tipo = 'devolucion' AND u.medio = 'transferencia' AND u.estado = 'vigente'`,
+};
+const aDevuelto = (tipo: TipoDevuelto, u: Record<string, any>): DocumentoCalce => ({
+  tipo, id: u.id, fecha: u.fecha, monto: Number(u.monto), claves: u.rut === null ? [] : [String(u.rut)],
+  texto: tipo === 'anticipo_cliente_devuelto' ? `Saldo a favor devuelto a ${u.razon_social}` : `Anticipo devuelto por ${u.razon_social}`,
+});
 
 async function documentoPorId(q: Q, tipo: TipoDocumentoCalce, id: string): Promise<DocumentoCalce | null> {
   if (tipo === 'movimiento_caja') {
@@ -224,6 +242,10 @@ async function documentoPorId(q: Q, tipo: TipoDocumentoCalce, id: string): Promi
   if (tipo === 'propina') {
     const [p] = await q<Record<string, any>>(`${SELECT_PROPINAS} AND l.id = $1`, [id]);
     return p ? aPropina(p) : null;
+  }
+  if (tipo === 'anticipo_cliente_devuelto' || tipo === 'anticipo_proveedor_devuelto') {
+    const [u] = await q<Record<string, any>>(`${SELECT_DEVUELTO[tipo]} AND u.id = $1`, [id]);
+    return u ? aDevuelto(tipo, u) : null;
   }
   if (tipo === 'cobro') {
     const [c] = await q<Record<string, any>>(

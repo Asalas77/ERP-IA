@@ -239,6 +239,25 @@ describe('consolidación de grupos de empresas (hito C9.2)', () => {
     expect((await ctx.http('GET', `/consolidacion/grupos/${grupoId}/estados`, { token: otra.tokens.accessToken })).estado).toBe(404);
   });
 
+  it('un anticipo entre ellas se elimina contra otros activos y pasivos, sin tocar deudores ni acreedores', async () => {
+    const antes = await estados();
+    const rutDe = async (token: string) => (await ok('GET', '/auth/yo', undefined, token)).empresa.rut;
+    const cliente = ((await ok('GET', `/clientes?buscar=${await rutDe(tB)}`)) as any[])[0].id;
+    const proveedor = ((await ok('GET', `/proveedores?buscar=${await rutDe(tA)}`, undefined, tB)) as any[])[0].id;
+    await ok('POST', '/cobros', { clienteId: cliente, fecha: hoy, medio: 'transferencia', monto: 40_000, saldoAFavor: true, aplicaciones: [] });
+    const conAviso = await estados();
+    expect(conAviso.advertencias.join(' ')).toMatch(/Los anticipos que Matriz Uno SpA recibió/);
+    await ok('POST', '/pagos-proveedores', { proveedorId: proveedor, fecha: hoy, medio: 'transferencia', anticipo: 40_000 }, tB);
+    const e = await estados();
+    expect(e.advertencias.join(' ')).not.toMatch(/Los anticipos que/);
+    for (const codigo of ['sf_otros_activos_corrientes', 'sf_otros_pasivos_corrientes']) {
+      expect(fila(e, codigo).eliminaciones.actual).toBe(-40_000);
+      expect(fila(e, codigo).consolidado.actual).toBe(fila(antes, codigo).consolidado.actual);
+    }
+    for (const codigo of ['sf_deudores', 'sf_acreedores', 'sf_efectivo']) expect(fila(e, codigo).consolidado.actual).toBe(fila(antes, codigo).consolidado.actual);
+    expect(e.totales.diferencia.actual).toBe(0);
+  });
+
   it('cada consulta consolidada queda auditada en la matriz con las empresas leídas; borrar el grupo se lleva sus datos', async () => {
     const auditoria = await ok('GET', '/auditoria?limite=200');
     const consultas = auditoria.datos.filter((x: any) => x.entidad === 'grupo_consolidacion' && x.accion === 'consultar');

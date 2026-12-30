@@ -10,7 +10,9 @@ export interface CreditoCliente {
   /** AAAA-MM-DD */
   vence: string;
   limite: number;
+  /** Límite menos deuda, más el saldo a favor. */
   disponible: number;
+  saldoAFavor: number;
   bloqueado: boolean;
 }
 
@@ -149,7 +151,7 @@ export default function Cobro({
               A crédito (vence el {fechaDia(credito.vence)})
             </label>
             <span className="tenue chico">
-              Disponible para este cliente: {formatearPesos(Math.max(0, credito.disponible))} de {formatearPesos(credito.limite)}
+              Disponible para este cliente: {formatearPesos(Math.max(0, credito.disponible))}{credito.limite > 0 ? ` de ${formatearPesos(credito.limite)}` : ''}{credito.saldoAFavor > 0 ? `, contando ${formatearPesos(credito.saldoAFavor)} a su favor` : ''}
               {credito.bloqueado ? ' · el cliente está bloqueado para crédito' : ''}
             </span>
           </div>

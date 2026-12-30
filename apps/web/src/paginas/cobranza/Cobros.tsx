@@ -21,7 +21,7 @@ export default function Cobros() {
   const anular = async (c: Cobro) => {
     const seguro = await confirmar({
       titulo: `¿Anular el cobro N° ${c.numero}?`,
-      detalle: `Es de ${formatearPesos(c.monto)}, de ${c.cliente.razonSocial}. Las facturas vuelven a quedar pendientes y se reversa su asiento.`,
+      detalle: `Es de ${formatearPesos(c.monto)}, de ${c.cliente.razonSocial}. Las facturas vuelven a quedar pendientes${c.anticipo ? `, se quitan los ${formatearPesos(c.anticipo)} que dejó a favor` : ''} y se reversa su asiento.`,
       accion: 'Anular cobro', peligro: true,
     });
     if (!seguro) return;
@@ -40,7 +40,7 @@ export default function Cobros() {
       <header className="pagina-encabezado">
         <p className="miga"><Link to="/cobranza">Cuentas por cobrar</Link></p>
         <h1>Cobros</h1>
-        <p className="tenue">Pagos recibidos de clientes por sus facturas a crédito. Para registrar uno nuevo, entra a la ficha del cliente.</p>
+        <p className="tenue">Pagos recibidos de clientes por sus facturas a crédito, y los anticipos que quedan a su favor. Para registrar uno nuevo, entra a la ficha del cliente.</p>
       </header>
       {(error || lista.error) && <Aviso tipo="error">{error || mensajeError(lista.error)}</Aviso>}
 
@@ -64,6 +64,7 @@ export default function Cobros() {
                   <td className="numero">
                     {formatearPesos(c.monto)}
                     {!esPesos(c.moneda) && c.montoOrigen != null && <div className="tenue chico">{formatearMoneda(c.montoOrigen, c.moneda)}{c.tipoCambio ? ` a ${textoTipoCambio(c.tipoCambio)}` : ''}</div>}
+                    {c.anticipo > 0 && <div className="tenue chico">{formatearPesos(c.anticipo)} a favor{c.pedido ? `, pedido N° ${c.pedido.numero}` : ''}</div>}
                   </td>
                   <td className="numero">
                     <div className="acciones-fila">

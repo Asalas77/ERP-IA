@@ -192,6 +192,9 @@ export interface SaldoEntreEmpresas {
   porCobrar: number;
   /** Según la que paga (sus proveedores con el RUT de la otra), en pesos. */
   porPagar: number;
+  /** Lo que la deudora le pagó por adelantado, según la que lo recibió (un pasivo) y según la que lo pagó (un activo). */
+  anticipoRecibido?: number;
+  anticipoEntregado?: number;
 }
 
 export interface TransaccionEntreEmpresas {
@@ -263,7 +266,8 @@ const formato = (moneda: MonedaGrupo, x: number) =>
 
 /**
  * Saldos por cobrar y por pagar entre empresas consolidadas: se elimina el menor de los dos lados de cada par (Debe
- * acreedores / Haber deudores) y la diferencia se informa.
+ * acreedores / Haber deudores) y la diferencia se informa. Igual con los anticipos: Debe otros pasivos (lo recibido del
+ * cliente) / Haber otros activos (lo adelantado al proveedor).
  */
 export function eliminarSaldos(
   saldos: SaldoEntreEmpresas[],
@@ -275,6 +279,19 @@ export function eliminarSaldos(
   const detalle: DetalleSaldo[] = [];
   const advertencias: string[] = [];
   for (const s of saldos) {
+    const recibido = convertir(s.anticipoRecibido ?? 0), entregado = convertir(s.anticipoEntregado ?? 0);
+    const adelantado = Math.max(0, Math.min(recibido, entregado));
+    if (adelantado) {
+      ajustes.push({
+        tipo: 'saldos', glosa: `Anticipos de ${nombre(s.deudoraId)} (entregados) a ${nombre(s.acreedoraId)} (recibidos)`,
+        lineas: [lineaMonto('sf_otros_pasivos_corrientes', adelantado), lineaMonto('sf_otros_activos_corrientes', -adelantado)],
+      });
+    }
+    if (recibido !== entregado) {
+      advertencias.push(
+        `Los anticipos que ${nombre(s.acreedoraId)} recibió de ${nombre(s.deudoraId)} (${formato(moneda, recibido)}) no coinciden con los que ${nombre(s.deudoraId)} registró (${formato(moneda, entregado)})`,
+      );
+    }
     if (!s.porCobrar && !s.porPagar) continue;
     const porCobrar = convertir(s.porCobrar), porPagar = convertir(s.porPagar);
     const eliminado = Math.max(0, Math.min(porCobrar, porPagar));

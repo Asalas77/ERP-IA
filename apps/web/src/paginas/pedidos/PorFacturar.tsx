@@ -8,6 +8,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { ESTADOS_DOCUMENTO, fechaDia, plural, rutVisible } from '../../formato';
 import { hoy } from '../compras/tipos';
 import Modal from '../../componentes/Modal';
+import { CasillaSaldoAFavor, useSaldoAFavor } from './AnticiposPedido';
 import { DocumentoTributario, refrescarVenta } from './comun';
 import type { FacturaEmpresa, GrupoPorFacturar } from './tipos';
 
@@ -137,6 +138,10 @@ function Facturar({ grupo: g, guias, alGuardar, alCerrar }: { grupo: GrupoPorFac
   const [id] = useState(() => crypto.randomUUID());
   const [fecha, setFecha] = useState<'hoy' | 'mes_entrega'>(deMes ? 'mes_entrega' : 'hoy');
   const [vencimiento, setVencimiento] = useState('');
+  const favor = useSaldoAFavor(g.cliente.id);
+  // Si el anticipo se recibió por uno de estos pedidos, se propone usarlo; si no, lo decide quien factura.
+  const [elegido, setElegido] = useState<boolean | null>(null);
+  const usarSaldo = elegido ?? !!favor?.cobros.some((c) => guias.some((x) => x.pedido.id === c.pedido?.id));
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const enviar = async (e: FormEvent) => {
@@ -144,7 +149,7 @@ function Facturar({ grupo: g, guias, alGuardar, alCerrar }: { grupo: GrupoPorFac
     setError('');
     setOcupado(true);
     try {
-      alGuardar((await api.post<FacturaEmpresa>('/despachos/facturar', { id, despachoIds: guias.map((x) => x.id), fecha, vencimiento: vencimiento || undefined, fueraDePlazo: vencido })).data);
+      alGuardar((await api.post<FacturaEmpresa>('/despachos/facturar', { id, despachoIds: guias.map((x) => x.id), fecha, vencimiento: vencimiento || undefined, fueraDePlazo: vencido, aplicarSaldoAFavor: (!!favor && usarSaldo) || undefined })).data);
     } catch (err) {
       setError(mensajeError(err));
       setOcupado(false);
@@ -172,6 +177,7 @@ function Facturar({ grupo: g, guias, alGuardar, alCerrar }: { grupo: GrupoPorFac
           <p className="tenue">Al contado: queda por cobrar en Cobranza con vencimiento hoy.</p>
         )}
         <p>Total de las guías: <strong>{formatearPesos(guias.reduce((t, x) => t + x.total, 0))}</strong>{guias.length > 1 && <span className="tenue chico"> El de la factura puede variar unos pesos por el redondeo del IVA.</span>}</p>
+        {favor && <CasillaSaldoAFavor disponible={favor.disponible} alContado={!credito} valor={usarSaldo} alCambiar={setElegido} />}
         {error && <Aviso tipo="error">{error}</Aviso>}
         <div className="acciones">
           <button type="button" className="boton secundario" onClick={alCerrar}>Cancelar</button>

@@ -137,7 +137,7 @@ export function mapeoPorDefecto(c: CuentaMapeable): Mapeo {
       else if (bajo(k, '1.1.02')) situacion = 'sf_deudores';
       else if (bajo(k, '1.1.03')) situacion = 'sf_impuestos_corrientes_activo';
       // Incluye las mercaderías en tránsito de las importaciones abiertas (1.1.04.004, hito C7.2) y las despachadas con
-      // guía por facturar (1.1.04.005, hito M3).
+      // guía por facturar (1.1.04.005, hito M3), y la devuelta a proveedores por acreditar (1.1.04.006).
       else if (bajo(k, '1.1.04')) situacion = 'sf_inventarios';
       else if (bajo(k, '1.2.01')) situacion = 'sf_ppe';
       // Hito C9.3: el derecho de uso de los arrendamientos se presenta con las propiedades, planta y equipo.
@@ -146,9 +146,10 @@ export function mapeoPorDefecto(c: CuentaMapeable): Mapeo {
       else if (bajo(k, '1.2')) situacion = 'sf_otros_activos_no_corrientes';
       else situacion = 'sf_otros_activos_corrientes';
     } else if (c.tipo === 'pasivo') {
-      // Hito C5.2: la provisión de vacaciones es un beneficio a los empleados y los ingresos diferidos, otro pasivo.
+      // Hito C5.2: la provisión de vacaciones es un beneficio a los empleados. Los ingresos diferidos y los anticipos de
+      // clientes son otro pasivo: se pagan con mercadería, no con dinero.
       if (bajo(k, '2.1.03.004')) situacion = 'sf_beneficios_empleados';
-      else if (bajo(k, '2.1.03.005')) situacion = 'sf_otros_pasivos_corrientes';
+      else if (bajo(k, '2.1.03.005') || bajo(k, '2.1.03.006')) situacion = 'sf_otros_pasivos_corrientes';
       else if (bajo(k, '2.1.01') || bajo(k, '2.1.03')) situacion = /remuneraci/i.test(c.nombre) ? 'sf_beneficios_empleados' : 'sf_acreedores';
       else if (bajo(k, '2.1.02')) situacion = 'sf_impuestos_corrientes_pasivo';
       else if (bajo(k, '2.1.04')) situacion = 'sf_obligaciones_corrientes';

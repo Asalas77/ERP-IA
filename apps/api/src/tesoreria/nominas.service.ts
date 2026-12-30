@@ -6,6 +6,8 @@ import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { hoyEnChile } from '../comun/fechas';
 import { siguiente } from '../caja/lineas';
+import { pesos } from '../comun/pesos';
+import { pagosConAnticipo } from '../compras/anticipos';
 import { SALDOS_SQL } from '../compras/compras.service';
 import { PagosService } from '../compras/pagos.service';
 import { cuentaTesoreria } from './cuentas';
@@ -99,6 +101,11 @@ export class NominasService {
         WHERE l.nomina_id = ANY($1::uuid[]) ORDER BY p.razon_social, c.fecha_vencimiento, c.folio`,
       [ids],
     );
+    // En una nómina por aprobar, avisa si a alguien ya se le pagó por adelantado: podría pagarse dos veces.
+    const adelantado = new Map<string, number>();
+    if (filas.some((n) => n.estado === 'borrador')) {
+      for (const p of await pagosConAnticipo(q, {})) if (p.disponible > 0) adelantado.set(p.proveedorId, (adelantado.get(p.proveedorId) ?? 0) + p.disponible);
+    }
     const porId = new Map(filas.map((n) => [n.id as string, n]));
     return ids
       .map((id) => porId.get(id))
@@ -107,6 +114,7 @@ export class NominasService {
         const propias = lineas.filter((l) => l.nomina_id === n.id);
         const sinDatos = (l: Record<string, any>) => !l.banco || !l.numero_cuenta;
         const sinBanco = [...new Set(propias.filter(sinDatos).map((l) => l.razon_social as string))];
+        const conAnticipo = n.estado === 'borrador' ? [...new Map(propias.filter((l) => adelantado.has(l.proveedor_id)).map((l) => [l.proveedor_id as string, l.razon_social as string]))] : [];
         return {
           id: n.id as string,
           numero: Number(n.numero),
@@ -116,7 +124,10 @@ export class NominasService {
           proveedores: new Set(propias.map((l) => l.proveedor_id)).size,
           creadaEn: n.creada_en,
           aprobadaEn: n.aprobada_en ?? null,
-          advertencias: sinBanco.map((p) => `${p} no tiene datos bancarios completos: la transferencia se debe completar a mano`),
+          advertencias: [
+            ...sinBanco.map((p) => `${p} no tiene datos bancarios completos: la transferencia se debe completar a mano`),
+            ...conAnticipo.map(([id, p]) => `${p} tiene ${pesos(adelantado.get(id)!)} en anticipos sin usar: aplícalos a sus documentos antes de pagar`),
+          ],
           lineas: propias.map((l) => ({
             compraId: l.compra_id as string,
             compra: { tipo: l.tipo as string, folio: l.folio === null ? null : Number(l.folio) },

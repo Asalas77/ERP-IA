@@ -1,5 +1,6 @@
 import { MEDIOS_PAGO } from '@erpia/dominio';
-import { PROTESTO_PENDIENTE_SQL } from '../cobranza/credito';
+import { DISPONIBLE_COBRO_SQL, PROTESTO_PENDIENTE_SQL } from '../cobranza/credito';
+import { DISPONIBLE_PAGO_SQL } from '../compras/anticipos';
 import { SALDOS_SQL } from '../compras/compras.service';
 import { EN_TRANSITO } from '../inventario/en-transito';
 import type { Permiso } from '../permisos/catalogo';
@@ -391,6 +392,7 @@ const MOVIMIENTOS: Conjunto = {
     tipo: lista('Tipo de movimiento', 'Por qué cambió el stock', 'h.tipo', {
       inicial: 'Stock inicial', ingreso: 'Ingreso', venta: 'Venta', devolucion: 'Devolución', merma: 'Merma', ajuste: 'Ajuste', traslado_salida: 'Traslado enviado',
       traslado_entrada: 'Traslado recibido', produccion_consumo: 'Consumo de producción', produccion_ingreso: 'Ingreso de producción',
+      devolucion_proveedor: 'Devolución a proveedor',
     }),
     ...DE_PRODUCTO,
     sucursal: SUCURSAL,
@@ -434,51 +436,59 @@ const LOTES: Conjunto = {
 const DE_DEUDA: Record<string, Medida> = {
   saldo: { nombre: 'Saldo', descripcion: 'Lo que falta pagar', tipo: 'pesos', sql: suma('h.saldo') },
   vencido: { nombre: 'Vencido', descripcion: 'La parte del saldo que ya venció', tipo: 'pesos', sql: suma('h.saldo', 'h.saldo > 0 AND h.dias > 0') },
-  documentos: { nombre: 'Documentos', descripcion: 'Cuántos documentos tienen saldo', tipo: 'numero', sql: distintos('h.id') },
+  documentos: { nombre: 'Documentos', descripcion: 'Cuántos documentos tienen saldo', tipo: 'numero', sql: distintos('h.id', 'h.saldo <> 0') },
+  saldo_a_favor: { nombre: 'Saldo a favor', descripcion: 'Los anticipos sin usar. No están descontados del saldo', tipo: 'pesos', sql: suma('h.a_favor') },
 };
 
 const POR_COBRAR: Conjunto = {
   nombre: 'Por cobrar', permiso: 'cobranza.ver', foto: true,
-  descripcion: 'Lo que los clientes deben hoy: ventas a crédito y cheques protestados',
+  descripcion: 'Lo que los clientes deben hoy: ventas a crédito y cheques protestados. Sus anticipos sin usar van aparte, en el saldo a favor',
   medidas: DE_DEUDA,
   dimensiones: {
     cliente: CLIENTE,
     atraso: TRAMO,
     vencimiento: VENCIMIENTO,
-    tipo_documento: lista('Tipo de documento', 'Factura, boleta o cheque protestado', 'h.tipo', { ...TIPOS_VENTA, nota_debito: 'Nota de débito', cheque_protestado: 'Cheque protestado' }),
+    tipo_documento: lista('Tipo de documento', 'Factura, boleta o cheque protestado', 'h.tipo', { ...TIPOS_VENTA, nota_debito: 'Nota de débito', cheque_protestado: 'Cheque protestado', anticipo: 'Anticipo' }),
     vendedor: VENDEDOR,
     sucursal: SUCURSAL,
   },
   filtros: { dias_vencido: DIAS_VENCIDO },
   sql: ({ hoy }) => `
   hechos AS (
-    SELECT 0 AS p, x.*, ${hoy} - x.vencimiento AS dias FROM (
+    SELECT 0 AS p, x.*, 0::numeric AS a_favor, ${hoy} - x.vencimiento AS dias FROM (
       SELECT v.id, v.cliente_id, v.sucursal_id, v.vendedor_id, v.tipo_documento AS tipo, v.vencimiento, v.saldo::numeric AS saldo FROM ventas v
        WHERE v.condicion = 'credito' AND v.estado = 'pagada' AND v.estado_cobro = 'pendiente'
       UNION ALL
       SELECT ch.id, ch.cliente_id, NULL, NULL, 'cheque_protestado', ch.fecha_protesto, ${PROTESTO_PENDIENTE_SQL} FROM cheques ch
        WHERE ch.tipo = 'recibido' AND ch.estado = 'protestado' AND ch.cliente_id IS NOT NULL) x
      WHERE x.saldo > 0
+    UNION ALL
+    SELECT * FROM (SELECT 0, cx.id, cx.cliente_id, NULL::uuid, NULL::uuid, 'anticipo', NULL::date, 0::numeric, (${DISPONIBLE_COBRO_SQL})::numeric AS a_favor, 0
+                     FROM cobros cx WHERE cx.estado = 'vigente' AND cx.anticipo > 0) y WHERE y.a_favor > 0
   )`,
 };
 
 const POR_PAGAR: Conjunto = {
   nombre: 'Por pagar', permiso: 'compras.ver', foto: true,
-  descripcion: 'Lo que se debe hoy a los proveedores. Las notas de crédito a favor restan',
+  descripcion: 'Lo que se debe hoy a los proveedores. Las notas de crédito a favor restan; los anticipos sin usar van aparte, en el saldo a favor',
   medidas: DE_DEUDA,
   dimensiones: {
     proveedor: PROVEEDOR,
     atraso: TRAMO,
     vencimiento: VENCIMIENTO,
-    tipo_documento: lista('Tipo de documento', 'Factura, boleta, nota de crédito…', 'h.tipo', TIPOS_COMPRA),
+    tipo_documento: lista('Tipo de documento', 'Factura, boleta, nota de crédito…', 'h.tipo', { ...TIPOS_COMPRA, anticipo: 'Anticipo' }),
     sucursal: SUCURSAL,
   },
   filtros: { dias_vencido: DIAS_VENCIDO },
   sql: ({ hoy }) => `
   saldos AS (${SALDOS_SQL}),
   hechos AS (
-    SELECT 0 AS p, c.id, c.proveedor_id, c.sucursal_id, c.tipo, c.fecha_vencimiento AS vencimiento, sa.saldo, CASE WHEN sa.saldo > 0 THEN ${hoy} - c.fecha_vencimiento ELSE 0 END AS dias
+    SELECT 0 AS p, c.id, c.proveedor_id, c.sucursal_id, c.tipo, c.fecha_vencimiento AS vencimiento, sa.saldo::numeric AS saldo, 0::numeric AS a_favor,
+           CASE WHEN sa.saldo > 0 THEN ${hoy} - c.fecha_vencimiento ELSE 0 END AS dias
       FROM compras c JOIN saldos sa ON sa.id = c.id WHERE sa.saldo <> 0
+    UNION ALL
+    SELECT * FROM (SELECT 0, px.id, px.proveedor_id, NULL::uuid, 'anticipo', NULL::date, 0::numeric, (${DISPONIBLE_PAGO_SQL})::numeric AS a_favor, 0
+                     FROM pagos_proveedores px WHERE px.estado = 'vigente' AND px.anticipo > 0) y WHERE y.a_favor > 0
   )`,
 };
 
@@ -563,7 +573,7 @@ const GUIAS: Conjunto = {
     cliente: CLIENTE,
     ...DE_PRODUCTO,
     sucursal: { ...SUCURSAL, descripcion: 'La sucursal desde donde salió' },
-    tipo: lista('Motivo', 'Venta o traslado entre sucursales', 'h.tipo', { venta: 'Venta', traslado: 'Traslado entre sucursales' }),
+    tipo: lista('Motivo', 'Venta, traslado entre sucursales o devolución a un proveedor', 'h.tipo', { venta: 'Venta', traslado: 'Traslado entre sucursales', devolucion: 'Devolución a proveedor' }),
     estado: lista('Estado', 'Emitida o ya facturada', 'h.estado', { emitido: 'Emitida', facturado: 'Facturada' }),
     comuna: { nombre: 'Comuna de destino', descripcion: 'La comuna donde se entrega', tipo: 'texto', sql: 'h.comuna' },
     usuario: entidad('Quién la emitió', 'La persona que emitió la guía', 'h.usuario_id', USUARIOS, 'Sin nombre'),

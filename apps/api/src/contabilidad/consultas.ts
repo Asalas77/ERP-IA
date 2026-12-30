@@ -159,6 +159,21 @@ async function enlacesDe(q: Q, asientos: Record<string, any>[]) {
     ['venta', `SELECT id::text AS id, numero FROM ventas WHERE id = ANY($1::uuid[])`, (f) => ({ ruta: '/documentos', texto: `Venta N° ${f.numero}` })],
     ['propina_entregada', `SELECT id::text AS id FROM propinas_entregas WHERE id = ANY($1::uuid[])`, () => ({ ruta: '/propinas', texto: 'Propinas' })],
     [
+      'uso_anticipo_cliente',
+      `SELECT id::text AS id, numero, cliente_id FROM usos_anticipo_cliente WHERE id = ANY($1::uuid[])`,
+      (f) => ({ ruta: `/cobranza/clientes/${f.cliente_id}`, texto: `Uso N° ${f.numero} de un saldo a favor` }),
+    ],
+    [
+      'uso_anticipo_proveedor',
+      `SELECT id::text AS id, numero FROM usos_anticipo_proveedor WHERE id = ANY($1::uuid[])`,
+      (f) => ({ ruta: '/cuentas-por-pagar', texto: `Uso N° ${f.numero} de un anticipo` }),
+    ],
+    ...(['devolucion_proveedor', 'cierre_devolucion_proveedor'] as const).map((origen): (typeof consultas)[number] => [
+      origen,
+      `SELECT id::text AS id, numero FROM devoluciones_proveedor WHERE id = ANY($1::uuid[])`,
+      (f) => ({ ruta: `/devoluciones-proveedor/${f.id}`, texto: `Devolución a proveedor N° ${f.numero}` }),
+    ]),
+    [
       'garantia_devuelta',
       `SELECT id::text AS id FROM garantias_envases WHERE id = ANY($1::uuid[])`,
       () => ({ ruta: '/configuracion/empresa#envases', texto: 'Garantías de envases' }),

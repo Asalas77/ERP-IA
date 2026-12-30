@@ -396,6 +396,8 @@ export class ConsolidacionService {
       patrimonioInicio: EmpresaCorte['patrimonioInicio'];
       porCobrar: Map<number, number>;
       porPagar: Map<number, number>;
+      anticiposRecibidos: Map<number, number>;
+      anticiposEntregados: Map<number, number>;
       ventas: Map<number, number>;
       compras: Map<number, number>;
       destinos: Map<number, Record<string, number>>;
@@ -403,7 +405,7 @@ export class ConsolidacionService {
     const vacio = () => new Map<number, number>();
     const leerCorte = async (q: Q, empresaId: string, fecha: string, opciones: { intercompania: boolean; patrimonio: boolean }): Promise<DatosCorte> => {
       const otros = consolidadasEn(fecha).filter((x) => x !== empresaId).map(rutDe);
-      const saldos = opciones.intercompania ? await saldosConRuts(q, otros, fecha) : { porCobrar: vacio(), porPagar: vacio() };
+      const saldos = opciones.intercompania ? await saldosConRuts(q, otros, fecha) : { porCobrar: vacio(), porPagar: vacio(), anticiposRecibidos: vacio(), anticiposEntregados: vacio() };
       const trans = opciones.intercompania ? await transaccionesConRuts(q, otros, fecha) : { ventas: vacio(), compras: vacio(), destinos: new Map<number, Record<string, number>>() };
       return {
         valores: await valoresEmpresa(q, fecha),
@@ -503,7 +505,10 @@ export class ConsolidacionService {
         for (const b of ids) {
           if (a === b) continue;
           const da = datosDe(a), db = datosDe(b);
-          entrada.saldos.push({ acreedoraId: a, deudoraId: b, porCobrar: da.porCobrar.get(rutDe(b)) ?? 0, porPagar: db.porPagar.get(rutDe(a)) ?? 0 });
+          entrada.saldos.push({
+            acreedoraId: a, deudoraId: b, porCobrar: da.porCobrar.get(rutDe(b)) ?? 0, porPagar: db.porPagar.get(rutDe(a)) ?? 0,
+            anticipoRecibido: da.anticiposRecibidos.get(rutDe(b)) ?? 0, anticipoEntregado: db.anticiposEntregados.get(rutDe(a)) ?? 0,
+          });
           entrada.transacciones.push({
             vendedoraId: a, compradoraId: b, ventas: da.ventas.get(rutDe(b)) ?? 0, compras: db.compras.get(rutDe(a)) ?? 0, destino: db.destinos.get(rutDe(a)),
           });

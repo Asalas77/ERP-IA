@@ -4,7 +4,7 @@ import { Body, ConflictException, Controller, ForbiddenException, Get, Injectabl
 import { normalizarRut, parsearRut } from '@erpia/dominio';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
-import { deudaDe } from '../cobranza/credito';
+import { deudaDe, saldosAFavor } from '../cobranza/credito';
 import { DbService, Q } from '../comun/db.service';
 import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
@@ -74,7 +74,7 @@ export const CreditoClienteSchema = z.object({
 
 const CAMPOS_CREDITO = ['limiteCredito', 'diasCredito', 'bloqueado', 'motivoBloqueo'] as const;
 
-export const aCliente = (c: Record<string, any>, deuda = 0) => ({
+export const aCliente = (c: Record<string, any>, deuda = 0, saldoAFavor = 0) => ({
   id: c.id as string,
   rut: rutCliente(c.rut, c.dv),
   razonSocial: c.razon_social as string,
@@ -99,14 +99,18 @@ export const aCliente = (c: Record<string, any>, deuda = 0) => ({
   listaPrecioId: (c.lista_precio_id ?? null) as string | null,
   /** Deuda vigente: ventas a crédito pendientes y cheques protestados sin regularizar. */
   deuda,
-  /** Crédito disponible: límite menos deuda (0 si no tiene crédito o lo excede). */
-  disponible: Math.max(0, Number(c.limite_credito ?? 0) - deuda),
+  /** Anticipos recibidos y sin usar. */
+  saldoAFavor,
+  /** Lo que se le puede vender a crédito: límite menos deuda, más su saldo a favor. */
+  disponible: Math.max(0, Number(c.limite_credito ?? 0) - deuda + saldoAFavor),
 });
 
 /** Clientes con su deuda vigente. */
 export async function conDeuda(q: Q, filas: Record<string, any>[]) {
-  const deudas = await deudaDe(q, filas.map((c) => c.id as string));
-  return filas.map((c) => aCliente(c, deudas.get(c.id) ?? 0));
+  const ids = filas.map((c) => c.id as string);
+  const deudas = await deudaDe(q, ids);
+  const favor = await saldosAFavor(q, ids);
+  return filas.map((c) => aCliente(c, deudas.get(c.id) ?? 0, favor.get(c.id) ?? 0));
 }
 
 @Injectable()

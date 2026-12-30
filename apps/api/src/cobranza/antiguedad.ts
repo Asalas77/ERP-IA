@@ -21,7 +21,7 @@ export interface PartidaPorCobrar {
 /**
  * Partidas por cobrar con saldo. Sin `al`, el saldo de hoy (el de la cobranza). Con `al`, el saldo a esa fecha: las
  * ventas y protestos hasta esa fecha, con lo cobrado, castigado, cedido o rebajado por notas de crédito después de
- * ella devuelto al saldo. Las ventas anuladas no cuentan.
+ * ella devuelto al saldo. Las ventas anuladas no cuentan. El saldo a favor sin usar no se descuenta en ningún caso.
  */
 export async function partidasPorCobrar(q: Q, al: string | null = null): Promise<PartidaPorCobrar[]> {
   const filas = al
@@ -30,6 +30,8 @@ export async function partidasPorCobrar(q: Q, al: string | null = null): Promise
                 v.saldo
                 + COALESCE((SELECT sum(a.monto) FROM cobro_aplicaciones a JOIN cobros co ON co.id = a.cobro_id
                              WHERE a.venta_id = v.id AND co.estado = 'vigente' AND co.fecha > $1::date), 0)
+                + COALESCE((SELECT sum(ul.monto) FROM usos_anticipo_cliente_lineas ul JOIN usos_anticipo_cliente u ON u.id = ul.uso_id
+                             WHERE ul.venta_id = v.id AND u.estado = 'vigente' AND u.fecha > $1::date), 0)
                 + COALESCE((SELECT sum(k.monto) FROM castigos k WHERE k.venta_id = v.id AND k.fecha > $1::date), 0)
                 + COALESCE((SELECT sum(ce.monto_cedido) FROM cesiones ce
                              WHERE ce.venta_id = v.id AND ((NOT ce.con_responsabilidad AND ce.fecha > $1::date)

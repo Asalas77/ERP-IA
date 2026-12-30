@@ -20,7 +20,7 @@ export interface LineaCarrito {
 }
 
 /** Lo que el POS usa del cliente de la venta. El crédito se vuelve a pedir al cobrar. */
-export type ClienteVenta = Pick<Cliente, 'id' | 'razonSocial' | 'limiteCredito' | 'diasCredito' | 'bloqueado' | 'deuda'>;
+export type ClienteVenta = Pick<Cliente, 'id' | 'razonSocial' | 'limiteCredito' | 'diasCredito' | 'bloqueado' | 'deuda' | 'saldoAFavor'>;
 
 /** Mesón: la cotización que se está vendiendo y lo que ofreció por cada producto, que se respeta. */
 export interface CotizacionEnVenta {

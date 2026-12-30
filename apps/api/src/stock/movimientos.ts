@@ -5,7 +5,9 @@ import { EN_TRANSITO } from '../inventario/en-transito';
 import { exigirControl, moverLotes, ParteLote } from './lotes';
 
 export type TipoMovimiento =
-  | 'inicial' | 'ingreso' | 'ajuste' | 'merma' | 'venta' | 'devolucion' | 'produccion_consumo' | 'produccion_ingreso' | 'traslado_salida' | 'traslado_entrada';
+  | 'inicial' | 'ingreso' | 'ajuste' | 'merma' | 'venta' | 'devolucion' | 'produccion_consumo' | 'produccion_ingreso' | 'traslado_salida' | 'traslado_entrada'
+  /** Mercadería que vuelve al proveedor; con cantidad positiva, una devolución que se anula. */
+  | 'devolucion_proveedor';
 
 /** Un lote que entra o sale con un movimiento (hito M2). La cantidad es positiva, en la unidad del producto que lleva el stock. */
 export interface LoteMovimiento {
@@ -17,7 +19,7 @@ export interface LoteMovimiento {
 }
 
 /** Tipos cuyo costo indicado entra al costo promedio (con cantidad positiva). */
-const RECALCULAN_PROMEDIO: TipoMovimiento[] = ['ingreso', 'inicial', 'produccion_ingreso', 'devolucion'];
+const RECALCULAN_PROMEDIO: TipoMovimiento[] = ['ingreso', 'inicial', 'produccion_ingreso', 'devolucion', 'devolucion_proveedor'];
 
 export interface NuevoMovimiento {
   tenantId: string;
@@ -27,8 +29,8 @@ export interface NuevoMovimiento {
   /** Con signo y en la unidad del producto indicado (si es un pack, en packs). */
   cantidad: number;
   /**
-   * Costo unitario sin IVA. Solo cambia el costo promedio en ingresos, stock inicial, ingresos de producción y
-   * devoluciones de insumos de una receta (que vuelven al costo con que salieron). Lo que entra por un traslado queda en
+   * Costo unitario sin IVA. Solo cambia el costo promedio en ingresos, stock inicial, ingresos de producción,
+   * devoluciones de insumos de una receta y devoluciones a proveedor anuladas (que vuelven al costo con que salieron). Lo que entra por un traslado queda en
    * el kardex con el costo con que salió, sin tocar el promedio, que ya contaba lo que iba en camino.
    */
   costoUnitario?: number;
@@ -45,9 +47,9 @@ export interface NuevoMovimiento {
   devuelveDe?: OrigenSalida;
 }
 
-/** Con qué documento salió la mercadería vendida: la venta misma o, en la venta a empresas, su guía de despacho (hito M3). */
+/** Con qué documento salió la mercadería: la venta misma, en la venta a empresas su guía de despacho (hito M3), o la devolución al proveedor. */
 export interface OrigenSalida {
-  tipo: 'venta' | 'despacho';
+  tipo: 'venta' | 'despacho' | 'devolucion_proveedor';
   id: string;
 }
 

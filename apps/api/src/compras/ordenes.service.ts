@@ -12,6 +12,7 @@ import { evaluarOrden, MOTIVO_EXCESO, PresupuestoOrden, textoExceso } from '../p
 import { LotesEntradaSchema } from '../stock/lotes';
 import { bloquearProductos, registrarMovimiento } from '../stock/movimientos';
 import { parametrosTributarios } from '../impuestos/parametros';
+import { pagosConAnticipo } from './anticipos';
 import { actualizarEstadoOrden } from './compras.service';
 
 export const OrdenSchema = z.object({
@@ -319,6 +320,7 @@ export class OrdenesService {
       [id],
     );
     const documentos = await q(`SELECT id, tipo, folio, total, estado FROM compras WHERE orden_compra_id = $1 ORDER BY fecha_emision`, [id]);
+    const anticipos = await pagosConAnticipo(q, { ordenCompraId: id });
     // Hito C8.1: por aprobar, el control se recalcula; en los demás estados, el que se calculó al crearla o aprobarla.
     const presupuesto = o.estado === 'por_aprobar' ? await this.evaluarExistente(q, o) : ((o.presupuesto_control as PresupuestoOrden | null) ?? null);
     const adicionales = o.extranjero
@@ -341,6 +343,8 @@ export class OrdenesService {
       })),
       recepciones: recepciones.map((r) => ({ id: r.id as string, numero: Number(r.numero), recibidaEn: r.recibida_en as Date, documento: r.documento as string | null, recibidaPor: r.recibida_por as string })),
       documentos: documentos.map((c) => ({ id: c.id as string, tipo: c.tipo as string, folio: c.folio === null ? null : Number(c.folio), total: Number(c.total), estado: c.estado as string })),
+      /** Lo que se pagó por adelantado al proveedor por esta orden. */
+      anticipos: anticipos.map((p) => ({ pagoId: p.id, numero: p.numero, fecha: p.fecha, anticipo: p.anticipo, disponible: p.disponible })),
     };
   }
 }

@@ -10,7 +10,7 @@ import { ESTADOS_ORDEN, nombreCompra } from '../paginas/compras/tipos';
 import Modal from './Modal';
 import { Aviso } from './Campos';
 
-type Tipo = 'traslado' | 'orden_servicio' | 'cotizacion' | 'pedido' | 'despacho' | 'venta' | 'devolucion' | 'cobro' | 'importacion' | 'orden_compra' | 'recepcion' | 'compra' | 'pago';
+type Tipo = 'traslado' | 'orden_servicio' | 'cotizacion' | 'pedido' | 'despacho' | 'venta' | 'devolucion' | 'cobro' | 'importacion' | 'orden_compra' | 'recepcion' | 'compra' | 'pago' | 'devolucion_proveedor';
 
 interface Relacionado {
   tipo: Tipo;
@@ -37,12 +37,14 @@ const ETAPAS: { titulo: string; es(d: Relacionado): boolean }[] = [
   { titulo: 'Servicio técnico', es: (d) => d.tipo === 'orden_servicio' },
   { titulo: 'Cotización', es: (d) => d.tipo === 'cotizacion' },
   { titulo: 'Pedido', es: (d) => d.tipo === 'pedido' },
-  { titulo: 'Despacho', es: (d) => d.tipo === 'despacho' },
+  { titulo: 'Despacho', es: (d) => d.tipo === 'despacho' && d.clase !== 'devolucion' },
   { titulo: 'Venta', es: (d) => d.tipo === 'venta' && !esNota(d) },
   { titulo: 'Importación', es: (d) => d.tipo === 'importacion' },
   { titulo: 'Orden de compra', es: (d) => d.tipo === 'orden_compra' },
   { titulo: 'Recepción', es: (d) => d.tipo === 'recepcion' },
   { titulo: 'Compra', es: (d) => d.tipo === 'compra' && !esNota(d) },
+  { titulo: 'Devolución a proveedor', es: (d) => d.tipo === 'devolucion_proveedor' },
+  { titulo: 'Guía de devolución', es: (d) => d.tipo === 'despacho' && d.clase === 'devolucion' },
   { titulo: 'Notas', es: esNota },
   { titulo: 'Cobro', es: (d) => d.tipo === 'cobro' },
   { titulo: 'Pago', es: (d) => d.tipo === 'pago' },
@@ -57,6 +59,7 @@ const RUTAS: Partial<Record<Tipo, { a(id: string): string; permiso: string }>> =
   importacion: { a: (id) => `/importaciones/${id}`, permiso: 'compras.ver' },
   orden_compra: { a: (id) => `/ordenes-compra/${id}`, permiso: 'compras.ver' },
   compra: { a: (id) => `/compras/${id}`, permiso: 'compras.ver' },
+  devolucion_proveedor: { a: (id) => `/devoluciones-proveedor/${id}`, permiso: 'compras.ver' },
 };
 
 /** Los estados que dicen algo. «Vigente» o «registrada» no aportan: no se muestran. */
@@ -66,6 +69,7 @@ const ESTADOS: Record<string, [texto: string, tono: 'exito' | 'neutra' | 'practi
   recibida: ['Recibida', 'practica'], por_aprobar: ['Espera aprobación', 'practica'], en_reparacion: ['En reparación', 'practica'], lista: ['Lista', 'exito'], entregada: ['Entregada', 'neutra'],
   facturado: ['Facturado', 'exito'], pendiente: ['Por cobrar', 'practica'], pagada: ['Pagada', 'exito'], castigada: ['Castigada', 'peligro'], cedida: ['Cedida', 'neutra'],
   por_revisar: ['Por revisar', 'practica'], aceptada: ['Aceptada', 'exito'], reclamada: ['Reclamada', 'peligro'], abierta: ['Abierta', 'practica'], costeada: ['Costeada', 'exito'],
+  emitida: ['Espera nota de crédito', 'practica'], acreditada: ['Acreditada', 'exito'], cerrada: ['Cerrada', 'neutra'],
 };
 
 function nombre(d: Relacionado): string {
@@ -76,7 +80,7 @@ function nombre(d: Relacionado): string {
     case 'despacho': return d.dte ? nombreDocumento(d.dte.tipo, d.dte.folio).replace('Guía de despacho', 'Guía') : `Despacho${n}`;
     case 'compra': return nombreCompra(d.clase!, d.numero);
     case 'orden_compra': return `Orden${n}`;
-    default: return `${{ traslado: 'Traslado', orden_servicio: 'Orden de servicio', cotizacion: 'Cotización', pedido: 'Pedido', cobro: 'Cobro', importacion: 'Importación', recepcion: 'Recepción', pago: 'Pago' }[d.tipo]}${n}`;
+    default: return `${{ traslado: 'Traslado', orden_servicio: 'Orden de servicio', cotizacion: 'Cotización', pedido: 'Pedido', cobro: 'Cobro', importacion: 'Importación', recepcion: 'Recepción', pago: 'Pago', devolucion_proveedor: 'Devolución' }[d.tipo]}${n}`;
   }
 }
 

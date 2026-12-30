@@ -15,6 +15,8 @@ export const CLAVES_DETERMINACION = [
   { clave: 'efectivo_transito', grupo: 'Medios de pago', descripcion: 'Retiros e ingresos de efectivo de las cajas' },
   { clave: 'clientes', grupo: 'Clientes y proveedores', descripcion: 'Facturas de venta (auxiliar: el cliente)' },
   { clave: 'proveedores', grupo: 'Clientes y proveedores', descripcion: 'Documentos de proveedores por pagar (auxiliar: el proveedor)' },
+  { clave: 'anticipos_clientes', grupo: 'Clientes y proveedores', descripcion: 'Saldo a favor de los clientes: cobrado y aún sin aplicar a una factura (auxiliar: el cliente)' },
+  { clave: 'anticipos_proveedores', grupo: 'Clientes y proveedores', descripcion: 'Pagado a proveedores por adelantado y aún sin aplicar a un documento (auxiliar: el proveedor)' },
   { clave: 'honorarios_por_pagar', grupo: 'Clientes y proveedores', descripcion: 'Boletas de honorarios por pagar (líquido)' },
   { clave: 'recepciones_por_facturar', grupo: 'Clientes y proveedores', descripcion: 'Mercadería recibida contra una orden de compra y aún sin factura' },
   { clave: 'iva.debito', grupo: 'Impuestos', descripcion: 'IVA de las ventas' },
@@ -47,6 +49,7 @@ export const CLAVES_DETERMINACION = [
     descripcion: 'Importaciones abiertas: factura del proveedor extranjero, gastos de internación y derechos, hasta costearlas',
   },
   { clave: 'despachos_por_facturar', grupo: 'Inventario', descripcion: 'Mercadería entregada con guía de despacho y aún sin factura, al costo' },
+  { clave: 'devoluciones_proveedor', grupo: 'Inventario', descripcion: 'Mercadería devuelta a proveedores que espera su nota de crédito, al costo' },
   { clave: 'merma', grupo: 'Inventario', descripcion: 'Mermas de stock' },
   { clave: 'ajuste_inventario', grupo: 'Inventario', descripcion: 'Ajustes y conteos de stock' },
   {
@@ -188,10 +191,13 @@ const PLAN: CuentaPlan[] = [
   { codigo: '1.1.04.004', nombre: 'Mercaderías en tránsito', claves: ['mercaderias_transito'] },
   // Hito M3: pasa a costo de ventas al facturar la guía.
   { codigo: '1.1.04.005', nombre: 'Mercaderías despachadas por facturar', claves: ['despachos_por_facturar'] },
+  // Se salda con la nota de crédito del proveedor o, si no llega, contra mermas.
+  { codigo: '1.1.04.006', nombre: 'Mercadería devuelta por acreditar', claves: ['devoluciones_proveedor'] },
   // Hito C9.3 (parte B, grupo propio: va a sf_otros_activos_corrientes). Solo libro IFRS.
   { codigo: '1.1.05', nombre: 'Otros activos corrientes' },
   { codigo: '1.1.05.001', nombre: 'Ajuste a valor razonable de inversiones', claves: ['ajuste_valor_razonable_inversiones'] },
   { codigo: '1.1.05.002', nombre: 'Envases en poder de clientes', claves: ['envases_clientes'] },
+  { codigo: '1.1.05.003', nombre: 'Anticipos a proveedores', auxiliar: 'proveedor', claves: ['anticipos_proveedores'] },
   { codigo: '1.2', nombre: 'Activo no corriente' },
   { codigo: '1.2.01', nombre: 'Propiedades, planta y equipo' },
   { codigo: '1.2.01.001', nombre: 'Muebles, equipos e instalaciones', claves: ['activo_fijo'] },
@@ -230,6 +236,7 @@ const PLAN: CuentaPlan[] = [
   { codigo: '2.1.03.003', nombre: 'Remuneraciones por pagar' },
   { codigo: '2.1.03.004', nombre: 'Provisión de vacaciones', claves: ['provision_vacaciones'] },
   { codigo: '2.1.03.005', nombre: 'Ingresos diferidos y anticipos de clientes', claves: ['ingresos_diferidos'] },
+  { codigo: '2.1.03.006', nombre: 'Anticipos de clientes', auxiliar: 'cliente', claves: ['anticipos_clientes'] },
   { codigo: '2.1.04', nombre: 'Obligaciones financieras' },
   { codigo: '2.1.04.001', nombre: 'Préstamos bancarios', claves: ['creditos_bancarios'] },
   { codigo: '2.1.04.002', nombre: 'Obligaciones por factoring', claves: ['factoring_por_pagar'] },

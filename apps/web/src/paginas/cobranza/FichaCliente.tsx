@@ -13,7 +13,8 @@ import { aEntero } from '../tesoreria/comun';
 import { ESTADOS_CHEQUE, nombreBanco } from '../tesoreria/tipos';
 import CamposCredito, { cuerpoCredito, datosCreditoIniciales } from './CamposCredito';
 import DialogoCobro from './DialogoCobro';
-import { ESTADOS_COBRO, MEDIOS_COBRO, nombreVenta, type FichaCliente as TFicha, type InteresPropuesto, type VentaCredito } from './tipos';
+import SaldoAFavor from './SaldoAFavor';
+import { ESTADOS_COBRO, MEDIOS_COBRO, nombreVenta, protestadosDe, type Cobro, type FichaCliente as TFicha, type InteresPropuesto, type VentaCredito } from './tipos';
 
 type Dialogo = null | 'cobro' | 'credito' | 'intereses' | { ceder: VentaCredito };
 
@@ -66,15 +67,15 @@ export default function FichaCliente() {
     });
     if (seguro) await accion(() => api.post(`/cobranza/cesiones/${v.cesion!.id}/pagada-por-deudor`));
   };
-  const anularCobro = async (cobroId: string, numero: number) => {
+  const anularCobro = async (co: Cobro) => {
     const seguro = await confirmar({
-      titulo: `¿Anular el cobro N° ${numero}?`, detalle: 'La deuda vuelve a quedar pendiente y se reversa su asiento.', accion: 'Anular cobro', peligro: true,
+      titulo: `¿Anular el cobro N° ${co.numero}?`, detalle: `La deuda vuelve a quedar pendiente${co.anticipo ? `, se quitan los ${formatearPesos(co.anticipo)} que dejó a favor` : ''} y se reversa su asiento.`, accion: 'Anular cobro', peligro: true,
     });
-    if (seguro) await accion(() => api.post(`/cobros/${cobroId}/anular`));
+    if (seguro) await accion(() => api.post(`/cobros/${co.id}/anular`));
   };
 
   const ventas = f.ventas.filter((v) => verPagadas || (v.estadoCobro === 'pendiente' && v.saldo > 0));
-  const protestados = f.cheques.filter((ch) => ch.tipo === 'recibido' && ch.estado === 'protestado');
+  const protestados = protestadosDe(f);
   const hayVencidas = f.ventas.some((v) => v.estadoCobro === 'pendiente' && v.diasAtraso > 0);
 
   return (
@@ -96,11 +97,14 @@ export default function FichaCliente() {
       </header>
       {error && <Aviso tipo="error">{error}</Aviso>}
 
-      <section className="tarjeta cifras">
+      <section className="tarjeta cifras cifras-4">
         <div><span className="tenue chico">Deuda</span><strong className={f.deuda > 0 ? undefined : 'tenue'}>{formatearPesos(f.deuda)}</strong></div>
-        <div className={f.disponible <= 0 && c.limiteCredito > 0 ? 'con-error' : undefined}><span className="tenue chico">Disponible para comprar a crédito</span><strong>{formatearPesos(Math.max(0, f.disponible))}</strong></div>
+        <div><span className="tenue chico">Saldo a favor</span><strong className={f.saldoAFavor > 0 ? 'texto-exito' : 'tenue'}>{formatearPesos(f.saldoAFavor)}</strong></div>
+        <div className={f.disponible <= 0 && c.limiteCredito > 0 ? 'con-error' : undefined}><span className="tenue chico">Disponible para comprar a crédito</span><strong>{formatearPesos(Math.max(0, f.disponible))}</strong>{f.saldoAFavor > 0 && <span className="tenue chico">Incluye el saldo a favor</span>}</div>
         <div><span className="tenue chico">Límite de crédito</span><strong>{formatearPesos(c.limiteCredito)}</strong></div>
       </section>
+
+      <SaldoAFavor ficha={f} alCambiar={refrescar} />
 
       <section className="tarjeta sin-relleno">
         <div className="tarjeta-encabezado encabezado-tabla">
@@ -193,7 +197,9 @@ export default function FichaCliente() {
                     <strong>N° {co.numero}</strong> {co.estado === 'anulado' && <span className="insignia neutra">Anulado</span>}
                     <div className="tenue chico">{fechaDia(co.fecha)} · {MEDIOS_COBRO[co.medio] ?? co.medio}</div>
                   </td>
-                  <td className="chico">{co.aplicaciones.map((a) => a.texto ?? (a.folio || a.numero ? nombreVenta({ numero: a.numero ?? 0, folio: a.folio ?? null }) : 'Cheque protestado')).join(', ') || '—'}</td>
+                  <td className="chico">{co.aplicaciones.map((a) => a.texto ?? (a.folio || a.numero ? nombreVenta({ numero: a.numero ?? 0, folio: a.folio ?? null }) : 'Cheque protestado')).join(', ') || (co.anticipo ? '' : '—')}
+                    {co.anticipo > 0 && <div className="tenue">{formatearPesos(co.anticipo)} a favor{co.pedido ? `, pedido N° ${co.pedido.numero}` : ''}{co.estado === 'vigente' && co.anticipoDisponible < co.anticipo ? `; quedan ${formatearPesos(co.anticipoDisponible)}` : ''}</div>}
+                  </td>
                   <td className="numero">
                     {formatearPesos(co.monto)}
                     {!esPesos(co.moneda) && co.montoOrigen != null && (
@@ -206,7 +212,7 @@ export default function FichaCliente() {
                   <td className="numero">
                     <div className="acciones-fila">
                       {co.asientoId && <Link to={`/contabilidad/asientos/${co.asientoId}`} className="boton fantasma chico">Asiento</Link>}
-                      {cobrar && co.estado === 'vigente' && <button className="boton fantasma chico" onClick={() => anularCobro(co.id, co.numero)}>Anular</button>}
+                      {cobrar && co.estado === 'vigente' && <button className="boton fantasma chico" onClick={() => anularCobro(co)}>Anular</button>}
                     </div>
                   </td>
                 </tr>

@@ -1,4 +1,5 @@
 /** Tipos y textos del módulo de cobranza: cuentas por cobrar, cobros, castigos, factoring e intereses por mora. */
+import type { UsoAnticipo } from '../../componentes/Anticipos';
 import type { CodigoMoneda } from '../../formato';
 import type { Cheque } from '../tesoreria/tipos';
 
@@ -28,8 +29,8 @@ export interface ClienteCredito {
 export interface Antiguedad {
   al: string;
   tramos: TramoCobranza[];
-  clientes: { cliente: ClienteCredito; tramos: Record<TramoCobranza, number>; total: number }[];
-  totales: Record<TramoCobranza, number> & { total?: number };
+  clientes: { cliente: ClienteCredito; tramos: Record<TramoCobranza, number>; total: number; /** Anticipos sin usar: no se restan del total. */ saldoAFavor: number }[];
+  totales: Record<TramoCobranza, number> & { total?: number; saldoAFavor: number };
 }
 
 export type EstadoCobro = 'pendiente' | 'pagada' | 'castigada' | 'cedida';
@@ -103,12 +104,34 @@ export interface Cobro {
   estado: 'vigente' | 'anulado';
   aplicaciones: AplicacionCobro[];
   asientoId: string | null;
+  /** Lo recibido que no pagó nada: queda a favor del cliente. */
+  anticipo: number;
+  anticipoDisponible: number;
+  pedido: { id: string; numero: number } | null;
+  usosAnticipo: UsoAnticipoCliente[];
+}
+
+/** Lo que se hizo con el saldo a favor de un cliente: pagar facturas o devolverle el dinero. */
+export interface UsoAnticipoCliente extends UsoAnticipo {
+  lineas: { cobroId: string; cobroNumero: number; ventaId: string | null; ventaNumero: number | null; folio: number | null; monto: number }[];
+}
+
+/** GET /cobros/anticipos: solo cobros con algo disponible. */
+export interface AnticiposClientes {
+  total: number;
+  clientes: {
+    cliente: { id: string; rut: string | null; razonSocial: string };
+    disponible: number;
+    cobros: { cobroId: string; numero: number; fecha: string; medio: MedioCobro; anticipo: number; disponible: number; pedido: { id: string; numero: number } | null }[];
+  }[];
 }
 
 export interface FichaCliente {
   cliente: ClienteCredito & { diasCredito: number; motivoBloqueo: string | null };
   deuda: number;
+  /** Límite menos deuda, más el saldo a favor. */
   disponible: number;
+  saldoAFavor: number;
   ventas: VentaCredito[];
   cobros: Cobro[];
   cheques: Cheque[];
@@ -119,6 +142,9 @@ export interface InteresPropuesto {
   ventas: { id: string; numero: number; folio: number | null; saldo: number; diasAtraso: number; interes: number }[];
   monto: number;
 }
+
+/** Los cheques protestados por regularizar: son deuda. En la ficha solo vienen los recibidos del cliente. */
+export const protestadosDe = (f: FichaCliente) => f.cheques.filter((c) => c.estado === 'protestado' && (c.pendiente ?? c.monto) > 0);
 
 /** Texto de una venta a crédito: "Factura N° 123" o "Venta N° 45" si aún no tiene folio. */
 export const nombreVenta = (v: { numero: number; folio: number | null; tipoDocumento?: string }) =>

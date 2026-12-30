@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
 import { siguiente, validarCliente } from '../caja/lineas';
 import { VentasService } from '../caja/ventas.service';
+import { pagarConSaldoAFavor } from '../cobranza/anticipos';
 import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { hoyEnChile, instanteEnChile, sumarDias } from '../comun/fechas';
@@ -24,6 +25,8 @@ const Pago = {
   condicion: z.enum(['contado', 'credito']).optional(),
   /** Solo a crédito; por defecto, según los días de crédito del cliente. */
   vencimiento: Fecha.optional(),
+  /** Paga la factura con el saldo a favor del cliente, hasta donde alcance. */
+  aplicarSaldoAFavor: z.boolean().default(false),
 };
 /** `id` es un UUID generado por la pantalla: si la factura se reenvía, no se duplica. */
 export const FacturarPedidoSchema = z.object({ id: z.string().uuid(), lineas: LineasParciales, seriesDespues: SeriesDespues, ...Pago });
@@ -79,7 +82,7 @@ export class FacturarService {
       if (await this.repetida(q, d.id)) return null;
       if (guias.length !== d.despachoIds.length) throw new NotFoundException('Una de las guías no existe');
       for (const g of guias) {
-        if (g.tipo !== 'venta') throw new BadRequestException(`La guía N° ${g.numero} es de un traslado interno: no se factura`);
+        if (g.tipo !== 'venta') throw new BadRequestException(`La guía N° ${g.numero} es de ${g.tipo === 'devolucion' ? 'una devolución a proveedor' : 'un traslado interno'}: no se factura`);
         if (g.estado !== 'emitido') throw new ConflictException(`La guía N° ${g.numero} ya está ${g.estado === 'facturado' ? 'facturada' : 'anulada'}`);
       }
       const [g] = guias;
@@ -118,7 +121,7 @@ export class FacturarService {
       });
       await facturarEntregadas(q, { tenantId: s.tenantId, sucursalId: g.sucursal_id, ventaId: d.id, usuarioId: s.usuarioId, fecha });
       await q(`UPDATE despachos SET estado = 'facturado', venta_id = $2 WHERE id = ANY($1::uuid[])`, [d.despachoIds, d.id]);
-      return this.terminar(q, s, d.id, factura, lineas.map((l) => ({ pedidoId: l.pedido_id, linea: Number(l.pedido_linea), despachada: 0, facturada: Number(l.cantidad) })), {
+      return this.terminar(q, s, d, { ...factura, clienteId: g.cliente_id }, lineas.map((l) => ({ pedidoId: l.pedido_id, linea: Number(l.pedido_linea), despachada: 0, facturada: Number(l.cantidad) })), {
         guias: guias.map((x) => Number(x.numero)), fecha, ...(d.fueraDePlazo && fecha === hoy ? { fueraDePlazo: true } : {}),
       });
     });
@@ -149,7 +152,7 @@ export class FacturarService {
         { tenantId: s.tenantId, sucursalId: p.sucursal_id, origen: { tipo: 'venta', id: d.id }, motivo: `Venta ${factura.numero}`, usuarioId: s.usuarioId },
         lineas.map((l, i) => ({ linea: i + 1, productoId: l.producto_id, tipo: l.tipo, cantidad: l.pedida, modificadores: [] })),
       );
-      return this.terminar(q, s, d.id, factura, lineas.map((l) => ({ pedidoId, linea: Number(l.linea), despachada: l.pedida, facturada: l.pedida })), { pedido: Number(p.numero) });
+      return this.terminar(q, s, d, { ...factura, clienteId: p.cliente_id }, lineas.map((l) => ({ pedidoId, linea: Number(l.linea), despachada: l.pedida, facturada: l.pedida })), { pedido: Number(p.numero) });
     });
     if (documentoId) await this.facturacion.emitirSiSePuede(s.tenantId, documentoId);
     return this.ventas.obtener(s, d.id);
@@ -220,17 +223,25 @@ export class FacturarService {
     return { numero, total: totales.total, tipoDte: tipoDte('factura', f.lineas) };
   }
 
-  /** Avanza los pedidos, contabiliza la factura (con el costo de sus guías o de su salida) y deja su documento por emitir. */
+  /**
+   * Avanza los pedidos, contabiliza la factura (con el costo de sus guías o de su salida), la paga con el saldo a favor del
+   * cliente si se pidió y deja su documento por emitir.
+   */
   private async terminar(
-    q: Q, s: Sesion, id: string, factura: { numero: number; total: number; tipoDte: number },
+    q: Q, s: Sesion, { id, aplicarSaldoAFavor }: { id: string; aplicarSaldoAFavor: boolean }, factura: { numero: number; total: number; tipoDte: number; clienteId: string },
     avances: { pedidoId: string; linea: number; despachada: number; facturada: number }[], cambios: Record<string, unknown>,
   ): Promise<string | null> {
     const pedidoIds = [...new Set(avances.map((a) => a.pedidoId))];
     for (const pedidoId of pedidoIds) await sumarAlPedido(q, pedidoId, avances.filter((a) => a.pedidoId === pedidoId));
     await cerrarCompletos(q, pedidoIds);
     await contabilizar(q, s.tenantId, { tipo: 'venta', id }, s.usuarioId);
+    // Con fecha de hoy aunque la factura lleve la del mes de entrega: el saldo se usa ahora.
+    const conSaldoAFavor = aplicarSaldoAFavor
+      ? await pagarConSaldoAFavor(q, s, this.auditoria, { clienteId: factura.clienteId, ventaId: id, monto: factura.total, fecha: hoyEnChile() })
+      : 0;
     await this.auditoria.registrar(q, {
-      tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'venta', entidadId: id, accion: 'facturar', cambios: { numero: factura.numero, total: factura.total, ...cambios }, ip: s.ip,
+      tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'venta', entidadId: id, accion: 'facturar',
+      cambios: { numero: factura.numero, total: factura.total, ...(conSaldoAFavor ? { conSaldoAFavor } : {}), ...cambios }, ip: s.ip,
     });
     if (!(await this.facturacion.activa(q, s.tenantId))) return null;
     return this.facturacion.prepararDocumento(q, s.tenantId, { ventaId: id, tipoDte: factura.tipoDte, total: factura.total });

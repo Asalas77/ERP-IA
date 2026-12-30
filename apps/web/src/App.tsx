@@ -41,6 +41,9 @@ const VentasSinConexion = lazy(() => import('./paginas/ventas/SinConexion'));
 const Compra = lazy(() => import('./paginas/compras/Compra'));
 const Compras = lazy(() => import('./paginas/compras/Compras'));
 const CuentasPorPagar = lazy(() => import('./paginas/compras/CuentasPorPagar'));
+const Devolucion = lazy(() => import('./paginas/compras/Devolucion'));
+const Devoluciones = lazy(() => import('./paginas/compras/Devoluciones'));
+const NuevaDevolucion = lazy(() => import('./paginas/compras/NuevaDevolucion'));
 const NuevaCompra = lazy(() => import('./paginas/compras/NuevaCompra'));
 const Orden = lazy(() => import('./paginas/compras/Orden'));
 const Ordenes = lazy(() => import('./paginas/compras/Ordenes'));
@@ -219,6 +222,9 @@ const PAGINAS: Pagina[] = [
   // «sugeridas» es una ruta fija: React Router la prefiere a «compras/:id».
   ['compras/sugeridas', ComprasSugeridas, 'compras.ver'],
   ['compras/:id', Compra, 'compras.ver'],
+  ['devoluciones-proveedor', Devoluciones, 'compras.ver'],
+  ['devoluciones-proveedor/nueva', NuevaDevolucion, 'compras.editar'],
+  ['devoluciones-proveedor/:id', Devolucion, 'compras.ver'],
   ['proveedores', Proveedores, 'compras.ver'],
   ['ordenes-compra', Ordenes, 'compras.ver'],
   ['ordenes-compra/:id', Orden, 'compras.ver'],

@@ -73,6 +73,8 @@ export const TIPOS_REFERENCIA: Record<string, string> = {
   movimiento_caja: 'Depósito de efectivo',
   transbank: 'Ventas con tarjeta',
   reembolso_anticipo: 'Reembolso del SII',
+  anticipo_cliente_devuelto: 'Anticipo devuelto a un cliente',
+  anticipo_proveedor_devuelto: 'Anticipo devuelto por un proveedor',
   propina: 'Propinas',
   asiento: 'Asiento',
   regla: 'Regla',
@@ -175,6 +177,8 @@ export interface Cheque {
   fechaCobro: string | null;
   monto: number;
   estado: EstadoCheque;
+  /** De un cheque protestado: lo que falta regularizar. Solo viene en la ficha del cliente. */
+  pendiente?: number;
   cobroId: string | null;
   pagoProveedorId: string | null;
   cuentaTesoreriaId: string | null;

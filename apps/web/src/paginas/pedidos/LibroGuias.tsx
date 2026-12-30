@@ -7,7 +7,7 @@ import { Aviso } from '../../componentes/Campos';
 import { fechaDia, plural } from '../../formato';
 import { hoy } from '../compras/tipos';
 import { descargarDesdeApi } from '../impuestos/comun';
-import type { LibroGuias as TLibro } from './tipos';
+import { TIPOS_DESPACHO, type LibroGuias as TLibro } from './tipos';
 
 /** Libro de guías de despacho de un mes, con las anuladas, y su descarga en CSV. */
 export default function LibroGuias() {
@@ -38,14 +38,14 @@ export default function LibroGuias() {
           <>
             <div className="tabla-ancha">
               <table className="tabla compacta">
-                <thead><tr><th scope="col">Folio</th><th scope="col">Fecha</th><th scope="col">Cliente</th><th scope="col">Tipo</th><th scope="col" className="numero">Total</th><th scope="col">Estado</th><th scope="col">Factura</th></tr></thead>
+                <thead><tr><th scope="col">Folio</th><th scope="col">Fecha</th><th scope="col">Para</th><th scope="col">Tipo</th><th scope="col" className="numero">Total</th><th scope="col">Estado</th><th scope="col">Factura</th></tr></thead>
                 <tbody>
                   {l.datos.map((d) => (
                     <tr key={d.id}>
                       <td><Link to={`/despachos/${d.id}`}>{d.folio ?? `Interna ${d.numero}`}</Link></td>
                       <td className="sin-salto">{fechaDia(d.fecha)}</td>
                       <td>{d.cliente}</td>
-                      <td>{d.tipo === 'venta' ? 'Venta' : 'Traslado interno'}</td>
+                      <td>{TIPOS_DESPACHO[d.tipo] ?? d.tipo}</td>
                       <td className="numero">{formatearPesos(d.total)}</td>
                       <td>{d.estado === 'vigente' ? 'Vigente' : <span className="insignia neutra">Anulada</span>}</td>
                       <td>{d.factura ? (d.factura.folio ?? `Interna ${d.factura.numero}`) : <span className="tenue">—</span>}</td>

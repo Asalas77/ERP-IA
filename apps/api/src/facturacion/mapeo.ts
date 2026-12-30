@@ -33,9 +33,11 @@ export interface Receptor {
   email: string | null;
 }
 
-/** Documento al que se refiere otro: la guía que cobra una factura (52) o la orden de compra del cliente (801). */
+/** Documento al que se refiere otro: la guía que cobra una factura (52), la orden de compra del cliente (801) o la factura del proveedor cuya mercadería se devuelve. */
 export interface ReferenciaDocumento {
-  tipo: 52 | 801;
+  tipo: 52 | 801 | 33 | 34;
+  /** RUT de quien lo emitió, si es de otro contribuyente. */
+  rutEmisor?: string;
   folio: string | number;
   /** AAAA-MM-DD. */
   fecha: string;
@@ -95,7 +97,9 @@ const adicionalesDte = (adicionales: AdicionalVenta[] = []) =>
   adicionales.length ? { impuestosAdicionales: adicionales.map((a) => ({ codigo: a.codigo, tasa: a.tasa, monto: a.monto })) } : {};
 
 const referenciasDte = (referencias: ReferenciaDocumento[] = []) =>
-  referencias.length ? { referencias: referencias.map((r) => ({ tipoDocRef: String(r.tipo), folioRef: r.folio, fechaRef: r.fecha })) } : {};
+  referencias.length
+    ? { referencias: referencias.map((r) => ({ tipoDocRef: String(r.tipo), folioRef: r.folio, fechaRef: r.fecha, ...(r.rutEmisor ? { rutOtroContribuyente: r.rutEmisor } : {}) })) }
+    : {};
 
 export function cuerpoVenta(v: {
   /** Tasa de IVA (%) de la fecha de la venta. */
@@ -140,14 +144,17 @@ export interface Transporte {
 
 /**
  * Guía de despacho (52, hito M3). La de venta (indicador 1) lleva los precios netos del pedido, como la factura que la
- * cobrará. La de traslado interno (indicador 5) va a nombre de la misma empresa y sin precios, con el motivo.
+ * cobrará. La de traslado interno (indicador 5) va a nombre de la misma empresa, y la de devolución (indicador 7), a nombre
+ * del proveedor. Ninguna de las dos es una venta: van sin precios, con el motivo (API_SII lo exige si falta el precio).
  */
 export function cuerpoGuia(g: {
   /** Tasa de IVA (%) de la fecha de la venta. */
   tasaIva: number;
   id: string;
   numero: number;
-  tipo: 'venta' | 'traslado';
+  tipo: 'venta' | 'traslado' | 'devolucion';
+  /** Por qué se devuelve la mercadería al proveedor. */
+  motivoDevolucion?: string;
   /** AAAA-MM-DD. */
   fecha: string;
   lineas: LineaDocumento[];
@@ -159,17 +166,21 @@ export function cuerpoGuia(g: {
   referencias?: ReferenciaDocumento[];
   adicionales?: AdicionalVenta[];
 }) {
-  const interna = g.tipo === 'traslado';
+  const sinPrecio = {
+    venta: null,
+    traslado: 'Traslado entre sucursales de la misma empresa',
+    devolucion: `Devolución de mercadería al proveedor${g.motivoDevolucion ? `: ${g.motivoDevolucion}` : ''}`.slice(0, 200),
+  }[g.tipo];
   return {
-    idDoc: { tipoDte: 52, fechaEmision: g.fecha, indTraslado: interna ? 5 : 1 },
+    idDoc: { tipoDte: 52, fechaEmision: g.fecha, indTraslado: { venta: 1, traslado: 5, devolucion: 7 }[g.tipo] },
     receptor: receptorDte(g.receptor),
-    detalle: interna ? g.lineas.map(item) : detalleNeto(g.lineas, g.tasaIva),
+    detalle: sinPrecio ? g.lineas.map(item) : detalleNeto(g.lineas, g.tasaIva),
     ...adicionalesDte(g.adicionales),
     traslado: {
       ...g.transporte,
       ...(g.origen ? { origen: g.origen } : {}),
       destino: { direccion: g.destino.direccion, comuna: g.destino.comuna, ...(g.destino.ciudad ? { ciudad: g.destino.ciudad } : {}) },
-      ...(interna ? { motivoSinPrecio: 'Traslado entre sucursales de la misma empresa' } : {}),
+      ...(sinPrecio ? { motivoSinPrecio: sinPrecio } : {}),
     },
     ...referenciasDte(g.referencias),
     origen: { sistema: 'erp-ia', despachoId: g.id, numero: g.numero },

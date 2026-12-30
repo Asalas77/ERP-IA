@@ -6,6 +6,8 @@ import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { diasEntre, hoyEnChile, sumarDias } from '../comun/fechas';
 import { aPesos, Moneda } from '@erpia/dominio';
+import { SALDO_A_FAVOR_SQL } from '../cobranza/credito';
+import { DISPONIBLE_PAGO_SQL, PAGADO_CON_ANTICIPOS_SQL } from '../compras/anticipos';
 import { contabilizar } from '../contabilidad/automaticos';
 import { saldosOrigen } from '../monedas/saldos';
 import { delMoneda, MonedaExtranjera, nombreCorto, tipoCambioDe, vigenteEn } from '../monedas/tipos-cambio';
@@ -467,7 +469,9 @@ export class TesoreriaService {
               SELECT 1 FROM conciliaciones co JOIN movimientos_banco mb ON mb.id = co.movimiento_id
                WHERE co.estado = 'confirmada' AND mb.fecha <= $2
                  AND (co.asiento_id = a.id OR (a.origen = 'conciliacion' AND a.origen_id = co.id::text) OR (co.referencia_tipo = a.origen AND co.referencia_id = a.origen_id)
-                      OR (co.referencia_tipo = 'pago_proveedor' AND a.origen = 'pago_proveedor' AND co.referencia_id = a.origen_id)))
+                      OR (co.referencia_tipo = 'pago_proveedor' AND a.origen = 'pago_proveedor' AND co.referencia_id = a.origen_id)
+                      OR (co.referencia_tipo = 'anticipo_cliente_devuelto' AND a.origen = 'uso_anticipo_cliente' AND co.referencia_id = a.origen_id)
+                      OR (co.referencia_tipo = 'anticipo_proveedor_devuelto' AND a.origen = 'uso_anticipo_proveedor' AND co.referencia_id = a.origen_id)))
           GROUP BY a.id HAVING sum(l.debe - l.haber) <> 0
           ORDER BY a.fecha, a.numero`,
         [cuenta.cuenta_id, hasta],
@@ -527,8 +531,9 @@ export interface DiaFlujo {
 /**
  * Flujo de caja proyectado día a día, desde hoy y por `dias` días: el saldo contable de las cuentas de banco, caja chica e
  * inversión, más los cobros esperados (lo vencido va a hoy), menos los pagos a proveedores y las cuotas de créditos
- * (lo vencido también va a hoy), más los vencimientos de inversiones. Lo usan el flujo semanal de tesorería y el panel
- * del dueño (hito C5.3).
+ * (lo vencido también va a hoy), más los vencimientos de inversiones. Lo que un cliente ya pagó por adelantado no se espera
+ * de nuevo, ni se vuelve a pagar lo que ya se le adelantó a un proveedor: cubre lo que vence primero. Lo usan el flujo
+ * semanal de tesorería y el panel del dueño (hito C5.3).
  */
 /** Valor usado para pasar a pesos lo que vence en moneda extranjera (hito C7.1). */
 export interface ConversionFlujo {
@@ -550,19 +555,27 @@ export async function flujoDiario(
   const saldoInicial = [...saldos.values()].reduce((t, v) => t + v, 0);
 
   const cobros = await q<{ fecha: string; monto: string }>(
-    `SELECT vencimiento::text AS fecha, sum(saldo) AS monto FROM ventas
-      WHERE condicion = 'credito' AND estado = 'pagada' AND estado_cobro = 'pendiente' AND saldo > 0 AND vencimiento <= $1 GROUP BY 1`,
+    `WITH pendientes AS (
+       SELECT v.vencimiento, v.saldo, v.moneda = 'CLP' AS en_pesos, ${SALDO_A_FAVOR_SQL('v.cliente_id')} AS favor,
+              sum(v.saldo) OVER (PARTITION BY v.cliente_id, v.moneda = 'CLP' ORDER BY v.vencimiento, v.creada_en, v.numero) AS acumulado
+         FROM ventas v WHERE v.condicion = 'credito' AND v.estado = 'pagada' AND v.estado_cobro = 'pendiente' AND v.saldo > 0)
+     SELECT vencimiento::text AS fecha, sum(CASE WHEN en_pesos THEN LEAST(saldo, GREATEST(acumulado - favor, 0)) ELSE saldo END) AS monto
+       FROM pendientes WHERE vencimiento <= $1 GROUP BY 1`,
     [fin],
   );
   const pagos = await q<{ fecha: string; monto: string }>(
-    `WITH saldos AS (SELECT c.id, c.fecha_vencimiento, c.tipo, c.estado, c.moneda,
-                            c.total - c.retencion
+    `WITH saldos AS (SELECT c.id, c.fecha_vencimiento, c.tipo, c.estado, c.moneda, c.proveedor_id, c.fecha_emision,
+                            c.total - c.retencion - ${PAGADO_CON_ANTICIPOS_SQL('c.id')}
                             - COALESCE((SELECT sum(a.monto) FROM pago_aplicaciones a JOIN pagos_proveedores p ON p.id = a.pago_id
                                          WHERE a.compra_id = c.id AND p.estado = 'vigente'), 0)
                             - COALESCE((SELECT sum(n.total) FROM compras n WHERE n.referencia_id = c.id AND n.tipo = 'nota_credito' AND n.estado = 'aceptada'), 0) AS saldo
-                       FROM compras c)
-     SELECT fecha_vencimiento::text AS fecha, sum(saldo) AS monto FROM saldos
-      WHERE tipo <> 'nota_credito' AND estado = 'aceptada' AND saldo > 0 AND fecha_vencimiento <= $1 AND moneda = 'CLP' GROUP BY 1`,
+                       FROM compras c),
+          pendientes AS (
+            SELECT s.fecha_vencimiento, s.saldo, sum(s.saldo) OVER (PARTITION BY s.proveedor_id ORDER BY s.fecha_vencimiento, s.fecha_emision, s.id) AS acumulado,
+                   COALESCE((SELECT sum(${DISPONIBLE_PAGO_SQL}) FROM pagos_proveedores px WHERE px.proveedor_id = s.proveedor_id AND px.estado = 'vigente' AND px.anticipo > 0), 0) AS favor
+              FROM saldos s WHERE s.tipo <> 'nota_credito' AND s.estado = 'aceptada' AND s.saldo > 0 AND s.moneda = 'CLP')
+     SELECT fecha_vencimiento::text AS fecha, sum(LEAST(saldo, GREATEST(acumulado - favor, 0))) AS monto FROM pendientes
+      WHERE fecha_vencimiento <= $1 GROUP BY 1`,
     [fin],
   );
   // Hito C7.1: lo que vence en moneda extranjera se proyecta al valor vigente de hoy (saldo en origen × valor).

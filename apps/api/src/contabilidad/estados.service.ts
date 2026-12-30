@@ -615,8 +615,11 @@ export class EstadosService {
       `SELECT a.tipo, pa.monto, c.total, c.neto + c.exento AS base,
               (SELECT COALESCE(sum(cl.total), 0) FROM compra_lineas cl WHERE cl.compra_id = c.id AND cl.clase_activo_id IS NOT NULL) AS activo,
               (SELECT COALESCE(sum(cl.total), 0) FROM compra_lineas cl WHERE cl.compra_id = c.id) AS lineas
-         FROM asientos a JOIN pago_aplicaciones pa ON pa.pago_id::text = a.origen_id JOIN compras c ON c.id = pa.compra_id
-        WHERE a.origen = 'pago_proveedor' AND a.fecha BETWEEN $1::date AND $2::date
+         FROM asientos a JOIN (SELECT 'pago_proveedor' AS origen, pago_id::text AS origen_id, compra_id, monto FROM pago_aplicaciones
+                               -- Un anticipo salió antes como operación: al aplicarlo a un activo pasa a inversión.
+                               UNION ALL SELECT 'uso_anticipo_proveedor', uso_id::text, compra_id, monto FROM usos_anticipo_proveedor_lineas WHERE compra_id IS NOT NULL) pa
+                ON pa.origen = a.origen AND pa.origen_id = a.origen_id JOIN compras c ON c.id = pa.compra_id
+        WHERE a.origen IN ('pago_proveedor', 'uso_anticipo_proveedor') AND a.fecha BETWEEN $1::date AND $2::date
           AND EXISTS (SELECT 1 FROM compra_lineas cl WHERE cl.compra_id = c.id AND cl.clase_activo_id IS NOT NULL)`,
       [desde, hasta],
     );

@@ -85,6 +85,16 @@ export function alertaMargenNegativo(productos: { nombre: string; margen: number
   }];
 }
 
+/** Mercadería devuelta a proveedores hace más de `dias` días que sigue sin nota de crédito. `pendiente`: su costo. */
+export function alertaDevolucionesSinNota(d: { cantidad: number; pendiente: number }, dias: number): Alerta[] {
+  if (d.cantidad <= 0) return [];
+  return [{
+    clave: 'devoluciones_sin_nota', gravedad: 'media',
+    texto: `${plural(d.cantidad, 'devolución a proveedor lleva', 'devoluciones a proveedores llevan')} más de ${dias} ${dias === 1 ? 'día' : 'días'} sin nota de crédito, por ${pesos(d.pendiente)}`,
+    enlace: '/devoluciones-proveedor?estado=emitida',
+  }];
+}
+
 /** Productos con stock bajo el mínimo (las alertas de stock que ya existen). */
 export function alertaStockBajo(cantidad: number): Alerta[] {
   if (cantidad <= 0) return [];

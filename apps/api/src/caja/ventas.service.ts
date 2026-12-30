@@ -190,14 +190,14 @@ export class VentasService {
     if (!c.activo) throw new BadRequestException(`El cliente ${c.razon_social} está inactivo`);
     const vencimiento = sumarDias(hoyEnChile(), Number(c.dias_credito));
     if (saldo <= 0) return { saldo: 0, vencimiento, estadoCobro: 'pagada' as const };
-    const { deuda, guiasPorFacturar } = await exposicionCliente(q, d.clienteId);
-    const problema = problemaDeCredito(c, { deuda, guiasPorFacturar, pedidosPorEntregar: 0 }, saldo, 'venta');
+    const { deuda, guiasPorFacturar, saldoAFavor } = await exposicionCliente(q, d.clienteId);
+    const problema = problemaDeCredito(c, { deuda, guiasPorFacturar, pedidosPorEntregar: 0, saldoAFavor }, saldo, 'venta');
     if (problema) {
       if (!d.autorizarSobreLimite) throw new ConflictException(problema);
       const autorizadoPor = await exigirPermiso(q, s, 'credito.autorizar', { valor: saldo, referencia: d.id, mensaje: problema, estado: 409 });
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'venta', entidadId: d.id, accion: 'autorizar_credito',
-        cambios: { clienteId: d.clienteId, deuda, guiasPorFacturar, limite: Number(c.limite_credito), saldo, bloqueado: c.bloqueado, motivo: problema, ...(autorizadoPor ? { autorizadoPor } : {}) }, ip: s.ip,
+        cambios: { clienteId: d.clienteId, deuda, guiasPorFacturar, saldoAFavor, limite: Number(c.limite_credito), saldo, bloqueado: c.bloqueado, motivo: problema, ...(autorizadoPor ? { autorizadoPor } : {}) }, ip: s.ip,
       });
     }
     return { saldo, vencimiento, estadoCobro: 'pendiente' as const };
