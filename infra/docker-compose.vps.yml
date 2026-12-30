@@ -1,0 +1,87 @@
+# ERP-IA en un VPS compartido, detrás del Caddy de GUARDIAS. Lo publica infra/publicar-vps.sh en /opt/erpia.
+# Sin puertos publicados: Caddy llega a erpia-web por la red deploy_default. Los nombres llevan «erpia-» a propósito: en esa red
+# ya hay un servicio «web», y repetir el nombre le quitaría visitas a GUARDIAS.
+# Límites de memoria ajustados a un servidor de 2 GB que comparte con otras aplicaciones.
+name: erpia
+
+x-logs: &logs
+  driver: json-file
+  options: { max-size: 10m, max-file: "3" }
+
+services:
+  erpia-db:
+    image: postgres:16-alpine
+    container_name: erpia-db
+    restart: unless-stopped
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "max_connections=40"]
+    environment:
+      POSTGRES_DB: erpia
+      POSTGRES_USER: erpia_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD}
+      ERPIA_APP_PASSWORD: ${ERPIA_APP_PASSWORD:?Define ERPIA_APP_PASSWORD}
+    volumes:
+      - ./01-roles.sh:/docker-entrypoint-initdb.d/01-roles.sh:ro
+      - dbdata:/var/lib/postgresql/data
+      - ./respaldos:/respaldos
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U erpia_owner -d erpia"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    mem_limit: 300m
+    networks: [interna]
+    logging: *logs
+
+  erpia-migrar:
+    image: erpia-api:${ERPIA_VERSION:?Define ERPIA_VERSION}
+    command: ["node", "apps/api/scripts/migrate.js"]
+    restart: "no"
+    environment:
+      MIGRATION_DATABASE_URL: postgres://erpia_owner:${POSTGRES_PASSWORD}@erpia-db:5432/erpia
+    depends_on:
+      erpia-db: { condition: service_healthy }
+    mem_limit: 256m
+    networks: [interna]
+    logging: *logs
+
+  erpia-api:
+    image: erpia-api:${ERPIA_VERSION}
+    container_name: erpia-api
+    restart: unless-stopped
+    env_file: api.env
+    environment:
+      NODE_ENV: production
+      NODE_OPTIONS: --max-old-space-size=256
+      DATABASE_URL: postgres://erpia_app:${ERPIA_APP_PASSWORD}@erpia-db:5432/erpia
+      DB_POOL_MAX: 8
+      # Dos saltos: Caddy y el nginx de la web.
+      TRUST_PROXY: 2
+    depends_on:
+      erpia-migrar: { condition: service_completed_successfully }
+    mem_limit: 400m
+    cpu_shares: 512
+    # «salida» le da internet (tipos de cambio, correo, API_SII) sin publicar nada.
+    networks: [interna, salida]
+    logging: *logs
+
+  erpia-web:
+    image: erpia-web:${ERPIA_VERSION}
+    container_name: erpia-web
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: http://erpia-api:3110
+    depends_on:
+      erpia-api: { condition: service_healthy }
+    mem_limit: 48m
+    networks: [interna, deploy_default]
+    logging: *logs
+
+networks:
+  interna:
+    internal: true
+  salida:
+  deploy_default:
+    external: true
+
+volumes:
+  dbdata:

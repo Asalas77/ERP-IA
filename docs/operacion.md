@@ -29,6 +29,20 @@ curl -fsS http://localhost:8080/api/salud/lista
 - Para actualizar: construye o descarga las nuevas imágenes y repite `up -d`. El job de migración corre en cada despliegue.
 - Claves de base de datos en hexadecimal (`openssl rand -hex 24`): van dentro de URLs de conexión.
 
+### En el VPS compartido
+
+ERP-IA corre también en el VPS de GUARDIAS, en `/opt/erpia`, con [infra/docker-compose.vps.yml](../infra/docker-compose.vps.yml). Tiene datos de demo, el registro de empresas cerrado y sin facturación ni correo.
+
+```sh
+cp infra/vps.env.example infra/vps.env   # la primera vez: dirección, puerto, llave y dominio; no se versiona
+bash infra/publicar-vps.sh               # construye aquí, sube, respalda la base y reinicia solo ERP-IA
+```
+
+- **HTTPS:** lo pone el Caddy de GUARDIAS, con un bloque para su dominio en `/opt/guardias/deploy/Caddyfile`. Ese bloque también debe quedar en el repositorio de GUARDIAS: si no, su próximo despliegue puede quitarlo.
+- **Claves:** están solo en el servidor, en `/opt/erpia/.env` y `/opt/erpia/api.env`. La de las cuentas de demo, en `/opt/erpia/demo.clave`.
+- **Correo, API_SII o asistente:** agrega sus variables a `api.env` y corre `docker compose up -d` en `/opt/erpia`.
+- **Respaldos:** solo se hace uno antes de cada publicación, en `/opt/erpia/respaldos`. Antes de usarlo con datos reales, programa uno diario y cópialo fuera del servidor.
+
 ### Variables principales
 
 | Variable | Dónde | Nota |

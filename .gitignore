@@ -6,4 +6,5 @@ dist
 coverage
 .api-sii-simulada.json
 infra/prod.env
+infra/vps.env
 infra/respaldos

@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { AdicionalVenta, normalizarRut } from '@erpia/dominio';
 import { z } from 'zod';
 import { AuditoriaService } from '../auditoria/auditoria.service';
@@ -163,6 +163,9 @@ export class FacturacionService {
       ...(t.resolucion_fecha ? { fechaResolucionSii: fechaIso(t.resolucion_fecha) } : {}),
       ambienteSii: t.ambiente_sii,
     };
+    if (!process.env.API_SII_URL || !process.env.API_SII_PLATAFORMA_KEY) {
+      throw new ServiceUnavailableException('Esta instalación todavía no tiene facturación electrónica: avisa a quien la administra');
+    }
     const plataforma = this.apiSii.keyPlataforma;
     try {
       await this.apiSii.pedir('POST', '/empresas', { key: plataforma, cuerpo: { rut, ...datos } });

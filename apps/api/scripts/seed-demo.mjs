@@ -13,7 +13,12 @@ import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 
 const API = process.env.API_URL ?? 'http://localhost:3110/api';
-const CLAVE = 'demo-erpia-2026';
+// Con DEMO_CLAVE, las cuentas quedan con esa clave: la de aquí es pública y solo sirve en un equipo local.
+const CLAVE = process.env.DEMO_CLAVE || 'demo-erpia-2026';
+if (!process.env.DEMO_CLAVE && !/^http:\/\/(localhost|127\.0\.0\.1)[:/]/.test(API)) {
+  console.error('Define DEMO_CLAVE: la clave de la demo es pública y no se usa fuera de un equipo local.');
+  process.exit(1);
+}
 
 const DUENA = { nombre: 'Daniela Demo', email: 'duena@demo.erpia.test' };
 const CAJERO = { nombre: 'Carlos Demo', email: 'cajero@demo.erpia.test' };

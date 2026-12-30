@@ -1,0 +1,2 @@
+# Los guiones se rompen con saltos de línea de Windows.
+*.sh text eol=lf
