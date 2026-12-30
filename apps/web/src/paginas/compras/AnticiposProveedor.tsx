@@ -9,13 +9,14 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { useConfirmar } from '../../componentes/Confirmar';
 import Modal from '../../componentes/Modal';
 import { esPesos, fechaDia } from '../../formato';
+import { type Aprobacion, porAprobarDe } from '../aprobaciones/tipos';
 import { aEntero, SelectorCuentaTesoreria } from '../tesoreria/comun';
 import { SelectorProveedor } from './SelectorProveedor';
 import { ESTADOS_ORDEN, hoy, MEDIOS_PAGO, nombreCompra, type AnticiposProveedores, type Compra, type Orden, type Pago, type Proveedor, type ProveedorCorto, type UsoAnticipoProveedor } from './tipos';
 
 /** Lo que cambia al pagar, anticipar o usar un anticipo. */
 export async function refrescarPagos(qc: QueryClient) {
-  await Promise.all(['cuentas-por-pagar', 'pagos-proveedores', 'compras', 'compra', 'orden-compra', 'tesoreria'].map((clave) => qc.invalidateQueries({ queryKey: [clave] })));
+  await Promise.all(['cuentas-por-pagar', 'pagos-proveedores', 'compras', 'compra', 'orden-compra', 'tesoreria', 'aprobaciones'].map((clave) => qc.invalidateQueries({ queryKey: [clave] })));
 }
 
 /** Paga a un proveedor antes de tener su documento. Queda a favor de la empresa hasta usarlo en una factura. */
@@ -25,7 +26,8 @@ export function DialogoAnticipo({ proveedor: fijo, orden, alCerrar, alListo }: {
   /** La orden de compra por la que se paga. */
   orden?: { id: string; numero: number };
   alCerrar(): void;
-  alListo(): Promise<void>;
+  /** Con una solicitud, el anticipo todavía no se registra: espera aprobación. */
+  alListo(porAprobar: Aprobacion | null): Promise<void>;
 }) {
   const [elegido, setElegido] = useState<Proveedor | null>(null);
   const proveedor: ProveedorCorto | null = fijo ?? elegido;
@@ -51,11 +53,11 @@ export function DialogoAnticipo({ proveedor: fijo, orden, alCerrar, alListo }: {
     setError('');
     setEnviando(true);
     try {
-      await api.post('/pagos-proveedores', {
+      const { data } = await api.post('/pagos-proveedores', {
         proveedorId: proveedor.id, fecha, medio, anticipo: valor, ordenCompraId: ordenId || undefined, referencia: referencia.trim() || undefined, nota: nota.trim() || undefined,
         cuentaTesoreriaId: (medio !== 'efectivo' && cuentaId) || undefined,
       });
-      await alListo();
+      await alListo(porAprobarDe(data));
     } catch (err) {
       setError(mensajeError(err));
       setEnviando(false);

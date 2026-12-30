@@ -4,7 +4,8 @@ import { Link } from 'react-router';
 import { api, mensajeError } from '../../api';
 import { textoPedido } from '../../formato';
 import { useParametros } from '../../parametros';
-import type { Comanda, Sucursal } from '../../tipos';
+import { useSucursales } from '../../sucursales';
+import type { Comanda } from '../../tipos';
 import ImpresionComandas from './ImpresionComandas';
 
 const CLAVE = 'erpia.cocina';
@@ -22,7 +23,7 @@ export default function Cocina() {
   const [estacion, setEstacion] = useState<'cocina' | 'bar'>(guardado.estacion ?? 'cocina');
   const [imprimir, setImprimir] = useState<Comanda | null>(null);
   const [error, setError] = useState('');
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useSucursales();
   const activas = sucursales.data?.filter((s) => s.activa) ?? [];
   const sucursal = activas.find((s) => s.id === sucursalId) ?? activas[0];
 

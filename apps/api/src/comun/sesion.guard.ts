@@ -3,13 +3,16 @@ import { Reflector } from '@nestjs/core';
 import { JwtService } from '@nestjs/jwt';
 import { Permiso, tienePermiso } from '../permisos/catalogo';
 import { DbService } from './db.service';
-import { META_CLAVE_PENDIENTE, META_INTEGRACION, META_PERMISOS, META_PUBLICO, META_SOLO_SESION, Sesion } from './decoradores';
+import { META_CLAVE_PENDIENTE, META_INTEGRACION, META_PERMISOS, META_PUBLICO, META_SEGUNDO_FACTOR_PENDIENTE, META_SOLO_SESION, Sesion } from './decoradores';
 import { cargarSesion } from './sesion';
+import { revisarSucursales } from '../permisos/sucursales';
 
 export interface PayloadToken {
   sub: string;
   tid: string;
   tv: number;
+  /** La familia del token de refresco: identifica este equipo. */
+  fam?: string;
 }
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -52,8 +55,8 @@ export class SesionGuard implements CanActivate {
     if (!payload.tid) throw new UnauthorizedException('La sesión expiró o no es válida');
     const sesion = await cargarSesion(this.db, payload.sub, payload.tid);
     if (!sesion || sesion.versionToken !== payload.tv) throw new UnauthorizedException('La sesión ya no es válida');
-    const { versionToken: _version, debeCambiarClave, ...datos } = sesion;
-    const actual: Sesion = { ...datos, ip: req.ip, autorizaciones: leerAutorizaciones(req.headers['x-autorizacion']) };
+    const { versionToken: _version, debeCambiarClave, segundoFactorPendiente, ...datos } = sesion;
+    const actual: Sesion = { ...datos, familia: payload.fam, ip: req.ip, autorizaciones: leerAutorizaciones(req.headers['x-autorizacion']) };
     req.sesion = actual;
 
     // Con una contraseña temporal pendiente de cambio solo se atienden las rutas que lo permiten (yo, cambiar-clave y
@@ -62,8 +65,13 @@ export class SesionGuard implements CanActivate {
       throw new ForbiddenException({ message: 'Antes de seguir debes cambiar tu contraseña temporal', codigo: 'cambio_clave_pendiente' });
     }
 
+    if (segundoFactorPendiente && !this.reflector.getAllAndOverride<boolean>(META_SEGUNDO_FACTOR_PENDIENTE, destinos)) {
+      throw new ForbiddenException({ message: 'Antes de seguir debes activar el segundo factor', codigo: 'segundo_factor_pendiente' });
+    }
+
     const faltan = (requeridos ?? []).filter((p) => !tienePermiso(actual, p));
     if (faltan.length) throw new ForbiddenException(`No tienes permiso para esto (${faltan.join(', ')})`);
+    if (actual.sucursales) await revisarSucursales(this.db, this.reflector, ctx, { tenantId: actual.tenantId, sucursales: actual.sucursales });
     return true;
   }
 }

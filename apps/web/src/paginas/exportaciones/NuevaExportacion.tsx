@@ -9,7 +9,8 @@ import FormCliente from '../../componentes/FormCliente';
 import { IconoMas } from '../../componentes/Iconos';
 import { SelectorProducto } from '../../componentes/SelectorProducto';
 import { aPesos, formatearMoneda, leerDecimalMoneda } from '../../formato';
-import type { Cliente, Sucursal } from '../../tipos';
+import { useSucursales } from '../../sucursales';
+import type { Cliente } from '../../tipos';
 import { hoy } from '../compras/tipos';
 import { CampoTipoCambio } from '../monedas/comun';
 import SeriesPedido, { agregarSeries } from '../pedidos/SeriesPedido';
@@ -60,7 +61,7 @@ const entero = (t: string) => (t ? Number(t) : undefined);
 export default function NuevaExportacion() {
   const navegar = useNavigate();
   const qc = useQueryClient();
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useSucursales();
   const tablas = useTablasAduana();
   const t = tablas.data;
   // Un id por formulario: si la red falla y se reintenta, la API no duplica la venta.

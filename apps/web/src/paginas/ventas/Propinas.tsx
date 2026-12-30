@@ -7,7 +7,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { useConfirmar } from '../../componentes/Confirmar';
 import Modal from '../../componentes/Modal';
 import { fechaDia, fechaHora, plural } from '../../formato';
-import type { Sucursal } from '../../tipos';
+import { useSucursales } from '../../sucursales';
 import { SelectorCuentaTesoreria } from '../tesoreria/comun';
 
 type Reparto = 'por_persona' | 'en_partes';
@@ -42,7 +42,7 @@ export default function Propinas() {
   const [sucursalId, setSucursalId] = useState('');
   const [entregando, setEntregando] = useState(false);
   const [mensaje, setMensaje] = useState<{ tipo: 'exito' | 'error'; texto: string } | null>(null);
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useSucursales();
   const activas = sucursales.data?.filter((s) => s.activa) ?? [];
   const sucursal = activas.find((s) => s.id === sucursalId) ?? activas[0];
   const reporte = useQuery({ queryKey: ['propinas', sucursal?.id], queryFn: async () => (await api.get<Reporte>('/propinas', { params: { sucursalId: sucursal!.id } })).data, enabled: !!sucursal });

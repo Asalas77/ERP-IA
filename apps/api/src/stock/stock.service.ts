@@ -7,6 +7,8 @@ import { contabilizar } from '../contabilidad/automaticos';
 import { EN_TRANSITO } from '../inventario/en-transito';
 import { LotesMovimientoSchema } from './lotes';
 import { bloquearProductos, redondear3, registrarMovimiento } from './movimientos';
+import { claveDe, conControl, type Solicitud } from '../aprobaciones/control';
+import { pesos } from '../comun/pesos';
 import { anotarHistoria, aplicarConteo, compararConteo, type ConteoSeries, exigirSeries, productosConSeries, seriesQueSalen, SeriesSchema } from './series';
 
 export const MovimientoSchema = z
@@ -52,8 +54,34 @@ export class StockService {
     private readonly auditoria: AuditoriaService,
   ) {}
 
+  /** Una merma, un ajuste o un conteo a mano puede quedar esperando aprobación; un ingreso no. */
   mover(s: Sesion, d: z.infer<typeof MovimientoSchema>) {
     return this.db.tx(s.tenantId, async (q) => {
+      if (d.tipo === 'ingreso') return (await this.moverEn(q, s, d)).respuesta;
+      const r = await conControl(q, s, 'movimiento_stock', () => this.moverEn(q, s, d), (m) => this.solicitud(q, s, d, m));
+      return r.porAprobar ? { porAprobar: r.porAprobar } : r.hecho.respuesta;
+    });
+  }
+
+  private async solicitud(q: Q, s: Sesion, d: z.infer<typeof MovimientoSchema>, m: { cantidad: number; valor: number | null; saldo: number }): Promise<Solicitud | null> {
+    if (m.valor === null) return null;
+    const [p] = await q<{ nombre: string }>(`SELECT nombre FROM productos WHERE id = $1`, [d.productoId]);
+    const [su] = await q<{ nombre: string }>(`SELECT nombre FROM sucursales WHERE id = $1`, [d.sucursalId]);
+    const nombre = { merma: 'Merma', ajuste: 'Ajuste', conteo: 'Toma de inventario', ingreso: 'Ingreso' }[d.tipo];
+    return {
+      titulo: `${nombre} de ${p.nombre}`, monto: m.valor, sucursalIds: [d.sucursalId], documento: { tipo: 'producto', id: d.productoId }, clave: claveDe(q, s, 'movimiento_stock', d),
+      // El stock de cuando se contó: si cambia antes de aprobar, la diferencia ya no vale.
+      payload: { movimiento: d, ...(d.tipo === 'conteo' ? { stockAlPedir: redondear3(m.saldo - m.cantidad) } : {}) },
+      detalle: [
+        { etiqueta: 'Producto', valor: p.nombre }, { etiqueta: 'Sucursal', valor: su.nombre },
+        { etiqueta: d.tipo === 'conteo' ? 'Diferencia' : 'Cantidad', valor: m.cantidad.toLocaleString('es-CL') }, { etiqueta: 'Valor al costo', valor: pesos(m.valor) },
+        ...(d.motivo ? [{ etiqueta: 'Motivo', valor: d.motivo }] : []),
+      ],
+    };
+  }
+
+  /** El movimiento, en una transacción abierta. `valor`: al costo, o null si no movió nada. */
+  async moverEn(q: Q, s: Sesion, d: z.infer<typeof MovimientoSchema>) {
       let tipo = d.tipo as 'ingreso' | 'ajuste' | 'merma';
       let cantidad = d.tipo === 'merma' ? -d.cantidad : d.cantidad;
       let motivo = d.motivo ?? null;
@@ -70,17 +98,17 @@ export class StockService {
         motivo = motivo ?? 'Toma de inventario';
         if (cantidad === 0) {
           const series = contadas ? await this.aplicarSeries(q, s, d.productoId, d.sucursalId, motivo, contadas) : null;
-          if (!series || !Object.values(series).some(Boolean)) return { sinCambios: true, saldo: d.cantidad };
+          if (!series || !Object.values(series).some(Boolean)) return { respuesta: { sinCambios: true, saldo: d.cantidad }, cantidad: 0, saldo: d.cantidad, valor: null };
           await this.auditoria.registrar(q, {
             tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'stock', entidadId: d.productoId, accion: 'conteo',
             cambios: { sucursalId: d.sucursalId, cantidad: 0, saldo: d.cantidad, motivo, series }, ip: s.ip,
           });
-          return { sinCambios: false, saldo: d.cantidad, series };
+          return { respuesta: { sinCambios: false, saldo: d.cantidad, series }, cantidad: 0, saldo: d.cantidad, valor: 0 };
         }
       }
       // Un conteo sin números solo dice cuántos hay: qué falta se ve después en la ficha del producto.
       const bajas = cantidad < 0 && d.tipo !== 'conteo' ? await this.seriesDeBaja(q, d.productoId, d.sucursalId, -cantidad, d.series ?? []) : [];
-      const { id: movimientoId, costoUnitario: _costo, ...r } = await registrarMovimiento(q, {
+      const { id: movimientoId, costoUnitario, ...r } = await registrarMovimiento(q, {
         tenantId: s.tenantId, productoId: d.productoId, sucursalId: d.sucursalId, tipo, cantidad,
         costoUnitario: d.costoUnitario, motivo, usuarioId: s.usuarioId, lotes: d.lotes,
         // Una receta puede dejar media unidad en un lote: al dar de baja ese lote se acepta la fracción.
@@ -97,8 +125,7 @@ export class StockService {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'stock', entidadId: r.productoId, accion: d.tipo,
         cambios: { sucursalId: d.sucursalId, cantidad: r.cantidad, saldo: r.saldo, motivo, ...(r.lotes.length ? { lotes: r.lotes } : {}), ...(series ? { series } : bajas.length ? { series: d.series } : {}) }, ip: s.ip,
       });
-      return { sinCambios: false, ...r, ...(series ? { series } : {}) };
-    });
+      return { respuesta: { sinCambios: false, ...r, ...(series ? { series } : {}) }, cantidad: r.cantidad, saldo: r.saldo, valor: Math.round(Math.abs(r.cantidad) * Number(costoUnitario)) };
   }
 
   private async compararSeries(q: Q, productoId: string, sucursalId: string, contadas: number, numeros: string[], confirmado: boolean) {

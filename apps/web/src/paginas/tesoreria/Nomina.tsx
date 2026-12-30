@@ -7,6 +7,8 @@ import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
 import { type Confirmacion, useConfirmar } from '../../componentes/Confirmar';
 import { fechaDia, fechaHora, plural, rutVisible } from '../../formato';
+import { AprobacionDeFicha, AvisoPorAprobar, EnEspera } from '../aprobaciones/piezas';
+import { type Aprobacion, enCurso, porAprobarDe } from '../aprobaciones/tipos';
 import { nombreCompra } from '../compras/tipos';
 import { ESTADOS_NOMINA, type NominaDetalle } from './tipos';
 
@@ -19,11 +21,14 @@ export default function Nomina() {
   const consulta = useQuery({ queryKey: ['tesoreria', 'nomina', id], queryFn: async () => (await api.get<NominaDetalle>(`/nominas/${id}`)).data });
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
+  const [porAprobar, setPorAprobar] = useState<Aprobacion | null>(null);
   const n = consulta.data;
 
   if (consulta.error) return <div className="pagina"><Aviso tipo="error">{mensajeError(consulta.error)}</Aviso></div>;
   if (!n) return <div className="pagina tenue">Cargando…</div>;
   const e = ESTADOS_NOMINA[n.estado] ?? { texto: n.estado, tono: 'neutra' as const };
+  // La ficha trae su solicitud; si no, la que se acaba de pedir.
+  const espera = n.estado === 'borrador' && (enCurso(n.aprobacion) || (!n.aprobacion && !!porAprobar));
   const sinDatos = n.lineas.filter((l) => l.sinDatosBancarios);
   const proveedores = new Set(n.lineas.map((l) => l.proveedor.id)).size;
 
@@ -32,7 +37,9 @@ export default function Nomina() {
     setError('');
     setOcupado(true);
     try {
-      await api.post(`/nominas/${n.id}/${ruta}`);
+      const { data } = await api.post(`/nominas/${n.id}/${ruta}`);
+      setPorAprobar(porAprobarDe(data));
+      await qc.invalidateQueries({ queryKey: ['aprobaciones'] });
       await qc.invalidateQueries({ queryKey: ['tesoreria'] });
       await qc.invalidateQueries({ queryKey: ['cuentas-por-pagar'] });
       await qc.invalidateQueries({ queryKey: ['pagos-proveedores'] });
@@ -63,7 +70,7 @@ export default function Nomina() {
       <header className="pagina-encabezado con-accion">
         <div>
           <p className="miga"><Link to="/tesoreria">Tesorería</Link><Link to="/tesoreria/nominas">Nóminas</Link></p>
-          <h1>Nómina N° {n.numero} <span className={`insignia ${e.tono}`}>{e.texto}</span></h1>
+          <h1>Nómina N° {n.numero} <span className={`insignia ${e.tono}`}>{espera ? 'Por aprobar' : e.texto}</span></h1>
           <p className="tenue">
             {plural(n.lineas.length, 'factura', 'facturas')} de {plural(proveedores, 'proveedor', 'proveedores')} · desde {n.cuentaTesoreria?.nombre ?? '—'}
           </p>
@@ -76,14 +83,15 @@ export default function Nomina() {
           {n.estado === 'borrador' && puede('pagos.crear') && (
             <button className="boton secundario" onClick={() => accion('anular', { titulo: `¿Anular la nómina N° ${n.numero}?`, detalle: 'Las facturas siguen por pagar.', accion: 'Anular nómina', peligro: true })} disabled={ocupado}>Anular</button>
           )}
-          {n.estado === 'borrador' && puede('nominas.aprobar') && (
+          {n.estado === 'borrador' && !espera && puede('nominas.aprobar') && (
             <button className="boton primario" onClick={() => accion('aprobar', { titulo: `¿Aprobar la nómina N° ${n.numero}?`, detalle: `Se registrará un pago por transferencia a cada proveedor, por ${formatearPesos(n.total)} en total.`, accion: 'Aprobar nómina' })} disabled={ocupado}>Aprobar</button>
           )}
           {n.estado !== 'anulada' && <button className="boton secundario" onClick={descargar}>Descargar archivo</button>}
         </div>
       </header>
       {error && <Aviso tipo="error">{error}</Aviso>}
-      {n.estado === 'borrador' && !puede('nominas.aprobar') && <Aviso tipo="info">Falta que la apruebe alguien con permiso para aprobar nóminas.</Aviso>}
+      {n.aprobacion ? <AprobacionDeFicha aprobacion={n.aprobacion} /> : porAprobar ? <AvisoPorAprobar aprobacion={porAprobar} /> : n.estado === 'borrador' && <EnEspera tipo="nomina_pago" titulo="Esperando aprobación" documentoId={n.id} />}
+      {n.estado === 'borrador' && !espera && !puede('nominas.aprobar') && <Aviso tipo="info">Falta que la apruebe alguien con permiso para aprobar nóminas.</Aviso>}
       {sinDatos.length > 0 && n.estado !== 'anulada' && (
         <Aviso tipo="practica">
           {plural(new Set(sinDatos.map((l) => l.proveedor.id)).size, 'proveedor no tiene', 'proveedores no tienen')} sus datos bancarios completos: en el archivo saldrán sin cuenta. Complétalos en <Link to="/proveedores">Proveedores</Link>.

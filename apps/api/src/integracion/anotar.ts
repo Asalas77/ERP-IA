@@ -64,3 +64,19 @@ export function anotarStock(q: Q, sucursalId: string, productoIds: Iterable<stri
   for (const id of productoIds) s.productos.add(id);
   a.stock.set(sucursalId, s);
 }
+
+/** Marca lo pendiente de la transacción. Quien deshace hasta un savepoint llama a lo que devuelve para descartar también lo anotado después. */
+export function marcarPendientes(q: Q): () => void {
+  const c = contextoDe(q);
+  const a = anotados.get(q);
+  const copia = a && { eventos: new Map(a.eventos), stock: new Map([...a.stock].map(([k, v]) => [k, { ...v, productos: new Set(v.productos) }])) };
+  const alTerminar = new Map(c?.alTerminar);
+  const alConfirmar = new Map(c?.alConfirmar);
+  return () => {
+    if (copia) anotados.set(q, copia);
+    else anotados.delete(q);
+    if (!c) return;
+    c.alTerminar = alTerminar;
+    c.alConfirmar = alConfirmar;
+  };
+}

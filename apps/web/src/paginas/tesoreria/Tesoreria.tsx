@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router';
 import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
@@ -8,7 +8,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';
 import { aPesos, esPesos, formatearMoneda, leerDecimalMoneda, MONEDAS_RESPALDO, plural, siglaMoneda } from '../../formato';
 import { CampoTipoCambio } from '../monedas/comun';
-import type { Sucursal } from '../../tipos';
+import { useSucursales } from '../../sucursales';
 import { SelectorCuenta } from '../contabilidad/comun';
 import { hoy as hoyChile } from '../contabilidad/tipos';
 import type { CuentaCorta } from '../contabilidad/tipos';
@@ -139,7 +139,7 @@ export default function Tesoreria() {
 }
 
 function FormCuenta({ cuenta, alCerrar, alGuardar }: { cuenta?: CuentaTesoreria; alCerrar(): void; alGuardar(): Promise<void> }) {
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useSucursales();
   const [tipo, setTipo] = useState<TipoCuentaTesoreria>(cuenta?.tipo ?? 'banco');
   const [nombre, setNombre] = useState(cuenta?.nombre ?? '');
   const [banco, setBanco] = useState(cuenta?.banco ?? '');

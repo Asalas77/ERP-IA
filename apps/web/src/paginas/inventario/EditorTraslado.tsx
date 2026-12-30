@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { useLocation, useNavigate } from 'react-router';
 import { parsearCantidad } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { useConfirmar } from '../../componentes/Confirmar';
 import { cantidad } from '../../formato';
-import type { Sucursal } from '../../tipos';
+import { useAccesoSucursales, useSucursales } from '../../sucursales';
 import BuscadorCodigos from './BuscadorCodigos';
 import PedirSeries, { type SeriesPorIndicar } from './PedirSeries';
 import { aCampo, datosError, type ProductoCorto, type TrasladoDetalle } from './tipos';
@@ -38,7 +38,7 @@ export default function EditorTraslado({ traslado }: { traslado?: TrasladoDetall
   }, [heredado, navegar]);
   // El mismo id en cada intento: repetir una petición que no respondió no crea otro traslado.
   const [idNuevo] = useState(() => crypto.randomUUID());
-  const [origenId, setOrigenId] = useState(traslado?.origen.id ?? '');
+  const [origenElegido, setOrigenId] = useState(traslado?.origen.id ?? '');
   const [destinoId, setDestinoId] = useState(traslado?.destino.id ?? '');
   const [nota, setNota] = useState(traslado?.nota ?? '');
   const [lineas, setLineas] = useState<Linea[]>(() => traslado?.lineas.map((l) => ({ producto: l.producto, cantidad: aCampo(l.cantidad), stock: l.stockOrigen })) ?? []);
@@ -46,8 +46,12 @@ export default function EditorTraslado({ traslado }: { traslado?: TrasladoDetall
   const [error, setError] = useState(heredado);
   const [ocupado, setOcupado] = useState(false);
   const [pedir, setPedir] = useState<{ productos: SeriesPorIndicar[]; responder(series: SeriesElegidas | null): void } | null>(null);
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
-  const activas = sucursales.data?.filter((s) => s.activa || s.id === origenId || s.id === destinoId) ?? [];
+  // Puede ir a cualquier sucursal, pero sale solo de las que esta persona tiene a cargo.
+  const sucursales = useSucursales({ todas: true });
+  const { permitida } = useAccesoSucursales();
+  const activas = sucursales.data?.filter((s) => s.activa || s.id === origenElegido || s.id === destinoId) ?? [];
+  const origenes = activas.filter((s) => permitida(s.id) || s.id === origenElegido);
+  const origenId = origenElegido || (origenes.length === 1 ? origenes[0].id : '');
   const nombreOrigen = sucursales.data?.find((s) => s.id === origenId)?.nombre ?? 'el origen';
 
   const cambiar = (fn: (ls: Linea[]) => Linea[]) => {
@@ -143,7 +147,7 @@ export default function EditorTraslado({ traslado }: { traslado?: TrasladoDetall
             <label htmlFor="origen">Sale de</label>
             <select id="origen" value={origenId} onChange={(e) => cambiarOrigen(e.target.value)}>
               <option value="" disabled>Elige una sucursal</option>
-              {activas.map((s) => <option key={s.id} value={s.id} disabled={s.id === destinoId}>{s.nombre}</option>)}
+              {origenes.map((s) => <option key={s.id} value={s.id} disabled={s.id === destinoId}>{s.nombre}</option>)}
             </select>
           </div>
           <div className="campo">

@@ -6,7 +6,7 @@ import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
 import { cantidad, plural } from '../../formato';
-import type { Sucursal } from '../../tipos';
+import { useAccesoSucursales, useSucursales } from '../../sucursales';
 import { SelectorProveedor } from '../compras/SelectorProveedor';
 import { ESTADOS_ORDEN, type OrdenDetalle, type Proveedor } from '../compras/tipos';
 import { leerNumero, numero, pesosUnitarios, type FilaCompraSugerida, type GrupoProveedor, type RespuestaComprasSugeridas } from './tipos';
@@ -33,7 +33,8 @@ export default function ComprasSugeridas() {
   const sucursalId = parametros.get('sucursalId') ?? '';
   const dias = entero(parametros.get('dias'), coberturaDias, 1, 120);
   const historico = entero(parametros.get('historico'), salidasDias, 7, 365);
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useSucursales();
+  const { limitado, textoTodas } = useAccesoSucursales();
   const activas = (sucursales.data ?? []).filter((s) => s.activa);
 
   const [form, setForm] = useState({ sucursalId, dias: String(dias), historico: String(historico) });
@@ -131,7 +132,7 @@ export default function ComprasSugeridas() {
         <label className="campo">
           <span className="etiqueta">Sucursal</span>
           <select value={form.sucursalId} onChange={(e) => setForm({ ...form, sucursalId: e.target.value })}>
-            <option value="">Toda la empresa</option>
+            {!(limitado && activas.length === 1) && <option value="">{limitado ? textoTodas : 'Toda la empresa'}</option>}
             {activas.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
           </select>
         </label>

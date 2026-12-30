@@ -6,6 +6,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service';
 import { bloquearCotizacion, preciosCotizados } from '../caja/cotizaciones.service';
 import { LineaSchema, prepararLineas, siguiente, totalesDe, validarCliente } from '../caja/lineas';
 import { veCostos } from '../catalogo/productos.service';
+import { pesos } from '../comun/pesos';
 import { rutCliente } from '../clientes/clientes';
 import { cobrosConAnticipo } from '../cobranza/anticipos';
 import { exposicionCliente, problemaDeCredito, saldoAFavorCliente } from '../cobranza/credito';
@@ -22,6 +23,7 @@ import { comprometidoDe } from './comprometido';
 import { aDocumentoBreve, Cantidad, Fecha, Motivo, numeroONulo, textoOpcional } from './comun';
 import { impuestosDeVenta } from '../impuestos/adicionales-venta';
 import { tasaIva } from '../impuestos/parametros';
+import { aprobacionDe, cancelarDe, conControl, enCursoDe, exigirSinAprobacionEnCurso, type Solicitud } from '../aprobaciones/control';
 
 const DatosPedido = z.object({
   /** Sucursal de donde sale la mercadería. */
@@ -192,6 +194,7 @@ export class PedidosService {
       // Antes que su estado: si otra persona lo confirmó, quien lo editaba ve quién fue y cómo quedó.
       await exigirVersion(q, { leida: version, entidad: 'pedido', id, actual: () => this.obtenerEn(q, s, id) });
       if (p.estado !== 'borrador') throw new ConflictException(`El pedido N° ${p.numero} ya está ${ESTADO_TEXTO[p.estado]}: solo se edita un borrador`);
+      await exigirSinAprobacionEnCurso(q, 'pedido', id, 'El pedido no se puede cambiar');
       await this.validarOrigen(q, d);
       const { lineas, totales } = await this.preciar(q, s, d, p.cotizacion_id);
       await q(
@@ -216,6 +219,45 @@ export class PedidosService {
    */
   confirmar(s: Sesion, id: string, d: z.infer<typeof ConfirmarPedidoSchema>, version?: string) {
     return this.db.tx(s.tenantId, async (q) => {
+      // Ya esperando aprobación (un segundo clic): se muestra como está.
+      if (await enCursoDe(q, 'pedido', id)) return this.obtenerEn(q, s, id);
+      let autorizadoPor: string | null = null;
+      let total = 0;
+      let problema = '';
+      const r = await conControl(q, s, 'pedido', async () => {
+        ({ autorizadoPor, total, problema } = await this.confirmarEn(q, s, id, d, version));
+      }, () => this.solicitud(q, id, d));
+      // La autorización prestada vence en minutos: se gasta ahora y queda anotada en la solicitud.
+      if (r.porAprobar && autorizadoPor) {
+        const quien = await exigirPermiso(q, s, 'credito.autorizar', { valor: total, referencia: id, mensaje: problema, estado: 409 });
+        await q(`UPDATE aprobaciones SET payload = payload || jsonb_build_object('autorizadoPor', $2::text) WHERE id = $1`, [r.porAprobar.id, quien]);
+      }
+      return this.obtenerEn(q, s, id);
+    });
+  }
+
+  private async solicitud(q: Q, id: string, d: z.infer<typeof ConfirmarPedidoSchema>): Promise<Solicitud> {
+    const [p] = await q<Record<string, any>>(
+      `SELECT p.numero, p.neto, p.exento, p.total, p.condicion, p.sucursal_id, c.razon_social, su.nombre AS sucursal
+         FROM pedidos p JOIN clientes c ON c.id = p.cliente_id JOIN sucursales su ON su.id = p.sucursal_id WHERE p.id = $1`,
+      [id],
+    );
+    const lineas = await q<Record<string, any>>(`SELECT descripcion, cantidad, precio_unitario, descuento FROM pedido_lineas WHERE pedido_id = $1 ORDER BY linea`, [id]);
+    const descuento = Math.max(0, ...lineas.map((l) => (100 * Number(l.descuento)) / Math.max(1, Number(l.cantidad) * Number(l.precio_unitario))));
+    return {
+      titulo: `Pedido N° ${p.numero} · ${p.razon_social}`, monto: Number(p.neto) + Number(p.exento), sucursalIds: [p.sucursal_id], descuento: Math.round(descuento * 100) / 100,
+      documento: { tipo: 'pedido', id }, payload: { id, ...d },
+      detalle: [
+        { etiqueta: 'Cliente', valor: p.razon_social }, { etiqueta: 'Sucursal', valor: p.sucursal }, { etiqueta: 'Condición', valor: p.condicion === 'credito' ? 'Crédito' : 'Contado' },
+        { etiqueta: 'Total con impuestos', valor: pesos(Number(p.total)) }, { etiqueta: 'Mayor descuento', valor: `${(Math.round(descuento * 10) / 10).toLocaleString('es-CL')} %` },
+        ...lineas.slice(0, 20).map((l, i) => ({ etiqueta: `Línea ${i + 1}`, valor: `${Number(l.cantidad).toLocaleString('es-CL')} × ${l.descripcion}` })),
+        ...(d.autorizarSobreLimite ? [{ etiqueta: 'Crédito', valor: 'Pide confirmar sobre el límite' }] : []),
+      ],
+    };
+  }
+
+  /** La confirmación misma. `autorizadoAntes`: quien prestó el permiso de crédito cuando se pidió la aprobación. */
+  async confirmarEn(q: Q, s: Sesion, id: string, d: z.infer<typeof ConfirmarPedidoSchema>, version?: string, autorizadoAntes?: string) {
       // Primero el cliente y después el pedido: es el orden en que los bloquean también las ventas a crédito.
       const [previo] = await q<{ cliente_id: string }>(`SELECT cliente_id FROM pedidos WHERE id = $1`, [id]);
       const [c] = previo ? await q<Record<string, any>>(`SELECT * FROM clientes WHERE id = $1 FOR UPDATE`, [previo.cliente_id]) : [];
@@ -240,19 +282,19 @@ export class PedidosService {
       }
 
       let autorizacion: Record<string, unknown> = {};
+      let autorizadoPor: string | null = null;
       const { problema, exposicion: e } = await this.revisarCredito(q, c, p.condicion, total);
       if (problema) {
         if (!d.autorizarSobreLimite) {
           throw new ConflictException({ message: problema, codigo: 'sobre_limite', limite: Number(c.limite_credito), ...e, pedido: total });
         }
-        const autorizadoPor = await exigirPermiso(q, s, 'credito.autorizar', { valor: total, referencia: id, mensaje: problema, estado: 409 });
+        autorizadoPor = autorizadoAntes ?? await exigirPermiso(q, s, 'credito.autorizar', { valor: total, referencia: id, mensaje: problema, estado: 409 });
         autorizacion = { creditoAutorizado: { ...e, ...(autorizadoPor ? { autorizadoPor } : {}), limite: Number(c.limite_credito), bloqueado: c.bloqueado, motivo: problema } };
       }
       await q(`UPDATE pedidos SET estado = 'confirmado', confirmado_por = $2, confirmado_en = now() WHERE id = $1`, [id, s.usuarioId]);
       anotarEvento(q, 'pedido.confirmado', id);
       await this.auditar(q, s, id, 'confirmar', { total, ...autorizacion });
-      return this.obtenerEn(q, s, id);
-    });
+      return { autorizadoPor, total, problema: problema ?? '' };
   }
 
   /** Cierra a mano un pedido del que ya no se entregará el resto. Lo entregado con guía todavía se puede facturar. */
@@ -278,6 +320,7 @@ export class PedidosService {
       await q(`UPDATE pedidos SET estado = 'anulado', anulado_por = $2, anulado_en = now(), motivo_anulacion = $3 WHERE id = $1`, [id, s.usuarioId, d.motivo ?? null]);
       if (p.cotizacion_id) await q(`UPDATE cotizaciones SET estado = 'vigente' WHERE id = $1 AND estado = 'pedida'`, [p.cotizacion_id]);
       anotarEvento(q, 'pedido.anulado', id);
+      await cancelarDe(q, s, 'pedido', id);
       await this.auditar(q, s, id, 'anular', { estadoAnterior: p.estado, motivo: d.motivo ?? null });
       return this.obtenerEn(q, s, id);
     });
@@ -379,7 +422,7 @@ export class PedidosService {
   }
 
   /** El pedido con todo lo que le ha pasado: lo entregado y facturado de cada línea, sus guías y sus facturas. */
-  private async obtenerEn(q: Q, s: Sesion, id: string) {
+  async obtenerEn(q: Q, s: Sesion, id: string) {
     const [p] = await q<Record<string, any>>(
       `SELECT p.*, p.fecha_entrega::text AS fecha_entrega, ${ATRASADO.replace('$HOY', '$2')} AS atrasado, av.entrega, av.facturacion,
               c.rut, c.dv, c.razon_social, c.giro, c.direccion, c.comuna, c.ciudad, su.nombre AS sucursal, u.nombre AS vendedor, co.numero AS cotizacion_numero,
@@ -420,6 +463,7 @@ export class PedidosService {
       p[`${campo}_en`] ? { en: p[`${campo}_en`] as Date, por: (p[`${campo}_por_nombre`] ?? null) as string | null } : null;
     return {
       ...aResumen(p),
+      aprobacion: await aprobacionDe(q, s, 'pedido', id),
       cliente: {
         ...aResumen(p).cliente, giro: p.giro as string | null, direccion: p.direccion as string | null, comuna: p.comuna as string | null, ciudad: p.ciudad as string | null,
         facturable: Boolean(p.giro && p.direccion && p.comuna),

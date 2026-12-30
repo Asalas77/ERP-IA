@@ -139,6 +139,8 @@ export class ReportesService {
   /* ------------------------------------------------------------------ indicadores */
 
   indicadores(s: Sesion, f: z.infer<typeof IndicadoresSchema>) {
+    // Salen de la contabilidad, que es de toda la empresa.
+    if (s.sucursales) throw new ForbiddenException('Los indicadores son de toda la empresa, y tienes acceso solo a algunas sucursales');
     return this.db.tx(s.tenantId, async (q) => {
       await asegurarPlan(q, s.tenantId);
       return this.indicadoresEn(q, s.tenantId, f.hasta ?? hoyEnChile(), f.libro);

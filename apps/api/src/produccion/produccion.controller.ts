@@ -9,6 +9,7 @@ import {
   AnularOrdenSchema, ListarOrdenesProduccionSchema, PlanificarOrdenSchema, ProduccionService, TerminarOrdenSchema, VariacionesSchema,
 } from './produccion.service';
 import { GuardarModificadorInsumosSchema, GuardarRecetaSchema, ListarRecetasSchema, RecetasService } from './recetas.service';
+import { DeSucursal, SoloLee } from '../permisos/sucursales';
 
 /** Recetas con versiones, costo estándar contra el de hoy y modificadores con insumos (hito C8.2). */
 @ApiTags('Recetas')
@@ -99,6 +100,7 @@ export class ProduccionController {
   /** Vista previa de una orden: consumos teóricos y costo estándar, sin crearla. */
   @Requiere('produccion.operar')
   @HttpCode(200)
+  @SoloLee()
   @Post('ordenes/simular')
   @Cuerpo(PlanificarOrdenSchema)
   simular(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
@@ -106,6 +108,7 @@ export class ProduccionController {
   }
 
   @Requiere('produccion.ver')
+  @DeSucursal('ordenes_produccion')
   @Get('ordenes/:id')
   obtener(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.produccion.obtener(s, parsearId(id));
@@ -113,6 +116,7 @@ export class ProduccionController {
 
   @Requiere('produccion.operar')
   @HttpCode(200)
+  @DeSucursal('ordenes_produccion')
   @Post('ordenes/:id/iniciar')
   iniciar(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.produccion.iniciar(s, parsearId(id));
@@ -120,6 +124,7 @@ export class ProduccionController {
 
   @Requiere('produccion.operar')
   @HttpCode(200)
+  @DeSucursal('ordenes_produccion')
   @Post('ordenes/:id/terminar')
   @Cuerpo(TerminarOrdenSchema)
   terminar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -128,6 +133,7 @@ export class ProduccionController {
 
   @Requiere('produccion.operar')
   @HttpCode(200)
+  @DeSucursal('ordenes_produccion')
   @Post('ordenes/:id/anular')
   @Cuerpo(AnularOrdenSchema)
   anular(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {

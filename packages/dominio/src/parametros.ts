@@ -28,6 +28,9 @@ const CATALOGO = {
   propinaPorcentaje: { grupo: 'Caja y autorizaciones', nombre: 'Propina sugerida', ayuda: 'La que propone la caja de un restaurante. El cliente puede cambiarla o no dejarla. La ley pide sugerir al menos 10 %', unidad: '%', inicial: 10, minimo: 10, maximo: 30 },
   mesaPedidosPendientes: { grupo: 'Caja y autorizaciones', nombre: 'Pedidos por aprobar en una mesa', ayuda: 'Cuántos pedidos desde el QR puede tener una mesa esperando al mozo', unidad: 'pedidos', inicial: 6, minimo: 1, maximo: 30 },
 
+  segundoFactorGraciaDias: { grupo: 'Acceso y aprobaciones', nombre: 'Plazo para activar el segundo factor', ayuda: 'Días que tiene una persona para activarlo desde que su rol se lo exige. Después solo puede activarlo; con 0, de inmediato', unidad: 'días', inicial: 7, minimo: 0, maximo: 60 },
+  aprobacionRecordatorioHoras: { grupo: 'Acceso y aprobaciones', nombre: 'Recordatorio de una aprobación', ayuda: 'Cada cuántas horas se les recuerda una solicitud pendiente a quienes todavía no deciden', unidad: 'horas', inicial: 24, minimo: 1, maximo: 240 },
+
   compraToleranciaCosto: { grupo: 'Compras e inventario', nombre: 'Diferencia de costo aceptada', ayuda: 'Una factura avisa si su costo se aleja más que esto del de la orden de compra', unidad: '%', inicial: 2, minimo: 0, maximo: 50, decimales: 1 },
   coberturaDias: { grupo: 'Compras e inventario', nombre: 'Días de venta a cubrir', ayuda: 'Los que se proponen al sugerir compras y traslados', unidad: 'días', inicial: 14, minimo: 1, maximo: 120 },
   salidasDias: { grupo: 'Compras e inventario', nombre: 'Historia de salidas', ayuda: 'Días hacia atrás con que se calcula la venta diaria de cada producto', unidad: 'días', inicial: 28, minimo: 7, maximo: 365 },

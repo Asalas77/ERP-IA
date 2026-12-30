@@ -44,6 +44,8 @@ const DE_PAGINA: [string, IdSeccion][] = [
   ['/productos/modificadores', 'restaurante-y-cocina'],
   ['/configuracion/mesas', 'restaurante-y-cocina'],
   ['/propinas', 'restaurante-y-cocina'],
+  ['/aprobaciones', 'configurar-la-empresa'],
+  ['/mi-cuenta', 'primeros-pasos'],
 ];
 
 /** Qué sección explica la página en que se está. */

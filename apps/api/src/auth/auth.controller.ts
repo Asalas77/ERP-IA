@@ -1,7 +1,7 @@
 import { Cuerpo } from '../comun/documentacion';
 import { ApiTags } from '@nestjs/swagger';
-import { Body, Controller, Get, HttpCode, Ip, Param, Post, UnauthorizedException } from '@nestjs/common';
-import { PermiteClavePendiente, Publico, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
+import { Body, Controller, Get, Header, HttpCode, Ip, Param, Post, UnauthorizedException } from '@nestjs/common';
+import { PermiteClavePendiente, PermiteSegundoFactorPendiente, Publico, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
 import {
   CambiarClaveSchema, CambiarEmpresaSchema, EmpresaConPaseSchema, LoginSchema, PaseSchema, RecuperarSchema, RefrescarSchema, RegistroSchema, RestablecerSchema,
@@ -10,6 +10,8 @@ import { RecuperacionService } from './recuperacion.service';
 import { AuthService } from './auth.service';
 import { ClaveActualIncorrecta, CuentaService } from './cuenta.service';
 import { LimitesAuth } from './limites-auth';
+import { ActivarSchema, ConClaveYCodigoSchema, IngresoConCodigoSchema, PrepararSchema } from './segundo-factor.esquemas';
+import { CodigoIncorrecto, SegundoFactorService } from './segundo-factor.service';
 
 @ApiTags('Autenticación')
 @Controller('auth')
@@ -19,6 +21,7 @@ export class AuthController {
     private readonly limites: LimitesAuth,
     private readonly cuenta: CuentaService,
     private readonly recuperacion: RecuperacionService,
+    private readonly segundo: SegundoFactorService,
   ) {}
 
   @Publico()
@@ -47,6 +50,93 @@ export class AuthController {
       return tokens;
     } catch (e) {
       if (e instanceof UnauthorizedException) this.limites.loginFallido(datos.email);
+      throw e;
+    }
+  }
+
+  /**
+   * Segundo paso del ingreso: el pase del login más el código de la app o uno de respaldo. Devuelve lo mismo que el login, y
+   * `equipo` si se pidió confiar en este.
+   */
+  @Publico()
+  @HttpCode(200)
+  @Post('segundo-factor')
+  @Cuerpo(IngresoConCodigoSchema)
+  async ingresarConCodigo(@Body() cuerpo: unknown, @Ip() ip: string) {
+    const datos = IngresoConCodigoSchema.parse(cuerpo);
+    this.limites.antesDeRefrescar(ip);
+    const pase = await this.segundo.leerPase(datos.pase);
+    return this.limites.conLimiteDeCodigo(pase.usuarioId, ip, () => this.auth.conSegundoFactor(datos, pase, ip), (e) => e instanceof CodigoIncorrecto);
+  }
+
+  @SoloSesion()
+  @PermiteSegundoFactorPendiente()
+  @Get('segundo-factor')
+  estadoSegundoFactor(@SesionActual() s: Sesion) {
+    return this.segundo.estado(s);
+  }
+
+  /** Pide la contraseña y devuelve el secreto para la app de códigos. Hasta activarlo con un código no cuenta. */
+  @SoloSesion()
+  @PermiteSegundoFactorPendiente()
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @Post('segundo-factor/preparar')
+  @Cuerpo(PrepararSchema)
+  prepararSegundoFactor(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    const { password } = PrepararSchema.parse(cuerpo);
+    return this.conClave(s, () => this.segundo.preparar(s, password));
+  }
+
+  /** Activa el segundo factor y entrega los códigos de respaldo, que se muestran solo esta vez. */
+  @SoloSesion()
+  @PermiteSegundoFactorPendiente()
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @Post('segundo-factor/activar')
+  @Cuerpo(ActivarSchema)
+  activarSegundoFactor(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    const { codigo } = ActivarSchema.parse(cuerpo);
+    return this.conCodigo(s, () => this.segundo.activar(s, codigo));
+  }
+
+  @SoloSesion()
+  @HttpCode(200)
+  @Header('Cache-Control', 'no-store')
+  @Post('segundo-factor/respaldos')
+  @Cuerpo(ConClaveYCodigoSchema)
+  respaldosSegundoFactor(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    const datos = ConClaveYCodigoSchema.parse(cuerpo);
+    return this.conClave(s, () => this.conCodigo(s, () => this.segundo.respaldos(s, datos)));
+  }
+
+  @SoloSesion()
+  @HttpCode(200)
+  @Post('segundo-factor/desactivar')
+  @Cuerpo(ConClaveYCodigoSchema)
+  desactivarSegundoFactor(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
+    const datos = ConClaveYCodigoSchema.parse(cuerpo);
+    return this.conClave(s, () => this.conCodigo(s, () => this.segundo.desactivar(s, datos)));
+  }
+
+  @SoloSesion()
+  @HttpCode(200)
+  @Post('segundo-factor/olvidar-equipos')
+  olvidarEquipos(@SesionActual() s: Sesion) {
+    return this.segundo.olvidarMisEquipos(s);
+  }
+
+  private conCodigo<T>(s: Sesion, revisar: () => Promise<T>) {
+    return this.limites.conLimiteDeCodigo(s.usuarioId, s.ip ?? '', revisar, (e) => e instanceof CodigoIncorrecto);
+  }
+
+  /** La contraseña actual cuenta en el mismo límite que al cambiarla. */
+  private async conClave<T>(s: Sesion, fn: () => Promise<T>): Promise<T> {
+    this.limites.antesDeCambiarClave(s.usuarioId);
+    try {
+      return await fn();
+    } catch (e) {
+      if (e instanceof ClaveActualIncorrecta) this.limites.cambioClaveFallido(s.usuarioId);
       throw e;
     }
   }
@@ -149,6 +239,7 @@ export class AuthController {
    */
   @SoloSesion()
   @PermiteClavePendiente()
+  @PermiteSegundoFactorPendiente()
   @HttpCode(200)
   @Post('cambiar-clave')
   @Cuerpo(CambiarClaveSchema)
@@ -186,6 +277,7 @@ export class AuthController {
 
   @SoloSesion()
   @PermiteClavePendiente()
+  @PermiteSegundoFactorPendiente()
   @HttpCode(204)
   @Post('cerrar-sesiones')
   async cerrarSesiones(@SesionActual() s: Sesion) {
@@ -194,6 +286,7 @@ export class AuthController {
 
   @SoloSesion()
   @PermiteClavePendiente()
+  @PermiteSegundoFactorPendiente()
   @Get('yo')
   yo(@SesionActual() s: Sesion) {
     return this.auth.yo(s);

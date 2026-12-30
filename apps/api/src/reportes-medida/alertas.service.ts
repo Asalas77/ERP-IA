@@ -6,6 +6,7 @@ import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { proximaHoraEnChile } from '../comun/fechas';
 import { cargarSesion } from '../comun/sesion';
+import { conLimite } from '../permisos/sucursales';
 import { encolarAutomatico } from '../correo/cola';
 import { correoDisponible, urlWeb } from '../correo/correo.service';
 import { tienePermiso } from '../permisos/catalogo';
@@ -227,7 +228,8 @@ export class AlertasService {
       const s = await cargarSesion(this.db, a.creada_por, tenantId);
       if (!s) throw new ForbiddenException('Se desactivó: quien la creó ya no tiene acceso a la empresa');
       if (!tienePermiso(s, 'reportes.disenar')) throw new ForbiddenException('Se desactivó: quien la creó ya no puede usar alertas');
-      resultado = await this.probarCondicion(s, { reporteId: a.reporte_id, medida: a.medida, operador: a.operador, umbral: Number(a.umbral) });
+      const condicion = { reporteId: a.reporte_id, medida: a.medida, operador: a.operador, umbral: Number(a.umbral) };
+      resultado = await conLimite(tenantId, s.sucursales, () => this.probarCondicion(s, condicion));
     } catch (e) {
       const conocido = e instanceof HttpException;
       desactivar = conocido && [403, 404, 409].includes(e.getStatus());

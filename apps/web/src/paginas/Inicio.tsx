@@ -5,7 +5,9 @@ import { useAuth } from '../auth';
 import { Aviso } from '../componentes/Campos';
 import { IconoCheck } from '../componentes/Iconos';
 import { cantidad, nombreRubro, plural, primerNombre, rutVisible } from '../formato';
-import type { AlertaStock, Miembro, Sucursal } from '../tipos';
+import { useSucursales } from '../sucursales';
+import type { AlertaStock, Miembro } from '../tipos';
+import { usePorDecidir } from './aprobaciones/consultas';
 import PanelDueno from './reportes/PanelDueno';
 
 interface Paso {
@@ -20,7 +22,8 @@ export default function Inicio() {
   const { yo, puede } = useAuth();
   // Con reportes.ver, el panel del negocio ocupa la parte de arriba: ya trae las alertas de documentos y de stock.
   const conPanel = puede('reportes.ver');
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useSucursales();
+  const porDecidir = usePorDecidir();
   const puedeEquipo = puede('usuarios.gestionar');
   const miembros = useQuery({
     queryKey: ['usuarios'],
@@ -123,6 +126,12 @@ export default function Inicio() {
       {empresa.ambienteSii === 'certificacion' && (
         <Aviso tipo="practica">
           <strong>Modo práctica.</strong> Tu empresa está en puesta en marcha: puedes configurar y practicar, pero los documentos todavía no tienen validez tributaria.
+        </Aviso>
+      )}
+
+      {porDecidir > 0 && (
+        <Aviso tipo="practica">
+          {porDecidir === 1 ? 'Una solicitud espera' : `${porDecidir} solicitudes esperan`} tu aprobación. <Link to="/aprobaciones">Revisar</Link>
         </Aviso>
       )}
 

@@ -15,6 +15,8 @@ import { aCompra, SALDOS_SQL } from './compras.service';
 import { partePesos, valoresDocumentos } from '../monedas/saldos';
 import { nombreCorto, tipoCambioDe } from '../monedas/tipos-cambio';
 import { rutProveedor } from './proveedores';
+import { claveDe, conControl, type Solicitud } from '../aprobaciones/control';
+import { pesos } from '../comun/pesos';
 
 const CamposPago = z.object({
   proveedorId: z.string().uuid(),
@@ -155,8 +157,31 @@ export class PagosService {
     return filas.map(aCompra);
   }
 
+  /** Con una regla de aprobación que calza no se registra: queda la solicitud. */
   crear(s: Sesion, d: z.infer<typeof PagoSchema>) {
-    return this.db.tx(s.tenantId, async (q) => this.obtenerEn(q, await this.crearEn(q, s, d)));
+    return this.db.tx(s.tenantId, async (q) => {
+      const r = await conControl(q, s, 'pago_proveedor', () => this.crearEn(q, s, d), (id) => this.solicitud(q, s, d, id));
+      return r.porAprobar ? { porAprobar: r.porAprobar } : this.obtenerEn(q, r.hecho);
+    });
+  }
+
+  private async solicitud(q: Q, s: Sesion, d: z.infer<typeof PagoSchema>, pagoId: string): Promise<Solicitud> {
+    const [p] = await q(`SELECT p.monto, pr.razon_social FROM pagos_proveedores p JOIN proveedores pr ON pr.id = p.proveedor_id WHERE p.id = $1`, [pagoId]);
+    const docs = await q<{ tipo: string; folio: string | null; sucursal_id: string | null; monto: string }>(
+      `SELECT c.tipo, c.folio, c.sucursal_id, a.monto FROM pago_aplicaciones a JOIN compras c ON c.id = a.compra_id WHERE a.pago_id = $1 ORDER BY c.fecha_emision`,
+      [pagoId],
+    );
+    const [orden] = d.ordenCompraId ? await q<{ sucursal_id: string }>(`SELECT sucursal_id FROM ordenes_compra WHERE id = $1`, [d.ordenCompraId]) : [];
+    return {
+      titulo: `Pago a ${p.razon_social}`, monto: Number(p.monto), sucursalIds: [...new Set([...docs.map((x) => x.sucursal_id), orden?.sucursal_id].filter((x): x is string => !!x))],
+      documento: { tipo: 'proveedor', id: d.proveedorId }, payload: d, clave: claveDe(q, s, 'pago_proveedor', d),
+      detalle: [
+        { etiqueta: 'Proveedor', valor: p.razon_social }, { etiqueta: 'Fecha', valor: d.fecha }, { etiqueta: 'Medio', valor: d.medio },
+        ...docs.slice(0, 20).map((x) => ({ etiqueta: `${x.tipo.replace('_', ' ')} ${x.folio ?? 's/n'}`, valor: pesos(Number(x.monto)) })),
+        ...(d.anticipo ? [{ etiqueta: 'Anticipo', valor: pesos(d.anticipo) }] : []),
+        ...(d.referencia ? [{ etiqueta: 'Referencia', valor: d.referencia }] : []),
+      ],
+    };
   }
 
   /** Registra el pago dentro de una transacción (la usan también las nóminas de pago). Devuelve su id. */

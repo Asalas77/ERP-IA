@@ -5,7 +5,8 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { Aviso } from '../../componentes/Campos';
 import { fechaDia } from '../../formato';
-import type { Categoria, Sucursal } from '../../tipos';
+import { useAccesoSucursales, useSucursales } from '../../sucursales';
+import type { Categoria } from '../../tipos';
 import { hoy, inicioMes } from '../contabilidad/tipos';
 import { descargarDesdeApi } from '../impuestos/comun';
 import { BarrasHorizontales } from './Graficos';
@@ -52,7 +53,8 @@ export default function Margen() {
     setParametros(siguiente, { replace: true });
   };
 
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useSucursales();
+  const { limitado, textoTodas } = useAccesoSucursales();
   const categorias = useQuery({ queryKey: ['categorias'], queryFn: async () => (await api.get<Categoria[]>('/categorias')).data });
   const filtros: Record<string, string> = { desde, hasta };
   if (sucursalId) filtros.sucursalId = sucursalId;
@@ -114,7 +116,7 @@ export default function Margen() {
         <label className="filtro-fecha">
           <span>Sucursal</span>
           <select value={sucursalId} onChange={(ev) => cambiar({ sucursalId: ev.target.value })}>
-            <option value="">Todas</option>
+            {!(limitado && sucursales.data?.length === 1) && <option value="">{limitado ? textoTodas : 'Todas'}</option>}
             {sucursales.data?.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
           </select>
         </label>

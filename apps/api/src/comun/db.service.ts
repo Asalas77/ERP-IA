@@ -3,6 +3,7 @@ import * as path from 'node:path';
 import { Logger, OnModuleDestroy } from '@nestjs/common';
 import type { PGlite } from '@electric-sql/pglite';
 import { Pool, type PoolConfig, types } from 'pg';
+import { limiteDe } from '../permisos/sucursales';
 import { abrirContexto, antesDeConfirmar, compartir, contextoDe, type ContextoTx, transaccionCompartida } from './contexto-tx';
 
 export type Q = <T = any>(sql: string, params?: unknown[]) => Promise<T[]>;
@@ -85,6 +86,9 @@ export abstract class DbService implements OnModuleDestroy {
     return conReintento(() =>
       this.transaccion(async (t) => {
         await t.fijarTenant(tenantId);
+        const limite = limiteDe(tenantId);
+        // Como parámetro y solo de esta transacción: no queda en la conexión del pool.
+        if (limite) await t.q(`SELECT set_config('app.sucursales', $1, true)`, [limite]);
         const resultado = await fn(t.q);
         await antesDeConfirmar(t.q);
         return resultado;

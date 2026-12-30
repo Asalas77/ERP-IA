@@ -8,6 +8,8 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { BotonRelacionados } from '../../componentes/Relacionados';
 import { useConfirmar } from '../../componentes/Confirmar';
 import { aPesos, esPesos, fechaDia, formatearMoneda, leerDecimalMoneda, siglaMoneda, textoTipoCambio } from '../../formato';
+import { AvisoPorAprobar, EnEspera } from '../aprobaciones/piezas';
+import { type Aprobacion, porAprobarDe } from '../aprobaciones/tipos';
 import { CampoTipoCambio } from '../monedas/comun';
 import { SelectorCuentaTesoreria } from '../tesoreria/comun';
 import Modal from '../../componentes/Modal';
@@ -23,10 +25,18 @@ export default function CuentasPorPagar() {
   const [anticipando, setAnticipando] = useState(false);
   const [saldoDe, setSaldoDe] = useState<ProveedorCorto | null>(null);
   const [error, setError] = useState('');
+  // Un pago que quedó por aprobar no está en la lista de pagos ni rebaja la deuda: se dice aquí.
+  const [porAprobar, setPorAprobar] = useState<Aprobacion | null>(null);
   const resumen = useQuery({ queryKey: ['cuentas-por-pagar'], queryFn: async () => (await api.get<TCuentas>('/cuentas-por-pagar')).data });
   const pagos = useQuery({ queryKey: ['pagos-proveedores'], queryFn: async () => (await api.get<Pago[]>('/pagos-proveedores', { params: { limite: 20 } })).data });
 
   const refrescar = () => refrescarPagos(qc);
+  const alRegistrar = async (solicitud: Aprobacion | null) => {
+    setPagando(null);
+    setAnticipando(false);
+    setPorAprobar(solicitud);
+    await refrescar();
+  };
   const anular = async (p: Pago) => {
     const motivo = await preguntar({
       titulo: `¿Anular el pago N° ${p.numero} de ${formatearPesos(p.monto)}?`, detalle: p.anticipo ? `Se quitan los ${formatearPesos(p.anticipo)} que dejó a tu favor${p.anticipo < p.monto ? ' y la deuda vuelve a quedar pendiente' : ''}.` : 'La deuda vuelve a quedar pendiente.', etiqueta: 'Motivo', accion: 'Anular pago', peligro: true,
@@ -53,6 +63,7 @@ export default function CuentasPorPagar() {
         {puede('pagos.crear') && <button type="button" className="boton secundario" onClick={() => setAnticipando(true)}>Registrar anticipo</button>}
       </header>
       {(error || resumen.error) && <Aviso tipo="error">{error || mensajeError(resumen.error)}</Aviso>}
+      {porAprobar && <AvisoPorAprobar aprobacion={porAprobar} />}
 
       {r && (
         <section className="tarjeta cifras cifras-4">
@@ -119,6 +130,8 @@ export default function CuentasPorPagar() {
         )}
       </section>
 
+      <EnEspera tipo="pago_proveedor" titulo="Pagos por aprobar" />
+
       <section className="tarjeta sin-relleno">
         <div className="tarjeta-encabezado"><h2>Pagos recientes</h2></div>
         {pagos.data && pagos.data.length === 0 ? (
@@ -158,15 +171,15 @@ export default function CuentasPorPagar() {
         )}
       </section>
 
-      {pagando && <DialogoPago proveedor={pagando} saldoAFavor={r?.proveedores.find((p) => p.proveedor.id === pagando.id)?.saldoAFavor ?? 0} alCerrar={() => setPagando(null)} alPagar={refrescar} />}
-      {anticipando && <DialogoAnticipo alCerrar={() => setAnticipando(false)} alListo={async () => { setAnticipando(false); await refrescar(); }} />}
+      {pagando && <DialogoPago proveedor={pagando} saldoAFavor={r?.proveedores.find((p) => p.proveedor.id === pagando.id)?.saldoAFavor ?? 0} alCerrar={() => setPagando(null)} alPagar={alRegistrar} />}
+      {anticipando && <DialogoAnticipo alCerrar={() => setAnticipando(false)} alListo={alRegistrar} />}
       {saldoDe && <SaldoConProveedor proveedor={saldoDe} alCerrar={() => setSaldoDe(null)} />}
     </div>
   );
 }
 
 /** Pago a un proveedor: se eligen los documentos (por defecto, los más antiguos primero) y cuánto se abona a cada uno. */
-function DialogoPago({ proveedor, saldoAFavor, alCerrar, alPagar }: { proveedor: ProveedorCorto; saldoAFavor: number; alCerrar(): void; alPagar(): Promise<void> }) {
+function DialogoPago({ proveedor, saldoAFavor, alCerrar, alPagar }: { proveedor: ProveedorCorto; saldoAFavor: number; alCerrar(): void; alPagar(porAprobar: Aprobacion | null): Promise<void> }) {
   const pendientes = useQuery({
     queryKey: ['cuentas-por-pagar', proveedor.id],
     queryFn: async () => (await api.get<Compra[]>(`/cuentas-por-pagar/${proveedor.id}`)).data.filter((c) => (c.saldo ?? 0) > 0),
@@ -215,11 +228,10 @@ function DialogoPago({ proveedor, saldoAFavor, alCerrar, alPagar }: { proveedor:
       setError('');
       setEnviando(true);
       try {
-        await api.post('/pagos-proveedores', {
+        const { data } = await api.post('/pagos-proveedores', {
           proveedorId: proveedor.id, fecha, medio, referencia: referencia.trim() || undefined, moneda, tipoCambio, cuentaTesoreriaId: cuentaId || undefined, aplicaciones,
         });
-        await alPagar();
-        alCerrar();
+        await alPagar(porAprobarDe(data));
       } catch (err) {
         setError(mensajeError(err));
         setEnviando(false);
@@ -231,9 +243,8 @@ function DialogoPago({ proveedor, saldoAFavor, alCerrar, alPagar }: { proveedor:
     setError('');
     setEnviando(true);
     try {
-      await api.post('/pagos-proveedores', { proveedorId: proveedor.id, fecha, medio, referencia: referencia.trim() || undefined, aplicaciones });
-      await alPagar();
-      alCerrar();
+      const { data } = await api.post('/pagos-proveedores', { proveedorId: proveedor.id, fecha, medio, referencia: referencia.trim() || undefined, aplicaciones });
+      await alPagar(porAprobarDe(data));
     } catch (err) {
       setError(mensajeError(err));
       setEnviando(false);

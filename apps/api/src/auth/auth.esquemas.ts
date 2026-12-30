@@ -20,6 +20,8 @@ export const LoginSchema = z.object({
   email: EmailSchema,
   password: z.string().min(1).max(200),
   tenantId: z.string().uuid().optional(),
+  /** El valor de «Confiar en este equipo», si lo guardó. */
+  equipo: z.string().max(200).optional(),
 });
 export type Login = z.infer<typeof LoginSchema>;
 

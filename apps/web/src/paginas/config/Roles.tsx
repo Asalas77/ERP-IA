@@ -7,6 +7,7 @@ import { useConfirmar } from '../../componentes/Confirmar';
 import { type AvisoFicha, FichaRecargada, useGuardarFicha, useRehacer } from '../../componentes/EdicionSimultanea';
 import { IconoMas } from '../../componentes/Iconos';
 import { plural } from '../../formato';
+import { useParametros } from '../../parametros';
 import type { PermisoCatalogo, Rol } from '../../tipos';
 
 export default function ConfigRoles() {
@@ -28,12 +29,50 @@ export default function ConfigRoles() {
         )}
       </header>
       {creando && catalogo.data && <EditorRol catalogo={catalogo.data} alTerminar={() => setCreando(false)} />}
+      {catalogo.data?.some((p) => p.alcance) && (
+        <p className="tenue chico">Los permisos marcados con <InsigniaEmpresa /> valen para toda la empresa: no los tiene quien está limitado a algunas sucursales, aunque su rol los incluya.</p>
+      )}
       {roles.data?.map((r) => <TarjetaRol key={r.id} rol={r} catalogo={catalogo.data ?? []} />)}
     </div>
   );
 }
 
+const InsigniaEmpresa = () => <span className="insignia neutra insignia-empresa">Empresa</span>;
+
+/** El rol Dueño no se edita, pero un dueño sí puede exigirse el segundo factor. */
+function ExigirAlDueno({ rol }: { rol: Rol }) {
+  const qc = useQueryClient();
+  const { confirmar } = useConfirmar();
+  const { segundoFactorGraciaDias: dias } = useParametros();
+  const [error, setError] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+  const exige = !!rol.exigeSegundoFactor;
+  const cambiar = async () => {
+    if (!exige && !(await confirmar({ titulo: '¿Exigir segundo factor a los dueños?', detalle: `Tú también tendrás que activarlo: ${textoPlazo(dias)}`, accion: 'Exigir segundo factor' }))) return;
+    setError('');
+    setOcupado(true);
+    try {
+      await api.patch(`/roles/${rol.id}`, { exigeSegundoFactor: !exige }, { headers: rol.version ? { 'If-Match': rol.version } : {} });
+      await Promise.all([qc.invalidateQueries({ queryKey: ['roles'] }), qc.invalidateQueries({ queryKey: ['segundo-factor'] })]);
+    } catch (err) {
+      setError(mensajeError(err));
+      void qc.invalidateQueries({ queryKey: ['roles'] });
+    } finally {
+      setOcupado(false);
+    }
+  };
+  return (
+    <>
+      {error && <Aviso tipo="error">{error}</Aviso>}
+      <div className="acciones"><button type="button" className="boton secundario chico" disabled={ocupado} onClick={() => void cambiar()}>{exige ? 'Dejar de exigir segundo factor' : 'Exigir segundo factor'}</button></div>
+    </>
+  );
+}
+
+const textoPlazo = (dias: number) => (dias > 0 ? `quien no lo tenga activo tiene ${plural(dias, 'día')} para hacerlo; después no podrá usar la app hasta activarlo.` : 'quien no lo tenga activo no podrá usar la app hasta activarlo.');
+
 function TarjetaRol({ rol, catalogo }: { rol: Rol; catalogo: PermisoCatalogo[] }) {
+  const { yo } = useAuth();
   const qc = useQueryClient();
   const { confirmar } = useConfirmar();
   const [editando, setEditando] = useState(false);
@@ -55,14 +94,14 @@ function TarjetaRol({ rol, catalogo }: { rol: Rol; catalogo: PermisoCatalogo[] }
   };
 
   if (editando) return <EditorRol key={vuelta} rol={rol} catalogo={catalogo} aviso={aviso} alDescartar={descartar} alTerminar={() => { setEditando(false); rehacer(null); }} />;
-  const descripciones = catalogo.filter((p) => rol.permisos.includes(p.clave)).map((p) => p.descripcion);
+  const suyos = catalogo.filter((p) => rol.permisos.includes(p.clave));
 
   return (
     <section className="tarjeta">
       <div className="tarjeta-encabezado">
         <div>
           <h2>
-            {rol.nombre} {rol.esDueno && <span className="insignia exito">Todos los permisos</span>}
+            {rol.nombre} {rol.esDueno && <span className="insignia exito">Todos los permisos</span>} {rol.exigeSegundoFactor && <span className="insignia neutra">Exige segundo factor</span>}
           </h2>
           <p className="tenue chico">{plural(rol.usuarios, 'persona')} con este rol</p>
         </div>
@@ -76,9 +115,10 @@ function TarjetaRol({ rol, catalogo }: { rol: Rol; catalogo: PermisoCatalogo[] }
       {error && <Aviso tipo="error">{error}</Aviso>}
       {!rol.esDueno && (
         <ul className="etiquetas">
-          {descripciones.length ? descripciones.map((d) => <li key={d}>{d}</li>) : <li className="tenue">Sin permisos</li>}
+          {suyos.length ? suyos.map((p) => <li key={p.clave}>{p.descripcion}{p.alcance === 'empresa' && <> <InsigniaEmpresa /></>}</li>) : <li className="tenue">Sin permisos</li>}
         </ul>
       )}
+      {rol.esDueno && yo?.rol.esDueno && <ExigirAlDueno rol={rol} />}
     </section>
   );
 }
@@ -92,6 +132,8 @@ function EditorRol({ rol, catalogo, aviso, alDescartar, alTerminar }: { rol?: Ro
   const [ocupado, setOcupado] = useState(false);
   const [nombre, setNombre] = useState(rol?.nombre ?? '');
   const [elegidos, setElegidos] = useState<Set<string>>(new Set(rol?.permisos ?? []));
+  const [exigeSegundoFactor, setExige] = useState(!!rol?.exigeSegundoFactor);
+  const { segundoFactorGraciaDias } = useParametros();
   const [error, setError] = useState('');
   const propios = new Set(yo?.rol.permisos ?? []);
   const grupos = [...new Set(catalogo.map((p) => p.grupo))];
@@ -106,7 +148,7 @@ function EditorRol({ rol, catalogo, aviso, alDescartar, alTerminar }: { rol?: Ro
   const guardar = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    const cuerpo = { nombre, permisos: [...elegidos] };
+    const cuerpo = { nombre, permisos: [...elegidos], exigeSegundoFactor };
     setOcupado(true);
     try {
       if (rol) {
@@ -114,6 +156,7 @@ function EditorRol({ rol, catalogo, aviso, alDescartar, alTerminar }: { rol?: Ro
           que: 'este rol', metodo: 'patch', ruta: `/roles/${rol.id}`, cuerpo, abierta: abierto!,
           campos: [
             { dato: 'Nombre', en: (x) => x.nombre, mio: nombre, claves: ['nombre'] },
+            { dato: 'Exigir segundo factor', en: (x) => !!x.exigeSegundoFactor, mio: exigeSegundoFactor, claves: ['exigeSegundoFactor'] },
             { dato: 'Permisos', en: (x) => x.permisos, mio: cuerpo.permisos, claves: ['permisos'], conjunto: { nombre: (c) => catalogo.find((p) => p.clave === c)?.descripcion ?? String(c) } },
           ],
         });
@@ -121,6 +164,7 @@ function EditorRol({ rol, catalogo, aviso, alDescartar, alTerminar }: { rol?: Ro
         if (r.fin === 'descartada') return await alDescartar?.(r.aviso);
       } else await api.post('/roles', cuerpo);
       await qc.invalidateQueries({ queryKey: ['roles'] });
+      void qc.invalidateQueries({ queryKey: ['segundo-factor'] });
       alTerminar();
     } catch (err) {
       setError(mensajeError(err));
@@ -134,6 +178,10 @@ function EditorRol({ rol, catalogo, aviso, alDescartar, alTerminar }: { rol?: Ro
       <h2>{rol ? `Editar ${rol.nombre}` : 'Nuevo rol'}</h2>
       {aviso && <FichaRecargada aviso={aviso} />}
       <Campo etiqueta="Nombre del rol" required minLength={2} maxLength={60} valor={nombre} alCambiar={setNombre} placeholder="Administrativo" />
+      <label className="casilla">
+        <input type="checkbox" checked={exigeSegundoFactor} onChange={(e) => setExige(e.target.checked)} />
+        <span>Exigir segundo factor<small className="campo-ayuda linea-dialogo">Al entrar escriben un código de su celular, además de su contraseña. Al exigirlo, {textoPlazo(segundoFactorGraciaDias)}</small></span>
+      </label>
       <div className="grupos-permisos">
         {grupos.map((g) => (
           <fieldset key={g} className="grupo-permisos">
@@ -143,7 +191,7 @@ function EditorRol({ rol, catalogo, aviso, alDescartar, alTerminar }: { rol?: Ro
               .map((p) => (
                 <label key={p.clave} className={`casilla${propios.has(p.clave) ? '' : ' deshabilitada'}`} title={propios.has(p.clave) ? undefined : 'No tienes este permiso, así que no puedes darlo'}>
                   <input type="checkbox" checked={elegidos.has(p.clave)} disabled={!propios.has(p.clave)} onChange={() => alternar(p.clave)} />
-                  {p.descripcion}
+                  <span>{p.descripcion}{p.alcance === 'empresa' && <> <InsigniaEmpresa /></>}</span>
                 </label>
               ))}
           </fieldset>

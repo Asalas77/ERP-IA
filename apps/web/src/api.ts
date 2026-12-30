@@ -43,6 +43,8 @@ api.interceptors.request.use((cfg) => {
 });
 
 const SIN_REFRESCO = ['/auth/login', '/auth/registro', '/auth/refrescar', '/auth/cerrar-sesion'];
+/** Un 401 de estas rutas es su respuesta (una clave o un código que no calza), no una sesión vencida. */
+const esIngreso = (cfg: { url?: string; method?: string }) => SIN_REFRESCO.includes(cfg.url ?? '') || (cfg.url === '/auth/segundo-factor' && cfg.method === 'post');
 let refrescando: Promise<void> | null = null;
 
 /**
@@ -67,7 +69,7 @@ function refrescarTokens(): Promise<void> {
 // Si el token de acceso venció, se pide uno nuevo con el de refresco y se repite la petición una vez.
 api.interceptors.response.use(undefined, async (err: AxiosError) => {
   const cfg = err.config as (typeof err.config & { _reintento?: boolean }) | undefined;
-  if (!cfg || err.response?.status !== 401 || cfg._reintento || !tokens.refresco || SIN_REFRESCO.includes(cfg.url ?? '')) throw err;
+  if (!cfg || err.response?.status !== 401 || cfg._reintento || !tokens.refresco || esIngreso(cfg)) throw err;
   cfg._reintento = true;
   refrescando ??= refrescarTokens()
     .catch((e: AxiosError) => {
@@ -136,6 +138,20 @@ api.interceptors.response.use(undefined, async (err: AxiosError<PedidoAutorizaci
   if (!id) throw err;
   autorizadas.push({ id, hasta: Date.now() + 5 * 60_000 });
   return api(err.config);
+});
+
+let alFaltar: (() => void) | null = null;
+
+/** Qué hacer cuando la API deja de atender esta sesión hasta que la persona active el segundo factor que exige su rol. */
+export function alFaltarSegundoFactor(f: typeof alFaltar) {
+  alFaltar = f;
+}
+
+export const esSegundoFactorPendiente = (e: unknown) => (e as AxiosError<{ codigo?: string }>)?.response?.data?.codigo === 'segundo_factor_pendiente';
+
+api.interceptors.response.use(undefined, (err) => {
+  if (esSegundoFactorPendiente(err)) alFaltar?.();
+  throw err;
 });
 
 let alGuardar: (() => void) | null = null;

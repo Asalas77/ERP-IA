@@ -12,7 +12,12 @@ import FormTransporte, { aTransporte, transporteVacio } from './FormTransporte';
 import type { DespachoResumen } from './tipos';
 
 /** Guía de despacho de un traslado entre sucursales: la muestra o permite emitirla (dentro de la página del traslado). */
-export default function GuiaTraslado({ trasladoId, estado }: { trasladoId: string; estado: string }) {
+export default function GuiaTraslado({ trasladoId, estado, envia }: {
+  trasladoId: string;
+  estado: string;
+  /** Tiene a cargo la sucursal de origen: la guía la emite quien envía. */
+  envia: boolean;
+}) {
   const qc = useQueryClient();
   const { yo, puede } = useAuth();
   const { preguntar } = useConfirmar();
@@ -26,7 +31,7 @@ export default function GuiaTraslado({ trasladoId, estado }: { trasladoId: strin
   });
   if (!ver) return null;
   const vigente = consulta.data?.find((d) => d.estado !== 'anulado');
-  const emitir = estado === 'en_transito' && puede('despachos.emitir');
+  const emitir = estado === 'en_transito' && envia && puede('despachos.emitir');
   if (consulta.data && !vigente && !emitir) return null;
 
   const anular = async (d: DespachoResumen) => {

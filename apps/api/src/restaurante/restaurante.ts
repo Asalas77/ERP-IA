@@ -6,6 +6,7 @@ import { AuditoriaService } from '../auditoria/auditoria.service';
 import { DbService, Q } from '../comun/db.service';
 import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
+import { DeSucursal } from '../permisos/sucursales';
 
 const ComandasSchema = z.object({ sucursalId: z.string().uuid(), estacion: z.enum(['cocina', 'bar']) });
 
@@ -230,6 +231,7 @@ export class RestauranteController {
 
   @Requiere('ventas.crear')
   @HttpCode(200)
+  @DeSucursal('comandas')
   @Post('comandas/:id/lista')
   lista(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.restaurante.marcarLista(s, parsearId(id));

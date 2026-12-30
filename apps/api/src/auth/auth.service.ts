@@ -8,7 +8,9 @@ import { costoBcrypt } from '../comun/entorno';
 import { cargarSesion } from '../comun/sesion';
 import { correoDisponible } from '../correo/correo.service';
 import { EmpresasService } from '../empresas/empresas.service';
-import { permisosEfectivos } from '../permisos/catalogo';
+import { permisosDeSucursal, permisosEfectivos } from '../permisos/catalogo';
+import { IngresoConCodigo } from './segundo-factor.esquemas';
+import { diasDeConfianza, olvidarEquipos, SegundoFactorService } from './segundo-factor.service';
 import { NuevaEmpresa } from '../empresas/empresas.esquemas';
 import { Login, Registro } from './auth.esquemas';
 import { CuentaService, validarClaveNueva } from './cuenta.service';
@@ -26,6 +28,7 @@ export class AuthService {
     private readonly empresas: EmpresasService,
     private readonly auditoria: AuditoriaService,
     private readonly cuenta: CuentaService,
+    private readonly segundo: SegundoFactorService,
   ) {}
 
   /**
@@ -59,6 +62,29 @@ export class AuthService {
     const ok = await bcrypt.compare(datos.password, u?.password_hash ?? (await this.obtenerHashFalso()));
     if (!u || !ok) throw new UnauthorizedException('Correo o contraseña incorrectos');
 
+    // Antes que cualquier otra cosa: ni las invitaciones ni el pase de quien no tiene empresa saltan el segundo factor.
+    if ((await this.segundo.activo(u.id)) && !(await this.segundo.equipoDeConfianza(u.id, datos.equipo))) {
+      return {
+        requiereSegundoFactor: true as const,
+        pase: await this.segundo.emitirPase(u.id, u.version_token),
+        diasConfianza: diasDeConfianza(),
+      };
+    }
+    return this.entrar(u, datos.tenantId, ip);
+  }
+
+  /** El código (o uno de respaldo) del segundo paso del ingreso. */
+  async conSegundoFactor(datos: IngresoConCodigo, pase: { usuarioId: string; versionToken: number; id: string }, ip?: string) {
+    const r = await this.segundo.canjear(pase, datos);
+    const respuesta = await this.entrar(
+      { id: pase.usuarioId, version_token: pase.versionToken, debe_cambiar_clave: r.debeCambiarClave },
+      datos.tenantId,
+      ip,
+    );
+    return { ...respuesta, ...(r.equipo ? { equipo: r.equipo } : {}) };
+  }
+
+  private async entrar(u: { id: string; version_token: number; debe_cambiar_clave: boolean }, pedido: string | undefined, ip?: string) {
     // Primer ingreso de una cuenta creada por una invitación: la invitación se acepta al entrar con la clave temporal.
     if (u.debe_cambiar_clave) await this.cuenta.aceptarInvitacionesDeCuentaNueva(u.id, ip);
     const empresas = await this.empresasActivas(u.id);
@@ -66,7 +92,7 @@ export class AuthService {
       // Se identificó bien, pero no hay dónde abrir la sesión: puede aceptar una invitación o crear su empresa.
       return { sinEmpresa: true as const, pase: await this.tokens.emitirPase(u.id, u.version_token), invitaciones: await this.cuenta.misInvitaciones(u.id) };
     }
-    const tenantId = datos.tenantId && empresas.includes(datos.tenantId) ? datos.tenantId : empresas[0];
+    const tenantId = pedido && empresas.includes(pedido) ? pedido : empresas[0];
 
     await this.db.tx(tenantId, (q) =>
       this.auditoria.registrar(q, { tenantId, actorId: u.id, entidad: 'usuario', entidadId: u.id, accion: 'iniciar_sesion', ip }),
@@ -134,6 +160,7 @@ export class AuthService {
     await this.tokens.revocarTodos(s.usuarioId);
     await this.db.tx(s.tenantId, async (q) => {
       await q(`UPDATE usuarios SET version_token = version_token + 1 WHERE id = $1`, [s.usuarioId]);
+      await olvidarEquipos(q, s.usuarioId);
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'usuario', entidadId: s.usuarioId, accion: 'cerrar_sesiones', ip: s.ip,
       });
@@ -162,7 +189,8 @@ export class AuthService {
         razonSocial: e.razon_social,
         nombreFantasia: e.nombre_fantasia,
       })),
-      rol: { id: s.rolId, nombre: s.rolNombre, esDueno: s.esDueno, permisos: permisosEfectivos(s) },
+      rol: { id: s.rolId, nombre: s.rolNombre, esDueno: s.esDueno, permisos: s.sucursales ? permisosDeSucursal(permisosEfectivos(s)) : permisosEfectivos(s) },
+      sucursales: s.sucursales ?? null,
       /** La instalación puede enviar correos. Si no, la web no ofrece nada que dependa de ellos. */
       correoDisponible: correoDisponible(),
       // Con la sesión: la caja los necesita al instante, también sin conexión.

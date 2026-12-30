@@ -22,7 +22,7 @@ export function cifrar(texto: string, tenantId: string, clave: Buffer = claveMae
   return [VERSION, iv.toString('base64'), cifrador.getAuthTag().toString('base64'), cifrado.toString('base64')].join(':');
 }
 
-export function descifrar(valor: string, tenantId: string, clave: Buffer = claveMaestra()): string {
+export function descifrar(valor: string, tenantId: string, clave: Buffer = claveMaestra(), que = 'la API key de facturación'): string {
   const [version, iv, tag, cifrado] = valor.split(':');
   if (version !== VERSION || !iv || !tag || cifrado === undefined) throw new Error('Secreto cifrado con formato desconocido');
   const descifrador = createDecipheriv('aes-256-gcm', clave, Buffer.from(iv, 'base64'));
@@ -31,6 +31,6 @@ export function descifrar(valor: string, tenantId: string, clave: Buffer = clave
   try {
     return Buffer.concat([descifrador.update(Buffer.from(cifrado, 'base64')), descifrador.final()]).toString('utf8');
   } catch {
-    throw new Error('No se pudo descifrar la API key de facturación (¿cambió FACTURACION_MASTER_KEY?)');
+    throw new Error(`No se pudo descifrar ${que} (¿cambió FACTURACION_MASTER_KEY?)`);
   }
 }

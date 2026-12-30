@@ -8,7 +8,8 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { type AvisoFicha, FichaRecargada, JUNTADA, useGuardarFicha } from '../../componentes/EdicionSimultanea';
 import FormCliente, { EditarCliente } from '../../componentes/FormCliente';
 import { cantidad, rutVisible } from '../../formato';
-import type { Cliente, Sucursal } from '../../tipos';
+import { useSucursales } from '../../sucursales';
+import type { Cliente } from '../../tipos';
 import Modal from '../../componentes/Modal';
 import { aCampo, BuscadorCliente, BuscadorProducto, Precio, refrescarVenta, Totales } from './comun';
 import { camposPedido, cuerpoDe } from './comparar';
@@ -91,7 +92,7 @@ export default function EditorPedido({ pedido, aviso, alRehacer }: {
     if (!pedido) campoCliente.current?.focus();
   }, [pedido]);
 
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useSucursales();
   const activas = sucursales.data?.filter((s) => s.activa || s.id === sucursalElegida) ?? [];
   const sucursalId = sucursalElegida || activas[0]?.id || '';
 

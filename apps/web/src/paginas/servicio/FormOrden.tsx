@@ -4,7 +4,7 @@ import { api, erroresDeCampos, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { fechaDia } from '../../formato';
-import type { Sucursal } from '../../tipos';
+import { useSucursales } from '../../sucursales';
 import type { Serie } from '../inventario/tipos';
 import { BuscadorCliente } from '../pedidos/comun';
 import type { OrdenDetalle } from './tipos';
@@ -31,7 +31,7 @@ export default function FormOrden({ orden, alGuardar, alCancelar }: { orden?: Or
   const [error, setError] = useState('');
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [ocupado, setOcupado] = useState(false);
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useSucursales();
   const tecnicos = useQuery({ queryKey: ['servicio', 'tecnicos'], queryFn: async () => (await api.get<{ id: string; nombre: string }[]>('/servicio/tecnicos')).data });
   const activas = sucursales.data?.filter((s) => s.activa) ?? [];
   const sucursalId = f.sucursalId || activas[0]?.id || '';

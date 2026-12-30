@@ -10,6 +10,7 @@ import { AnotarSeriesVentaSchema, CambiarSerieSchema, IngresarSeriesSchema, List
 import {
   AnularTrasladoSchema, EditarTrasladoSchema, EnviarTrasladoSchema, ListarTrasladosSchema, RecibirTrasladoSchema, SugerenciasSchema, TrasladoSchema, TrasladosService,
 } from './traslados.service';
+import { DeSucursal, DestinoLibre } from '../permisos/sucursales';
 
 @ApiTags('Inventario')
 @Controller('inventario')
@@ -53,6 +54,7 @@ export class InventarioController {
   }
 
   @Requiere('stock.ajustar')
+  @DeSucursal('series')
   @Patch('series/:id')
   @Cuerpo(CambiarSerieSchema)
   cambiarSerie(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -61,6 +63,7 @@ export class InventarioController {
 
   /** Anota los números que faltan en una venta ya hecha. */
   @Requiere('ventas.crear')
+  @DeSucursal('ventas', { param: 'ventaId' })
   @Post('series/ventas/:ventaId')
   @HttpCode(200)
   @Cuerpo(AnotarSeriesVentaSchema)
@@ -85,12 +88,14 @@ export class InventarioController {
   }
 
   @Requiere('stock.trasladar')
+  @DeSucursal('traslados')
   @Get('traslados/:id')
   obtener(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.traslados.obtener(s, parsearId(id));
   }
 
   @Requiere('stock.trasladar')
+  @DestinoLibre()
   @Post('traslados')
   @Cuerpo(TrasladoSchema)
   crear(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
@@ -99,6 +104,8 @@ export class InventarioController {
 
   /** Solo un borrador. Las líneas que se envíen reemplazan a las que tenía. */
   @Requiere('stock.trasladar')
+  @DeSucursal('traslados', { columna: 'origen_id' })
+  @DestinoLibre()
   @Patch('traslados/:id')
   @Cuerpo(EditarTrasladoSchema)
   editar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -108,6 +115,7 @@ export class InventarioController {
   /** Sin stock suficiente responde 409 con `codigo: 'sin_stock'` y el detalle; con `permitirNegativo` se envía igual. */
   @Requiere('stock.trasladar')
   @HttpCode(200)
+  @DeSucursal('traslados', { columna: 'origen_id' })
   @Post('traslados/:id/enviar')
   @Cuerpo(EnviarTrasladoSchema)
   enviar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -116,6 +124,7 @@ export class InventarioController {
 
   @Requiere('stock.trasladar')
   @HttpCode(200)
+  @DeSucursal('traslados', { columna: 'destino_id' })
   @Post('traslados/:id/recibir')
   @Cuerpo(RecibirTrasladoSchema)
   recibir(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -124,6 +133,7 @@ export class InventarioController {
 
   @Requiere('stock.trasladar')
   @HttpCode(200)
+  @DeSucursal('traslados', { columna: 'origen_id' })
   @Post('traslados/:id/anular')
   @Cuerpo(AnularTrasladoSchema)
   anular(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {

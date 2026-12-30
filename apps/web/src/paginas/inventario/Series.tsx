@@ -6,7 +6,7 @@ import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
 import { useConfirmar } from '../../componentes/Confirmar';
 import { fechaDia, fechaHora } from '../../formato';
-import type { Sucursal } from '../../tipos';
+import { useAccesoSucursales, useSucursales } from '../../sucursales';
 import Modal from '../../componentes/Modal';
 import { Paginacion } from '../precios/Paginacion';
 import EntradaSeries from './EntradaSeries';
@@ -41,7 +41,8 @@ export default function Series() {
     }
     setParametros(p, { replace: true });
   };
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useSucursales();
+  const { textoTodas } = useAccesoSucursales();
   const consulta = useQuery({
     queryKey: ['series', 'lista', buscar, estado, productoId, sucursalId, desde],
     queryFn: async () =>
@@ -69,7 +70,7 @@ export default function Series() {
         </select>
         {(sucursales.data?.length ?? 0) > 1 && (
           <select aria-label="Sucursal" value={sucursalId} onChange={(e) => cambiar({ sucursalId: e.target.value })}>
-            <option value="">Todas las sucursales</option>
+            <option value="">{textoTodas}</option>
             {sucursales.data?.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
           </select>
         )}
@@ -199,7 +200,8 @@ export function DetalleSerie() {
   const [error, setError] = useState('');
   const [moviendo, setMoviendo] = useState(false);
   const consulta = useQuery({ queryKey: ['series', 'detalle', id], queryFn: async () => (await api.get<SerieDetalle>(`/inventario/series/${id}`)).data });
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useSucursales();
+  const { permitida } = useAccesoSucursales();
   const x = consulta.data;
   const miga = <p className="miga"><Link to="/inventario/series">Series y garantías</Link></p>;
   if (consulta.error) return <div className="pagina">{miga}<Aviso tipo="error">{mensajeError(consulta.error, 'No encontramos el número de serie')}</Aviso></div>;
@@ -249,7 +251,7 @@ export function DetalleSerie() {
       {puede('servicio.gestionar') && x.estado === 'vendida' && (
         <div className="acciones-linea"><Link className="boton secundario" to={`/servicio?serieId=${x.id}&estado=`}>Ver sus órdenes de servicio</Link></div>
       )}
-      {puede('stock.ajustar') && x.estado !== 'vendida' && x.estado !== 'en_camino' && x.estado !== 'entregada' && (
+      {puede('stock.ajustar') && permitida(x.sucursal.id) && x.estado !== 'vendida' && x.estado !== 'en_camino' && x.estado !== 'entregada' && (
         <div className="acciones-linea">
           {x.estado === 'disponible' && otras.length > 0 && <button className="boton secundario" onClick={() => setMoviendo(true)}>Cambiar de sucursal</button>}
           {x.estado === 'disponible' ? <button className="boton secundario" onClick={() => cambiarEstado('baja')}>Dar de baja</button> : <button className="boton secundario" onClick={() => cambiarEstado('disponible')}>Recuperar</button>}

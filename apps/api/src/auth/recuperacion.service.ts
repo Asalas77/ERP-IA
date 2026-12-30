@@ -7,6 +7,7 @@ import { costoBcrypt, minutosRecuperacion } from '../comun/entorno';
 import { CorreoService, urlWeb } from '../correo/correo.service';
 import { Restablecer } from './auth.esquemas';
 import { validarClaveNueva } from './cuenta.service';
+import { olvidarEquipos } from './segundo-factor.service';
 import { TokensService } from './tokens.service';
 
 const hashEnlace = (token: string) => createHash('sha256').update(token, 'utf8').digest('hex');
@@ -92,6 +93,8 @@ export class RecuperacionService implements OnModuleDestroy {
         [uso.usuario_id, hash, uso.version_token],
       );
       if (!f) return null;
+      // El segundo factor sigue puesto: solo se olvidan los equipos de confianza.
+      await olvidarEquipos(t.q, f.id);
       await t.q(`UPDATE sesiones_refresco SET revocado_en = now() WHERE usuario_id = $1 AND revocado_en IS NULL`, [f.id]);
       const empresas = await t.q<{ tenant_id: string }>(`SELECT tenant_id FROM membresias WHERE usuario_id = $1 AND activa`, [f.id]);
       for (const { tenant_id: tenantId } of empresas) {

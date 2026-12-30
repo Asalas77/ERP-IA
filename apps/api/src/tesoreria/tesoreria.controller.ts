@@ -1,6 +1,7 @@
 import { Consulta, Cuerpo } from '../comun/documentacion';
 import { ApiTags } from '@nestjs/swagger';
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, StreamableFile } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Query, Res, StreamableFile } from '@nestjs/common';
+import type { Response } from 'express';
 import { z } from 'zod';
 import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
@@ -321,8 +322,10 @@ export class NominasController {
   @Requiere('nominas.aprobar')
   @HttpCode(200)
   @Post(':id/aprobar')
-  aprobar(@SesionActual() s: Sesion, @Param('id') id: string) {
-    return this.nominas.aprobar(s, parsearId(id));
+  async aprobar(@SesionActual() s: Sesion, @Param('id') id: string, @Res({ passthrough: true }) res: Response) {
+    const r = await this.nominas.aprobar(s, parsearId(id));
+    if ('porAprobar' in r) res.status(202);
+    return r;
   }
 
   @Requiere('pagos.crear')

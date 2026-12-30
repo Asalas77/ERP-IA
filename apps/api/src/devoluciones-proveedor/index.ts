@@ -4,6 +4,7 @@ import { Requiere, type Sesion, SesionActual } from '../comun/decoradores';
 import { Consulta, Cuerpo } from '../comun/documentacion';
 import { parsearId } from '../comun/id';
 import { DevolucionesProveedorService, DevolucionProveedorSchema, ListarDevolucionesProveedorSchema, MotivoDevolucionSchema } from './devoluciones-proveedor.service';
+import { DeSucursal } from '../permisos/sucursales';
 
 @ApiTags('Devoluciones a proveedores')
 @Controller()
@@ -18,6 +19,7 @@ export class DevolucionesProveedorController {
   }
 
   @Requiere('compras.ver')
+  @DeSucursal('devoluciones_proveedor')
   @Get('devoluciones-proveedor/:id')
   obtener(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.devoluciones.obtener(s, parsearId(id));
@@ -25,6 +27,7 @@ export class DevolucionesProveedorController {
 
   /** La mercadería de una compra, con lo que ya se devolvió y lo que hay en su sucursal. */
   @Requiere('compras.ver')
+  @DeSucursal('compras')
   @Get('compras/:id/devolvible')
   devolvible(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.devoluciones.devolvible(s, parsearId(id));
@@ -40,6 +43,7 @@ export class DevolucionesProveedorController {
   /** Cierra la devolución sin nota de crédito: lo pendiente pasa a mermas. */
   @Requiere('compras.aprobar')
   @HttpCode(200)
+  @DeSucursal('devoluciones_proveedor')
   @Post('devoluciones-proveedor/:id/cerrar')
   @Cuerpo(MotivoDevolucionSchema)
   cerrar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -48,6 +52,7 @@ export class DevolucionesProveedorController {
 
   @Requiere('compras.editar')
   @HttpCode(200)
+  @DeSucursal('devoluciones_proveedor')
   @Post('devoluciones-proveedor/:id/anular')
   @Cuerpo(MotivoDevolucionSchema)
   anular(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {

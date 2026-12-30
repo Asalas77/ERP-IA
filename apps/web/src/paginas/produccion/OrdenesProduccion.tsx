@@ -7,7 +7,7 @@ import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';
 import { cantidad, fechaDia } from '../../formato';
-import type { Sucursal } from '../../tipos';
+import { useSucursales } from '../../sucursales';
 import { hoy } from '../contabilidad/tipos';
 import Modal from '../../componentes/Modal';
 import {
@@ -169,7 +169,7 @@ function DialogoNuevaOrden({ alCerrar, alCrear }: { alCerrar(): void; alCrear(o:
     queryKey: ['recetas', 'produccion', ''],
     queryFn: async () => (await api.get<RecetaResumen[]>('/recetas', { params: { modo: 'produccion' } })).data,
   });
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useSucursales();
   const activas = (sucursales.data ?? []).filter((s) => s.activa);
   const [productoId, setProductoId] = useState('');
   const [cantidadTexto, setCantidadTexto] = useState('');

@@ -137,20 +137,22 @@ export default function PanelDueno() {
       </div>
 
       <section className="cifras-clave" aria-label="Cifras clave">
-        <Cifra
-          area="tesoreria"
-          rotulo="Caja disponible hoy"
-          bloque={caja}
-          valor={c && formatearPesos(c.total)}
-          negativo={!!c && c.total < 0}
-          contexto={c && (
-            <>
-              {formatearPesos(c.totalCuentas)} en {plural(c.cuentas.length, 'cuenta')}
-              {c.turnos.length > 0 && <> · {formatearPesos(c.totalTurnos)} en {plural(c.turnos.length, 'caja abierta', 'cajas abiertas')}</>}
-            </>
-          )}
-          enlace={{ a: '/tesoreria', texto: 'Bancos y cuentas' }}
-        />
+        {caja && (
+          <Cifra
+            area="tesoreria"
+            rotulo="Caja disponible hoy"
+            bloque={caja}
+            valor={c && formatearPesos(c.total)}
+            negativo={!!c && c.total < 0}
+            contexto={c && (
+              <>
+                {formatearPesos(c.totalCuentas)} en {plural(c.cuentas.length, 'cuenta')}
+                {c.turnos.length > 0 && <> · {formatearPesos(c.totalTurnos)} en {plural(c.turnos.length, 'caja abierta', 'cajas abiertas')}</>}
+              </>
+            )}
+            enlace={{ a: '/tesoreria', texto: 'Bancos y cuentas' }}
+          />
+        )}
         <Cifra
           area="ventas"
           rotulo="Ventas del mes"
@@ -180,30 +182,34 @@ export default function PanelDueno() {
             enlace={{ a: '/reportes/margen', texto: 'Margen por producto' }}
           />
         )}
-        <Cifra
-          area="impuestos"
-          rotulo="IVA estimado del mes"
-          bloque={iva}
-          valor={i && formatearPesos(i.ivaEstimado)}
-          contexto={i && (
-            <>
-              Débito {formatearPesos(i.debito)} − crédito {formatearPesos(i.credito)}
-              {i.remanenteAnterior ? ` − remanente anterior ${formatearPesos(i.remanenteAnterior)}` : ''}
-              {i.remanente > 0 && <span className="tenue"> · queda un remanente de {formatearPesos(i.remanente)}</span>}
-              {i.advertencias.length > 0 && <span className="tenue" title={i.advertencias.join(' ')}> · estimado</span>}
-            </>
-          )}
-          enlace={{ a: '/impuestos', texto: 'IVA y PPM (F29)' }}
-        />
-        <Cifra
-          area="contabilidad"
-          rotulo="Resultado del mes"
-          bloque={resultado}
-          valor={r && formatearPesos(r.mes)}
-          negativo={!!r && r.mes < 0}
-          contexto={r && <>En el año: <span className={r.anio < 0 ? 'texto-peligro' : undefined}>{formatearPesos(r.anio)}</span></>}
-          enlace={{ a: '/contabilidad/estados?ver=resultados', texto: 'Estado de resultados' }}
-        />
+        {iva && (
+          <Cifra
+            area="impuestos"
+            rotulo="IVA estimado del mes"
+            bloque={iva}
+            valor={i && formatearPesos(i.ivaEstimado)}
+            contexto={i && (
+              <>
+                Débito {formatearPesos(i.debito)} − crédito {formatearPesos(i.credito)}
+                {i.remanenteAnterior ? ` − remanente anterior ${formatearPesos(i.remanenteAnterior)}` : ''}
+                {i.remanente > 0 && <span className="tenue"> · queda un remanente de {formatearPesos(i.remanente)}</span>}
+                {i.advertencias.length > 0 && <span className="tenue" title={i.advertencias.join(' ')}> · estimado</span>}
+              </>
+            )}
+            enlace={{ a: '/impuestos', texto: 'IVA y PPM (F29)' }}
+          />
+        )}
+        {resultado && (
+          <Cifra
+            area="contabilidad"
+            rotulo="Resultado del mes"
+            bloque={resultado}
+            valor={r && formatearPesos(r.mes)}
+            negativo={!!r && r.mes < 0}
+            contexto={r && <>En el año: <span className={r.anio < 0 ? 'texto-peligro' : undefined}>{formatearPesos(r.anio)}</span></>}
+            enlace={{ a: '/contabilidad/estados?ver=resultados', texto: 'Estado de resultados' }}
+          />
+        )}
       </section>
 
       <Alertas bloque={alertas} />
@@ -237,17 +243,19 @@ export default function PanelDueno() {
                   <dd className="tenue chico">{s.neto < 0 ? 'Sale más de lo que entra' : s.neto > 0 ? 'Entra más de lo que sale' : 'Entra lo mismo que sale'}</dd>
                 </div>
               </dl>
-              <div className="subbloque">
-                <h3>Caja proyectada a 30 días</h3>
-                {s.proyeccion.serie.length > 1 && (
-                  <LineaSaldo titulo="Saldo de caja proyectado para los próximos 30 días" puntos={s.proyeccion.serie} minimo={s.proyeccion.minimo} />
-                )}
-                <p className="chico">
-                  Saldo mínimo: <strong className={s.proyeccion.minimo.saldo < 0 ? 'texto-peligro' : undefined}>{formatearPesos(s.proyeccion.minimo.saldo)}</strong>{' '}
-                  el {fechaDia(s.proyeccion.minimo.fecha)}
-                  {s.proyeccion.minimo.saldo < 0 && <span className="texto-peligro"> (la caja quedaría negativa)</span>}. <Link to="/tesoreria/flujo">Flujo de caja</Link>
-                </p>
-              </div>
+              {s.proyeccion && (
+                <div className="subbloque">
+                  <h3>Caja proyectada a 30 días</h3>
+                  {s.proyeccion.serie.length > 1 && (
+                    <LineaSaldo titulo="Saldo de caja proyectado para los próximos 30 días" puntos={s.proyeccion.serie} minimo={s.proyeccion.minimo} />
+                  )}
+                  <p className="chico">
+                    Saldo mínimo: <strong className={s.proyeccion.minimo.saldo < 0 ? 'texto-peligro' : undefined}>{formatearPesos(s.proyeccion.minimo.saldo)}</strong>{' '}
+                    el {fechaDia(s.proyeccion.minimo.fecha)}
+                    {s.proyeccion.minimo.saldo < 0 && <span className="texto-peligro"> (la caja quedaría negativa)</span>}. <Link to="/tesoreria/flujo">Flujo de caja</Link>
+                  </p>
+                </div>
+              )}
             </>
           ) : null}
         </section>

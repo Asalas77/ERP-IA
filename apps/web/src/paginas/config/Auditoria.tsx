@@ -19,6 +19,8 @@ const ACCIONES: Record<string, string> = {
   restablecer_clave: 'Restableció la contraseña de',
   aceptar_invitacion: 'Aceptó la invitación',
   rechazar_invitacion: 'Rechazó la invitación',
+  cancelar_invitacion: 'Canceló una invitación a',
+  reutilizacion_token_refresco: 'Se cerró su sesión por seguridad: un acceso se usó dos veces',
   tasa_guardada: 'Guardó una tasa de',
   tasa_quitada: 'Quitó una tasa de',
   enviar: 'Envió',
@@ -33,20 +35,34 @@ const ACCIONES: Record<string, string> = {
   pausar: 'Pausó',
   reanudar: 'Reanudó',
   reenviar: 'Reenvió los avisos de',
+  activar_segundo_factor: 'Activó su segundo factor',
+  desactivar_segundo_factor: 'Desactivó su segundo factor',
+  regenerar_respaldos: 'Generó códigos de respaldo nuevos',
+  usar_respaldo: 'Entró con un código de respaldo',
+  confiar_equipo: 'Marcó un equipo como de confianza',
+  olvidar_equipos: 'Olvidó sus equipos de confianza',
+  quitar_segundo_factor: 'Quitó el segundo factor de',
+  solicitar: 'Pidió',
+  aprobar: 'Aprobó',
+  rechazar: 'Rechazó',
+  cancelar: 'Canceló',
+  completar: 'Completó',
 };
 const ENTIDADES: Record<string, string> = {
   empresa: 'la empresa', usuario: 'un usuario', rol: 'un rol', sucursal: 'una sucursal', caja: 'una caja',
   uso_anticipo_cliente: 'un uso de saldo a favor', uso_anticipo_proveedor: 'un uso de anticipo a proveedor', devolucion_proveedor: 'una devolución a proveedor',
-  compra: 'una compra', orden_compra: 'una orden de compra', proveedor: 'un proveedor', cliente: 'un cliente', pedido: 'un pedido', asiento: 'un asiento', activo: 'un activo fijo', campo_propio: 'un campo propio', impuesto: 'un impuesto', parametros: 'los parámetros',
+  compra: 'una compra', orden_compra: 'una orden de compra', proveedor: 'un proveedor', cliente: 'un cliente', pedido: 'un pedido', asiento: 'un asiento', activo: 'un activo fijo', campo_propio: 'un campo propio', impuesto: 'un impuesto', flujo_aprobacion: 'una regla de aprobación', aprobacion: 'una solicitud de aprobación', parametros: 'los parámetros',
   correo: 'un correo', correos: 'los correos', avisos_cobranza: 'avisos de cobranza',
   conexion_integracion: 'una conexión con otro sistema', llave_integracion: 'una llave de integración', suscripcion_webhook: 'un webhook',
 };
 
 /** Lo que la persona hace con su propia cuenta: la frase ya está completa. */
-const SOBRE_SI = new Set(['iniciar_sesion', 'cerrar_sesiones', 'cambiar_clave', 'recuperar_clave', 'aceptar_invitacion', 'rechazar_invitacion']);
+const SOBRE_SI = new Set(['iniciar_sesion', 'cerrar_sesiones', 'cambiar_clave', 'recuperar_clave', 'aceptar_invitacion', 'rechazar_invitacion', 'activar_segundo_factor', 'desactivar_segundo_factor', 'regenerar_respaldos', 'usar_respaldo', 'reutilizacion_token_refresco', 'confiar_equipo', 'olvidar_equipos']);
 
 function descripcion(e: EntradaAuditoria): string {
   if (SOBRE_SI.has(e.accion)) return ACCIONES[e.accion];
+  // «Volvió a enviar» es de los correos: una aprobación que falló se vuelve a intentar.
+  if (e.accion === 'reintentar' && e.entidad === 'aprobacion') return 'Volvió a intentar una solicitud de aprobación';
   return `${ACCIONES[e.accion] ?? e.accion} ${ENTIDADES[e.entidad] ?? e.entidad}`;
 }
 

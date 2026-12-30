@@ -11,6 +11,7 @@ import { pagosConAnticipo } from '../compras/anticipos';
 import { SALDOS_SQL } from '../compras/compras.service';
 import { PagosService } from '../compras/pagos.service';
 import { cuentaTesoreria } from './cuentas';
+import { aprobacionDe, cancelarDe, elegirFlujo, enCursoDe, flujosDe, leerAprobacion, solicitar } from '../aprobaciones/control';
 
 export const NominaSchema = z.object({
   cuentaTesoreriaId: z.string().uuid(),
@@ -80,13 +81,13 @@ export class NominasService {
   }
 
   obtener(s: Sesion, id: string) {
-    return this.db.tx(s.tenantId, (q) => this.obtenerEn(q, id));
+    return this.db.tx(s.tenantId, (q) => this.obtenerEn(q, id, s));
   }
 
-  private async obtenerEn(q: Q, id: string) {
+  private async obtenerEn(q: Q, id: string, s: Sesion) {
     const [n] = await this.varias(q, [id]);
     if (!n) throw new NotFoundException('La nómina no existe');
-    return n;
+    return { ...n, aprobacion: await aprobacionDe(q, s, 'nomina_pago', id) };
   }
 
   private async varias(q: Q, ids: string[]) {
@@ -171,7 +172,7 @@ export class NominasService {
         await q(`INSERT INTO nomina_lineas (tenant_id, nomina_id, compra_id, proveedor_id, monto) VALUES ($1,$2,$3,$4,$5)`, [s.tenantId, n.id, c.id, c.proveedor_id, Number(c.saldo)]);
       }
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'nomina_pago', entidadId: n.id, accion: 'crear', cambios: { numero, total, compras: ids.length }, ip: s.ip });
-      return this.obtenerEn(q, n.id);
+      return this.obtenerEn(q, n.id, s);
     });
   }
 
@@ -182,13 +183,50 @@ export class NominasService {
       if (n.estado !== 'borrador') throw new ConflictException(`La nómina N° ${n.numero} está ${n.estado}: solo se anula en borrador`);
       await q(`UPDATE nominas_pago SET estado = 'anulada' WHERE id = $1`, [id]);
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'nomina_pago', entidadId: id, accion: 'anular', cambios: {}, ip: s.ip });
-      return this.obtenerEn(q, id);
+      await cancelarDe(q, s, 'nomina_pago', id);
+      return this.obtenerEn(q, id, s);
     });
   }
 
   /** Aprueba la nómina: registra un pago por transferencia por proveedor, con las mismas reglas que un pago a mano. */
   aprobar(s: Sesion, id: string) {
     return this.db.tx(s.tenantId, async (q) => {
+      const porAprobar = await this.pedirAprobacion(q, s, id);
+      return porAprobar ? { porAprobar } : this.aprobarEn(q, s, id);
+    });
+  }
+
+  /**
+   * La solicitud, si alguna regla la pide. Sin reglas de nóminas que calcen, valen las de pagos a proveedores sobre cada
+   * pago que registraría: aprobar la nómina no puede saltárselas.
+   */
+  private async pedirAprobacion(q: Q, s: Sesion, id: string) {
+    const [deNomina, dePago] = [await flujosDe(q, 'nomina_pago'), await flujosDe(q, 'pago_proveedor')];
+    const [n] = await q<{ estado: string; numero: string; total: string }>(`SELECT estado, numero, total FROM nominas_pago WHERE id = $1 FOR UPDATE`, [id]);
+    if (n?.estado !== 'borrador') return null;
+    const enCurso = await enCursoDe(q, 'nomina_pago', id);
+    if (enCurso) return leerAprobacion(q, s, enCurso.id);
+    if (!deNomina.length && !dePago.length) return null;
+    const lineas = await q<{ proveedor_id: string; razon_social: string; monto: string; sucursal_id: string | null }>(
+      `SELECT l.proveedor_id, p.razon_social, l.monto, c.sucursal_id FROM nomina_lineas l JOIN compras c ON c.id = l.compra_id JOIN proveedores p ON p.id = l.proveedor_id
+        WHERE l.nomina_id = $1 ORDER BY p.razon_social`,
+      [id],
+    );
+    const sucursalesDe = (ls: typeof lineas) => [...new Set(ls.map((l) => l.sucursal_id).filter((x): x is string => !!x))];
+    const porProveedor = new Map<string, typeof lineas>();
+    for (const l of lineas) porProveedor.set(l.proveedor_id, [...(porProveedor.get(l.proveedor_id) ?? []), l]);
+    const pagos = [...porProveedor.values()].map((ls) => ({ nombre: ls[0].razon_social, monto: ls.reduce((t, l) => t + Number(l.monto), 0), sucursalIds: sucursalesDe(ls) }));
+    const flujo =
+      elegirFlujo(deNomina, { monto: Number(n.total), sucursalIds: sucursalesDe(lineas) }) ??
+      [...pagos].sort((a, b) => b.monto - a.monto).map((p) => elegirFlujo(dePago, p)).find(Boolean);
+    if (!flujo) return null;
+    return solicitar(q, s, { ...flujo, tipo: 'nomina_pago' }, {
+      titulo: `Nómina de pago N° ${n.numero}`, monto: Number(n.total), sucursalIds: sucursalesDe(lineas), documento: { tipo: 'nomina_pago', id }, payload: { id },
+      detalle: pagos.slice(0, 30).map((p) => ({ etiqueta: p.nombre, valor: pesos(p.monto) })),
+    });
+  }
+
+  async aprobarEn(q: Q, s: Sesion, id: string) {
       const [n] = await q<{ estado: string; numero: string; cuenta_tesoreria_id: string }>(`SELECT estado, numero, cuenta_tesoreria_id FROM nominas_pago WHERE id = $1 FOR UPDATE`, [id]);
       if (!n) throw new NotFoundException('La nómina no existe');
       if (n.estado !== 'borrador') throw new ConflictException(`La nómina N° ${n.numero} ya está ${n.estado}`);
@@ -206,8 +244,7 @@ export class NominasService {
       }
       await q(`UPDATE nominas_pago SET estado = 'aprobada', aprobada_por = $2, aprobada_en = now() WHERE id = $1`, [id, s.usuarioId]);
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'nomina_pago', entidadId: id, accion: 'aprobar', cambios: { pagos: porProveedor.size }, ip: s.ip });
-      return this.obtenerEn(q, id);
-    });
+      return this.obtenerEn(q, id, s);
   }
 
   /** Archivo de la nómina (una transferencia por proveedor) en el formato pedido. */

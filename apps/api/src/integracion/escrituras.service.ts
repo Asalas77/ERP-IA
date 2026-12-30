@@ -116,7 +116,7 @@ export const AjustesSchema = z
 export const AjustesRespuestaSchema = z.object({
   sucursalId: z.string().uuid(),
   tipo: z.string(),
-  datos: z.array(z.object({ productoId: z.string().uuid().describe('Un pack mueve su producto base'), cantidad: z.number().describe('Lo que cambió, con su signo'), saldo: z.number().describe('Existencia que quedó') })),
+  datos: z.array(z.object({ productoId: z.string().uuid().describe('Un pack mueve su producto base'), cantidad: z.number().describe('Lo que cambió, con su signo'), saldo: z.number().describe('Existencia que quedó'), porAprobar: z.object({ id: z.string().uuid(), numero: z.number() }).optional().describe('La línea quedó esperando aprobación: el stock no cambió') })),
 });
 
 const CodigoCuenta = z.string().trim().regex(/^[0-9]+(\.[0-9]+)*$/, 'Usa un código como 1.1.01.001').max(30);
@@ -285,7 +285,7 @@ export class EscriturasService {
     const d = SimularPedidoSchema.parse(cuerpo);
     try {
       return await this.db.txUnida(l.tenantId, async (q) => {
-        const pedido = await this.leerPedido(q, d);
+        const pedido = await this.leerPedido(q, d, s.sucursales);
         const r = await this.pedidos.simular(s, pedido);
         const skus = new Map((await q<{ id: string; sku: string }>(`SELECT id, sku FROM productos WHERE id = ANY($1::uuid[])`, [pedido.lineas.map((x) => x.productoId)])).map((p) => [p.id, p.sku]));
         return {
@@ -461,10 +461,10 @@ export class EscriturasService {
   }
 
   /** El pedido como lo recibe la app: el cliente y los productos por su id. */
-  private async leerPedido(q: Q, d: z.infer<typeof SimularPedidoSchema>) {
+  private async leerPedido(q: Q, d: z.infer<typeof SimularPedidoSchema>, sucursales?: string[] | null) {
     const clienteId = await this.clienteDe(q, d.cliente);
     if (!clienteId) throw new BadRequestException({ message: 'El cliente no existe: créalo primero con PUT /clientes/por-rut/{rut}', errores: { cliente: ['No existe'] } });
-    const [sucursal] = await q<{ id: string }>(`SELECT id FROM sucursales WHERE ($1::uuid IS NULL AND activa) OR id = $1 ORDER BY creado_en LIMIT 1`, [d.sucursalId ?? null]);
+    const [sucursal] = await q<{ id: string }>(`SELECT id FROM sucursales WHERE (($1::uuid IS NULL AND activa) OR id = $1) AND ($2::uuid[] IS NULL OR id = ANY($2)) ORDER BY creado_en LIMIT 1`, [d.sucursalId ?? null, sucursales ?? null]);
     if (!sucursal) throw new BadRequestException({ message: 'La sucursal no existe', errores: { sucursalId: ['No existe'] } });
     const ids = await this.productosDe(q, d.lineas);
     return {
@@ -493,7 +493,7 @@ export class EscriturasService {
       // En un lote el cliente puede crearse unas líneas antes: todavía no existe, y nadie más lo puede tener tomado.
       bloquea: async (q) => ({ clientes: [(await this.clienteDe(q, d.cliente)) ?? []].flat(), numeros: ['pedido'] }),
       aplicar: async (q, s) => {
-        const leido = await this.leerPedido(q, d);
+        const leido = await this.leerPedido(q, d, s.sucursales);
         const { lineas, ...encabezado } = PedidoSchema.parse({
           ...leido, id: randomUUID(), fechaEntrega: d.fechaEntrega ?? null, ordenCliente: d.ordenCliente ?? null, entrega: d.entrega ?? {}, nota: d.nota ?? null,
         });
@@ -562,7 +562,13 @@ export class EscriturasService {
         const datosLineas = [];
         for (const [i, m] of movimientos.entries()) {
           try {
-            const r = (await this.stock.mover(s, m)) as { productoId?: string; cantidad?: number; saldo: number };
+            const r = (await this.stock.mover(s, m)) as { productoId?: string; cantidad?: number; saldo: number; porAprobar?: { id: string; numero: number } };
+            if (r.porAprobar) {
+              // Una regla de aprobación la retiene: el stock sigue igual.
+              const [hay] = await q<{ cantidad: string }>(`SELECT cantidad FROM stock WHERE producto_id = $1 AND sucursal_id = $2`, [m.productoId, m.sucursalId]);
+              datosLineas.push({ productoId: m.productoId, cantidad: 0, saldo: Number(hay?.cantidad ?? 0), porAprobar: { id: r.porAprobar.id, numero: r.porAprobar.numero } });
+              continue;
+            }
             datosLineas.push({ productoId: r.productoId ?? m.productoId, cantidad: r.cantidad ?? 0, saldo: r.saldo });
           } catch (e) {
             if (!(e instanceof HttpException)) throw e;

@@ -64,7 +64,7 @@ export class TokensService implements OnApplicationBootstrap, OnModuleDestroy {
 
   /** Tokens nuevos. Sin `familia`, empieza una sesión nueva (login, registro, cambio de empresa). */
   async emitir(usuarioId: string, tenantId: string, versionToken: number, familia: string = randomUUID()): Promise<Tokens> {
-    const payload: PayloadToken = { sub: usuarioId, tid: tenantId, tv: versionToken };
+    const payload: PayloadToken = { sub: usuarioId, tid: tenantId, tv: versionToken, fam: familia };
     const refreshToken = randomBytes(32).toString('base64url');
     const [accessToken] = await Promise.all([
       this.jwt.signAsync(payload, { secret: process.env.JWT_ACCESS_SECRET, expiresIn: DURACION_ACCESO }),

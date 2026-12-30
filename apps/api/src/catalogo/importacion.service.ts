@@ -138,7 +138,7 @@ export class ImportacionService {
 
     const [sucursal] = d.sucursalId
       ? await q<{ id: string }>(`SELECT id FROM sucursales WHERE id = $1 AND activa`, [d.sucursalId])
-      : await q<{ id: string }>(`SELECT id FROM sucursales WHERE activa ORDER BY creado_en LIMIT 1`);
+      : await q<{ id: string }>(`SELECT id FROM sucursales WHERE activa AND ($1::uuid[] IS NULL OR id = ANY($1)) ORDER BY creado_en LIMIT 1`, [s.sucursales ?? null]);
     if (!sucursal) throw new BadRequestException('No hay una sucursal activa para el stock inicial');
 
     // 1. Validar cada fila y descartar repetidos dentro de la misma planilla.

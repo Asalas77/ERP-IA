@@ -61,6 +61,7 @@ services:
       WORKER_ENABLED: ${WORKER_ENABLED:-true}
       DB_POOL_MAX: ${DB_POOL_MAX:-10}
       ADJUNTOS_MAX_MB: ${ADJUNTOS_MAX_MB:-1024}
+      SEGUNDO_FACTOR_DIAS: ${SEGUNDO_FACTOR_DIAS:-30}
       # Portal de indicadores: mindicador.cl si queda vacío; "off" para no conectarse.
       INDICADORES_URL: ${INDICADORES_URL:-}
       CMF_API_KEY: ${CMF_API_KEY:-}

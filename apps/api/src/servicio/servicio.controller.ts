@@ -7,6 +7,7 @@ import {
   AnularServicioSchema, CobrarServicioSchema, EditarOrdenServicioSchema, EntregarServicioSchema, EstadoServicioSchema, LineasServicioSchema, ListarServicioSchema, OrdenServicioSchema,
   ServicioTecnicoService,
 } from './ordenes.service';
+import { DeSucursal } from '../permisos/sucursales';
 
 @ApiTags('Servicio técnico')
 @Requiere('servicio.gestionar')
@@ -32,11 +33,13 @@ export class ServicioController {
     return this.servicio.tecnicos(s);
   }
 
+  @DeSucursal('ordenes_servicio')
   @Get('ordenes/:id')
   obtener(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.servicio.obtener(s, parsearId(id));
   }
 
+  @DeSucursal('ordenes_servicio')
   @Patch('ordenes/:id')
   @Cuerpo(EditarOrdenServicioSchema)
   editar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -44,12 +47,14 @@ export class ServicioController {
   }
 
   /** Reemplaza los repuestos y la mano de obra. */
+  @DeSucursal('ordenes_servicio')
   @Put('ordenes/:id/lineas')
   @Cuerpo(LineasServicioSchema)
   guardarLineas(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
     return this.servicio.guardarLineas(s, parsearId(id), LineasServicioSchema.parse(cuerpo));
   }
 
+  @DeSucursal('ordenes_servicio')
   @Post('ordenes/:id/estado')
   @HttpCode(200)
   @Cuerpo(EstadoServicioSchema)
@@ -58,6 +63,7 @@ export class ServicioController {
   }
 
   /** Deja lo que paga el cliente como una cotización que se vende en la caja. */
+  @DeSucursal('ordenes_servicio')
   @Post('ordenes/:id/cobro')
   @HttpCode(200)
   @Cuerpo(CobrarServicioSchema)
@@ -65,6 +71,7 @@ export class ServicioController {
     return this.servicio.enviarACaja(s, parsearId(id), CobrarServicioSchema.parse(cuerpo));
   }
 
+  @DeSucursal('ordenes_servicio')
   @Post('ordenes/:id/cobro/retirar')
   @HttpCode(200)
   retirarDeCaja(@SesionActual() s: Sesion, @Param('id') id: string) {
@@ -72,6 +79,7 @@ export class ServicioController {
   }
 
   /** Exige que lo del cliente esté cobrado, y saca del stock los repuestos en garantía. */
+  @DeSucursal('ordenes_servicio')
   @Post('ordenes/:id/entregar')
   @HttpCode(200)
   @Cuerpo(EntregarServicioSchema)
@@ -79,6 +87,7 @@ export class ServicioController {
     return this.servicio.entregar(s, parsearId(id), EntregarServicioSchema.parse(cuerpo));
   }
 
+  @DeSucursal('ordenes_servicio')
   @Post('ordenes/:id/anular')
   @HttpCode(200)
   @Cuerpo(AnularServicioSchema)

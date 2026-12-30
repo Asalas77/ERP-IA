@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { DbService } from '../comun/db.service';
+import { revisarSucursales } from '../permisos/sucursales';
 import { META_INTEGRACION } from '../comun/decoradores';
 import { formatoLlaveValido, hashLlave, ipPermitida, LimitadorPorMinuto, normalizarIp } from './llaves';
 import { permisoIntegracion, type PermisoIntegracion, type SistemaLlave } from './permisos';
@@ -27,6 +28,8 @@ export interface LlaveIntegracion {
   permisos: PermisoIntegracion[];
   /** A nombre de quién escribe. */
   responsableId: string | null;
+  /** Las de su responsable; null: todas. */
+  sucursales?: string[] | null;
   ip: string;
 }
 
@@ -95,10 +98,13 @@ export class LlaveGuard implements CanActivate {
     if (permiso !== '*' && !fila.permisos.includes(permiso as PermisoIntegracion)) {
       throw new ForbiddenException(`La llave no tiene el permiso ${permiso}`);
     }
+    const responsable = await responsableDe(this.db, fila.tenant_id, fila.responsable_id);
     if (permiso !== '*') {
       const p = permisoIntegracion(permiso as PermisoIntegracion);
-      if (p.requiere.length || p.requiereAlguno?.length) exigirResponsable(await responsableDe(this.db, fila.tenant_id, fila.responsable_id), p.clave);
+      if (p.requiere.length || p.requiereAlguno?.length) exigirResponsable(responsable, p.clave);
     }
+    const sucursales = responsable?.sucursales ?? null;
+    if (sucursales) await revisarSucursales(this.db, this.reflector, ctx, { tenantId: fila.tenant_id, sucursales });
 
     const ahora = Date.now();
     if (ahora - (usoAnotado.get(fila.id) ?? 0) >= 60_000) {
@@ -110,7 +116,7 @@ export class LlaveGuard implements CanActivate {
 
     const actual: LlaveIntegracion = {
       tenantId: fila.tenant_id, llaveId: fila.id, sistema: fila.sistema, nombre: fila.nombre, permisos: fila.permisos,
-      responsableId: fila.responsable_id, ip,
+      responsableId: fila.responsable_id, sucursales, ip,
     };
     req.integracion = actual;
     return true;

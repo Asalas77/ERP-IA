@@ -104,7 +104,7 @@ export class LecturasService {
         if (!c) throw new NotFoundException('No hay un cliente con ese RUT');
         clienteId = c.id;
       }
-      const [sucursal] = await q<{ id: string }>(`SELECT id FROM sucursales WHERE ($1::uuid IS NULL AND activa) OR id = $1 ORDER BY creado_en LIMIT 1`, [f.sucursalId ?? null]);
+      const [sucursal] = await q<{ id: string }>(`SELECT id FROM sucursales WHERE (($1::uuid IS NULL AND activa) OR id = $1) AND ($2::uuid[] IS NULL OR id = ANY($2)) ORDER BY creado_en LIMIT 1`, [f.sucursalId ?? null, l.sucursales ?? null]);
       if (!sucursal) throw new NotFoundException('La sucursal no existe');
       const filas = await q(`SELECT id, sku, nombre, unidad, categoria_id, precio, exento FROM productos WHERE id = ANY($1::uuid[]) ORDER BY lower(nombre), id`, [f.productoIds]);
       const productos = filas.map(aProductoPrecio);

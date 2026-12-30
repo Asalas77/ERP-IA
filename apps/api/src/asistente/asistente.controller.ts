@@ -7,6 +7,7 @@ import { parsearId } from '../comun/id';
 import { AsistenteService, ConfigSchema, ListarSchema, RenombrarSchema } from './asistente.service';
 import { PlanillaSchema, PlanillasService } from './planillas.service';
 import { type Emitir, PreguntaSchema, RespuestasService } from './respuestas.service';
+import { SoloLee } from '../permisos/sucursales';
 
 /** Menos que el tiempo que un proxy espera sin recibir nada. */
 const LATIDO_MS = 15_000;
@@ -82,6 +83,7 @@ export class AsistenteController {
    */
   @Requiere('asistente.usar')
   @HttpCode(200)
+  @SoloLee()
   @Post('conversaciones/:id/mensajes')
   @Cuerpo(PreguntaSchema)
   async preguntar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown, @Res() res: Response) {

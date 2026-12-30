@@ -4,6 +4,7 @@ import { Requiere, type Sesion, SesionActual, SoloSesion } from '../comun/decora
 import { Consulta, Cuerpo } from '../comun/documentacion';
 import { parsearId } from '../comun/id';
 import { AnularEntregaSchema, ConfiguracionPropinasSchema, EntregarSchema, PropinasService, ReporteSchema } from './propinas.service';
+import { DeSucursal } from '../permisos/sucursales';
 
 @ApiTags('Propinas')
 @Controller('propinas')
@@ -41,6 +42,7 @@ export class PropinasController {
 
   @Requiere('propinas.entregar')
   @HttpCode(200)
+  @DeSucursal('propinas_entregas')
   @Post('entregas/:id/anular')
   @Cuerpo(AnularEntregaSchema)
   anular(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {

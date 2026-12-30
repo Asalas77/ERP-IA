@@ -5,7 +5,10 @@ import { api, erroresDeCampos, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { cantidad, fechaHora, plural } from '../../formato';
+import { useAccesoSucursales } from '../../sucursales';
 import type { Movimiento, ProductoDetalle } from '../../tipos';
+import { AvisoPorAprobar, EnEspera } from '../aprobaciones/piezas';
+import { type Aprobacion, porAprobarDe } from '../aprobaciones/tipos';
 import { aEntradas, EditorLotes, errorLotes, type LoteEscrito } from '../inventario/EditorLotes';
 import EntradaSeries from '../inventario/EntradaSeries';
 import { datosError, NOMBRE_MOVIMIENTO } from '../inventario/tipos';
@@ -40,8 +43,11 @@ const resumenSeries = (s: SeriesCambiadas) =>
   ].filter(Boolean).join(', ');
 
 /** Stock por sucursal, movimientos de stock y kardex de un producto. */
-export default function PanelStock({ producto }: { producto: ProductoDetalle }) {
+export default function PanelStock({ producto: completo }: { producto: ProductoDetalle }) {
   const { puede } = useAuth();
+  const { limitado, permitida } = useAccesoSucursales();
+  // Quien tiene acceso a algunas sucursales ve y mueve solo el stock de esas.
+  const producto = limitado ? { ...completo, stockPorSucursal: completo.stockPorSucursal.filter((s) => permitida(s.sucursal.id)) } : completo;
   const puedeMover = puede('stock.ajustar');
   const unidad = producto.tipo === 'pack' ? 'UN' : producto.unidad;
   const total = producto.stockPorSucursal.reduce((t, s) => t + s.cantidad, 0);
@@ -52,7 +58,7 @@ export default function PanelStock({ producto }: { producto: ProductoDetalle }) 
       <section className="tarjeta">
         <div className="tarjeta-encabezado">
           <h2>Stock</h2>
-          <strong className={producto.stockMinimo > 0 && total + enCamino < producto.stockMinimo ? 'texto-peligro' : ''}>{cantidad(total, unidad)}</strong>
+          <strong className={!limitado && producto.stockMinimo > 0 && total + enCamino < producto.stockMinimo ? 'texto-peligro' : ''}>{cantidad(total, unidad)}</strong>
         </div>
         {producto.tipo === 'pack' && (
           <p className="tenue chico">Packs completos según el stock de {producto.productoBase?.nombre}. Los movimientos se registran en ese producto.</p>
@@ -75,6 +81,7 @@ export default function PanelStock({ producto }: { producto: ProductoDetalle }) 
         </ul>
         {puedeMover && <FormMovimiento producto={producto} />}
       </section>
+      {puedeMover && <EnEspera tipo="movimiento_stock" titulo="Movimientos por aprobar" documentoId={producto.id} />}
       {puedeMover && producto.tipo !== 'pack' && <Kardex producto={producto} />}
     </div>
   );
@@ -92,6 +99,7 @@ function FormMovimiento({ producto }: { producto: ProductoDetalle }) {
   const [series, setSeries] = useState<string[]>([]);
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [mensaje, setMensaje] = useState<{ tipo: 'exito' | 'error'; texto: string } | null>(null);
+  const [porAprobar, setPorAprobar] = useState<Aprobacion | null>(null);
   const [confirmar, setConfirmar] = useState<PorConfirmar | null>(null);
   const [enviando, setEnviando] = useState(false);
   const esPack = producto.tipo === 'pack';
@@ -113,6 +121,7 @@ function FormMovimiento({ producto }: { producto: ProductoDetalle }) {
   const registrar = async (confirmado = false) => {
     setErrores({});
     setMensaje(null);
+    setPorAprobar(null);
     const n = parsearCantidad(cantidadTexto);
     if (n === null) {
       setErrores({ cantidad: 'Escribe una cantidad, por ejemplo 12 o 2,5' });
@@ -139,7 +148,9 @@ function FormMovimiento({ producto }: { producto: ProductoDetalle }) {
       setMotivo('');
       setLotes([]);
       setSeries([]);
-      setMensaje({ tipo: 'exito', texto: data.sinCambios ? 'El conteo coincide con el sistema: no hubo cambios' : `Movimiento registrado${data.series && resumenSeries(data.series) ? `. Números de serie: ${resumenSeries(data.series)}` : ''}` });
+      const solicitud = porAprobarDe(data);
+      if (solicitud) setPorAprobar(solicitud);
+      else setMensaje({ tipo: 'exito', texto: data.sinCambios ? 'El conteo coincide con el sistema: no hubo cambios' : `Movimiento registrado${data.series && resumenSeries(data.series) ? `. Números de serie: ${resumenSeries(data.series)}` : ''}` });
       await Promise.all([
         qc.invalidateQueries({ queryKey: ['producto', producto.id] }),
         qc.invalidateQueries({ queryKey: ['kardex', producto.id] }),
@@ -147,6 +158,7 @@ function FormMovimiento({ producto }: { producto: ProductoDetalle }) {
         qc.invalidateQueries({ queryKey: ['alertas-stock'] }),
         qc.invalidateQueries({ queryKey: ['lotes'] }),
         qc.invalidateQueries({ queryKey: ['series'] }),
+        qc.invalidateQueries({ queryKey: ['aprobaciones'] }),
       ]);
     } catch (err) {
       const datos = datosError<PorConfirmar>(err);
@@ -207,6 +219,7 @@ function FormMovimiento({ producto }: { producto: ProductoDetalle }) {
         <Campo etiqueta="Motivo" maxLength={200} required={tipo !== 'conteo'} valor={motivo} alCambiar={setMotivo} error={errores.motivo} placeholder={tipo === 'merma' ? 'Producto vencido' : tipo === 'conteo' ? 'Toma de inventario' : 'Corrección de un error de ingreso'} />
       )}
       {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
+      {porAprobar && <AvisoPorAprobar aprobacion={porAprobar} />}
       <button className="boton primario" disabled={enviando}>Registrar</button>
       {confirmar && <ConfirmarSeries c={confirmar} enviando={enviando} alConfirmar={() => registrar(true)} alCerrar={() => setConfirmar(null)} />}
     </form>

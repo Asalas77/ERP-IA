@@ -1,6 +1,7 @@
 import { Consulta, Cuerpo } from '../comun/documentacion';
 import { ApiTags } from '@nestjs/swagger';
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Put, Query } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Put, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { z } from 'zod';
 import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
@@ -9,6 +10,7 @@ import { AnularUsoSchema } from '../comun/anticipos';
 import { AnticiposProveedorService, AplicarAnticipoProveedorSchema, DevolverAnticipoProveedorSchema, ListarAnticiposProveedorSchema } from './anticipos.service';
 import { AprobarOrdenSchema, ListarOrdenesSchema, OrdenesService, OrdenSchema, RecepcionSchema } from './ordenes.service';
 import { ListarPagosSchema, PagoSchema, PagosService } from './pagos.service';
+import { DeSucursal } from '../permisos/sucursales';
 
 const AnularPagoSchema = z.object({ motivo: z.string().trim().min(3).max(120) });
 
@@ -45,6 +47,7 @@ export class ComprasController {
   }
 
   @Requiere('compras.ver')
+  @DeSucursal('compras')
   @Get('compras/:id')
   obtener(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.compras.obtener(s, parsearId(id));
@@ -58,6 +61,7 @@ export class ComprasController {
   }
 
   @Requiere('compras.editar')
+  @DeSucursal('compras')
   @Patch('compras/:id')
   @Cuerpo(ClasificarSchema)
   clasificar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -66,6 +70,7 @@ export class ComprasController {
 
   @Requiere('compras.editar')
   @HttpCode(200)
+  @DeSucursal('compras')
   @Post('compras/:id/aceptar')
   @Cuerpo(AceptarSchema)
   aceptar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -74,6 +79,7 @@ export class ComprasController {
 
   @Requiere('compras.aprobar')
   @HttpCode(200)
+  @DeSucursal('compras')
   @Post('compras/:id/reclamar')
   @Cuerpo(ReclamarSchema)
   reclamar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -82,6 +88,7 @@ export class ComprasController {
 
   @Requiere('compras.editar')
   @HttpCode(200)
+  @DeSucursal('compras')
   @Post('compras/:id/acuse')
   @Cuerpo(AcuseSchema)
   acuse(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -90,6 +97,7 @@ export class ComprasController {
 
   /** Para qué se usa la compra: ventas afectas, uso común o ventas exentas. */
   @Requiere('compras.editar')
+  @DeSucursal('compras')
   @Put('compras/:id/uso-iva')
   @Cuerpo(UsoIvaSchema)
   usoIva(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -98,6 +106,7 @@ export class ComprasController {
 
   @Requiere('compras.editar')
   @HttpCode(200)
+  @DeSucursal('compras')
   @Post('compras/:id/anular')
   anular(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.compras.anular(s, parsearId(id));
@@ -113,6 +122,7 @@ export class ComprasController {
   }
 
   @Requiere('compras.ver')
+  @DeSucursal('ordenes_compra')
   @Get('ordenes-compra/:id')
   obtenerOrden(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.ordenes.obtener(s, parsearId(id));
@@ -127,6 +137,7 @@ export class ComprasController {
 
   @Requiere('compras.aprobar')
   @HttpCode(200)
+  @DeSucursal('ordenes_compra')
   @Post('ordenes-compra/:id/aprobar')
   @Cuerpo(AprobarOrdenSchema)
   aprobarOrden(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -135,6 +146,7 @@ export class ComprasController {
 
   @Requiere('compras.editar')
   @HttpCode(200)
+  @DeSucursal('ordenes_compra')
   @Post('ordenes-compra/:id/anular')
   anularOrden(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.ordenes.anular(s, parsearId(id));
@@ -142,6 +154,7 @@ export class ComprasController {
 
   @Requiere('compras.editar')
   @HttpCode(200)
+  @DeSucursal('ordenes_compra')
   @Post('ordenes-compra/:id/cerrar')
   cerrarOrden(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.ordenes.cerrar(s, parsearId(id));
@@ -150,6 +163,7 @@ export class ComprasController {
   /** Recibir en bodega solo exige poder ingresar stock: lo hace quien recibe la mercadería. */
   @Requiere('stock.ajustar')
   @HttpCode(200)
+  @DeSucursal('ordenes_compra')
   @Post('ordenes-compra/:id/recepciones')
   @Cuerpo(RecepcionSchema)
   recibir(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -208,6 +222,7 @@ export class ComprasController {
   }
 
   @Requiere('compras.ver')
+  @DeSucursal('pagos_proveedores')
   @Get('pagos-proveedores/:id')
   obtenerPago(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.pagos.obtener(s, parsearId(id));
@@ -216,12 +231,15 @@ export class ComprasController {
   @Requiere('pagos.crear')
   @Post('pagos-proveedores')
   @Cuerpo(PagoSchema)
-  pagar(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
-    return this.pagos.crear(s, PagoSchema.parse(cuerpo));
+  async pagar(@SesionActual() s: Sesion, @Body() cuerpo: unknown, @Res({ passthrough: true }) res: Response) {
+    const r = await this.pagos.crear(s, PagoSchema.parse(cuerpo));
+    if ('porAprobar' in r) res.status(202);
+    return r;
   }
 
   @Requiere('pagos.crear')
   @HttpCode(200)
+  @DeSucursal('pagos_proveedores')
   @Post('pagos-proveedores/:id/anular')
   @Cuerpo(AnularPagoSchema)
   anularPago(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {

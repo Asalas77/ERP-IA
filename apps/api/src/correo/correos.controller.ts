@@ -6,6 +6,7 @@ import { Consulta, Cuerpo } from '../comun/documentacion';
 import { parsearId } from '../comun/id';
 import { BorradorSchema, ConfiguracionCorreosSchema, CorreosService, ListarCorreosSchema, NuevoCorreoSchema } from './correos.service';
 import { type Archivo, DocumentosPdfService } from './documentos-pdf.service';
+import { DeSucursal } from '../permisos/sucursales';
 
 const enviarPdf = (a: Archivo) => new StreamableFile(a.pdf, { type: 'application/pdf', disposition: `inline; filename="${a.nombre}"`, length: a.pdf.length });
 
@@ -55,6 +56,7 @@ export class CorreosController {
   /** Vuelve a intentar uno que no salió. */
   @SoloSesion()
   @HttpCode(200)
+  @DeSucursal('correos_enviados')
   @Post(':id/reintentar')
   reintentar(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.correos.reintentar(s, parsearId(id));
@@ -68,12 +70,14 @@ export class DocumentosPdfController {
   constructor(private readonly pdf: DocumentosPdfService) {}
 
   @Requiere('ventas.crear')
+  @DeSucursal('cotizaciones')
   @Get('cotizaciones/:id/pdf')
   async cotizacion(@SesionActual() s: Sesion, @Param('id') id: string) {
     return enviarPdf(await this.pdf.archivo(s, 'cotizacion', parsearId(id)));
   }
 
   @Requiere('compras.ver')
+  @DeSucursal('ordenes_compra')
   @Get('ordenes-compra/:id/pdf')
   async orden(@SesionActual() s: Sesion, @Param('id') id: string) {
     return enviarPdf(await this.pdf.archivo(s, 'orden_compra', parsearId(id)));

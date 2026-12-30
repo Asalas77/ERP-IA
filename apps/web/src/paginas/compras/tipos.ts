@@ -1,6 +1,7 @@
 /** Tipos y textos del módulo de compras: documentos de proveedores, órdenes de compra y pagos. */
 import type { UsoAnticipo } from '../../componentes/Anticipos';
 import { rutVisible, type CodigoMoneda } from '../../formato';
+import type { Aprobacion } from '../aprobaciones/tipos';
 import type { PresupuestoOrden } from '../presupuestos/tipos';
 
 export type TipoCompra =
@@ -227,6 +228,8 @@ export interface Orden {
 }
 
 export interface OrdenDetalle extends Orden {
+  /** La solicitud de aprobación, si calzó con una regla: entonces la aprueban sus etapas y no el permiso de aprobar compras. */
+  aprobacion?: Aprobacion | null;
   aprobadaPor: string | null;
   aprobadaEn: string | null;
   /** La aprobó la regla por monto de la empresa, no una persona. */

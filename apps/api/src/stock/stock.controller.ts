@@ -1,6 +1,7 @@
 import { Consulta, Cuerpo } from '../comun/documentacion';
 import { ApiTags } from '@nestjs/swagger';
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { Requiere, Sesion, SesionActual } from '../comun/decoradores';
 import { parsearId } from '../comun/id';
 import { KardexSchema, MovimientoSchema, StockService } from './stock.service';
@@ -13,8 +14,10 @@ export class StockController {
   @Requiere('stock.ajustar')
   @Post('stock/movimientos')
   @Cuerpo(MovimientoSchema)
-  mover(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
-    return this.stock.mover(s, MovimientoSchema.parse(cuerpo));
+  async mover(@SesionActual() s: Sesion, @Body() cuerpo: unknown, @Res({ passthrough: true }) res: Response) {
+    const r = await this.stock.mover(s, MovimientoSchema.parse(cuerpo));
+    if ('porAprobar' in r) res.status(202);
+    return r;
   }
 
   @Requiere('stock.ajustar')

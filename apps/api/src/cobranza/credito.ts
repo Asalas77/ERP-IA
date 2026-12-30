@@ -1,5 +1,6 @@
 import { Q } from '../comun/db.service';
 import { pesos } from '../comun/pesos';
+import { verTodo } from '../permisos/sucursales';
 
 /** Lo aplicado por cobros vigentes a cada cheque protestado, para saber cuánto falta regularizar. */
 export const PROTESTO_PENDIENTE_SQL = `
@@ -30,9 +31,12 @@ const DEUDA_SQL = `
  * regularizar.
  */
 export async function deudaDe(q: Q, clienteIds: string[]): Promise<Map<string, number>> {
-  if (!clienteIds.length) return new Map();
-  const filas = await q<{ id: string; deuda: string }>(`SELECT c.id, ${DEUDA_SQL} AS deuda FROM clientes c WHERE c.id = ANY($1::uuid[])`, [clienteIds]);
-  return new Map(filas.map((f) => [f.id, Number(f.deuda)]));
+  // De toda la empresa, también para quien está limitado a algunas sucursales.
+  return verTodo(q, async () => {
+    if (!clienteIds.length) return new Map();
+    const filas = await q<{ id: string; deuda: string }>(`SELECT c.id, ${DEUDA_SQL} AS deuda FROM clientes c WHERE c.id = ANY($1::uuid[])`, [clienteIds]);
+    return new Map(filas.map((f) => [f.id, Number(f.deuda)]));
+  });
 }
 
 export async function deudaCliente(q: Q, clienteId: string): Promise<number> {
@@ -41,9 +45,12 @@ export async function deudaCliente(q: Q, clienteId: string): Promise<number> {
 
 /** Saldo a favor de cada cliente. No está descontado de su deuda. */
 export async function saldosAFavor(q: Q, clienteIds: string[]): Promise<Map<string, number>> {
-  if (!clienteIds.length) return new Map();
-  const filas = await q<{ id: string; saldo: string }>(`SELECT c.id, ${SALDO_A_FAVOR_SQL('c.id')} AS saldo FROM clientes c WHERE c.id = ANY($1::uuid[])`, [clienteIds]);
-  return new Map(filas.map((f) => [f.id, Number(f.saldo)]));
+  // De toda la empresa, también para quien está limitado a algunas sucursales.
+  return verTodo(q, async () => {
+    if (!clienteIds.length) return new Map();
+    const filas = await q<{ id: string; saldo: string }>(`SELECT c.id, ${SALDO_A_FAVOR_SQL('c.id')} AS saldo FROM clientes c WHERE c.id = ANY($1::uuid[])`, [clienteIds]);
+    return new Map(filas.map((f) => [f.id, Number(f.saldo)]));
+  });
 }
 
 export async function saldoAFavorCliente(q: Q, clienteId: string): Promise<number> {
@@ -63,18 +70,21 @@ export interface Exposicion {
 
 /** Va en una sola sentencia: si justo se está facturando una guía, no la cuenta dos veces ni la pierde. */
 export async function exposicionCliente(q: Q, clienteId: string): Promise<Exposicion> {
-  const [f] = await q<{ deuda: string; guias: string; pedidos: string; favor: string }>(
-    `SELECT ${DEUDA_SQL} AS deuda,
-            (SELECT COALESCE(sum(d.total), 0) FROM despachos d WHERE d.cliente_id = c.id AND d.tipo = 'venta' AND d.estado = 'emitido') AS guias,
-            (SELECT COALESCE(sum(x.monto), 0)
-               FROM (SELECT round(p.total * sum(l.total * (l.cantidad - l.despachada) / l.cantidad) / NULLIF(sum(l.total), 0)) AS monto
-                       FROM pedidos p JOIN pedido_lineas l ON l.pedido_id = p.id
-                      WHERE p.cliente_id = c.id AND p.estado = 'confirmado' AND p.condicion = 'credito' GROUP BY p.id, p.total) x) AS pedidos,
-            ${SALDO_A_FAVOR_SQL('c.id')} AS favor
-       FROM clientes c WHERE c.id = $1`,
-    [clienteId],
-  );
-  return { deuda: Number(f?.deuda ?? 0), guiasPorFacturar: Number(f?.guias ?? 0), pedidosPorEntregar: Number(f?.pedidos ?? 0), saldoAFavor: Number(f?.favor ?? 0) };
+  // De toda la empresa, también para quien está limitado a algunas sucursales.
+  return verTodo(q, async () => {
+    const [f] = await q<{ deuda: string; guias: string; pedidos: string; favor: string }>(
+      `SELECT ${DEUDA_SQL} AS deuda,
+              (SELECT COALESCE(sum(d.total), 0) FROM despachos d WHERE d.cliente_id = c.id AND d.tipo = 'venta' AND d.estado = 'emitido') AS guias,
+              (SELECT COALESCE(sum(x.monto), 0)
+                 FROM (SELECT round(p.total * sum(l.total * (l.cantidad - l.despachada) / l.cantidad) / NULLIF(sum(l.total), 0)) AS monto
+                         FROM pedidos p JOIN pedido_lineas l ON l.pedido_id = p.id
+                        WHERE p.cliente_id = c.id AND p.estado = 'confirmado' AND p.condicion = 'credito' GROUP BY p.id, p.total) x) AS pedidos,
+              ${SALDO_A_FAVOR_SQL('c.id')} AS favor
+         FROM clientes c WHERE c.id = $1`,
+      [clienteId],
+    );
+    return { deuda: Number(f?.deuda ?? 0), guiasPorFacturar: Number(f?.guias ?? 0), pedidosPorEntregar: Number(f?.pedidos ?? 0), saldoAFavor: Number(f?.favor ?? 0) };
+  });
 }
 
 /**

@@ -6,7 +6,8 @@ import { api, erroresDeCampos, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { cantidad as textoCantidad } from '../../formato';
-import type { ProductoDetalle, Sucursal } from '../../tipos';
+import { useSucursales } from '../../sucursales';
+import type { ProductoDetalle } from '../../tipos';
 import { aEntradas, errorLotes, LotesQueSalen, type LoteEscrito } from '../inventario/EditorLotes';
 import EntradaSeries from '../inventario/EntradaSeries';
 import { aCampo } from '../inventario/tipos';
@@ -67,7 +68,7 @@ function Formulario({ origen }: { origen: Devolvible | null }) {
     queryKey: ['proveedor', proveedorId], queryFn: async () => (await api.get<Proveedor>(`/proveedores/${proveedorId}`)).data, enabled: !!proveedorId, refetchOnWindowFocus: 'always',
   });
   const proveedor = ficha.data ?? elegido;
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useSucursales();
   const activas = sucursales.data?.filter((s) => s.activa || s.id === origen?.compra.sucursalId) ?? [];
   const [sucursalElegida, setSucursal] = useState(origen?.compra.sucursalId ?? '');
   const sucursalId = sucursalElegida || activas[0]?.id || '';

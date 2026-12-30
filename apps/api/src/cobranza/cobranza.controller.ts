@@ -11,6 +11,7 @@ import {
 import { AnularUsoSchema } from '../comun/anticipos';
 import { AnticiposClienteService, AplicarAnticipoClienteSchema, DevolverAnticipoClienteSchema, ListarAnticiposClienteSchema } from './anticipos.service';
 import { CobroSchema, CobrosService, ListarCobrosSchema } from './cobros.service';
+import { DeSucursal, SoloLee } from '../permisos/sucursales';
 
 const AnularSchema = z.object({ motivo: z.string().trim().min(3).max(120).default('Anulado por el usuario') });
 
@@ -52,6 +53,7 @@ export class CobranzaController {
 
   @Requiere('cobros.crear')
   @HttpCode(200)
+  @SoloLee()
   @Post('cobranza/intereses/calcular')
   @Consulta(CalcularInteresesSchema)
   calcularIntereses(@SesionActual() s: Sesion, @Query() consulta: unknown) {
@@ -67,6 +69,7 @@ export class CobranzaController {
 
   @Requiere('cobros.crear')
   @HttpCode(200)
+  @DeSucursal('ventas')
   @Post('cobranza/ventas/:id/castigar')
   @Cuerpo(CastigarSchema)
   castigar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -75,6 +78,7 @@ export class CobranzaController {
 
   @Requiere('cobros.crear')
   @HttpCode(200)
+  @DeSucursal('ventas')
   @Post('cobranza/ventas/:id/ceder')
   @Cuerpo(CederSchema)
   ceder(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -83,6 +87,7 @@ export class CobranzaController {
 
   @Requiere('cobros.crear')
   @HttpCode(200)
+  @DeSucursal('cesiones')
   @Post('cobranza/cesiones/:id/pagada-por-deudor')
   @Cuerpo(PagadaPorDeudorSchema)
   pagadaPorDeudor(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -122,6 +127,7 @@ export class CobranzaController {
 
   @Requiere('cobros.crear')
   @HttpCode(200)
+  @DeSucursal('usos_anticipo_cliente')
   @Post('cobros/anticipos/usos/:id/anular')
   @Cuerpo(AnularUsoSchema)
   anularUsoAnticipo(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -129,6 +135,7 @@ export class CobranzaController {
   }
 
   @Requiere('cobranza.ver')
+  @DeSucursal('cobros')
   @Get('cobros/:id')
   obtenerCobro(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.cobros.obtener(s, parsearId(id));
@@ -143,6 +150,7 @@ export class CobranzaController {
 
   @Requiere('cobros.crear')
   @HttpCode(200)
+  @DeSucursal('cobros')
   @Post('cobros/:id/anular')
   @Cuerpo(AnularSchema)
   anularCobro(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {

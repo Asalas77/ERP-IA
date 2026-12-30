@@ -4,7 +4,6 @@ import { api } from '../../api';
 import { useAuth } from '../../auth';
 import { Campo } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';
-import type { Sucursal } from '../../tipos';
 import { leerMonto } from '../contabilidad/tipos';
 import type { ConfiguracionTributaria } from '../impuestos/tipos';
 import type { ClaseActivo, Componente, FilaDepreciacion } from './tipos';
@@ -17,9 +16,7 @@ export function useClases() {
   });
 }
 
-export function useSucursales() {
-  return useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
-}
+export { useSucursales } from '../../sucursales';
 
 /**
  * Si la empresa está en un régimen Pro Pyme (la depreciación instantánea solo se permite ahí). Devuelve null si no

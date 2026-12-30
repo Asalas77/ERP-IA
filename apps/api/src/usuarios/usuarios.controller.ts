@@ -44,6 +44,14 @@ export class UsuariosController {
     return this.usuarios.restablecerClave(s, parsearId(id));
   }
 
+  /** Para quien perdió el celular y sus códigos. Cierra sus sesiones y le avisa por correo. */
+  @Requiere('usuarios.gestionar')
+  @HttpCode(200)
+  @Post(':id/quitar-segundo-factor')
+  quitarSegundoFactor(@SesionActual() s: Sesion, @Param('id') id: string) {
+    return this.usuarios.quitarSegundoFactor(s, parsearId(id));
+  }
+
   @Requiere('usuarios.gestionar')
   @Patch(':id')
   @Cuerpo(ActualizarMiembroSchema)

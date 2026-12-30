@@ -1,4 +1,5 @@
 /** Tipos y textos del módulo de tesorería: bancos, cartolas, conciliación, cheques, rendiciones, financiamiento y nóminas. */
+import type { Aprobacion } from '../aprobaciones/tipos';
 import type { CuentaCorta } from '../contabilidad/tipos';
 
 type Tono = 'exito' | 'neutra' | 'practica' | 'peligro';
@@ -355,5 +356,7 @@ export interface LineaNomina {
 }
 
 export interface NominaDetalle extends Nomina {
+  /** La solicitud de aprobación, si calzó con una regla: mientras espera sigue en borrador y no hay pagos. */
+  aprobacion?: Aprobacion | null;
   lineas: LineaNomina[];
 }

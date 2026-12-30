@@ -7,7 +7,10 @@ import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
 import { useConfirmar } from '../../componentes/Confirmar';
 import { cantidad, fechaDia, plural } from '../../formato';
-import type { Categoria, Sucursal } from '../../tipos';
+import { useAccesoSucursales, useSucursales } from '../../sucursales';
+import type { Categoria } from '../../tipos';
+import { AvisoPorAprobar, EnEspera } from '../aprobaciones/piezas';
+import { type Aprobacion, porAprobarDe } from '../aprobaciones/tipos';
 import { Paginacion } from '../precios/Paginacion';
 import { textoVencimiento, type Vencimiento, type Vencimientos as Respuesta } from './tipos';
 
@@ -31,9 +34,11 @@ export default function Vencimientos() {
     setParametros(p, { replace: true });
   };
   const [mensaje, setMensaje] = useState<{ tipo: 'exito' | 'error'; texto: string } | null>(null);
+  const [porAprobar, setPorAprobar] = useState<Aprobacion | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useSucursales();
+  const { textoTodas } = useAccesoSucursales();
   const categorias = useQuery({ queryKey: ['categorias'], queryFn: async () => (await api.get<Categoria[]>('/categorias')).data });
   const consulta = useQuery({
     queryKey: ['lotes', 'vencimientos', estado, dias, sucursalId, categoriaId, desde],
@@ -54,14 +59,17 @@ export default function Vencimientos() {
     });
     if (!motivo) return;
     setMensaje(null);
+    setPorAprobar(null);
     setOcupado(true);
     try {
-      await api.post('/stock/movimientos', { productoId: v.producto.id, sucursalId: v.sucursal.id, tipo: 'merma', cantidad: v.cantidad, motivo, lotes: [{ loteId: v.id, cantidad: v.cantidad }] });
-      setMensaje({ tipo: 'exito', texto: `Se dieron de baja ${cantidad(v.cantidad, v.producto.unidad)} de ${v.producto.nombre}` });
+      const { data } = await api.post('/stock/movimientos', { productoId: v.producto.id, sucursalId: v.sucursal.id, tipo: 'merma', cantidad: v.cantidad, motivo, lotes: [{ loteId: v.id, cantidad: v.cantidad }] });
+      const solicitud = porAprobarDe(data);
+      if (solicitud) setPorAprobar(solicitud);
+      else setMensaje({ tipo: 'exito', texto: `Se dieron de baja ${cantidad(v.cantidad, v.producto.unidad)} de ${v.producto.nombre}` });
     } catch (e) {
       setMensaje({ tipo: 'error', texto: mensajeError(e) });
     } finally {
-      for (const clave of [['lotes'], ['producto'], ['productos'], ['kardex'], ['alertas-stock']]) void qc.invalidateQueries({ queryKey: clave });
+      for (const clave of [['lotes'], ['producto'], ['productos'], ['kardex'], ['alertas-stock'], ['aprobaciones']]) void qc.invalidateQueries({ queryKey: clave });
       setOcupado(false);
     }
   };
@@ -102,7 +110,7 @@ export default function Vencimientos() {
         )}
         {(sucursales.data?.length ?? 0) > 1 && (
           <select aria-label="Sucursal" value={sucursalId} onChange={(e) => cambiar('sucursalId', e.target.value)}>
-            <option value="">Todas las sucursales</option>
+            <option value="">{textoTodas}</option>
             {sucursales.data?.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
           </select>
         )}
@@ -113,6 +121,8 @@ export default function Vencimientos() {
       </section>
 
       {mensaje && <Aviso tipo={mensaje.tipo}>{mensaje.texto}</Aviso>}
+      {porAprobar && <AvisoPorAprobar aprobacion={porAprobar} />}
+      <EnEspera tipo="movimiento_stock" titulo="Mermas y ajustes por aprobar" />
       {consulta.error && <Aviso tipo="error">{mensajeError(consulta.error)}</Aviso>}
       <section className="tarjeta sin-relleno">
         {!r ? (

@@ -1,10 +1,9 @@
 import { type FormEvent, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { formatearPesos, parsearMonto } from '@erpia/dominio';
 import { api, erroresDeCampos, mensajeError } from '../../api';
 import { Aviso, Campo } from '../../componentes/Campos';
-import type { Sucursal } from '../../tipos';
 import { type EventoCatalogo, nombreEvento, type Suscripcion } from './tipos';
+import { useSucursales } from '../../sucursales';
 
 /** Crea un webhook o cambia uno: a dónde avisa, de qué y con qué filtros. */
 export default function FormWebhook({ suscripcion: s, catalogo, alGuardar, alCancelar }: {
@@ -19,7 +18,7 @@ export default function FormWebhook({ suscripcion: s, catalogo, alGuardar, alCan
   const [errores, setErrores] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useSucursales();
   const locales = (sucursales.data ?? []).filter((x) => x.activa || sucursalIds.includes(x.id));
   const grupos = [...new Set(catalogo.map((e) => e.grupo))];
   const elegidos = catalogo.filter((e) => eventos.includes(e.evento));

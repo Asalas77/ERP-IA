@@ -25,6 +25,7 @@ import './estilos-pos-color.css';
 import './estilos-ayuda.css';
 import './estilos-mesas.css';
 import './estilos-correos.css';
+import './estilos-aprobaciones.css';
 import { alGuardarCambios } from './api';
 import { ProveedorAuth } from './auth';
 import App from './App';

@@ -1064,6 +1064,92 @@ li.inactiva,
   text-decoration: none;
 }
 
+/* Segundo factor: el código se lee de a uno, y la clave y el QR caben juntos o uno sobre otro. */
+.codigo-acceso {
+  letter-spacing: 0.3em;
+}
+
+.segundo-factor-clave {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+
+.segundo-factor-qr {
+  flex: none;
+  width: 184px;
+  height: 184px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-chico);
+  overflow: hidden;
+}
+
+.segundo-factor-qr svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.segundo-factor-clave ol {
+  flex: 1 1 180px;
+  margin: 0;
+  padding-left: 20px;
+}
+
+.segundo-factor-clave li + li {
+  margin-top: 6px;
+}
+
+#seguridad {
+  scroll-margin-top: 76px;
+}
+
+.codigos-respaldo :is(h3, p),
+.segundo-factor-paso > :is(h3, p) {
+  margin: 0;
+}
+
+.lista-respaldos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 6px 24px;
+  margin: 0;
+  padding: 12px 12px 12px 40px;
+  border: 1px dashed var(--borde-fuerte);
+  border-radius: var(--radio-chico);
+}
+
+.lista-respaldos code {
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 16px;
+  user-select: all;
+}
+
+.elegir-sucursales p {
+  margin: 0;
+}
+
+.elegir-sucursales .etiquetas {
+  margin-top: 8px;
+}
+
+.elegir-sucursales-lista {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 8px;
+  max-height: 220px;
+  padding-left: 24px;
+  overflow-y: auto;
+}
+
+.insignia-empresa {
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--borde-fuerte);
+  font-size: 11px;
+}
+
 /* ---------- Edición simultánea ---------- */
 
 /* Lo que no coincide entre lo guardado y lo propio, cuando otra persona cambió la ficha. */

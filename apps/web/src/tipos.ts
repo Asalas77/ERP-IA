@@ -31,7 +31,10 @@ export interface Yo {
   invitacionesPendientes: number;
   empresa: Empresa;
   empresas: { id: string; rut: string; razonSocial: string; nombreFantasia: string | null }[];
+  /** Los permisos vienen filtrados: a quien está limitado a algunas sucursales le faltan los que valen para toda la empresa. */
   rol: { id: string; nombre: string; esDueno: boolean; permisos: string[] };
+  /** Las sucursales a las que tiene acceso; null (o sin informar, en una copia antigua): todas. */
+  sucursales?: string[] | null;
   /** Tasas de impuestos de la empresa, con la fecha desde la que rige cada una. */
   impuestos: ParametrosTributarios;
   /** Topes, plazos y tolerancias de la empresa. */
@@ -74,6 +77,12 @@ export interface Miembro {
   rol: { id: string; nombre: string; esDueno: boolean };
   desde: string;
   esUstedMismo: boolean;
+  /** Las sucursales a las que tiene acceso; null: todas. */
+  sucursales?: { id: string; nombre: string }[] | null;
+  /** Entra con un código además de su contraseña. */
+  segundoFactor?: boolean;
+  /** Las llaves de integración de las que responde: si pierde permisos, esas conexiones pueden dejar de funcionar. */
+  llavesACargo?: string[];
 }
 
 export interface Rol {
@@ -82,6 +91,8 @@ export interface Rol {
   esDueno: boolean;
   predeterminado: boolean;
   permisos: string[];
+  /** Quien tenga este rol debe activar el segundo factor. */
+  exigeSegundoFactor?: boolean;
   usuarios: number;
   /** Lo puede modificar quien consulta (no es Dueño y sus permisos están dentro de los suyos). */
   editable: boolean;
@@ -92,6 +103,8 @@ export interface PermisoCatalogo {
   clave: string;
   grupo: string;
   descripcion: string;
+  /** 'empresa': muestra o cambia datos de toda la empresa, y no lo tiene quien está limitado a algunas sucursales. */
+  alcance?: 'sucursal' | 'empresa';
 }
 
 export interface EntradaAuditoria {

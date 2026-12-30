@@ -1,5 +1,5 @@
 import { FormEvent, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQueryClient } from '@tanstack/react-query';
 import { api, erroresDeCampos, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
@@ -7,16 +7,14 @@ import { useConfirmar } from '../../componentes/Confirmar';
 import { type AvisoFicha, FichaRecargada, useGuardarFicha, useRehacer } from '../../componentes/EdicionSimultanea';
 import { IconoMas } from '../../componentes/Iconos';
 import { MODOS_POS, plural } from '../../formato';
+import { useSucursales } from '../../sucursales';
 import type { Caja, ModoPos, Sucursal } from '../../tipos';
 import { SelectorLista, useListasPrecios } from '../precios/SelectorLista';
 
 export default function ConfigSucursales() {
   const { puede } = useAuth();
   const editable = puede('configuracion.editar');
-  const { data, isLoading, error } = useQuery({
-    queryKey: ['sucursales'],
-    queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data,
-  });
+  const { data, isLoading, error } = useSucursales();
   const [creando, setCreando] = useState(false);
 
   return (

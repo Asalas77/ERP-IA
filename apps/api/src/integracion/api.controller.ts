@@ -16,6 +16,7 @@ import {
   AsientosConsultaSchema, DatosReporteConsultaSchema, LecturasService, PorCobrarConsultaSchema, PorPagarConsultaSchema, PreciosConsultaSchema,
 } from './lecturas.service';
 import { Integracion, LlaveActual, LlaveIntegracion } from './llave.guard';
+import { DeSucursal, SoloLee } from '../permisos/sucursales';
 
 const NO_EXISTE = { 404: 'No existe en esa empresa' };
 const REPETIDA = { 409: 'La Idempotency-Key ya se usó en otra petición, o el estado actual no lo permite', 412: 'Con If-Match: el recurso cambió desde que lo leíste' };
@@ -95,6 +96,7 @@ export class ApiLecturasController {
   }
 
   @Integracion('ventas.leer')
+  @DeSucursal('ventas')
   @Get('ventas/:id')
   @ApiOperation({ summary: 'Una venta' })
   @RespuestaIntegracion(e.VentaSchema, NO_EXISTE)
@@ -113,6 +115,7 @@ export class ApiLecturasController {
   }
 
   @Integracion('documentos.leer')
+  @DeSucursal('documentos')
   @Get('documentos/:id')
   @ApiOperation({ summary: 'Un documento tributario' })
   @RespuestaIntegracion(e.DocumentoSchema, NO_EXISTE)
@@ -122,6 +125,7 @@ export class ApiLecturasController {
   }
 
   @Integracion('documentos.leer')
+  @DeSucursal('documentos')
   @Get('documentos/:id/pdf')
   @ApiOperation({ summary: 'El PDF de un documento con folio' })
   @ApiQuery({ name: 'formato', required: false, enum: ['carta', 'termica80'], description: 'Por defecto, térmica en una boleta y carta en los demás' })
@@ -143,6 +147,7 @@ export class ApiLecturasController {
   }
 
   @Integracion('pedidos.leer')
+  @DeSucursal('pedidos')
   @Get('pedidos/:id')
   @ApiOperation({ summary: 'Un pedido de venta' })
   @RespuestaIntegracion(e.PedidoSchema, NO_EXISTE)
@@ -161,6 +166,7 @@ export class ApiLecturasController {
   }
 
   @Integracion('pedidos.leer')
+  @DeSucursal('despachos')
   @Get('despachos/:id')
   @ApiOperation({ summary: 'Una guía de despacho' })
   @RespuestaIntegracion(e.DespachoSchema, NO_EXISTE)
@@ -219,6 +225,7 @@ export class ApiLecturasController {
   }
 
   @Integracion('compras.leer')
+  @DeSucursal('compras')
   @Get('compras/:id')
   @ApiOperation({ summary: 'Un documento de un proveedor' })
   @RespuestaIntegracion(e.CompraSchema, NO_EXISTE)
@@ -327,6 +334,7 @@ export class ApiEscriturasController {
 
   @Integracion('pedidos.escribir')
   @HttpCode(200)
+  @SoloLee()
   @Post('pedidos/simular')
   @ApiOperation({ summary: 'Precios, totales, stock y crédito de un pedido, sin guardarlo. No lleva Idempotency-Key' })
   @Cuerpo(SimularPedidoSchema)
@@ -337,6 +345,7 @@ export class ApiEscriturasController {
 
   @Integracion('pedidos.escribir')
   @HttpCode(200)
+  @DeSucursal('pedidos')
   @Post('pedidos/:id/confirmar')
   @ApiOperation({ summary: 'Confirmar un pedido en borrador: su mercadería queda comprometida' })
   @EncabezadoIdempotencia()
@@ -349,6 +358,7 @@ export class ApiEscriturasController {
 
   @Integracion('pedidos.escribir')
   @HttpCode(200)
+  @DeSucursal('pedidos')
   @Post('pedidos/:id/anular')
   @ApiOperation({ summary: 'Anular un pedido del que no se ha entregado ni facturado nada. Si ya estaba confirmado, con su motivo' })
   @EncabezadoIdempotencia()

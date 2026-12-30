@@ -204,8 +204,9 @@ export class ProductosService {
       `SELECT su.id, su.nombre, su.activa, st.cantidad, t.cantidad AS en_camino
          FROM sucursales su LEFT JOIN stock st ON st.sucursal_id = su.id AND st.producto_id = $1
          LEFT JOIN ${EN_TRANSITO} t ON t.destino_id = su.id AND t.producto_id = $1
+        WHERE $2::uuid[] IS NULL OR su.id = ANY($2::uuid[])
         ORDER BY su.activa DESC, su.creado_en`,
-      [fuente],
+      [fuente, s.sucursales ?? null],
     );
     const comprometido = new Map((await comprometidoDe(q, [fuente])).map((c) => [c.sucursalId, c.cantidad]));
     const stock = porSucursal.map((r) => {

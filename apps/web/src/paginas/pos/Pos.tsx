@@ -5,6 +5,7 @@ import { Link, useSearchParams } from 'react-router';
 import { formatearPesos, leerEtiquetaBalanza, momentoEnChile, parsearCantidad, unidadAdmiteDecimales } from '@erpia/dominio';
 import { useTasaIva } from '../../impuestos';
 import { useParametros } from '../../parametros';
+import { useAccesoSucursales } from '../../sucursales';
 import { abrirPdf, api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { fechaDia, nombreDocumento, plural, textoPedido, cantidad as textoCantidad } from '../../formato';
@@ -25,6 +26,7 @@ import SeriesLinea, { seriesDeLinea, seriesQuePide } from './SeriesLinea';
 import ElegirModificadores from './ElegirModificadores';
 import { leerBorrador, leerEspera } from './espera';
 import ImpresionComandas from './ImpresionComandas';
+import AvisoSegundoFactor from '../../componentes/AvisoSegundoFactor';
 import Foto from '../../componentes/Foto';
 import Modal from '../../componentes/Modal';
 import { cotizacionEnVenta, precioEnLista, preciarCarrito } from './precios';
@@ -83,7 +85,8 @@ export default function Pos() {
     queryFn: () => conCopia('sucursales', async (timeout) => (await api.get<Sucursal[]>('/sucursales', { timeout })).data),
     networkMode: 'always',
   });
-  const cajas = (sucursales.data ?? []).filter((s) => s.activa).flatMap((s) => s.cajas.filter((c) => c.activa).map((c) => ({ ...c, sucursal: s.nombre })));
+  const { limitado, permitida } = useAccesoSucursales();
+  const cajas = (sucursales.data ?? []).filter((s) => s.activa && permitida(s.id)).flatMap((s) => s.cajas.filter((c) => c.activa).map((c) => ({ ...c, sucursal: s.nombre })));
   const valida = cajas.some((c) => c.id === cajaId);
   const estado = useQuery({
     queryKey: ['pos-caja', cajaId],
@@ -117,7 +120,7 @@ export default function Pos() {
       <div className={`pos-fondo portada-${yo.empresa.rubro}`}>
         <div className="tarjeta pos-centro">
           <h2>¿En qué caja vas a vender?</h2>
-          <p className="tenue">Este equipo recordará la caja elegida.</p>
+          <p className="tenue">{limitado && sucursales.data && !cajas.length ? 'No hay cajas activas en las sucursales a las que tienes acceso. Pídeselas a quien administra los usuarios.' : 'Este equipo recordará la caja elegida.'}</p>
           <ul className="lista-simple">
             {cajas.map((c) => (
               <li key={c.id}>
@@ -153,6 +156,7 @@ export default function Pos() {
     return (
       <div className={`pos-fondo portada-${yo.empresa.rubro}`}>
         <Franja />
+        <AvisoSegundoFactor />
         {corte && <p className="tenue">El turno se abre con conexión.</p>}
         {puede('caja.abrir') ? (
           <AbrirTurno cajaId={cajaId} alAbrir={refrescar} />

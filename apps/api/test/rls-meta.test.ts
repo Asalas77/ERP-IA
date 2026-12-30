@@ -89,7 +89,8 @@ describe('meta-prueba de RLS', () => {
       `SELECT tablename AS tabla, policyname AS politica,
               (coalesce(qual, '') LIKE '%app.tenant_id%' OR coalesce(with_check, '') LIKE '%app.tenant_id%') AS por_tenant
          FROM pg_policies
-        WHERE schemaname = 'public'
+        -- Las restrictivas (limite_sucursal) solo pueden ocultar: no amplían lo visible.
+        WHERE schemaname = 'public' AND permissive = 'PERMISSIVE'
         ORDER BY 1, 2`,
     );
     const conRls = tablas.filter((t) => !(t.tabla in SIN_RLS)).map((t) => t.tabla);

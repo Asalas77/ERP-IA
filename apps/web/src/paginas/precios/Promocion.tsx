@@ -7,7 +7,8 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { useConfirmar } from '../../componentes/Confirmar';
 import { type AvisoFicha, type CampoFicha, FichaRecargada, JUNTADA, useGuardarFicha, useRehacer } from '../../componentes/EdicionSimultanea';
 import { fechaDia, plural } from '../../formato';
-import type { Producto, Sucursal } from '../../tipos';
+import { useSucursales } from '../../sucursales';
+import type { Producto } from '../../tipos';
 import { ElegirAlcance, type ProductoElegido, type TipoAlcance, useCategorias } from './Alcance';
 import ResultadosPromocion from './Resultados';
 import { useListasPrecios } from './SelectorLista';
@@ -236,7 +237,7 @@ function Formulario({ inicial, promo, aviso, alGuardar, alRehacer }: { inicial: 
   const [mensaje, setMensaje] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const cambiar = (c: Partial<Datos>) => { setF((a) => ({ ...a, ...c })); setMensaje(''); };
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useSucursales();
   const categorias = useCategorias();
   const listas = useListasPrecios().data?.filter((l) => l.activa || l.id === f.listaId) ?? [];
   const locales = (sucursales.data ?? []).filter((s) => s.activa || f.sucursalIds.includes(s.id));

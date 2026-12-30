@@ -10,6 +10,7 @@ import { DevolverEnvasesSchema, EnvasesService } from './envases.service';
 import { AbrirTurnoSchema, CerrarTurnoSchema, MovimientoCajaSchema, TurnosService } from './turnos.service';
 import { ListarSinConexionSchema, SinConexionService, VentaSinConexionSchema } from './sin-conexion.service';
 import { VentaSchema, VentasService } from './ventas.service';
+import { DeSucursal } from '../permisos/sucursales';
 
 /** El número de la venta, o la referencia «SC-1A2B3C4D» de una hecha sin conexión. */
 const NumeroVentaSchema = z.union([z.string().trim().toUpperCase().regex(/^SC-[0-9A-F]{8}$/), z.coerce.number().int().positive()]);
@@ -41,6 +42,7 @@ export class CajaController {
   }
 
   @Requiere('ventas.crear')
+  @DeSucursal('cotizaciones')
   @Get('cotizaciones/:id')
   cotizacion(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.cotizaciones.obtener(s, parsearId(id));
@@ -48,6 +50,7 @@ export class CajaController {
 
   @Requiere('ventas.crear')
   @HttpCode(200)
+  @DeSucursal('cotizaciones')
   @Post('cotizaciones/:id/anular')
   anularCotizacion(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.cotizaciones.anular(s, parsearId(id));
@@ -62,6 +65,7 @@ export class CajaController {
 
   /** Sin devoluciones.crear, necesita la autorización de alguien que lo tenga. */
   @SoloSesion()
+  @DeSucursal('ventas')
   @Post('ventas/:id/devoluciones')
   @Cuerpo(DevolucionSchema)
   devolver(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -83,12 +87,14 @@ export class CajaController {
   }
 
   @Requiere('ventas.crear')
+  @DeSucursal('cajas')
   @Get('cajas/:id/turno')
   actual(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.turnos.actual(s, parsearId(id));
   }
 
   @Requiere('caja.abrir')
+  @DeSucursal('cajas')
   @Post('cajas/:id/turnos')
   @Cuerpo(AbrirTurnoSchema)
   abrir(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -97,6 +103,7 @@ export class CajaController {
 
   /** Ingresos de efectivo con caja.abrir; los retiros exigen además caja.retirar, propio o prestado con una autorización. */
   @Requiere('caja.abrir')
+  @DeSucursal('turnos_caja')
   @Post('turnos/:id/movimientos')
   @Cuerpo(MovimientoCajaSchema)
   movimiento(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -105,6 +112,7 @@ export class CajaController {
 
   @Requiere('caja.cerrar')
   @HttpCode(200)
+  @DeSucursal('turnos_caja')
   @Post('turnos/:id/cerrar')
   @Cuerpo(CerrarTurnoSchema)
   cerrar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -112,6 +120,7 @@ export class CajaController {
   }
 
   @Requiere('reportes.ver')
+  @DeSucursal('turnos_caja')
   @Get('turnos/:id/informe')
   informe(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.turnos.informe(s, parsearId(id));
@@ -145,12 +154,14 @@ export class CajaController {
 
   @Requiere('ventas.anular')
   @HttpCode(200)
+  @DeSucursal('ventas')
   @Post('ventas/:id/revisada')
   revisada(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.sinConexion.revisar(s, parsearId(id));
   }
 
   @Requiere('ventas.crear')
+  @DeSucursal('ventas')
   @Get('ventas/:id')
   venta(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.ventas.obtener(s, parsearId(id));

@@ -7,7 +7,7 @@ import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';
 import { fechaDia, MONEDAS_RESPALDO, siglaMoneda, type CodigoMoneda } from '../../formato';
-import type { Sucursal } from '../../tipos';
+import { useSucursales } from '../../sucursales';
 import { SelectorProveedor } from '../compras/SelectorProveedor';
 import type { Proveedor } from '../compras/tipos';
 import Modal from '../../componentes/Modal';
@@ -91,7 +91,7 @@ export default function Importaciones() {
 
 function DialogoNueva({ alCerrar, alCrear }: { alCerrar(): void; alCrear(id: string): void }) {
   const qc = useQueryClient();
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useSucursales();
   const [proveedor, setProveedor] = useState<Proveedor | null>(null);
   const [referencia, setReferencia] = useState('');
   const [moneda, setMoneda] = useState<CodigoMoneda>('USD');

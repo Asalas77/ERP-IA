@@ -1,0 +1,256 @@
+/* Aprobaciones por etapas: la lista de solicitudes, la línea de etapas y el editor de reglas. Se usan sobre todo en el celular. */
+
+.lista-solicitudes {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lista-solicitudes li + li {
+  border-top: 1px solid var(--borde);
+}
+
+.lista-solicitudes a {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 14px 18px;
+  color: var(--texto);
+  text-decoration: none;
+}
+
+.lista-solicitudes a:hover {
+  background: var(--gris-suave);
+}
+
+.lista-solicitudes a:focus-visible {
+  outline-offset: -2px;
+}
+
+.solicitud-que {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.solicitud-monto {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.en-espera .lista-solicitudes {
+  margin: 0 -20px -20px;
+  border-top: 1px solid var(--borde);
+}
+
+.en-espera p,
+.aprobacion-ficha p,
+.panel-aprobacion p {
+  margin: 0;
+}
+
+.solicitud-cifra {
+  display: flex;
+  flex-direction: column;
+}
+
+.solicitud-cifra strong {
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+
+.solicitud-detalle {
+  margin: 0;
+}
+
+.panel-aprobacion {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.aprobacion-ficha > summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* ---------- Línea de etapas ---------- */
+
+.etapas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.etapas > li {
+  position: relative;
+  display: flex;
+  gap: 14px;
+  padding-bottom: 18px;
+}
+
+.etapas > li:last-child {
+  padding-bottom: 0;
+}
+
+/* La raya que une una etapa con la siguiente. */
+.etapas > li:not(:last-child)::before {
+  position: absolute;
+  top: 30px;
+  bottom: 2px;
+  left: 13px;
+  width: 2px;
+  background: var(--borde-fuerte);
+  content: '';
+}
+
+.etapas > li.completa:not(:last-child)::before {
+  background: var(--exito);
+}
+
+.etapa-marca {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 2px solid var(--borde-fuerte);
+  border-radius: 50%;
+  background: var(--superficie);
+  color: var(--tenue);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.etapas > .completa > .etapa-marca {
+  border-color: var(--exito);
+  background: var(--exito);
+  color: #fff;
+}
+
+.etapas > .rechazada > .etapa-marca {
+  border-color: var(--peligro);
+  background: var(--peligro);
+  color: #fff;
+  font-size: 18px;
+}
+
+.etapas > .actual > .etapa-marca {
+  border-color: var(--acento);
+  color: var(--acento-texto);
+}
+
+.etapa-texto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding-top: 2px;
+  overflow-wrap: anywhere;
+}
+
+.etapa-texto ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.etapa-comentario {
+  display: block;
+}
+
+/* ---------- Editor de reglas ---------- */
+
+.regla-etapas {
+  margin: 0;
+  padding-left: 22px;
+}
+
+.form-regla > h3 {
+  margin: 6px 0 0;
+}
+
+.form-regla > h3 + p {
+  margin: -8px 0 0;
+}
+
+.editor-etapa {
+  gap: 14px;
+  padding: 12px 14px 14px;
+}
+
+.editor-etapa-quienes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 16px;
+}
+
+.editor-etapa-quienes > div {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+/* ---------- Contador del menú ---------- */
+
+.lateral .menu-cuenta {
+  position: relative;
+  min-width: 22px;
+  margin-left: auto;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #ffc94d;
+  color: var(--marca);
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .editor-etapa-quienes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Botones grandes, uno al lado del otro y al alcance del pulgar; «Cancelar solicitud» queda arriba, aparte. */
+  .acciones-aprobacion {
+    justify-content: stretch;
+  }
+
+  .acciones-aprobacion .boton {
+    flex: 1 1 130px;
+    height: 46px;
+  }
+
+  .acciones-aprobacion .boton.fantasma {
+    flex-basis: 100%;
+  }
+
+  .lista-solicitudes a {
+    padding: 14px;
+  }
+
+  .contenido .pagina.angosta > .pagina-encabezado h1 {
+    overflow-wrap: anywhere;
+  }
+}
+
+/* En el teléfono, las insignias de aviso van con mayúsculas iniciales por la de «Modo práctica»: aquí son frases. */
+:is(.lista-solicitudes, .aprobacion-ficha, .pagina.angosta) .insignia.practica {
+  text-transform: none;
+}

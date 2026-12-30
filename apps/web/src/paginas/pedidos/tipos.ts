@@ -1,4 +1,5 @@
 import type { Unidad } from '../../tipos';
+import type { Aprobacion } from '../aprobaciones/tipos';
 
 type Tono = 'exito' | 'neutra' | 'practica' | 'peligro';
 
@@ -99,6 +100,8 @@ export interface PedidoDetalle extends PedidoResumen {
   anticipos: { cobroId: string; numero: number; fecha: string; anticipo: number; disponible: number }[];
   /** Todo el saldo a favor del cliente; null si la persona no ve la cobranza. */
   saldoAFavor: number | null;
+  /** La solicitud de aprobación de su confirmación, si calzó con una regla. Mientras espera sigue en borrador y no se edita. */
+  aprobacion?: Aprobacion | null;
   version?: string;
 }
 

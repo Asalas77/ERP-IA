@@ -13,6 +13,8 @@ import { ContactoHoja, LogoHoja, PieHoja } from '../../componentes/Marca';
 import Relacionados from '../../componentes/Relacionados';
 import { useConfirmar, type Confirmacion } from '../../componentes/Confirmar';
 import { cantidad as textoCantidad, fechaDia, fechaHora, rutVisible } from '../../formato';
+import { AprobacionDeFicha, AvisoPorAprobar } from '../aprobaciones/piezas';
+import type { Aprobacion } from '../aprobaciones/tipos';
 import { aEntradas, EditorLotes, errorLotes, type LoteEscrito } from '../inventario/EditorLotes';
 import Modal from '../../componentes/Modal';
 import { DetallePresupuestoOrden, textoControlOrden } from '../presupuestos/ControlOrden';
@@ -34,6 +36,7 @@ export default function Orden() {
   const [recibiendo, setRecibiendo] = useState(false);
   const [aprobandoExceso, setAprobandoExceso] = useState(false);
   const [anticipando, setAnticipando] = useState(false);
+  const [anticipoPorAprobar, setAnticipoPorAprobar] = useState<Aprobacion | null>(null);
   const o = consulta.data;
 
   if (consulta.error) return <div className="pagina"><Aviso tipo="error">{mensajeError(consulta.error)}</Aviso></div>;
@@ -42,6 +45,9 @@ export default function Orden() {
   const abierta = ['aprobada', 'recibida_parcial'].includes(o.estado);
   // Con el control «bloquear» y la orden sobre el presupuesto, aprobarla pasa por un diálogo con motivo (C8.1).
   const bloqueadaPorPresupuesto = o.estado === 'por_aprobar' && o.presupuesto?.control === 'bloquear' && o.presupuesto.excede;
+
+  // Con una regla de aprobación mandan sus etapas, también para quien puede aprobar compras.
+  const porEtapas = !!o.aprobacion && o.aprobacion.estado !== 'aprobada';
 
   const refrescar = async () => {
     await qc.invalidateQueries({ queryKey: ['orden-compra', id] });
@@ -93,7 +99,7 @@ export default function Orden() {
           <NotaCorreo que="las órdenes de compra" />
         </div>
         <div className="acciones-linea">
-          {o.estado === 'por_aprobar' && puede('compras.aprobar') && (
+          {o.estado === 'por_aprobar' && !porEtapas && puede('compras.aprobar') && (
             <button className="boton primario" onClick={() => (bloqueadaPorPresupuesto ? setAprobandoExceso(true) : accion('aprobar'))}>Aprobar</button>
           )}
           {['por_aprobar', 'aprobada'].includes(o.estado) && !o.recepciones.length && puede('compras.editar') && (
@@ -110,7 +116,9 @@ export default function Orden() {
         </div>
       </header>
       {error && <Aviso tipo="error">{error}</Aviso>}
-      {o.estado === 'por_aprobar' && <Aviso tipo="practica">Espera aprobación{o.motivoPorAprobar ? ` (${o.motivoPorAprobar.toLowerCase()})` : ''}: no se puede recibir mercadería contra ella hasta que se apruebe.</Aviso>}
+      {anticipoPorAprobar && <AvisoPorAprobar aprobacion={anticipoPorAprobar} />}
+      {o.aprobacion && <AprobacionDeFicha aprobacion={o.aprobacion} />}
+      {o.estado === 'por_aprobar' && !porEtapas && <Aviso tipo="practica">Espera aprobación{o.motivoPorAprobar ? ` (${o.motivoPorAprobar.toLowerCase()})` : ''}: no se puede recibir mercadería contra ella hasta que se apruebe.</Aviso>}
       {o.presupuesto?.excede && (
         <section className="tarjeta no-imprimir">
           <h2>Excede el presupuesto</h2>
@@ -158,9 +166,9 @@ export default function Orden() {
         </dl>
       </section>
       {o.nota && <p className="tenue">Nota: {o.nota}</p>}
-      <AnticiposOrden orden={o} alAnticipar={puede('pagos.crear') && o.estado !== 'anulada' ? () => setAnticipando(true) : undefined} />
+      <AnticiposOrden orden={o} alAnticipar={puede('pagos.crear') && o.estado !== 'anulada' ? () => { setAnticipoPorAprobar(null); setAnticipando(true); } : undefined} />
       {anticipando && (
-        <DialogoAnticipo proveedor={o.proveedor} orden={{ id: o.id, numero: o.numero }} alCerrar={() => setAnticipando(false)} alListo={async () => { setAnticipando(false); await refrescarPagos(qc); }} />
+        <DialogoAnticipo proveedor={o.proveedor} orden={{ id: o.id, numero: o.numero }} alCerrar={() => setAnticipando(false)} alListo={async (porAprobar) => { setAnticipando(false); setAnticipoPorAprobar(porAprobar); await refrescarPagos(qc); }} />
       )}
       <CamposPropios entidad="orden_compra" id={o.id} />
       <Relacionados tipo="orden_compra" documento={o} />

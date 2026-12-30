@@ -20,13 +20,14 @@ const PermisosSchema = z
     return [...new Set(lista)] as Permiso[];
   });
 
-export const RolSchema = z.object({ nombre: z.string().trim().min(2).max(60), permisos: PermisosSchema });
+export const RolSchema = z.object({ nombre: z.string().trim().min(2).max(60), permisos: PermisosSchema, exigeSegundoFactor: z.boolean().optional() });
 export const ActualizarRolSchema = z.object({
   nombre: z.string().trim().min(2).max(60).optional(),
   permisos: PermisosSchema.optional(),
+  exigeSegundoFactor: z.boolean().optional(),
 });
 
-const versionRol = (nombre: string, permisos: string[]) => resumenDe([nombre, [...permisos].sort()]);
+const versionRol = (nombre: string, permisos: string[], exige: boolean) => resumenDe([nombre, [...permisos].sort(), exige]);
 
 @Injectable()
 export class RolesService {
@@ -40,8 +41,8 @@ export class RolesService {
   }
 
   private async listarEn(q: Q, s: Sesion, id: string | null = null) {
-    const filas = await q<{ id: string; nombre: string; es_dueno: boolean; predeterminado: boolean; permisos: string[]; usuarios: number }>(
-      `SELECT r.id, r.nombre, r.es_dueno, r.predeterminado, r.permisos,
+    const filas = await q<{ id: string; nombre: string; es_dueno: boolean; predeterminado: boolean; permisos: string[]; exige_segundo_factor: boolean; usuarios: number }>(
+      `SELECT r.id, r.nombre, r.es_dueno, r.predeterminado, r.permisos, r.exige_segundo_factor,
               (SELECT count(*)::int FROM membresias m WHERE m.tenant_id = r.tenant_id AND m.rol_id = r.id AND m.activa) AS usuarios
          FROM roles r WHERE $1::uuid IS NULL OR r.id = $1
         ORDER BY r.es_dueno DESC, r.predeterminado DESC, r.nombre`,
@@ -53,9 +54,10 @@ export class RolesService {
       esDueno: r.es_dueno,
       predeterminado: r.predeterminado,
       permisos: permisosEfectivos({ esDueno: r.es_dueno, permisos: r.permisos }),
+      exigeSegundoFactor: r.exige_segundo_factor,
       usuarios: r.usuarios,
       editable: !r.es_dueno && dentroDeAlcance(s, { esDueno: r.es_dueno, permisos: r.permisos }),
-      version: versionRol(r.nombre, r.permisos),
+      version: versionRol(r.nombre, r.permisos, r.exige_segundo_factor),
     }));
   }
 
@@ -63,8 +65,8 @@ export class RolesService {
     exigirAlcance(s, { esDueno: false, permisos: datos.permisos }, 'crear ese rol');
     return this.db.tx(s.tenantId, async (q) => {
       const [rol] = await q<{ id: string }>(
-        `INSERT INTO roles (tenant_id, nombre, permisos) VALUES ($1,$2,$3) RETURNING id`,
-        [s.tenantId, datos.nombre, datos.permisos],
+        `INSERT INTO roles (tenant_id, nombre, permisos, exige_segundo_factor) VALUES ($1,$2,$3,$4) RETURNING id`,
+        [s.tenantId, datos.nombre, datos.permisos, datos.exigeSegundoFactor ?? false],
       );
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'rol', entidadId: rol.id, accion: 'crear', cambios: datos, ip: s.ip });
       return { id: rol.id };
@@ -75,8 +77,12 @@ export class RolesService {
     return this.db.tx(s.tenantId, async (q) => {
       await q(`SELECT 1 FROM roles WHERE id = $1 FOR NO KEY UPDATE`, [id]);
       const rol = await buscarRol(q, id);
-      if (rol.es_dueno) throw new BadRequestException('El rol Dueño no se modifica');
+      // Del rol Dueño solo se puede cambiar, por un dueño, si exige el segundo factor.
+      if (rol.es_dueno && (!s.esDueno || datos.nombre !== undefined || datos.permisos !== undefined || datos.exigeSegundoFactor === undefined)) {
+        throw new BadRequestException('El rol Dueño no se modifica');
+      }
       exigirAlcance(s, evaluar(rol), 'modificar ese rol');
+      const [{ exige }] = await q<{ exige: boolean }>(`SELECT exige_segundo_factor AS exige FROM roles WHERE id = $1`, [id]);
       await exigirVersion(q, { leida: version, entidad: 'rol', id, actual: async () => (await this.listarEn(q, s, id))[0] });
       if (datos.permisos) exigirAlcance(s, { esDueno: false, permisos: datos.permisos }, 'dar esos permisos');
       await q(`UPDATE roles SET nombre = COALESCE($2, nombre), permisos = COALESCE($3, permisos) WHERE id = $1`, [
@@ -84,11 +90,13 @@ export class RolesService {
         datos.nombre ?? null,
         datos.permisos ?? null,
       ]);
-      const cambios = this.auditoria.diferencias({ nombre: rol.nombre, permisos: rol.permisos }, datos);
+      // Aparte: el disparador que anota desde cuándo se exige solo corre si se escribe la columna.
+      if (datos.exigeSegundoFactor !== undefined) await q(`UPDATE roles SET exige_segundo_factor = $2 WHERE id = $1`, [id, datos.exigeSegundoFactor]);
+      const cambios = this.auditoria.diferencias({ nombre: rol.nombre, permisos: rol.permisos, exigeSegundoFactor: exige }, datos);
       if (Object.keys(cambios).length) {
         await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'rol', entidadId: id, accion: 'editar', cambios, ip: s.ip });
       }
-      return { ok: true, version: versionRol(datos.nombre ?? rol.nombre, datos.permisos ?? rol.permisos) };
+      return { ok: true, version: versionRol(datos.nombre ?? rol.nombre, datos.permisos ?? rol.permisos, datos.exigeSegundoFactor ?? exige) };
     });
   }
 

@@ -13,6 +13,7 @@ import { LotesEntradaSchema } from '../stock/lotes';
 import { bloquearProductos, registrarMovimiento } from '../stock/movimientos';
 import { parametrosTributarios } from '../impuestos/parametros';
 import { pagosConAnticipo } from './anticipos';
+import { aprobacionDe, cancelarDe, elegirFlujo, exigirSinAprobacionEnCurso, flujosDe, solicitar, type Solicitud } from '../aprobaciones/control';
 import { actualizarEstadoOrden } from './compras.service';
 
 export const OrdenSchema = z.object({
@@ -90,10 +91,12 @@ export class OrdenesService {
     const presupuesto = await evaluarOrden(q, { sucursalId: d.sucursalId, fechaEntrega: d.fechaEntrega ?? null, lineas: d.lineas });
     const bloqueada = presupuesto?.control === 'bloquear' && presupuesto.excede;
     const neto = Math.round(d.lineas.reduce((a, l) => a + l.cantidad * l.costoUnitario, 0));
-    const puedeAprobar = tienePermiso(s, 'compras.aprobar');
-    const fueraDeRegla = puedeAprobar || bloqueada ? null : await this.fueraDeRegla(q, s, neto, d.lineas.some((l) => !l.costoUnitario));
-    const porRegla = !puedeAprobar && !bloqueada && !fueraDeRegla?.espera;
-    const aprueba = !bloqueada && (puedeAprobar || porRegla);
+    // Con una regla de aprobación que calza manda la regla, también para quien tiene el permiso.
+    const flujo = elegirFlujo(await flujosDe(q, 'orden_compra'), { monto: neto, sucursalIds: [d.sucursalId] });
+    const puedeAprobar = !flujo && tienePermiso(s, 'compras.aprobar');
+    const fueraDeRegla = puedeAprobar || bloqueada || flujo ? null : await this.fueraDeRegla(q, s, neto, d.lineas.some((l) => !l.costoUnitario));
+    const porRegla = !flujo && !puedeAprobar && !bloqueada && !fueraDeRegla?.espera;
+    const aprueba = !flujo && !bloqueada && (puedeAprobar || porRegla);
     const numero = await siguiente(q, s.tenantId, 'orden_compra');
     const [o] = await q(
       `INSERT INTO ordenes_compra (tenant_id, numero, proveedor_id, sucursal_id, estado, fecha_entrega, nota, neto, creada_por, aprobada_por, aprobada_en,
@@ -101,7 +104,7 @@ export class OrdenesService {
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10, CASE WHEN $11 THEN now() END, $12, $13, $14, $15) RETURNING id`,
       [
         s.tenantId, numero, d.proveedorId, d.sucursalId, aprueba ? 'aprobada' : 'por_aprobar', d.fechaEntrega ?? null, d.nota ?? null, neto, s.usuarioId,
-        aprueba && !porRegla ? s.usuarioId : null, aprueba, presupuesto?.excede ?? false, presupuesto ? JSON.stringify(presupuesto) : null, bloqueada ? MOTIVO_EXCESO : (fueraDeRegla?.motivo ?? null), porRegla,
+        aprueba && !porRegla ? s.usuarioId : null, aprueba, presupuesto?.excede ?? false, presupuesto ? JSON.stringify(presupuesto) : null, bloqueada ? MOTIVO_EXCESO : flujo ? `Espera la aprobación de la regla «${flujo.nombre}»` : (fueraDeRegla?.motivo ?? null), porRegla,
       ],
     );
     await q(
@@ -111,7 +114,27 @@ export class OrdenesService {
       [s.tenantId, o.id, JSON.stringify(d.lineas.map((l, i) => ({ linea: i + 1, producto_id: l.productoId, descripcion: porId.get(l.productoId)!.nombre, cantidad: l.cantidad, costo: l.costoUnitario })))],
     );
     await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'orden_compra', entidadId: o.id, accion: 'crear', cambios: { numero, neto, aprobada: aprueba, ...(porRegla ? { aprobadaPorRegla: true } : {}), ...(presupuesto ? { excedePresupuesto: presupuesto.excede, control: presupuesto.control } : {}) }, ip: s.ip });
-    return this.obtenerEn(q, o.id);
+    if (flujo) await solicitar(q, s, flujo, await this.solicitud(q, o.id));
+    return this.obtenerEn(q, o.id, s);
+  }
+
+  /** Lo que se pide aprobar de una orden. */
+  private async solicitud(q: Q, id: string): Promise<Solicitud> {
+    const [o] = await q(
+      `SELECT o.numero, o.neto, o.sucursal_id, o.creada_por, o.nota, p.razon_social, su.nombre AS sucursal
+         FROM ordenes_compra o JOIN proveedores p ON p.id = o.proveedor_id JOIN sucursales su ON su.id = o.sucursal_id WHERE o.id = $1`,
+      [id],
+    );
+    const lineas = await q<{ descripcion: string; cantidad: string }>(`SELECT descripcion, cantidad FROM orden_compra_lineas WHERE orden_compra_id = $1 ORDER BY linea`, [id]);
+    return {
+      titulo: `Orden de compra N° ${o.numero} · ${o.razon_social}`, monto: Number(o.neto), sucursalIds: [o.sucursal_id], solicitanteId: o.creada_por,
+      documento: { tipo: 'orden_compra', id }, payload: { id },
+      detalle: [
+        { etiqueta: 'Proveedor', valor: o.razon_social }, { etiqueta: 'Sucursal', valor: o.sucursal },
+        ...lineas.slice(0, 20).map((l, i) => ({ etiqueta: `Línea ${i + 1}`, valor: `${Number(l.cantidad).toLocaleString('es-CL')} × ${l.descripcion}` })),
+        ...(o.nota ? [{ etiqueta: 'Nota', valor: o.nota as string }] : []),
+      ],
+    };
   }
 
   /**
@@ -142,12 +165,34 @@ export class OrdenesService {
    */
   aprobar(s: Sesion, id: string, d: z.infer<typeof AprobarOrdenSchema> = {}) {
     return this.db.tx(s.tenantId, async (q) => {
+      const [o] = await q(`SELECT estado, neto, sucursal_id FROM ordenes_compra WHERE id = $1 FOR UPDATE`, [id]);
+      if (o?.estado === 'por_aprobar') {
+        await exigirSinAprobacionEnCurso(q, 'orden_compra', id, 'Esta orden se aprueba en Aprobaciones');
+        // Una orden que esperaba desde antes de la regla (o que se rechazó) entra ahora a sus etapas.
+        const flujo = elegirFlujo(await flujosDe(q, 'orden_compra'), { monto: Number(o.neto), sucursalIds: [o.sucursal_id] });
+        if (flujo) {
+          await solicitar(q, s, flujo, await this.solicitud(q, id));
+          return this.obtenerEn(q, id, s);
+        }
+      }
+      return this.aprobarEn(q, s, id, d);
+    });
+  }
+
+  /**
+   * La aprobación misma. `porFlujo`: ya pasó por sus etapas, así que no se exige el permiso de aprobar; el exceso de
+   * presupuesto que bloquea sigue mandando y lo confirma `excesoPor`, alguien de la solicitud con ese permiso.
+   */
+  async aprobarEn(q: Q, s: Sesion, id: string, d: z.infer<typeof AprobarOrdenSchema>, porFlujo?: { excesoPor: string | null; motivo: string }) {
       const [o] = await q(`SELECT * FROM ordenes_compra WHERE id = $1 FOR UPDATE`, [id]);
       if (!o) throw new NotFoundException('La orden de compra no existe');
       if (o.estado !== 'por_aprobar') throw new ConflictException(`No se puede aprobar una orden ${o.estado.replace('_', ' ')}`);
       const presupuesto = await this.evaluarExistente(q, o);
       const bloqueada = presupuesto?.control === 'bloquear' && presupuesto.excede;
-      if (bloqueada) {
+      if (bloqueada && porFlujo && !porFlujo.excesoPor) {
+        throw new ConflictException(`La orden excede el presupuesto (${textoExceso(presupuesto)}): la debe aprobar o reintentar alguien con el permiso para aprobar órdenes que exceden el presupuesto`);
+      }
+      if (bloqueada && !porFlujo) {
         if (!tienePermiso(s, 'presupuestos.aprobar_exceso')) {
           throw new ConflictException({
             message: `La orden excede el presupuesto (${textoExceso(presupuesto)}): solo la aprueba quien tiene el permiso para aprobar órdenes que exceden el presupuesto`,
@@ -162,20 +207,19 @@ export class OrdenesService {
         `UPDATE ordenes_compra SET estado = 'aprobada', aprobada_por = $2, aprobada_en = now(), excede_presupuesto = $3, presupuesto_control = $4, motivo_por_aprobar = NULL,
                 exceso_aprobado_por = $5, exceso_motivo = $6, exceso_aprobado_en = CASE WHEN $5::uuid IS NULL THEN NULL ELSE now() END
           WHERE id = $1`,
-        [id, s.usuarioId, presupuesto?.excede ?? false, presupuesto ? JSON.stringify(presupuesto) : null, bloqueada ? s.usuarioId : null, bloqueada ? d.motivo : null],
+        [id, s.usuarioId, presupuesto?.excede ?? false, presupuesto ? JSON.stringify(presupuesto) : null, bloqueada ? (porFlujo?.excesoPor ?? s.usuarioId) : null, bloqueada ? (porFlujo?.motivo ?? d.motivo) : null],
       );
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'orden_compra', entidadId: id, accion: 'aprobar',
         cambios: {
           estadoAnterior: o.estado,
           ...(presupuesto?.excede
-            ? { excesoPresupuesto: { control: presupuesto.control, motivo: bloqueada ? d.motivo : null, detalle: presupuesto.detalle.filter((x) => x.excede) } }
+            ? { excesoPresupuesto: { control: presupuesto.control, motivo: bloqueada ? (porFlujo?.motivo ?? d.motivo) : null, detalle: presupuesto.detalle.filter((x) => x.excede) } }
             : {}),
         },
         ip: s.ip,
       });
-      return this.obtenerEn(q, id);
-    });
+      return this.obtenerEn(q, id, s);
   }
 
   /** Simula el control del presupuesto de una orden antes de crearla (para el formulario). */
@@ -219,10 +263,11 @@ export class OrdenesService {
       if (accion === 'anular') {
         const [{ n }] = await q<{ n: string }>(`SELECT count(*) AS n FROM recepciones WHERE orden_compra_id = $1`, [id]);
         if (Number(n) > 0) throw new ConflictException('La orden ya tiene mercadería recibida: ciérrala en vez de anularla');
+        await cancelarDe(q, s, 'orden_compra', id);
       }
       await q(`UPDATE ordenes_compra SET ${set} WHERE id = $1`, set.includes('$2') ? [id, s.usuarioId] : [id]);
       await this.auditoria.registrar(q, { tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'orden_compra', entidadId: id, accion, cambios: { estadoAnterior: o.estado }, ip: s.ip });
-      return this.obtenerEn(q, id);
+      return this.obtenerEn(q, id, s);
     });
   }
 
@@ -276,7 +321,7 @@ export class OrdenesService {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'orden_compra', entidadId: id, accion: 'recibir',
         cambios: { recepcion: numero, lineas: d.lineas.length, documento: d.documento ?? null }, ip: s.ip,
       });
-      return this.obtenerEn(q, id);
+      return this.obtenerEn(q, id, s);
     });
   }
 
@@ -295,10 +340,10 @@ export class OrdenesService {
   }
 
   obtener(s: Sesion, id: string) {
-    return this.db.tx(s.tenantId, (q) => this.obtenerEn(q, id));
+    return this.db.tx(s.tenantId, (q) => this.obtenerEn(q, id, s));
   }
 
-  async obtenerEn(q: Q, id: string) {
+  async obtenerEn(q: Q, id: string, s?: Sesion) {
     const [o] = await q(
       `SELECT o.*, p.rut, p.dv, p.razon_social, p.extranjero, su.nombre AS sucursal, u.nombre AS creada_por_nombre, a.nombre AS aprobada_por_nombre,
               x.nombre AS exceso_aprobado_por_nombre
@@ -328,6 +373,7 @@ export class OrdenesService {
       : impuestosAdicionales(await parametrosTributarios(q), lineas.map((l) => ({ neto: Math.round(Number(l.cantidad) * Number(l.costo_unitario)), codigo: l.codigo_impuesto })), hoyEnChile());
     return {
       ...aOrden(o),
+      aprobacion: s ? await aprobacionDe(q, s, 'orden_compra', id) : null,
       aprobadaPor: o.aprobada_por_nombre as string | null,
       aprobadaEn: o.aprobada_en as Date | null,
       aprobadaPorRegla: o.aprobada_por_regla as boolean,

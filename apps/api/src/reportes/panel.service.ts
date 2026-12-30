@@ -73,17 +73,19 @@ export class PanelService {
   async panel(s: Sesion) {
     const hoy = hoyEnChile();
     const costos = veCostos(s);
+    // La tesorería, el IVA y la contabilidad son de toda la empresa: quien está limitado a algunas sucursales no los ve.
+    const empresa = !s.sucursales;
     const [caja, semana, ventas, margen, iva, resultado] = await Promise.all([
-      this.intentar('caja', () => this.caja(s)),
+      empresa ? this.intentar('caja', () => this.caja(s)) : Promise.resolve(null),
       this.intentar('semana', () => this.semana(s, hoy)),
       this.intentar('ventas', () => this.ventas(s, hoy)),
       costos ? this.intentar('margen', () => this.margen(s, hoy)) : Promise.resolve(null),
-      this.intentar('iva', () => this.iva(s, hoy)),
-      this.intentar('resultado', () => this.resultado(s, hoy)),
+      empresa ? this.intentar('iva', () => this.iva(s, hoy)) : Promise.resolve(null),
+      empresa ? this.intentar('resultado', () => this.resultado(s, hoy)) : Promise.resolve(null),
     ]);
     const alertas = await this.intentar('alertas', () =>
       this.alertas(s, hoy, {
-        minimoCaja: esError(semana) ? undefined : semana.proyeccion.minimo,
+        minimoCaja: esError(semana) ? undefined : semana.proyeccion?.minimo,
         ventas: esError(ventas) ? undefined : ventas,
         negativos: !margen || esError(margen) ? undefined : margen.negativos,
       }),
@@ -149,10 +151,12 @@ export class PanelService {
       };
       const porPagar = resumir(pagar.map((p) => ({ monto: Number(p.saldo), fecha: p.vencimiento })));
       const porCobrar = resumir(cobrar.map((p) => ({ monto: p.saldo, fecha: p.desde })));
+      const semana = { desde: hoy, hasta, porPagar, porCobrar, neto: porCobrar.monto - porPagar.monto };
+      if (s.sucursales) return { ...semana, proyeccion: null };
       const flujo = await flujoDiario(q, s.tenantId, 30);
       const serie = flujo.dias.map((d) => ({ fecha: d.fecha, saldo: d.saldo }));
       const minimo = serie.reduce((m, d) => (d.saldo < m.saldo ? d : m), serie[0]);
-      return { desde: hoy, hasta, porPagar, porCobrar, neto: porCobrar.monto - porPagar.monto, proyeccion: { dias: 30 as const, saldoInicial: flujo.saldoInicial, serie, minimo } };
+      return { ...semana, proyeccion: { dias: 30 as const, saldoInicial: flujo.saldoInicial, serie, minimo } };
     });
   }
 
@@ -264,6 +268,7 @@ export class PanelService {
     await revisar('compras', async () => alertaPlazoReclamo((await this.compras.resumen(s)).plazoPronto, p.avisoReclamoDias));
     await revisar('f29', () =>
       this.db.tx(s.tenantId, async (q) => {
+        if (s.sucursales) return [];
         const periodo = periodoAnterior(hoy.slice(0, 7));
         const [d] = await q<{ estado: 'borrador' | 'presentada' | 'pagada'; lineas: LineaF29[] }>(
           `SELECT estado, lineas FROM declaraciones WHERE formulario = 'F29' AND periodo = $1 AND estado <> 'rectificada'
@@ -290,7 +295,7 @@ export class PanelService {
     if (previos.minimoCaja) alertas.push(...alertaCajaNegativa(previos.minimoCaja));
     if (previos.ventas) alertas.push(...alertaCaidaVentas(previos.ventas.mes, previos.ventas.mesAnterior, p.avisoCaidaVentas));
     await revisar('gastos', () => this.db.tx(s.tenantId, async (q) => alertasGastoInusual(await gastosPorProveedor(q, hoy), p.avisoGastoVeces)));
-    await revisar('presupuesto', () => this.db.tx(s.tenantId, async (q) => alertaPresupuesto(await cuentasSobrePresupuesto(q, hoy))));
+    if (!s.sucursales) await revisar('presupuesto', () => this.db.tx(s.tenantId, async (q) => alertaPresupuesto(await cuentasSobrePresupuesto(q, hoy))));
     await revisar('inventario', () => this.db.tx(s.tenantId, (q) => alertasInventario(q, hoy)));
     await revisar('pedidos', () => this.db.tx(s.tenantId, (q) => alertasPedidos(q, hoy)));
     return ordenarAlertas(alertas);

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { AxiosError } from 'axios';
-import { api, mensajeError, sesionDelToken } from '../api';
+import { api, esSegundoFactorPendiente, mensajeError, sesionDelToken } from '../api';
 import type { ComandaImprimible } from '../paginas/pos/ImpresionComandas';
 import type { PagoCarrito } from '../paginas/pos/tipos';
 import { borrarVenta, cambiarVenta, guardarVenta, leerVentas } from './almacen';
@@ -130,7 +130,7 @@ async function subirTodas(empresaId: string): Promise<number> {
       }
       const estado = (e as AxiosError).response?.status ?? 0;
       if (!DE_LA_VENTA.includes(estado)) {
-        detenida = estado === 403 ? 'Tu usuario no puede vender en esta empresa: entra con otro para subirlas.' : mensajeError(e);
+        detenida = estado === 403 && !esSegundoFactorPendiente(e) ? 'Tu usuario no puede vender en esta empresa: entra con otro para subirlas.' : mensajeError(e);
         break;
       }
       await cambiarVenta<VentaPorSubir>(v.id, (x) => ({ ...x, error: mensajeError(e) }));

@@ -8,7 +8,8 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';
 import { SelectorProducto } from '../../componentes/SelectorProducto';
 import { fechaDia, fechaHora } from '../../formato';
-import type { Sucursal } from '../../tipos';
+import { useSucursales } from '../../sucursales';
+import { useUsaAprobaciones } from '../aprobaciones/consultas';
 import { DetallePresupuestoOrden, textoControlOrden } from '../presupuestos/ControlOrden';
 import type { RespuestaEvaluarOrden } from '../presupuestos/tipos';
 import { SelectorProveedor } from './SelectorProveedor';
@@ -85,7 +86,8 @@ function FormOrden({ alCancelar, alCrear }: { alCancelar(): void; alCrear(o: Ord
   const qc = useQueryClient();
   const { yo, puede } = useAuth();
   const limite = yo?.empresa.compraSinAprobacion ?? 0;
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const usaAprobaciones = useUsaAprobaciones();
+  const sucursales = useSucursales();
   const [proveedor, setProveedor] = useState<Proveedor | null>(null);
   const [sucursalId, setSucursalId] = useState('');
   const [fechaEntrega, setFechaEntrega] = useState('');
@@ -162,6 +164,7 @@ function FormOrden({ alCancelar, alCrear }: { alCancelar(): void; alCrear(o: Ord
               : puede('compras.aprobar') ? 'Queda aprobada al crearla.'
                 : limite ? `Queda aprobada si lo que pides hoy no pasa de ${formatearPesos(limite)} netos; si pasa, espera la aprobación de quien autoriza compras.`
                   : 'Queda esperando la aprobación de quien autoriza compras.'}
+            {usaAprobaciones && ' Si calza con una regla de aprobación, espera sus etapas.'}
           </span>
         </p>
         {avisado && excede && (

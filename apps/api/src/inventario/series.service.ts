@@ -6,6 +6,7 @@ import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { fechaIso, hoyEnChile } from '../comun/fechas';
 import { tienePermiso } from '../permisos/catalogo';
+import { verTodo } from '../permisos/sucursales';
 import { bloquearProductos } from '../stock/movimientos';
 import { anotarHistoria, NumeroSerieSchema, productosConSeries, seriesDeVenta, venderSeries } from '../stock/series';
 
@@ -53,11 +54,13 @@ export class SeriesService {
     exigirAcceso(s);
     const params = [f.buscar ? `${f.buscar.toUpperCase().replace(/[\\%_]/g, '\\$&')}%` : null, f.productoId ?? null, f.sucursalId ?? null, f.estado ?? null];
     const donde = `($1::text IS NULL OR x.numero LIKE $1) AND ($2::uuid IS NULL OR x.producto_id = $2) AND ($3::uuid IS NULL OR x.sucursal_id = $3) AND ($4::text IS NULL OR x.estado = $4)`;
-    return this.db.tx(s.tenantId, async (q) => {
+    const leer = async (q: Q) => {
       const [{ total }] = await q<{ total: number }>(`SELECT count(*)::int AS total FROM series x WHERE ${donde}`, params);
       const filas = await q<Record<string, any>>(`${SERIE_SQL} WHERE ${donde} ORDER BY x.numero, x.id LIMIT $5 OFFSET $6`, [...params, f.limite, f.desde]);
       return { total, datos: filas.map(aRespuesta) };
-    });
+    };
+    // Quien busca un número está atendiendo una garantía: puede haberse vendido en cualquier sucursal.
+    return this.db.tx(s.tenantId, (q) => (params[0] === null ? leer(q) : verTodo(q, () => leer(q))));
   }
 
   /** Por sucursal: cuánto hay en stock, cuántos números disponibles, y cuántas unidades no tienen número (negativo: sobran números). */
@@ -67,8 +70,9 @@ export class SeriesService {
       const filas = await q<{ id: string; nombre: string; stock: string; disponibles: number }>(
         `SELECT su.id, su.nombre, COALESCE(st.cantidad, 0) AS stock,
                 (SELECT count(*)::int FROM series x WHERE x.producto_id = $1 AND x.sucursal_id = su.id AND x.estado = 'disponible') AS disponibles
-           FROM sucursales su LEFT JOIN stock st ON st.sucursal_id = su.id AND st.producto_id = $1 ORDER BY su.activa DESC, su.creado_en`,
-        [productoId],
+           FROM sucursales su LEFT JOIN stock st ON st.sucursal_id = su.id AND st.producto_id = $1
+          WHERE $2::uuid[] IS NULL OR su.id = ANY($2::uuid[]) ORDER BY su.activa DESC, su.creado_en`,
+        [productoId, s.sucursales ?? null],
       );
       return filas.map((x) => ({ sucursal: { id: x.id, nombre: x.nombre }, stock: Number(x.stock), disponibles: x.disponibles, sinNumero: Math.max(Number(x.stock), 0) - x.disponibles }));
     });
@@ -76,7 +80,8 @@ export class SeriesService {
 
   obtener(s: Sesion, id: string) {
     exigirAcceso(s);
-    return this.db.tx(s.tenantId, async (q) => {
+    // La ficha de una garantía se ve completa aunque sea de otra sucursal.
+    return this.db.tx(s.tenantId, (q) => verTodo(q, async () => {
       const [fila] = await q<Record<string, any>>(`${SERIE_SQL} WHERE x.id = $1`, [id]);
       if (!fila) throw new NotFoundException('El número de serie no existe');
       const historia = await q<Record<string, any>>(
@@ -92,7 +97,7 @@ export class SeriesService {
           ventaNumero: m.venta === null ? null : Number(m.venta), guiaNumero: m.despacho === null ? null : Number(m.despacho),
         })),
       };
-    });
+    }));
   }
 
   /** Anota los números de mercadería que ya está en stock. No cambia el stock. */

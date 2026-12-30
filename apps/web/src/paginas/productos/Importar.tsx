@@ -8,7 +8,7 @@ import { textoTasa, useTasaIva } from '../../impuestos';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
-import type { Sucursal } from '../../tipos';
+import { useAccesoSucursales, useSucursales } from '../../sucursales';
 
 interface Resultado {
   soloValidar: boolean;
@@ -60,7 +60,8 @@ export default function Importar() {
   const qc = useQueryClient();
   const { puede } = useAuth();
   const tasaIva = useTasaIva();
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const { limitado } = useAccesoSucursales();
+  const activas = useSucursales().data?.filter((s) => s.activa) ?? [];
   const ia = useQuery({
     queryKey: ['asistente', 'estado'], enabled: puede('asistente.usar'),
     queryFn: async () => (await api.get<{ disponible: boolean; activo: boolean; puedeUsar: boolean; agotado: boolean }>('/asistente/estado')).data,
@@ -70,7 +71,9 @@ export default function Importar() {
   const [hoja, setHoja] = useState(0);
   const [plan, setPlan] = useState<PlanPlanilla | null>(null);
   const [notas, setNotas] = useState<string[] | null>(null);
-  const [sucursalId, setSucursalId] = useState('');
+  const [sucursalElegida, setSucursalId] = useState('');
+  // Sin elegir, el stock entra en la principal; a quien no la tiene a cargo, en la primera de las suyas.
+  const sucursalId = sucursalElegida || (limitado ? activas[0]?.id ?? '' : '');
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [error, setError] = useState('');
   const [errorIa, setErrorIa] = useState('');
@@ -227,12 +230,12 @@ export default function Importar() {
                 </select>
               </div>
             ))}
-            {columnas.stock !== undefined && (sucursales.data?.filter((s) => s.activa).length ?? 0) > 1 && (
+            {columnas.stock !== undefined && activas.length > 1 && (
               <div className="campo">
                 <label htmlFor="suc-imp">Sucursal del stock inicial</label>
                 <select id="suc-imp" value={sucursalId} onChange={(e) => { setSucursalId(e.target.value); setResultado(null); }}>
-                  <option value="">{sucursales.data?.find((s) => s.activa)?.nombre} (principal)</option>
-                  {sucursales.data?.filter((s) => s.activa).slice(1).map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
+                  {!limitado && <option value="">{activas[0].nombre} (principal)</option>}
+                  {activas.slice(limitado ? 0 : 1).map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
                 </select>
               </div>
             )}

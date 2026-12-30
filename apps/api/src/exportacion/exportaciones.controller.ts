@@ -5,6 +5,7 @@ import { Consulta, Cuerpo } from '../comun/documentacion';
 import { parsearId } from '../comun/id';
 import { AnularExportacionSchema, ExportacionesService, ExportacionSchema, ListarExportacionesSchema } from './exportaciones.service';
 import { tablasAduana } from './tablas';
+import { DeSucursal } from '../permisos/sucursales';
 
 @ApiTags('Exportaciones')
 @Controller()
@@ -33,6 +34,7 @@ export class ExportacionesController {
   }
 
   @Requiere('documentos.leer')
+  @DeSucursal('ventas')
   @Get('exportaciones/:id')
   obtener(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.exportaciones.obtener(s, parsearId(id));
@@ -40,6 +42,7 @@ export class ExportacionesController {
 
   @Requiere('ventas.anular')
   @HttpCode(200)
+  @DeSucursal('ventas')
   @Post('exportaciones/:id/anular')
   @Cuerpo(AnularExportacionSchema)
   anular(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {

@@ -10,6 +10,10 @@ export const META_INTEGRACION = 'erpia:integracion';
 /** Ruta que se atiende aunque la persona deba cambiar su contraseña temporal (ver SesionGuard). */
 export const META_CLAVE_PENDIENTE = 'erpia:clave-pendiente';
 
+/** Ruta que se atiende aunque su rol exija un segundo factor que no ha activado y el plazo ya venció. */
+export const META_SEGUNDO_FACTOR_PENDIENTE = 'erpia:segundo-factor-pendiente';
+export const PermiteSegundoFactorPendiente = () => SetMetadata(META_SEGUNDO_FACTOR_PENDIENTE, true);
+
 /** Ruta abierta, sin sesión. */
 export const Publico = () => applyDecorators(SetMetadata(META_PUBLICO, true), Acceso('publico'));
 
@@ -33,6 +37,10 @@ export interface Sesion {
   rolNombre: string;
   esDueno: boolean;
   permisos: Permiso[];
+  /** Las sucursales a las que tiene acceso; null o sin indicar: todas. Con límite, `permisos` ya viene sin los de empresa. */
+  sucursales?: string[] | null;
+  /** La familia de su token de refresco: identifica este equipo. */
+  familia?: string;
   /** Autorizaciones de otras personas que trae la petición (cabecera X-Autorizacion). */
   autorizaciones?: string[];
   /** No ve costos aunque su rol los muestre: un reporte que lee otro sistema con una llave que no los incluye. */

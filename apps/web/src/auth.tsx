@@ -2,6 +2,7 @@ import { createContext, ReactNode, useContext, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, revocarSesion, Tokens, tokens } from './api';
 import { olvidarRecientes } from './componentes/persistente';
+import { confiarEquipo, equipoDe, olvidarEquipo } from './equipos';
 import { olvidarCopias } from './sin-conexion/almacen';
 import { conCopia } from './sin-conexion/red';
 import type { Rubro, Yo } from './tipos';
@@ -28,11 +29,29 @@ export interface AccesoSinEmpresa {
   invitaciones: { id: string; empresa: string; rol: string; invitadoPor: string | null }[];
 }
 
+/** La contraseña está bien, pero la cuenta tiene segundo factor: falta el código. El pase dura unos minutos y solo sirve para eso. */
+export interface PasoSegundoFactor {
+  requiereSegundoFactor: true;
+  pase: string;
+  /** Cuántos días se puede confiar en este equipo; 0 si la instalación no lo permite. */
+  diasConfianza?: number;
+}
+
+/** Con qué se completa el ingreso: el código de la app o uno de respaldo. */
+export interface CodigoIngreso {
+  pase: string;
+  codigo?: string;
+  respaldo?: string;
+  confiar: boolean;
+}
+
 interface ContextoAuth {
   yo: Yo | undefined;
   cargando: boolean;
-  /** Entra, o devuelve el acceso limitado de quien no tiene ninguna empresa activa. */
-  iniciarSesion(email: string, password: string): Promise<AccesoSinEmpresa | null>;
+  /** Entra, o devuelve lo que falta: el código del segundo factor, o una empresa activa. */
+  iniciarSesion(email: string, password: string): Promise<AccesoSinEmpresa | PasoSegundoFactor | null>;
+  /** Completa el ingreso con el código. Entrega lo mismo que `iniciarSesion`. */
+  confirmarIngreso(email: string, datos: CodigoIngreso): Promise<AccesoSinEmpresa | null>;
   /** Abre la sesión con tokens que ya entregó la API. */
   entrarCon(t: Tokens): Promise<void>;
   registrar(datos: DatosRegistro): Promise<void>;
@@ -72,14 +91,29 @@ export function ProveedorAuth({ children }: { children: ReactNode }) {
     setSesion(siguiente);
   };
 
+  const abrir = async (r: Tokens | AccesoSinEmpresa) => {
+    if ('sinEmpresa' in r) return r;
+    await nuevaSesion(r);
+    return null;
+  };
+  /** Al cerrar todas las sesiones o cambiar la contraseña, el servidor deja de confiar en los equipos de la persona. */
+  const dejarDeConfiar = () => yo && olvidarEquipo(yo.usuario.email);
+
   const valor: ContextoAuth = {
     yo,
     cargando: sesion > 0 && isLoading,
     async iniciarSesion(email, password) {
-      const { data } = await api.post<Tokens | AccesoSinEmpresa>('/auth/login', { email, password });
-      if ('sinEmpresa' in data) return data;
-      await nuevaSesion(data);
-      return null;
+      const equipo = equipoDe(email);
+      const { data } = await api.post<Tokens | AccesoSinEmpresa | PasoSegundoFactor>('/auth/login', { email, password, ...(equipo ? { equipo } : {}) });
+      if (!('requiereSegundoFactor' in data)) return abrir(data);
+      // Lo que este equipo tenía guardado ya no sirve.
+      olvidarEquipo(email);
+      return data;
+    },
+    async confirmarIngreso(email, datos) {
+      const { data } = await api.post<(Tokens | AccesoSinEmpresa) & { equipo?: string }>('/auth/segundo-factor', datos);
+      if (data.equipo) confiarEquipo(email, data.equipo);
+      return abrir(data);
     },
     entrarCon: nuevaSesion,
     async registrar(datos) {
@@ -101,6 +135,7 @@ export function ProveedorAuth({ children }: { children: ReactNode }) {
     },
     async cerrarTodasLasSesiones() {
       await api.post('/auth/cerrar-sesiones');
+      dejarDeConfiar();
       tokens.borrar();
       olvidarRecientes();
       qc.clear();
@@ -108,7 +143,9 @@ export function ProveedorAuth({ children }: { children: ReactNode }) {
       window.location.assign('/login');
     },
     async cambiarClave(actual, nueva) {
-      await nuevaSesion((await api.post<Tokens>('/auth/cambiar-clave', { actual, nueva })).data);
+      const { data } = await api.post<Tokens>('/auth/cambiar-clave', { actual, nueva });
+      dejarDeConfiar();
+      await nuevaSesion(data);
     },
     puede(permiso) {
       return Boolean(yo?.rol.permisos.includes(permiso));

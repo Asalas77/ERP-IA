@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from 'react-router';
 import { api, mensajeError } from '../../api';
 import { Aviso } from '../../componentes/Campos';
 import { cantidad } from '../../formato';
+import { useAccesoSucursales } from '../../sucursales';
 import type { Sucursal } from '../../tipos';
 import type { Sugerencias, TrasladoDetalle } from './tipos';
 import { useParametros } from '../../parametros';
@@ -13,7 +14,8 @@ export default function SugerenciasTraslado({ sucursales }: { sucursales: Sucurs
   const navegar = useNavigate();
   const qc = useQueryClient();
   const [parametros, setParametros] = useSearchParams();
-  const destinoId = parametros.get('destinoId') ?? '';
+  const { permitida } = useAccesoSucursales();
+  const destinoId = parametros.get('destinoId') ?? (sucursales.length === 1 ? sucursales[0].id : '');
   const { coberturaDias } = useParametros();
   const dias = parametros.get('dias') ?? String(coberturaDias);
   const [error, setError] = useState('');
@@ -66,7 +68,9 @@ export default function SugerenciasTraslado({ sucursales }: { sucursales: Sucurs
         <section key={g.origen.id} className="tarjeta sin-relleno">
           <div className="tarjeta-encabezado">
             <h2>Desde {g.origen.nombre}</h2>
-            <button type="button" className="boton primario chico" disabled={creando || consulta.isPlaceholderData} onClick={() => crear(g)}>Crear borrador</button>
+            {permitida(g.origen.id) ? (
+              <button type="button" className="boton primario chico" disabled={creando || consulta.isPlaceholderData} onClick={() => crear(g)}>Crear borrador</button>
+            ) : <span className="tenue chico">Pídeselo a alguien de {g.origen.nombre}</span>}
           </div>
           <div className="tabla-ancha">
             <table className="tabla compacta">

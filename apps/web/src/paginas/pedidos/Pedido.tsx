@@ -10,6 +10,8 @@ import Relacionados from '../../componentes/Relacionados';
 import { useConfirmar } from '../../componentes/Confirmar';
 import { useRehacer } from '../../componentes/EdicionSimultanea';
 import { fechaDia, fechaHora, rutVisible } from '../../formato';
+import { AprobacionDeFicha } from '../aprobaciones/piezas';
+import { enCurso } from '../aprobaciones/tipos';
 import AnticiposPedido from './AnticiposPedido';
 import { refrescarVenta } from './comun';
 import DetallePedido from './DetallePedido';
@@ -50,7 +52,9 @@ function Existente({ id }: { id: string }) {
   }
   const estado = ESTADOS_PEDIDO[p.estado];
   const conEntregas = p.lineas.some((l) => l.despachada > 0 || l.facturada > 0);
-  const editable = p.estado === 'borrador' && puede('pedidos.crear');
+  // Mientras se aprueba su confirmación sigue en borrador, pero ya no se cambia.
+  const esperaAprobacion = p.estado === 'borrador' && enCurso(p.aprobacion);
+  const editable = p.estado === 'borrador' && !esperaAprobacion && puede('pedidos.crear');
 
   const accion = async (ruta: 'anular' | 'cerrar', cuerpo: { motivo?: string }) => {
     setError('');
@@ -86,7 +90,7 @@ function Existente({ id }: { id: string }) {
       <header className="pagina-encabezado con-accion">
         <div>
           <p className="miga"><Link to="/pedidos">Pedidos</Link></p>
-          <h1>Pedido N° {p.numero} <span className={`insignia ${estado.tono}`}>{estado.texto}</span>{p.atrasado && <> <span className="insignia peligro">Atrasado</span></>}</h1>
+          <h1>Pedido N° {p.numero} <span className={`insignia ${estado.tono}`}>{esperaAprobacion ? 'Por aprobar' : estado.texto}</span>{p.atrasado && <> <span className="insignia peligro">Atrasado</span></>}</h1>
           {!editable && (
             <p>
               {p.cliente.razonSocial} <span className="tenue">{rutVisible(p.cliente.rut)}</span>
@@ -109,6 +113,7 @@ function Existente({ id }: { id: string }) {
       {error && <Aviso tipo="error">{error}</Aviso>}
       {p.cierre?.motivo && <Aviso>Cerrado por {p.cierre.por} el {fechaHora(p.cierre.en)}: {p.cierre.motivo}</Aviso>}
       {p.anulacion && <Aviso>Anulado por {p.anulacion.por} el {fechaHora(p.anulacion.en)}{p.anulacion.motivo ? `: ${p.anulacion.motivo}` : '.'}</Aviso>}
+      {p.aprobacion && <AprobacionDeFicha aprobacion={p.aprobacion} />}
       {!editable && p.nota && <p className="tenue">Nota: {p.nota}</p>}
       {editable ? (
         <EditorPedido
@@ -118,7 +123,7 @@ function Existente({ id }: { id: string }) {
             rehacer(por);
           }}
         />
-      ) : p.estado === 'borrador' ? <Aviso>Este pedido sigue en borrador: todavía no compromete mercadería.</Aviso> : null}
+      ) : p.estado === 'borrador' && !esperaAprobacion ? <Aviso>Este pedido sigue en borrador: todavía no compromete mercadería.</Aviso> : null}
       {!editable && <DetallePedido pedido={p} />}
       <AnticiposPedido pedido={p} />
       <CamposPropios entidad="pedido" id={p.id} />

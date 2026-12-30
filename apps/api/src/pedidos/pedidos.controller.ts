@@ -9,6 +9,7 @@ import { FacturarGuiasSchema, FacturarPedidoSchema, FacturarService } from './fa
 import {
   ActualizarPedidoSchema, AnularPedidoSchema, CalcularPedidoSchema, CerrarPedidoSchema, ConfirmarPedidoSchema, DesdeCotizacionSchema, ListarPedidosSchema, PedidoSchema, PedidosService,
 } from './pedidos.service';
+import { DeSucursal, DestinoLibre, SoloLee } from '../permisos/sucursales';
 
 @ApiTags('Venta a empresas')
 @Controller('pedidos')
@@ -36,6 +37,7 @@ export class PedidosController {
   /** Precios, totales y existencias de un pedido, sin guardarlo. */
   @Requiere('pedidos.crear')
   @HttpCode(200)
+  @SoloLee()
   @Post('calcular')
   @Cuerpo(CalcularPedidoSchema)
   calcular(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
@@ -50,12 +52,14 @@ export class PedidosController {
   }
 
   @Requiere('pedidos.ver')
+  @DeSucursal('pedidos')
   @Get(':id')
   obtener(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.pedidos.obtener(s, parsearId(id));
   }
 
   @Requiere('pedidos.crear')
+  @DeSucursal('pedidos')
   @Put(':id')
   @Cuerpo(ActualizarPedidoSchema)
   @ConVersion()
@@ -65,6 +69,7 @@ export class PedidosController {
 
   @Requiere('pedidos.crear')
   @HttpCode(200)
+  @DeSucursal('pedidos')
   @Post(':id/confirmar')
   @Cuerpo(ConfirmarPedidoSchema)
   @ConVersion()
@@ -74,6 +79,7 @@ export class PedidosController {
 
   @Requiere('pedidos.crear')
   @HttpCode(200)
+  @DeSucursal('pedidos')
   @Post(':id/cerrar')
   @Cuerpo(CerrarPedidoSchema)
   cerrar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -82,6 +88,7 @@ export class PedidosController {
 
   @Requiere('pedidos.crear')
   @HttpCode(200)
+  @DeSucursal('pedidos')
   @Post(':id/anular')
   @Cuerpo(AnularPedidoSchema)
   anular(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -90,6 +97,7 @@ export class PedidosController {
 
   /** Entrega todo o parte del pedido con una guía de despacho. */
   @Requiere('despachos.emitir')
+  @DeSucursal('pedidos')
   @Post(':id/despachar')
   @Cuerpo(DespachoSchema)
   despachar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -98,6 +106,7 @@ export class PedidosController {
 
   /** Factura directamente lo que falta entregar, sin guía. */
   @Requiere('pedidos.facturar')
+  @DeSucursal('pedidos')
   @Post(':id/facturar')
   @Cuerpo(FacturarPedidoSchema)
   facturarPedido(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -149,6 +158,7 @@ export class DespachosController {
 
   /** Guía de despacho de un traslado entre sucursales que va en camino. */
   @Requiere('despachos.emitir')
+  @DestinoLibre()
   @Post('traslado')
   @Cuerpo(GuiaTrasladoSchema)
   trasladar(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
@@ -164,6 +174,7 @@ export class DespachosController {
   }
 
   @Requiere('pedidos.ver')
+  @DeSucursal('despachos')
   @Get(':id')
   obtener(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.despachos.obtener(s, parsearId(id));
@@ -171,6 +182,7 @@ export class DespachosController {
 
   @Requiere('despachos.emitir')
   @HttpCode(200)
+  @DeSucursal('despachos')
   @Post(':id/anular')
   @Cuerpo(AnularDespachoSchema)
   anular(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {

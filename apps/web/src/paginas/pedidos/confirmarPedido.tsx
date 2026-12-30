@@ -2,6 +2,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { useAuth } from '../../auth';
 import { useConfirmar } from '../../componentes/Confirmar';
 import { type ResultadoEdicion, useGuardarFicha } from '../../componentes/EdicionSimultanea';
+import { enCurso } from '../aprobaciones/tipos';
 import { camposPedido, valoresDe } from './comparar';
 import { datosError } from './comun';
 import { ESTADOS_PEDIDO, type PedidoDetalle } from './tipos';
@@ -16,7 +17,7 @@ interface SobreLimite {
 }
 
 /** Por qué un pedido que otra persona cambió ya no se puede guardar. */
-export const yaNoEsBorrador = (p: PedidoDetalle) => (p.estado === 'borrador' ? null : `El pedido ya no es un borrador: quedó ${ESTADOS_PEDIDO[p.estado].texto.toLowerCase()} y no se puede cambiar.`);
+export const yaNoEsBorrador = (p: PedidoDetalle) => (p.estado === 'borrador' ? (enCurso(p.aprobacion) ? 'El pedido está esperando aprobación: no se puede cambiar.' : null) : `El pedido ya no es un borrador: quedó ${ESTADOS_PEDIDO[p.estado].texto.toLowerCase()} y no se puede cambiar.`);
 
 /**
  * Confirma un pedido tal como se vio: si otra persona lo cambió entre medio, muestra qué cambió y no lo confirma. Si pasa del

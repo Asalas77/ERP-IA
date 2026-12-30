@@ -8,7 +8,7 @@ import { useConfirmar } from '../../componentes/Confirmar';
 import Modal from '../../componentes/Modal';
 import { plural, primerNombre } from '../../formato';
 import { sonarAviso } from '../../sonido';
-import type { Sucursal } from '../../tipos';
+import { useSucursales } from '../../sucursales';
 import ElegirPlatos, { LineasNuevas } from './ElegirPlatos';
 import { type Avance, type Carta, type CuentaMesa, cuerpoDe, type LineaNueva, type ListaMesas, nuevoId, type PedidoMesa, totalNuevo, unidadesDe } from './tipos';
 
@@ -24,7 +24,7 @@ const AVANCES: Record<Avance, string> = { por_aprobar: 'Por aprobar', por_pagar:
 export default function Mesas() {
   const { cuentaId } = useParams();
   const [sucursalId, setSucursalId] = useState(() => localStorage.getItem(CLAVE) ?? '');
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useSucursales();
   const activas = sucursales.data?.filter((s) => s.activa) ?? [];
   const sucursal = activas.find((s) => s.id === sucursalId) ?? activas[0];
   const lista = useQuery({

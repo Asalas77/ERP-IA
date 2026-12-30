@@ -5,6 +5,7 @@ import { api, erroresDeCampos, mensajeError } from '../../api';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { useConfirmar } from '../../componentes/Confirmar';
 import { IconoMas } from '../../componentes/Iconos';
+import { useSucursales } from '../../sucursales';
 import type { Sucursal } from '../../tipos';
 import { useCentrosCosto } from './comun';
 import type { CentroCosto, Dimension } from './tipos';
@@ -13,7 +14,7 @@ import type { CentroCosto, Dimension } from './tipos';
 export default function CentrosCosto() {
   const qc = useQueryClient();
   const centros = useCentrosCosto();
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useSucursales();
   const [editando, setEditando] = useState<CentroCosto | 'nuevo' | null>(null);
   const [error, setError] = useState('');
   const nombreSucursal = (id: string | null) => sucursales.data?.find((s) => s.id === id)?.nombre;

@@ -9,7 +9,7 @@ import { Aviso, Campo } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';
 import { SelectorProducto } from '../../componentes/SelectorProducto';
 import { aPesos, esPesos, fechaDia, formatearMoneda, leerDecimalMoneda, MONEDAS_RESPALDO, type CodigoMoneda } from '../../formato';
-import type { Sucursal } from '../../tipos';
+import { useSucursales } from '../../sucursales';
 import type { ImportacionDetalle } from '../importaciones/tipos';
 import { aEntradas, errorLotes, LotesDeLinea, type LoteEscrito } from '../inventario/EditorLotes';
 import { CampoTipoCambio } from '../monedas/comun';
@@ -38,7 +38,7 @@ export default function NuevaCompra() {
   const { yo } = useAuth();
   const impuestos = useImpuestos();
   const qc = useQueryClient();
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useSucursales();
   const categorias = useQuery({ queryKey: ['categorias-gasto'], queryFn: async () => (await api.get<CategoriaGasto[]>('/categorias-gasto')).data });
   const clases = useClasesActivo();
   // Desde una importación (C7.2) se llega con ?importacionId=: el documento queda vinculado a ella al crearlo.

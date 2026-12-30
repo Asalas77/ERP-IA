@@ -4,7 +4,7 @@ import { api, mensajeError } from '../../api';
 import { Aviso } from '../../componentes/Campos';
 import { IconoMas } from '../../componentes/Iconos';
 import { fecha, plural } from '../../formato';
-import type { Sucursal } from '../../tipos';
+import { useAccesoSucursales, useSucursales } from '../../sucursales';
 import { Paginacion } from '../precios/Paginacion';
 import SugerenciasTraslado from './SugerenciasTraslado';
 import { ESTADOS_TRASLADO, type TrasladoResumen } from './tipos';
@@ -28,7 +28,8 @@ export default function Traslados() {
     setParametros(p, { replace: true });
   };
 
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useSucursales({ todas: true });
+  const { permitida, limitado, textoTodas } = useAccesoSucursales();
   const lista = useQuery({
     queryKey: ['traslados', estado, sucursalId, desde],
     queryFn: async () =>
@@ -37,6 +38,7 @@ export default function Traslados() {
     enabled: !sugerencias,
   });
   const activas = sucursales.data?.filter((s) => s.activa) ?? [];
+  const propias = sucursales.data?.filter((s) => permitida(s.id)) ?? [];
 
   return (
     <div className="pagina">
@@ -55,7 +57,7 @@ export default function Traslados() {
       </div>
 
       {sugerencias ? (
-        activas.length > 1 && <SugerenciasTraslado sucursales={activas} />
+        activas.length > 1 && <SugerenciasTraslado sucursales={activas.filter((s) => permitida(s.id))} />
       ) : (
         <>
           <section className="tarjeta filtros">
@@ -63,10 +65,12 @@ export default function Traslados() {
               <option value="">Todos los estados</option>
               {Object.entries(ESTADOS_TRASLADO).map(([k, v]) => <option key={k} value={k}>{v.texto}</option>)}
             </select>
-            <select aria-label="Sucursal de origen o destino" value={sucursalId} onChange={(e) => cambiar({ sucursalId: e.target.value })}>
-              <option value="">Todas las sucursales</option>
-              {sucursales.data?.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
-            </select>
+            {!(limitado && propias.length < 2) && (
+              <select aria-label="Sucursal de origen o destino" value={sucursalId} onChange={(e) => cambiar({ sucursalId: e.target.value })}>
+                <option value="">{textoTodas}</option>
+                {propias.map((s) => <option key={s.id} value={s.id}>{s.nombre}</option>)}
+              </select>
+            )}
           </section>
           {lista.error && <Aviso tipo="error">{mensajeError(lista.error)}</Aviso>}
           <section className="tarjeta sin-relleno">

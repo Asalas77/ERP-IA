@@ -1,12 +1,12 @@
-import { type FormEvent, useMemo, useState } from 'react';
+import { type FormEvent, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import qrcode from 'qrcode-generator';
 import { api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import { useConfirmar } from '../../componentes/Confirmar';
-import type { Sucursal } from '../../tipos';
+import Qr from '../../componentes/Qr';
+import { useSucursales } from '../../sucursales';
 import type { ConfiguracionMesas } from '../mesas/tipos';
 
 interface Mesa {
@@ -18,32 +18,13 @@ interface Mesa {
 }
 type Datos = ConfiguracionMesas & { mesas: Mesa[]; direccion: string | null };
 
-/** El QR como SVG: nítido a cualquier tamaño y sin depender de un servicio externo. */
-function Qr({ texto }: { texto: string }) {
-  const { lado, camino } = useMemo(() => {
-    const q = qrcode(0, 'M');
-    q.addData(texto);
-    q.make();
-    const n = q.getModuleCount();
-    let d = '';
-    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) d += `M${x + 4} ${y + 4}h1v1h-1z`;
-    return { lado: n + 8, camino: d };
-  }, [texto]);
-  return (
-    <svg viewBox={`0 0 ${lado} ${lado}`} role="img" aria-label={`Código QR de ${texto}`} shapeRendering="crispEdges">
-      <path fill="#fff" d={`M0 0h${lado}v${lado}H0z`} />
-      <path fill="#000" d={camino} />
-    </svg>
-  );
-}
-
 /** Mesas del restaurante: cómo se atienden y se pagan, y el QR que cada una lleva encima. */
 export default function ConfigMesas() {
   const { yo } = useAuth();
   const qc = useQueryClient();
   const { confirmar, preguntar } = useConfirmar();
   const datos = useQuery({ queryKey: ['mesas', 'configuracion'], queryFn: async () => (await api.get<Datos>('/mesas/configuracion')).data });
-  const sucursales = useQuery({ queryKey: ['sucursales'], queryFn: async () => (await api.get<Sucursal[]>('/sucursales')).data });
+  const sucursales = useSucursales();
   const activas = sucursales.data?.filter((s) => s.activa) ?? [];
   const [sucursalId, setSucursalId] = useState('');
   const sucursal = activas.find((s) => s.id === sucursalId) ?? activas[0];

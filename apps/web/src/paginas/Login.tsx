@@ -1,9 +1,10 @@
 import { FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { mensajeError } from '../api';
-import { type AccesoSinEmpresa, useAuth } from '../auth';
+import { type AccesoSinEmpresa, type PasoSegundoFactor, useAuth } from '../auth';
 import { Aviso, Campo } from '../componentes/Campos';
 import { DEMO_CAJERO, DEMO_DUENA, DEMO_HABILITADA } from '../demo';
+import CodigoIngreso from './CodigoIngreso';
 import PanelMarca from './PanelMarca';
 import SinEmpresa from './SinEmpresa';
 
@@ -15,15 +16,23 @@ export default function Login() {
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [sinEmpresa, setSinEmpresa] = useState<AccesoSinEmpresa | null>(null);
+  const [paso, setPaso] = useState<PasoSegundoFactor | null>(null);
+  // Al volver del paso del código, el foco va a lo que hay que escribir de nuevo.
+  const [foco, setFoco] = useState<'correo' | 'clave' | null>(null);
 
+  const alEntrar = (limitado: AccesoSinEmpresa | null) => {
+    setPaso(null);
+    if (limitado) setSinEmpresa(limitado);
+    else navegar('/');
+  };
   const entrar = async (correo: string, clave: string) => {
     setOcupado(true);
     setError('');
     try {
-      const limitado = await iniciarSesion(correo, clave);
+      const falta = await iniciarSesion(correo, clave);
       setPassword('');
-      if (limitado) setSinEmpresa(limitado);
-      else navegar('/');
+      if (falta && 'requiereSegundoFactor' in falta) setPaso(falta);
+      else alEntrar(falta);
     } catch (err) {
       setError(mensajeError(err, 'No pudimos iniciar tu sesión'));
     } finally {
@@ -51,14 +60,32 @@ export default function Login() {
     );
   }
 
+  if (paso) {
+    return (
+      <div className="pagina-acceso">
+        <PanelMarca />
+        <div className="acceso-formulario">
+          <CodigoIngreso
+            email={email} paso={paso} alEntrar={alEntrar}
+            alVolver={(motivo) => {
+              setPaso(null);
+              setError(motivo ?? '');
+              setFoco(motivo ? 'clave' : 'correo');
+            }}
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="pagina-acceso">
       <PanelMarca />
       <div className="acceso-formulario">
         <form className="tarjeta acceso-tarjeta" onSubmit={enviar}>
           <h1>Inicia sesión</h1>
-          <Campo etiqueta="Correo" type="email" autoComplete="email" required valor={email} alCambiar={setEmail} />
-          <Campo etiqueta="Contraseña" type="password" autoComplete="current-password" required valor={password} alCambiar={setPassword} />
+          <Campo etiqueta="Correo" type="email" autoComplete="email" autoFocus={foco === 'correo'} required valor={email} alCambiar={setEmail} />
+          <Campo etiqueta="Contraseña" type="password" autoComplete="current-password" autoFocus={foco === 'clave'} required valor={password} alCambiar={setPassword} />
           {error && <Aviso tipo="error">{error}</Aviso>}
           <button className="boton primario ancho" disabled={ocupado}>
             {ocupado ? 'Entrando…' : 'Entrar'}

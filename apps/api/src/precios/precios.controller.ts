@@ -12,6 +12,7 @@ import { cargarContextoPrecios } from './contexto';
 import { FichaPreciosService, TramosSchema } from './ficha.service';
 import { ActualizarListaSchema, ListaSchema, ListasService, PreciosListaSchema, ProductosListaSchema } from './listas.service';
 import { ActivarPromocionSchema, ListarPromocionesSchema, PromocionesService, PromocionSchema, SimularPromocionSchema } from './promociones.service';
+import { SoloLee } from '../permisos/sucursales';
 
 const VigentesSchema = z.object({ sucursalId: z.string().uuid(), clienteId: z.string().uuid().optional() });
 
@@ -137,6 +138,7 @@ export class PreciosController {
 
   @Requiere('precios.editar')
   @HttpCode(200)
+  @SoloLee()
   @Post('promociones/simular')
   @Cuerpo(SimularPromocionSchema)
   simularPromocion(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {

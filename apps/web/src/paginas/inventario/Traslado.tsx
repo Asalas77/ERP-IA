@@ -7,6 +7,7 @@ import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
 import { useConfirmar } from '../../componentes/Confirmar';
 import { cantidad, fechaDia, fechaHora } from '../../formato';
+import { useAccesoSucursales } from '../../sucursales';
 import GuiaTraslado from '../pedidos/GuiaTraslado';
 import EditorTraslado from './EditorTraslado';
 import RecepcionTraslado from './RecepcionTraslado';
@@ -32,6 +33,7 @@ export default function Traslado() {
 function Existente({ id }: { id: string }) {
   const qc = useQueryClient();
   const { confirmar, preguntar } = useConfirmar();
+  const { permitida } = useAccesoSucursales();
   const consulta = useQuery({ queryKey: ['traslado', id], queryFn: async () => (await api.get<TrasladoDetalle>(`/inventario/traslados/${id}`)).data });
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
@@ -46,6 +48,8 @@ function Existente({ id }: { id: string }) {
   }
   if (!t) return <div className="pagina tenue">Cargando…</div>;
   const estado = ESTADOS_TRASLADO[t.estado];
+  // Envía y anula quien tiene a cargo el origen; recibe quien tiene el destino.
+  const [envia, recibe] = [permitida(t.origen.id), permitida(t.destino.id)];
 
   const mostrar = async (nuevo: TrasladoDetalle) => {
     qc.setQueryData(['traslado', id], nuevo);
@@ -87,7 +91,7 @@ function Existente({ id }: { id: string }) {
           </p>
         </div>
         <div className="acciones-linea">
-          {(t.estado === 'borrador' || t.estado === 'en_transito') && <button type="button" className="boton secundario" onClick={anular} disabled={ocupado}>Anular</button>}
+          {envia && (t.estado === 'borrador' || t.estado === 'en_transito') && <button type="button" className="boton secundario" onClick={anular} disabled={ocupado}>Anular</button>}
           <button type="button" className="boton secundario" onClick={() => window.print()}>Imprimir</button>
         </div>
       </header>
@@ -95,10 +99,10 @@ function Existente({ id }: { id: string }) {
       {t.motivoAnulacion && <Aviso tipo="info">Motivo de la anulación: {t.motivoAnulacion}</Aviso>}
       {t.estado !== 'borrador' && t.nota && <p className="tenue">Nota: {t.nota}</p>}
 
-      {t.estado === 'borrador' && <EditorTraslado traslado={t} />}
-      {t.estado === 'en_transito' && <RecepcionTraslado traslado={t} alRecibir={mostrar} />}
-      {t.estado !== 'borrador' && <Detalle traslado={t} />}
-      <GuiaTraslado trasladoId={t.id} estado={t.estado} />
+      {t.estado === 'borrador' && (envia ? <EditorTraslado traslado={t} /> : <Aviso>Todavía es un borrador: lo envía alguien con acceso a {t.origen.nombre}.</Aviso>)}
+      {t.estado === 'en_transito' && (recibe ? <RecepcionTraslado traslado={t} alRecibir={mostrar} /> : <Aviso>Va en camino: lo recibe alguien con acceso a {t.destino.nombre}.</Aviso>)}
+      {(t.estado !== 'borrador' || !envia) && <Detalle traslado={t} />}
+      <GuiaTraslado trasladoId={t.id} estado={t.estado} envia={envia} />
       <Hoja traslado={t} />
     </div>
   );
@@ -124,7 +128,7 @@ function Detalle({ traslado: t }: { traslado: TrasladoDetalle }) {
   const conCostos = t.valor !== null;
   return (
     <section className="tarjeta sin-relleno">
-      <h2 className="encabezado-tabla">{recibido ? 'Lo enviado y lo recibido' : 'Lo que se envió'}</h2>
+      <h2 className="encabezado-tabla">{recibido ? 'Lo enviado y lo recibido' : t.estado === 'borrador' ? 'Lo que se enviará' : 'Lo que se envió'}</h2>
       <div className="tabla-ancha">
         <table className="tabla compacta">
           <thead>

@@ -4,6 +4,7 @@ import { Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
 import { Consulta, Cuerpo } from '../comun/documentacion';
 import { parsearId } from '../comun/id';
 import { AdjuntosService, ListarAdjuntosSchema, SubirAdjuntoSchema } from './adjuntos.service';
+import { DeSucursal } from '../permisos/sucursales';
 
 /** Archivos adjuntos. El permiso depende del registro al que pertenecen: lo revisa el servicio. */
 @ApiTags('Archivos adjuntos')
@@ -28,6 +29,7 @@ export class AdjuntosController {
   /** Siempre como descarga: el navegador nunca abre el archivo dentro del sitio. */
   @SoloSesion()
   @Header('Cache-Control', 'private, no-store')
+  @DeSucursal('adjuntos')
   @Get(':id/archivo')
   async descargar(@SesionActual() s: Sesion, @Param('id') id: string) {
     const a = await this.adjuntos.descargar(s, parsearId(id));
@@ -36,6 +38,7 @@ export class AdjuntosController {
   }
 
   @SoloSesion()
+  @DeSucursal('adjuntos')
   @Delete(':id')
   quitar(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.adjuntos.quitar(s, parsearId(id));

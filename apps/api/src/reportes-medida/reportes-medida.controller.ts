@@ -9,6 +9,7 @@ import { ListarNotificacionesSchema, NotificacionesService } from './notificacio
 import {
   AjusteSchema, CrearReporteSchema, EditarReporteSchema, EliminarReporteSchema, ExportarSchema, OpcionesSchema, ReportesMedidaService,
 } from './reportes-medida.service';
+import { SoloLee } from '../permisos/sucursales';
 
 const archivoCsv = (a: { contenido: string; nombre: string }) =>
   new StreamableFile(Buffer.from(a.contenido, 'utf8'), { type: 'text/csv; charset=utf-8', disposition: `attachment; filename="${a.nombre}"` });
@@ -46,6 +47,7 @@ export class ReportesMedidaController {
   /** Ejecuta una definición sin guardarla. */
   @Requiere('reportes.disenar')
   @HttpCode(200)
+  @SoloLee()
   @Post('ejecutar')
   @Cuerpo(DefinicionSchema)
   ejecutar(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
@@ -54,6 +56,7 @@ export class ReportesMedidaController {
 
   @Requiere('reportes.disenar')
   @HttpCode(200)
+  @SoloLee()
   @Post('exportar')
   @Cuerpo(ExportarSchema)
   async exportar(@SesionActual() s: Sesion, @Body() cuerpo: unknown) {
@@ -77,6 +80,7 @@ export class ReportesMedidaController {
   /** Ejecuta uno guardado; quien lo abre puede cambiar el período, el orden y la comparación. */
   @SoloSesion()
   @HttpCode(200)
+  @SoloLee()
   @Post(':id/ejecutar')
   @Cuerpo(AjusteSchema)
   ejecutarGuardado(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -85,6 +89,7 @@ export class ReportesMedidaController {
 
   @SoloSesion()
   @HttpCode(200)
+  @SoloLee()
   @Post(':id/exportar')
   @Cuerpo(AjusteSchema)
   async exportarGuardado(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -146,6 +151,7 @@ export class AlertasController {
   /** Muestra el resultado de ahora sin avisar. */
   @Requiere('reportes.disenar')
   @HttpCode(200)
+  @SoloLee()
   @Post(':id/probar')
   probar(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.alertas.probar(s, parsearId(id));

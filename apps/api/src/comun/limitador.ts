@@ -33,6 +33,11 @@ export class LimitadorVentana {
     return s;
   }
 
+  /** Quita el último intento anotado: se reservó antes de revisar y resultó correcto. */
+  devolver(clave: string): void {
+    this.intentos.get(clave)?.pop();
+  }
+
   reiniciar(clave?: string): void {
     if (clave === undefined) this.intentos.clear();
     else this.intentos.delete(clave);

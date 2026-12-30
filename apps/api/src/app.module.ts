@@ -1,6 +1,6 @@
 import './comun/zod-es';
 import { Module } from '@nestjs/common';
-import { APP_GUARD } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { JwtModule } from '@nestjs/jwt';
 import { AuditoriaController } from './auditoria/auditoria.controller';
 import { AuditoriaService } from './auditoria/auditoria.service';
@@ -55,10 +55,12 @@ import { RecuperacionService } from './auth/recuperacion.service';
 import { CorreoService } from './correo/correo.service';
 import { CuentaService } from './auth/cuenta.service';
 import { LimitesAuth } from './auth/limites-auth';
+import { SegundoFactorService } from './auth/segundo-factor.service';
 import { TokensService } from './auth/tokens.service';
 import { crearDb, DbService } from './comun/db.service';
 import { SaludController } from './comun/salud.controller';
 import { SesionGuard } from './comun/sesion.guard';
+import { LimiteSucursalesInterceptor } from './permisos/sucursales';
 import { EmpresasController } from './empresas/empresas.controller';
 import { ParametrosController } from './parametros/parametros.controller';
 import { EmpresasService } from './empresas/empresas.service';
@@ -120,6 +122,7 @@ import { RevisionesService } from './ifrs/revisiones.service';
 import { XbrlService } from './ifrs/xbrl.service';
 // Cada área nueva publica sus controladores y servicios en su propio index.ts.
 import * as adjuntos from './adjuntos';
+import * as aprobaciones from './aprobaciones';
 import * as devolucionesProveedor from './devoluciones-proveedor';
 import * as relacionados from './relacionados';
 import * as camposPropios from './campos-propios';
@@ -135,7 +138,7 @@ import * as pedidos from './pedidos';
 import * as precios from './precios';
 import * as reportesMedida from './reportes-medida';
 
-const areas = [mesas, propinas, precios, inventario, servicio, pedidos, devolucionesProveedor, reportesMedida, asistente, buscador, autorizaciones, adjuntos, relacionados, camposPropios, correos];
+const areas = [aprobaciones, mesas, propinas, precios, inventario, servicio, pedidos, devolucionesProveedor, reportesMedida, asistente, buscador, autorizaciones, adjuntos, relacionados, camposPropios, correos];
 
 @Module({
   imports: [JwtModule.register({})],
@@ -195,6 +198,7 @@ const areas = [mesas, propinas, precios, inventario, servicio, pedidos, devoluci
     AuditoriaService,
     TokensService,
     LimitesAuth,
+    SegundoFactorService,
     AuthService,
     CorreoService,
     RecuperacionService,
@@ -274,6 +278,7 @@ const areas = [mesas, propinas, precios, inventario, servicio, pedidos, devoluci
     XbrlService,
     ...areas.flatMap((a) => a.proveedores),
     { provide: APP_GUARD, useClass: SesionGuard },
+    { provide: APP_INTERCEPTOR, useClass: LimiteSucursalesInterceptor },
   ],
 })
 export class AppModule {}

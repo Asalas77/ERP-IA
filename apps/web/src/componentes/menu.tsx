@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '../auth';
 import { PERMISOS_AUTORIZABLES } from './Autorizacion';
+import { useUsaAprobaciones } from '../paginas/aprobaciones/consultas';
 import { consultaBandeja } from '../paginas/reportes/consultas';
 import {
   IconoAsistente,
@@ -12,6 +13,7 @@ import {
   IconoCamion,
   IconoCampana,
   IconoCarro,
+  IconoCheck,
   IconoCorreo,
   IconoEmpresa,
   IconoEscudo,
@@ -37,10 +39,13 @@ export interface ItemMenu {
   exacto?: boolean;
   /** Si se indica, el ítem solo aparece en empresas de esos rubros. */
   rubros?: string[];
+  empresa?: boolean;
   /** La bandeja del contador no depende del rol en la empresa activa, sino de las demás empresas del usuario. */
   bandeja?: boolean;
   /** Depende de que la instalación envíe correos: si no, solo lo ve quien puede activarlos. */
   correo?: boolean;
+  /** Solo para quien tiene algo que ver con las aprobaciones. Lleva la cuenta de lo que espera su decisión. */
+  aprobaciones?: boolean;
   /** Otras palabras con que se busca (sin tildes). */
   palabras?: string;
 }
@@ -61,6 +66,7 @@ export const MENU: GrupoMenu[] = [
     items: [
       { a: '/', texto: 'Inicio', icono: <IconoInicio />, palabras: 'panel resumen tablero principal' },
       { a: '/asistente', texto: 'Asistente', icono: <IconoAsistente />, permiso: 'asistente.usar', exacto: false, palabras: 'ia inteligencia artificial preguntar chat' },
+      { a: '/aprobaciones', texto: 'Aprobaciones', icono: <IconoCheck />, aprobaciones: true, exacto: false, palabras: 'aprobar rechazar solicitud pendiente visto bueno etapas mis solicitudes' },
       { a: '/ayuda', texto: 'Ayuda', icono: <IconoAyuda />, exacto: false, palabras: 'manual instrucciones como se usa guia tutorial soporte' },
     ],
   },
@@ -68,7 +74,7 @@ export const MENU: GrupoMenu[] = [
     grupo: 'Reportes',
     area: 'reportes',
     items: [
-      { a: '/reportes/indicadores', texto: 'Indicadores', icono: <IconoBalanza />, permiso: 'reportes.ver', palabras: 'kpi razones liquidez rentabilidad' },
+      { a: '/reportes/indicadores', texto: 'Indicadores', icono: <IconoBalanza />, permiso: 'reportes.ver', empresa: true, palabras: 'kpi razones liquidez rentabilidad' },
       { a: '/reportes/margen', texto: 'Margen por producto', icono: <IconoEtiqueta />, permiso: 'reportes.ver', palabras: 'ganancia utilidad costo rentabilidad' },
       { a: '/reportes/medida', texto: 'Reportes a medida', icono: <IconoGrafico />, permiso: 'reportes.disenar', exacto: false, palabras: 'informe consulta excel exportar' },
       { a: '/alertas', texto: 'Mis alertas', icono: <IconoCampana />, permiso: 'reportes.disenar', palabras: 'avisame notificacion aviso' },
@@ -241,9 +247,10 @@ export const MENU: GrupoMenu[] = [
       { a: '/configuracion/facturacion', texto: 'Facturación electrónica', icono: <IconoEscudo />, permiso: 'configuracion.editar', palabras: 'certificado digital caf folios sii' },
       { a: '/configuracion/correos', texto: 'Correos', icono: <IconoCorreo />, permiso: 'configuracion.editar', palabras: 'email smtp plantilla texto enviar factura automatico' },
       { a: '/configuracion/asistente', texto: 'Asistente con IA', icono: <IconoAsistente />, permiso: 'configuracion.editar' },
-      { a: '/configuracion/usuarios', texto: 'Usuarios', icono: <IconoUsuarios />, permiso: 'usuarios.gestionar', palabras: 'cajeros invitar equipo clave' },
+      { a: '/configuracion/usuarios', texto: 'Usuarios', icono: <IconoUsuarios />, permiso: 'usuarios.gestionar', palabras: 'cajeros invitar equipo clave sucursales limitar acceso segundo factor' },
       { a: '/autorizaciones', texto: 'Autorizaciones', icono: <IconoEscudo />, permiso: PERMISOS_AUTORIZABLES, palabras: 'pin encargado aprobar solicitud descuento retiro' },
-      { a: '/configuracion/roles', texto: 'Roles y permisos', icono: <IconoEscudo />, permiso: 'usuarios.gestionar' },
+      { a: '/configuracion/roles', texto: 'Roles y permisos', icono: <IconoEscudo />, permiso: 'usuarios.gestionar', palabras: 'exigir segundo factor seguridad' },
+      { a: '/configuracion/aprobaciones', texto: 'Reglas de aprobación', icono: <IconoCheck />, permiso: 'configuracion.editar', palabras: 'aprobaciones flujo etapas aprobar orden de compra pedido pago nomina merma ajuste monto' },
       { a: '/configuracion/parametros', texto: 'Parámetros', icono: <IconoTuerca />, permiso: 'configuracion.editar', palabras: 'plazos topes tolerancias dias alertas avisos pin bloqueo comision' },
       { a: '/configuracion/campos', texto: 'Campos propios', icono: <IconoEtiqueta />, permiso: 'configuracion.editar', palabras: 'personalizar datos adicionales fichas cliente producto pedido' },
       { a: '/configuracion/integraciones', texto: 'Integraciones', icono: <IconoTuerca />, permiso: 'integraciones.gestionar', palabras: 'api webhooks llaves conexion avisos eventos tienda en linea crmv rrhh' },
@@ -286,7 +293,8 @@ export function useMenu() {
   const verContabilidad = puede('contabilidad.ver');
   const bandeja = useQuery({ ...consultaBandeja, enabled: !!yo && !verContabilidad && yo.empresas.length > 1, retry: false });
   const verBandeja = verContabilidad || (bandeja.data?.empresas.length ?? 0) > 0;
+  const usaAprobaciones = useUsaAprobaciones();
   const visible = (it: ItemMenu) =>
-    !!yo && (!it.permiso || [it.permiso].flat().some(puede)) && (!it.bandeja || verBandeja) && (!it.correo || yo.correoDisponible || puede('configuracion.editar')) && (!it.rubros || it.rubros.includes(yo.empresa.rubro));
+    !!yo && (!it.empresa || !yo.sucursales) && (!it.aprobaciones || usaAprobaciones) && (!it.permiso || [it.permiso].flat().some(puede)) && (!it.bandeja || verBandeja) && (!it.correo || yo.correoDisponible || puede('configuracion.editar')) && (!it.rubros || it.rubros.includes(yo.empresa.rubro));
   return MENU.map((g) => ({ ...g, items: g.items.filter(visible) })).filter((g) => g.items.length > 0);
 }

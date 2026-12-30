@@ -9,7 +9,9 @@ import { hayCorte } from '../sin-conexion/red';
 import Buscador from './Buscador';
 import { useConfirmar } from './Confirmar';
 import ErroresCarga from './ErroresCarga';
+import { usePorDecidir } from '../paginas/aprobaciones/consultas';
 import { seccionDeAyuda } from '../paginas/ayuda/secciones';
+import AvisoSegundoFactor from './AvisoSegundoFactor';
 import { IconoAyuda, IconoEstrella, IconoFlecha, IconoLupa, IconoMenu } from './Iconos';
 import { LimiteErrores } from './LimiteErrores';
 import { type Area, areaDe, buscarPaginas, type ItemMenu, MENU, useMenu } from './menu';
@@ -36,6 +38,7 @@ const ABIERTOS = ['Ventas', 'Inventario'];
 function MenuLateral({ usuarioId }: { usuarioId: string }) {
   const { pathname } = useLocation();
   const grupos = useMenu();
+  const porDecidir = usePorDecidir();
   const [abiertos, setAbiertos] = useListaPersistente<string>(`erpia.menu.abiertos.${usuarioId}`, ABIERTOS);
   const [fijados, setFijados] = useListaPersistente<string>(`erpia.menu.fijados.${usuarioId}`, []);
   const alternar = (lista: string[], valor: string) => (lista.includes(valor) ? lista.filter((x) => x !== valor) : [...lista, valor]);
@@ -96,6 +99,7 @@ function MenuLateral({ usuarioId }: { usuarioId: string }) {
             {it.texto}
             {grupo && <small>{grupo}</small>}
           </span>
+          {it.aprobaciones && porDecidir > 0 && <span className="menu-cuenta">{porDecidir > 99 ? '99+' : porDecidir}<span className="visualmente-oculto"> por aprobar</span></span>}
         </NavLink>
         {it.a !== '/' && (
           <button
@@ -290,6 +294,7 @@ export default function Layout() {
           </details>
         </header>
         <Franja />
+        <AvisoSegundoFactor />
         <LineaCarga />
         <ErroresCarga />
         <main className="contenido" ref={contenido}>

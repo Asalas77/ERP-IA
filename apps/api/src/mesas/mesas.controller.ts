@@ -7,6 +7,7 @@ import {
   AbrirMesaSchema, AgotadoSchema, AprobarSchema, ConfiguracionMesasSchema, CrearMesasSchema, EditarMesaSchema, MesasService, MotivoSchema, MoverSchema, PedidoMozoSchema, SucursalSchema,
 } from './mesas.service';
 import { DispositivoSchema, LlamarSchema, PedidoQrSchema, QrService } from './qr.service';
+import { DeSucursal } from '../permisos/sucursales';
 
 /** Mesas de restaurante: configuración con sus QR, atención del mozo y cuenta abierta. */
 @ApiTags('Mesas')
@@ -58,6 +59,7 @@ export class MesasController {
   }
 
   @Requiere('mesas.atender')
+  @DeSucursal('mesas_cuentas')
   @Get('cuentas/:id')
   obtener(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.mesas.obtener(s, parsearId(id));
@@ -65,6 +67,7 @@ export class MesasController {
 
   @Requiere('mesas.atender')
   @HttpCode(200)
+  @DeSucursal('mesas_cuentas')
   @Post('cuentas/:id/pedidos')
   @Cuerpo(PedidoMozoSchema)
   pedir(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -74,6 +77,7 @@ export class MesasController {
   /** Da por atendido el llamado de la mesa. */
   @Requiere('mesas.atender')
   @HttpCode(200)
+  @DeSucursal('mesas_cuentas')
   @Post('cuentas/:id/atender')
   atender(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.mesas.atender(s, parsearId(id));
@@ -82,6 +86,7 @@ export class MesasController {
   /** Queda como el mozo de la mesa. */
   @Requiere('mesas.atender')
   @HttpCode(200)
+  @DeSucursal('mesas_cuentas')
   @Post('cuentas/:id/tomar')
   tomar(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.mesas.tomar(s, parsearId(id));
@@ -89,6 +94,7 @@ export class MesasController {
 
   @Requiere('mesas.atender')
   @HttpCode(200)
+  @DeSucursal('mesas_cuentas')
   @Post('cuentas/:id/mover')
   @Cuerpo(MoverSchema)
   mover(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -97,6 +103,7 @@ export class MesasController {
 
   @Requiere('mesas.atender')
   @HttpCode(200)
+  @DeSucursal('mesas_cuentas')
   @Post('cuentas/:id/liberar')
   liberar(@SesionActual() s: Sesion, @Param('id') id: string) {
     return this.mesas.liberar(s, parsearId(id));
@@ -105,6 +112,7 @@ export class MesasController {
   /** Aprueba el pedido de un comensal; con `lineas`, corregido. */
   @Requiere('mesas.atender')
   @HttpCode(200)
+  @DeSucursal('mesas_pedidos')
   @Post('pedidos/:id/aprobar')
   @Cuerpo(AprobarSchema)
   aprobar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -113,6 +121,7 @@ export class MesasController {
 
   @Requiere('mesas.atender')
   @HttpCode(200)
+  @DeSucursal('mesas_pedidos')
   @Post('pedidos/:id/rechazar')
   @Cuerpo(MotivoSchema)
   rechazar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -121,6 +130,7 @@ export class MesasController {
 
   @Requiere('mesas.atender')
   @HttpCode(200)
+  @DeSucursal('mesas_pedidos')
   @Post('pedidos/:id/anular')
   @Cuerpo(MotivoSchema)
   anular(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -128,6 +138,7 @@ export class MesasController {
   }
 
   @Requiere('configuracion.editar')
+  @DeSucursal('mesas')
   @Patch(':id')
   @Cuerpo(EditarMesaSchema)
   editar(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {
@@ -135,6 +146,7 @@ export class MesasController {
   }
 
   @Requiere('mesas.atender')
+  @DeSucursal('mesas')
   @Post(':id/abrir')
   @Cuerpo(AbrirMesaSchema)
   abrir(@SesionActual() s: Sesion, @Param('id') id: string, @Body() cuerpo: unknown) {

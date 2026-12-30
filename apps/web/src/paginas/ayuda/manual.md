@@ -27,6 +27,21 @@ En **Inicio**, abajo, está **Puesta en marcha** con lo que falta. El orden reco
 - **Si olvidaste la contraseña:** elige **¿Olvidaste tu contraseña?**. Si tu instalación no envía correos, un administrador puede darte una temporal.
 - **Si trabajas en varias empresas:** cámbiate con el selector de arriba a la izquierda.
 
+### Proteger tu cuenta con un segundo factor
+
+Con el segundo factor, para entrar escribes tu contraseña y un código de 6 números que cambia en tu celular. Así, quien descubra tu contraseña no puede entrar.
+
+1. Instala en tu celular una app de códigos, como Google Authenticator o Microsoft Authenticator.
+2. En tu nombre › **Mi cuenta y contraseña**, sección **Seguridad**, presiona **Activar segundo factor** y confirma tu contraseña.
+3. Escanea el código QR con la app. Si estás en el mismo celular, copia la clave.
+4. Escribe los 6 números que muestra la app y presiona **Activar**.
+5. Guarda los códigos de respaldo: cópialos, descárgalos o imprímelos. No se vuelven a mostrar.
+
+- Al entrar en un equipo tuyo, marca **Confiar en este equipo** y no te pediremos el código ahí durante un tiempo.
+- **Si no tienes tu celular**, elige **Usar un código de respaldo**. Cada uno sirve una sola vez.
+- **Si perdiste también los códigos**, quien administra los usuarios puede quitarte el segundo factor.
+- Si tu rol lo exige, un aviso dice hasta cuándo puedes activarlo. Después no podrás usar la app hasta hacerlo.
+
 ## Conocer la pantalla
 
 El menú está a la izquierda, agrupado por área. Cada área tiene su color y su dibujo, que se repiten en el encabezado de sus páginas.
@@ -39,7 +54,8 @@ El menú está a la izquierda, agrupado por área. Cada área tiene su color y s
 | Encontrar un producto, cliente o documento | **Buscar**, en la barra de arriba, o Ctrl + K |
 | Dejar una página a mano | La estrella junto a su nombre: queda en **Favoritos** |
 | Ver los avisos | La campana, arriba a la derecha |
-| Cambiar mi contraseña o mi PIN | Tu nombre › **Mi cuenta y contraseña** |
+| Cambiar mi contraseña o mi PIN, o activar el segundo factor | Tu nombre › **Mi cuenta y contraseña** |
+| Aprobar algo que me pidieron | **Aprobaciones**, arriba en el menú. Aparece si tu empresa las usa |
 
 ![Buscador del menú: al escribir «cuentas» quedan solo las páginas que calzan](menu)
 
@@ -220,7 +236,7 @@ El **Kardex** de la ficha muestra cada movimiento.
 
 ### Entre sucursales
 
-En **Inventario › Traslados**, crea el traslado y envíalo. La mercadería queda en camino hasta que la otra sucursal la recibe. Lo que no llega queda como merma de quien recibe.
+En **Inventario › Traslados**, crea el traslado y envíalo. La mercadería queda en camino hasta que la otra sucursal la recibe. Si tu acceso está limitado a algunas sucursales, envías desde ellas a cualquiera y recibes lo que les llega. Lo que no llega queda como merma de quien recibe.
 
 ### Precios especiales y promociones
 
@@ -403,6 +419,39 @@ Una empresa nueva trae estos roles, que puedes ajustar en **Roles y permisos**:
 | Bodega | Productos, stock, traslados, producción y despachos |
 | Contador | Contabilidad, impuestos, bancos y presupuestos |
 
+### Limitar a alguien a algunas sucursales
+
+En **Configuración › Usuarios**, presiona **Sucursales** en la fila de la persona y elige **Solo algunas**. También puedes elegirlas al invitarla. Verá y registrará solo lo de esas sucursales.
+
+Con el límite deja de tener los permisos que muestran datos de toda la empresa, como contabilidad, impuestos, bancos y configuración, aunque su rol los incluya. La misma ventana dice cuáles son. El dueño siempre ve todas.
+
+Si la persona responde por llaves de integración, te avisamos al limitarla, cambiar su rol o quitarle el acceso: esas conexiones pueden dejar de funcionar.
+
+### Exigir el segundo factor
+
+En **Configuración › Roles y permisos**, edita el rol y marca **Exigir segundo factor**. Quien no lo tenga activo tiene {{segundoFactorGraciaDias}} días para hacerlo; el plazo se cambia en **Configuración › Parámetros**.
+
+Si alguien pierde su celular y sus códigos de respaldo, usa **Quitar segundo factor** en **Configuración › Usuarios**. Confirma antes que es esa persona quien te lo pide.
+
+### Pedir aprobación por etapas
+
+Con una regla de aprobación, una orden de compra, un pedido, un pago a proveedor, una nómina, una merma o un ajuste de stock no se hace hasta que otras personas lo aprueben.
+
+1. En **Configuración › Reglas de aprobación**, presiona **Nueva regla**.
+2. Elige qué se aprueba y desde qué monto. Si quieres, limítala a ciertas sucursales.
+3. En cada etapa marca quién aprueba, por rol o por nombre, y cuántas aprobaciones necesita. Las etapas van en orden.
+4. Presiona **Crear regla**.
+
+Lo que no calza con ninguna regla sigue como siempre. Si calza con varias, vale la de monto más alto.
+
+**Para aprobar**, abre **Aprobaciones** en el menú, entra a la solicitud y presiona **Aprobar** o **Rechazar**. Nadie aprueba lo que él mismo pide, salvo el dueño si la regla lo permite. Con un rechazo la solicitud termina.
+
+**Si tú la pediste**, síguela en **Aprobaciones**, pestaña **Mis solicitudes**. Al completarse la última etapa, la operación se hace sola y te avisamos.
+
+- Mientras espera, el pago no rebaja la deuda, el movimiento no cambia el stock y el pedido no reserva mercadería.
+- **Aprobada, sin completar** significa que al final algo lo impidió: por ejemplo, ya no había stock. Corrige el motivo y presiona **Reintentar**, o cancela la solicitud.
+- A quien le falte aprobar le recordamos cada {{aprobacionRecordatorioHoras}} horas.
+
 ### Decidir qué necesita autorización
 
 En **Configuración › Empresa**, sección **Reglas de autorización**, fijas el descuento máximo y hasta qué monto se puede retirar, devolver o comprar sin pedir permiso. Con 0, siempre se pide.
@@ -471,7 +520,10 @@ Si el responsable pierde el acceso a la empresa, la llave deja de escribir hasta
 
 | Qué pasa | Qué hacer |
 | --- | --- |
-| No veo una opción del menú | Tu rol no la incluye. Pídesela al dueño o a quien administra los usuarios |
+| No veo una opción del menú | Tu rol no la incluye, o tu acceso está limitado a algunas sucursales. Pídesela al dueño o a quien administra los usuarios |
+| No veo una sucursal | Tu acceso no la incluye. Se cambia en **Configuración › Usuarios** |
+| El código del segundo factor no sirve | Espera el siguiente: cada uno sirve una vez y dura 30 segundos. Si sigue igual, revisa que la hora del celular sea automática |
+| Registré un pago y la deuda no bajó | Puede estar por aprobar. Míralo en **Aprobaciones**, pestaña **Mis solicitudes** |
 | El lector pita y no agrega el producto | Ese código no está en el catálogo. Agrégalo en la ficha del producto |
 | La caja no me deja abrir turno | Necesitas conexión y el permiso para abrir caja |
 | Un encargado olvidó su PIN | Lo cambia en **Mi cuenta** con su contraseña |
@@ -497,5 +549,7 @@ Si el responsable pierde el acceso a la empresa, la llave deja de escribir hasta
 | Conciliar | Calzar los movimientos del banco con lo registrado en la app |
 | Comanda | Pedido que recibe la cocina o el bar |
 | Webhook | Aviso que ERP-IA envía a otro sistema apenas pasa algo |
+| Segundo factor | Código que cambia en tu celular y se pide además de la contraseña |
+| Código de respaldo | Reemplaza al del celular una sola vez, si no lo tienes a mano |
 | Llave | Clave con que otro sistema entra a leer o escribir en tu empresa |
 | API | La puerta por donde otros sistemas se conectan con ERP-IA |

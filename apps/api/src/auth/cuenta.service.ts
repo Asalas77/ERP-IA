@@ -6,6 +6,7 @@ import { DbService, Q, Transaccion } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { costoBcrypt } from '../comun/entorno';
 import { CambiarClave } from './auth.esquemas';
+import { olvidarEquipos } from './segundo-factor.service';
 import { Tokens, TokensService } from './tokens.service';
 
 /** Error de validación con el detalle en un campo del formulario, en el formato de errores del proyecto. */
@@ -83,6 +84,7 @@ export class CuentaService {
         [s.usuarioId, hash, u.password_hash],
       );
       if (!f) throw new ConflictException('Tu contraseña cambió hace un momento: vuelve a intentarlo');
+      await olvidarEquipos(q, s.usuarioId);
       await this.auditoria.registrar(q, {
         tenantId: s.tenantId, actorId: s.usuarioId, entidad: 'usuario', entidadId: s.usuarioId, accion: 'cambiar_clave',
         cambios: { obligatorio: u.debe_cambiar_clave }, ip: s.ip,
@@ -131,8 +133,8 @@ export class CuentaService {
   /** Acepta o rechaza una invitación. Al aceptar, la persona queda en la empresa con el rol de la invitación. */
   async responder(usuarioId: string, invitacionId: string, aceptar: boolean, ip?: string): Promise<{ tenantId: string }> {
     return this.enUsuario(usuarioId, async (t) => {
-      const [inv] = await t.q<{ id: string; tenant_id: string; rol_id: string; crea_cuenta: boolean }>(
-        `SELECT i.id, i.tenant_id, i.rol_id, i.crea_cuenta FROM invitaciones i JOIN tenants te ON te.id = i.tenant_id
+      const [inv] = await t.q<{ id: string; tenant_id: string; rol_id: string; crea_cuenta: boolean; sucursal_ids: string[] | null }>(
+        `SELECT i.id, i.tenant_id, i.rol_id, i.crea_cuenta, i.sucursal_ids::text[] AS sucursal_ids FROM invitaciones i JOIN tenants te ON te.id = i.tenant_id
           WHERE i.id = $1 AND i.usuario_id = $2 AND i.estado = 'pendiente' AND te.estado <> 'suspendida'
           FOR UPDATE OF i`,
         [invitacionId, usuarioId],
@@ -149,23 +151,31 @@ export class CuentaService {
    */
   async aceptarInvitacionesDeCuentaNueva(usuarioId: string, ip?: string): Promise<void> {
     await this.enUsuario(usuarioId, async (t) => {
-      const invitaciones = await t.q<{ id: string; tenant_id: string; rol_id: string }>(
-        `SELECT id, tenant_id, rol_id FROM invitaciones WHERE usuario_id = $1 AND estado = 'pendiente' AND crea_cuenta FOR UPDATE`,
+      const invitaciones = await t.q<{ id: string; tenant_id: string; rol_id: string; sucursal_ids: string[] | null }>(
+        `SELECT id, tenant_id, rol_id, sucursal_ids::text[] AS sucursal_ids FROM invitaciones WHERE usuario_id = $1 AND estado = 'pendiente' AND crea_cuenta FOR UPDATE`,
         [usuarioId],
       );
       for (const inv of invitaciones) await this.resolver(t, usuarioId, inv, true, ip);
     });
   }
 
-  private async resolver(t: Transaccion, usuarioId: string, inv: { id: string; tenant_id: string; rol_id: string }, aceptar: boolean, ip?: string) {
+  private async resolver(t: Transaccion, usuarioId: string, inv: { id: string; tenant_id: string; rol_id: string; sucursal_ids: string[] | null }, aceptar: boolean, ip?: string) {
     await t.fijarTenant(inv.tenant_id);
     const q: Q = t.q;
     if (aceptar) {
       // Si ya era parte de la empresa (por otra vía), se respeta su membresía actual.
-      await q(
-        `INSERT INTO membresias (usuario_id, tenant_id, rol_id) VALUES ($1, $2, $3) ON CONFLICT (usuario_id, tenant_id) DO NOTHING`,
-        [usuarioId, inv.tenant_id, inv.rol_id],
+      const [nueva] = await q(
+        `INSERT INTO membresias (usuario_id, tenant_id, rol_id, todas_sucursales) VALUES ($1, $2, $3, $4)
+         ON CONFLICT (usuario_id, tenant_id) DO NOTHING RETURNING 1`,
+        [usuarioId, inv.tenant_id, inv.rol_id, !inv.sucursal_ids],
       );
+      if (nueva && inv.sucursal_ids) {
+        // Las que se borraron desde la invitación no entran: si no queda ninguna, no ve ninguna.
+        await q(
+          `INSERT INTO membresia_sucursales (tenant_id, usuario_id, sucursal_id) SELECT $1, $2, id FROM sucursales WHERE id = ANY($3::uuid[])`,
+          [inv.tenant_id, usuarioId, inv.sucursal_ids],
+        );
+      }
     }
     await q(`UPDATE invitaciones SET estado = $2, respondido_en = now() WHERE id = $1`, [inv.id, aceptar ? 'aceptada' : 'rechazada']);
     await this.auditoria.registrar(q, {

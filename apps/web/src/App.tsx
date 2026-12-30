@@ -8,6 +8,7 @@ import Layout from './componentes/Layout';
 import Login from './paginas/Login';
 import { LimiteErrores } from './componentes/LimiteErrores';
 import { NoEncontrada, SinPermiso } from './paginas/Borde';
+import { useSegundoFactorPendiente } from './segundoFactor';
 import { SubirVentas } from './sin-conexion/Franja';
 
 // Cada página se descarga la primera vez que se abre: el punto de venta no carga la contabilidad, ni al revés.
@@ -132,6 +133,10 @@ const CambioObligatorio = lazy(() => import('./paginas/cuenta/CambioObligatorio'
 const Invitaciones = lazy(() => import('./paginas/cuenta/Invitaciones'));
 const Autorizaciones = lazy(() => import('./paginas/cuenta/Autorizaciones'));
 const MiCuenta = lazy(() => import('./paginas/cuenta/MiCuenta'));
+const SegundoFactorObligatorio = lazy(() => import('./paginas/cuenta/SegundoFactorObligatorio'));
+const Aprobaciones = lazy(() => import('./paginas/aprobaciones/Aprobaciones'));
+const Aprobacion = lazy(() => import('./paginas/aprobaciones/Aprobacion'));
+const ConfigAprobaciones = lazy(() => import('./paginas/config/Aprobaciones'));
 const Listas = lazy(() => import('./paginas/precios/Listas'));
 const ListaPrecios = lazy(() => import('./paginas/precios/Lista'));
 const Promociones = lazy(() => import('./paginas/precios/Promociones'));
@@ -176,6 +181,9 @@ const PAGINAS: Pagina[] = [
   ['ayuda/:seccion', Ayuda],
   ['autorizaciones', Autorizaciones, ...PERMISOS_AUTORIZABLES],
   ['invitaciones', Invitaciones],
+  // Quién ve cada solicitud lo decide la API: quien la pidió, quien la aprueba o quien configura la empresa.
+  ['aprobaciones', Aprobaciones],
+  ['aprobaciones/:id', Aprobacion],
   ['reportes/indicadores', Indicadores, 'reportes.ver'],
   ['reportes/margen', Margen, 'reportes.ver'],
   // La bandeja solo exige sesión: la API filtra las empresas donde el rol tiene contabilidad.ver.
@@ -310,6 +318,7 @@ const PAGINAS: Pagina[] = [
   ['configuracion/monedas', ConfigMonedas],
   ['configuracion/usuarios', ConfigUsuarios, 'usuarios.gestionar'],
   ['configuracion/roles', ConfigRoles, 'usuarios.gestionar'],
+  ['configuracion/aprobaciones', ConfigAprobaciones, 'configuracion.editar'],
   ['configuracion/correos', ConfigCorreos, 'configuracion.editar'],
   ['configuracion/parametros', ConfigParametros, 'configuracion.editar'],
   ['configuracion/campos', ConfigCampos, 'configuracion.editar'],
@@ -345,6 +354,7 @@ export default function App() {
 function Rutas() {
   const { yo, cargando, puede } = useAuth();
   const { pathname } = useLocation();
+  const segundoFactor = useSegundoFactorPendiente();
   // El QR de una mesa abre la carta a cualquiera, tenga o no una sesión en este celular.
   const mesa = /^\/m\/([A-Za-z0-9]+)\/?$/.exec(pathname);
   if (mesa) return <Comensal codigo={mesa[1].toUpperCase()} />;
@@ -367,6 +377,8 @@ function Rutas() {
   if (pathname === '/restablecer') return <Restablecer />;
   // Con una contraseña temporal, la única pantalla es la de cambiarla (la API tampoco atiende nada más).
   if (yo.usuario.debeCambiarClave) return <CambioObligatorio />;
+  // Lo mismo si su rol exige el segundo factor y ya pasó el plazo para activarlo.
+  if (segundoFactor.pendiente) return <SegundoFactorObligatorio alActivar={segundoFactor.retener} alTerminar={segundoFactor.resolver} />;
 
   const permitida = ([, , ...permisos]: Pagina) => !permisos.length || permisos.some(puede);
   const ruta = ([path, Pagina]: Pagina) => <Route key={path} path={path} element={<Pagina />} />;

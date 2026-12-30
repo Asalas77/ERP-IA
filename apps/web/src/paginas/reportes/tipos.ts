@@ -102,13 +102,14 @@ export interface Panel {
   generadoEn: string; // ISO
   hoy: string;
   veCostos: boolean;
-  caja: Bloque<PanelCaja>;
+  /** null, igual que el IVA, el resultado y la proyección, si quien consulta está limitado a algunas sucursales. */
+  caja: Bloque<PanelCaja> | null;
   semana: Bloque<PanelSemana>;
   ventas: Bloque<PanelVentas>;
   /** null si quien consulta no ve costos. */
   margen: Bloque<PanelMargen> | null;
-  iva: Bloque<PanelIva>;
-  resultado: Bloque<PanelResultado>;
+  iva: Bloque<PanelIva> | null;
+  resultado: Bloque<PanelResultado> | null;
   /** Ordenadas por gravedad (alta, media, baja). Si una regla falla se omite (el bloque entero casi nunca falla). */
   alertas: Bloque<AlertaPanel[]>;
 }
@@ -144,7 +145,7 @@ export interface PanelSemana {
     /** Saldo proyectado al final de cada día (30 puntos, desde hoy). Mismos datos que /tesoreria/flujo. */
     serie: { fecha: string; saldo: number }[];
     minimo: { fecha: string; saldo: number };
-  };
+  } | null;
 }
 
 export interface PanelVentas {
