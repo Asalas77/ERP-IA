@@ -3,14 +3,16 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useParams } from 'react-router';
 import { calcularIva, formatearPesos } from '@erpia/dominio';
 import { useTasaIva } from '../../impuestos';
-import { api, mensajeError } from '../../api';
+import { abrirPdfDe, api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import Adjuntos from '../../componentes/Adjuntos';
 import CamposPropios from '../../componentes/CamposPropios';
 import { Aviso, Campo } from '../../componentes/Campos';
+import { BotonCorreo, NotaCorreo } from '../../componentes/Correos';
+import { ContactoHoja, LogoHoja, PieHoja } from '../../componentes/Marca';
 import Relacionados from '../../componentes/Relacionados';
 import { useConfirmar, type Confirmacion } from '../../componentes/Confirmar';
-import { cantidad as textoCantidad, fechaDia, fechaHora } from '../../formato';
+import { cantidad as textoCantidad, fechaDia, fechaHora, rutVisible } from '../../formato';
 import { aEntradas, EditorLotes, errorLotes, type LoteEscrito } from '../inventario/EditorLotes';
 import Modal from '../../componentes/Modal';
 import { DetallePresupuestoOrden, textoControlOrden } from '../presupuestos/ControlOrden';
@@ -23,7 +25,7 @@ const conPunto = (t: string) => (t.endsWith('.') ? t : `${t}.`);
 /** Una orden de compra: aprobarla, recibirla en bodega (completa o por partes) y ver sus facturas. */
 export default function Orden() {
   const { id } = useParams();
-  const { puede } = useAuth();
+  const { puede, yo } = useAuth();
   const tasaIva = useTasaIva();
   const qc = useQueryClient();
   const { confirmar } = useConfirmar();
@@ -58,8 +60,25 @@ export default function Orden() {
     }
   };
 
+  const abrirPdf = async () => {
+    setError('');
+    try {
+      await abrirPdfDe(`/ordenes-compra/${o.id}/pdf`);
+    } catch (e) {
+      setError(mensajeError(e, 'No pudimos abrir el PDF'));
+    }
+  };
+
   return (
     <div className="pagina imprimible">
+      {yo && (
+        <div className="solo-impresion encabezado-impresion">
+          <LogoHoja />
+          <strong className="hoja-empresa">{yo.empresa.razonSocial}</strong>
+          <div>RUT {rutVisible(yo.empresa.rut)}{yo.empresa.giro && ` · ${yo.empresa.giro}`}</div>
+          <ContactoHoja />
+        </div>
+      )}
       <header className="pagina-encabezado con-accion">
         <div>
           <Link to="/ordenes-compra" className="tenue chico">← Órdenes de compra</Link>
@@ -71,6 +90,7 @@ export default function Orden() {
           <p className="tenue chico">
             Creada por {o.creadaPor} el {fechaHora(o.creadaEn)}{o.aprobadaPor && o.aprobadaEn ? ` · Aprobada por ${o.aprobadaPor} el ${fechaHora(o.aprobadaEn)}` : o.aprobadaPorRegla ? ' · Aprobada por la regla de monto de la empresa' : ''}
           </p>
+          <NotaCorreo que="las órdenes de compra" />
         </div>
         <div className="acciones-linea">
           {o.estado === 'por_aprobar' && puede('compras.aprobar') && (
@@ -83,6 +103,9 @@ export default function Orden() {
             <button className="boton secundario" onClick={() => accion('cerrar', { titulo: `¿Cerrar la orden N° ${o.numero}?`, detalle: 'Lo que falta por recibir ya no llegará.', accion: 'Cerrar orden' })}>Cerrar con lo recibido</button>
           )}
           {abierta && puede('stock.ajustar') && !recibiendo && <button className="boton primario" onClick={() => setRecibiendo(true)}>Recibir mercadería</button>}
+          {/* Lo que no está aprobado todavía no es un pedido: no se le envía al proveedor. */}
+          {!['por_aprobar', 'anulada'].includes(o.estado) && <BotonCorreo tipo="orden_compra" id={o.id} nombre={`Orden de compra N° ${o.numero}`} />}
+          <button className="boton fantasma" onClick={() => void abrirPdf()}>PDF</button>
           <button className="boton fantasma" onClick={() => window.print()}>Imprimir</button>
         </div>
       </header>
@@ -156,6 +179,7 @@ export default function Orden() {
           </ul>
         </section>
       )}
+      <div className="solo-impresion"><PieHoja /></div>
     </div>
   );
 }

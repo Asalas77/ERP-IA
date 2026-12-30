@@ -13,6 +13,7 @@ import {
 import { MONEDAS_EXPORTACION } from '../exportacion/tablas-aduana';
 import { cifrar, descifrar } from './secretos';
 import { tasaIva } from '../impuestos/parametros';
+import { encolarFacturaEmitida } from '../correo/automatico';
 
 export const DatosTributariosSchema = z.object({
   direccion: z.string().trim().min(3).max(70),
@@ -277,14 +278,15 @@ export class FacturacionService {
         idempotencia: `erpia:${tenantId}:${documentoId}`,
       });
       // Una guía que se anuló mientras se emitía ya gastó su folio: se guarda igual, porque va en el libro de guías.
-      await this.db.tx(tenantId, (q) =>
-        q(
+      await this.db.tx(tenantId, async (q) => {
+        const [emitido] = await q(
           `UPDATE documentos SET folio = $2, api_sii_id = $3, estado = $4, fecha_emision = $5, estado_sii = $6, glosa_sii = $7,
                   intentos = intentos + 1, ultimo_error = NULL, actualizado_en = now()
-            WHERE id = $1 AND (estado = 'por_emitir' OR (estado = 'anulado' AND folio IS NULL))`,
+            WHERE id = $1 AND (estado = 'por_emitir' OR (estado = 'anulado' AND folio IS NULL)) RETURNING id`,
           [documentoId, r.folio, r.id, r.estado, r.fechaEmision, r.estadoSii, r.glosaSii],
-        ),
-      );
+        );
+        if (emitido) await encolarFacturaEmitida(q, this.trabajos, tenantId, documentoId);
+      });
     } catch (e) {
       await this.db.tx(tenantId, (q) =>
         q(`UPDATE documentos SET intentos = intentos + 1, ultimo_error = $2, actualizado_en = now() WHERE id = $1`, [documentoId, (e as Error).message.slice(0, 1000)]),
@@ -400,10 +402,15 @@ export class FacturacionService {
     });
   }
 
-  async pdf(s: Sesion, documentoId: string, formato?: 'carta' | 'termica80') {
-    const doc = await this.documento(s.tenantId, documentoId);
+  pdf(s: Sesion, documentoId: string, formato?: 'carta' | 'termica80') {
+    return this.pdfDe(s.tenantId, documentoId, formato);
+  }
+
+  /** El PDF que entrega API_SII. Lo pide también el envío por correo, que corre sin sesión. */
+  async pdfDe(tenantId: string, documentoId: string, formato?: 'carta' | 'termica80') {
+    const doc = await this.documento(tenantId, documentoId);
     if (!doc.apiSiiId) throw new ConflictException('El documento todavía no tiene folio');
-    const { key } = await this.credencial(s.tenantId);
+    const { key } = await this.credencial(tenantId);
     const formatoFinal = formato ?? (doc.tipoDte === 39 || doc.tipoDte === 41 ? 'termica80' : 'carta');
     const pdf = await this.apiSii
       .pedir<Buffer>('GET', `/documentos/${doc.apiSiiId}/pdf`, { key, binario: true, consulta: { formato: formatoFinal } })

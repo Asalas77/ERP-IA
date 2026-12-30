@@ -298,7 +298,7 @@ export class OrdenesService {
     return this.db.tx(s.tenantId, (q) => this.obtenerEn(q, id));
   }
 
-  private async obtenerEn(q: Q, id: string) {
+  async obtenerEn(q: Q, id: string) {
     const [o] = await q(
       `SELECT o.*, p.rut, p.dv, p.razon_social, p.extranjero, su.nombre AS sucursal, u.nombre AS creada_por_nombre, a.nombre AS aprobada_por_nombre,
               x.nombre AS exceso_aprobado_por_nombre

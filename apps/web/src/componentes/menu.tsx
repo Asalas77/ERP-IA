@@ -12,6 +12,7 @@ import {
   IconoCamion,
   IconoCampana,
   IconoCarro,
+  IconoCorreo,
   IconoEmpresa,
   IconoEscudo,
   IconoEtiqueta,
@@ -38,6 +39,8 @@ export interface ItemMenu {
   rubros?: string[];
   /** La bandeja del contador no depende del rol en la empresa activa, sino de las demás empresas del usuario. */
   bandeja?: boolean;
+  /** Depende de que la instalación envíe correos: si no, solo lo ve quien puede activarlos. */
+  correo?: boolean;
   /** Otras palabras con que se busca (sin tildes). */
   palabras?: string;
 }
@@ -145,6 +148,7 @@ export const MENU: GrupoMenu[] = [
     items: [
       { a: '/cobranza', texto: 'Cuentas por cobrar', icono: <IconoCaja />, permiso: 'cobranza.ver', exacto: false, palabras: 'fiado deuda morosos credito anticipo adelanto saldo a favor' },
       { a: '/cobranza/cobros', texto: 'Cobros', icono: <IconoHistorial />, permiso: 'cobranza.ver', palabras: 'pagos recibidos abono anticipo' },
+      { a: '/cobranza/avisos', texto: 'Avisos de cobranza', icono: <IconoCorreo />, permiso: 'cobranza.ver', correo: true, palabras: 'recordatorio correo email morosos vencidas cobrar niveles' },
     ],
   },
   {
@@ -230,11 +234,12 @@ export const MENU: GrupoMenu[] = [
     grupo: 'Configuración',
     area: 'configuracion',
     items: [
-      { a: '/configuracion/empresa', texto: 'Empresa', icono: <IconoEmpresa />, palabras: 'rut giro razon social reglas autorizacion tope descuento monto aprobacion compras' },
+      { a: '/configuracion/empresa', texto: 'Empresa', icono: <IconoEmpresa />, palabras: 'rut giro razon social logo marca pie reglas autorizacion tope descuento monto aprobacion compras' },
       { a: '/configuracion/sucursales', texto: 'Sucursales y cajas', icono: <IconoSucursal />, palabras: 'local bodega' },
       { a: '/configuracion/mesas', texto: 'Mesas y QR', icono: <IconoPlato />, permiso: 'configuracion.editar', rubros: ['restaurante'], palabras: 'codigo qr carta celular mozo comensal imprimir' },
       { a: '/configuracion/monedas', texto: 'Monedas y tipos de cambio', icono: <IconoEtiqueta />, palabras: 'dolar uf euro utm indicadores mindicador banco central' },
       { a: '/configuracion/facturacion', texto: 'Facturación electrónica', icono: <IconoEscudo />, permiso: 'configuracion.editar', palabras: 'certificado digital caf folios sii' },
+      { a: '/configuracion/correos', texto: 'Correos', icono: <IconoCorreo />, permiso: 'configuracion.editar', palabras: 'email smtp plantilla texto enviar factura automatico' },
       { a: '/configuracion/asistente', texto: 'Asistente con IA', icono: <IconoAsistente />, permiso: 'configuracion.editar' },
       { a: '/configuracion/usuarios', texto: 'Usuarios', icono: <IconoUsuarios />, permiso: 'usuarios.gestionar', palabras: 'cajeros invitar equipo clave' },
       { a: '/autorizaciones', texto: 'Autorizaciones', icono: <IconoEscudo />, permiso: PERMISOS_AUTORIZABLES, palabras: 'pin encargado aprobar solicitud descuento retiro' },
@@ -282,6 +287,6 @@ export function useMenu() {
   const bandeja = useQuery({ ...consultaBandeja, enabled: !!yo && !verContabilidad && yo.empresas.length > 1, retry: false });
   const verBandeja = verContabilidad || (bandeja.data?.empresas.length ?? 0) > 0;
   const visible = (it: ItemMenu) =>
-    !!yo && (!it.permiso || [it.permiso].flat().some(puede)) && (!it.bandeja || verBandeja) && (!it.rubros || it.rubros.includes(yo.empresa.rubro));
+    !!yo && (!it.permiso || [it.permiso].flat().some(puede)) && (!it.bandeja || verBandeja) && (!it.correo || yo.correoDisponible || puede('configuracion.editar')) && (!it.rubros || it.rubros.includes(yo.empresa.rubro));
   return MENU.map((g) => ({ ...g, items: g.items.filter(visible) })).filter((g) => g.items.length > 0);
 }

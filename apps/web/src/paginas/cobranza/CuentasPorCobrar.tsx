@@ -3,6 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router';
 import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
+import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
 import { rutVisible } from '../../formato';
 import { hoy } from '../compras/tipos';
@@ -11,6 +12,7 @@ import { TRAMOS_COBRANZA, type Antiguedad } from './tipos';
 /** Lo que deben los clientes, por antigüedad de la deuda. */
 export default function CuentasPorCobrar() {
   const navegar = useNavigate();
+  const { yo } = useAuth();
   const [al, setAl] = useState(hoy());
   const [texto, setTexto] = useState('');
   const consulta = useQuery({
@@ -32,7 +34,10 @@ export default function CuentasPorCobrar() {
           <h1>Cuentas por cobrar</h1>
           <p className="tenue">Facturas a crédito con saldo y cheques protestados, agrupados según cuántos días llevan vencidos. El saldo a favor de los clientes va aparte: no se resta.</p>
         </div>
-        <Link to="/cobranza/cobros" className="boton secundario">Ver cobros</Link>
+        <div className="acciones-linea">
+          {yo?.correoDisponible && <Link to="/cobranza/avisos" className="boton secundario">Avisar a los clientes</Link>}
+          <Link to="/cobranza/cobros" className="boton secundario">Ver cobros</Link>
+        </div>
       </header>
       {consulta.error && <Aviso tipo="error">{mensajeError(consulta.error)}</Aviso>}
 

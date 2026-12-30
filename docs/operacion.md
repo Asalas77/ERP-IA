@@ -39,7 +39,7 @@ curl -fsS http://localhost:8080/api/salud/lista
 | `FACTURACION_MASTER_KEY` | api | 32 bytes en base64. Cifra las keys de API_SII y los secretos de integraciones. |
 | `ANTHROPIC_API_KEY`, `ASISTENTE_MODELO` | api | Asistente con IA. Opcionales: ver [Asistente con IA](#asistente-con-ia). |
 | `CORS_ORIGIN` | api | URL pública de la web. |
-| `SMTP_URL`, `CORREO_REMITENTE`, `WEB_URL`, `RECUPERACION_MINUTOS` | api | Correo para recuperar la contraseña. Opcionales: ver [Correo](#correo). |
+| `SMTP_URL`, `CORREO_REMITENTE`, `WEB_URL`, `RECUPERACION_MINUTOS` | api | Correo: contraseña, documentos y avisos de cobranza. Opcionales: ver [Correo](#correo). |
 | `TRUST_PROXY` | api | Ver abajo. Compose usa `1` (el nginx de la web). |
 | `LIMITES_AUTH` | api | Límites de intentos de login, registro y refresco. Activos por defecto; no los apagues en producción. |
 | `WORKER_ENABLED` | api | `false` en réplicas que no deben procesar la cola. Varias réplicas con worker son seguras (SKIP LOCKED). |
@@ -84,8 +84,8 @@ Quien llega a la dirección de la web sin haber entrado ve la presentación, con
 
 ## Correo
 
-Sirve para que cada persona recupere su contraseña con un enlace. Sin configurarlo, la app lo dice y la contraseña la
-restablece un administrador de la empresa.
+Sirve para que cada persona recupere su contraseña, para enviar documentos y estados de cuenta, y para los avisos de cobranza.
+Sin configurarlo, la app no ofrece esos envíos y la contraseña la restablece un administrador de la empresa.
 
 - Funciona con cualquier proveedor que ofrezca SMTP: `SMTP_URL=smtps://usuario:clave@servidor:465` (o `smtp://…:587`) y
   `CORREO_REMITENTE`. Los símbolos de la clave van codificados (`@` es `%40`).
@@ -93,6 +93,13 @@ restablece un administrador de la empresa.
 - El dominio del remitente necesita SPF y DKIM, que entrega el proveedor; sin ellos los correos llegan como no deseados.
 - El enlace sirve una vez, durante `RECUPERACION_MINUTOS` (60). Al usarlo se cierran todas las sesiones y se avisa por correo.
 - Si un envío falla queda en el log «No se pudo enviar el correo de recuperación», con el código y sin la dirección.
+- Los documentos, estados de cuenta y avisos salen por la cola (trabajo `correos.enviar`), desde la dirección de `CORREO_REMITENTE`
+  con el nombre de cada empresa; las respuestas llegan al correo que la empresa puso en Configuración › Empresa. Una falla pasajera
+  se reintenta hasta 4 veces más (1, 5, 15 y 60 minutos); un rechazo definitivo queda a la vista en la app, y uno que se cortó a la
+  mitad no se repite solo, porque quizás llegó.
+- Cada empresa tiene un tope diario (parámetro `correosDia`, 500). Revisa que el plan del proveedor alcance para todas.
+- Los avisos de cobranza automáticos vienen apagados. Salen de lunes a viernes, entre las 8 y las 20 horas de Chile; la app no
+  conoce los feriados.
 
 ### Asistente con IA
 

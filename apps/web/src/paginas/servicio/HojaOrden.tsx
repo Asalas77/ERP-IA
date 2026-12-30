@@ -1,5 +1,6 @@
 import { formatearPesos } from '@erpia/dominio';
 import { useAuth } from '../../auth';
+import { ContactoHoja, LogoHoja, PieHoja } from '../../componentes/Marca';
 import { fechaDia, fechaHora, rutVisible } from '../../formato';
 import { type OrdenDetalle, RESULTADOS } from './tipos';
 
@@ -12,9 +13,11 @@ export default function HojaOrden({ orden: o }: { orden: OrdenDetalle }) {
     <article className="hoja-carta hoja-servicio">
       <div className="hoja-encabezado">
         <div>
+          <LogoHoja />
           <strong className="hoja-empresa">{empresa.razonSocial}</strong>
           <div>RUT {rutVisible(empresa.rut)}</div>
           <div>{o.sucursal.nombre}{o.sucursal.direccion && ` · ${o.sucursal.direccion}`}</div>
+          <ContactoHoja />
         </div>
         <div className="hoja-recuadro"><strong>ORDEN DE SERVICIO</strong><div>N° {o.numero}</div></div>
       </div>
@@ -54,6 +57,7 @@ export default function HojaOrden({ orden: o }: { orden: OrdenDetalle }) {
       )}
       <div className="hoja-firmas"><span>Firma de quien {o.entregadaEn ? 'retira' : 'entrega el equipo'}</span><span>Firma de la empresa</span></div>
       <p className="tenue chico">Comprobante interno sin validez tributaria. {o.recibidaPor && `Recibió: ${o.recibidaPor}.`}</p>
+      <PieHoja />
     </article>
   );
 }

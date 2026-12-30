@@ -228,8 +228,18 @@ Se crean en **Ventas › Clientes** o en la misma caja. Para facturarle a alguie
 ### Cotizaciones
 
 1. En una caja de mesón, arma la venta y presiona F7.
-2. Imprime la cotización o guárdala en PDF.
+2. Imprímela, ábrela en PDF o presiona **Enviar por correo**.
 3. Cuando el cliente vuelva, presiona **Vender cotización** en la caja. Se respetan los precios de ese día mientras esté vigente.
+
+### Enviar documentos por correo
+
+Puedes enviar facturas (en **Ventas › Documentos**, con el botón **Correo**), cotizaciones, órdenes de compra y estados de cuenta.
+
+1. Abre el documento y presiona **Enviar por correo**.
+2. Revisa a quién va, el asunto y el mensaje. El PDF ya va adjunto.
+3. Presiona **Enviar correo**. Abajo queda cada envío, con su estado.
+
+Si un correo dice **No salió**, corrige lo que indica y presiona **Volver a intentar**. Los botones aparecen solo si tu instalación envía correos.
 
 ### Venta a empresas
 
@@ -247,6 +257,27 @@ Sirve para vender con despacho y factura, sin pasar por la caja:
 El límite y el plazo se fijan en la ficha del cliente, con **Condiciones de crédito**. Después, al cobrarle una factura en la caja aparece la opción **A crédito**.
 
 En **Cobranza › Cuentas por cobrar** ves quién debe y hace cuánto. Para anotar un pago, entra al cliente y presiona **Registrar cobro**: se aplica primero a las facturas más antiguas.
+
+### Enviar un estado de cuenta
+
+En la ficha del cliente, en **Cobranza › Cuentas por cobrar**, presiona **Estado de cuenta**. Muestra lo que le cobraste, lo que pagó y sus facturas pendientes.
+
+- Elige las fechas arriba. Parte con los últimos 90 días.
+- Imprímelo, ábrelo en PDF o envíalo por correo.
+- Con **WhatsApp** se abre el mensaje ya escrito, para que lo revises y lo envíes. Necesita el celular del cliente.
+
+### Avisar a los clientes que deben
+
+**Cobranza › Avisos de cobranza** propone cada día a quién avisarle, según cuánto falta o cuánto pasó desde el vencimiento de sus facturas.
+
+1. En **Por enviar**, desmarca a quien no quieras avisarle.
+2. Presiona **Enviar avisos**. Cada cliente recibe un solo correo, con sus facturas y su estado de cuenta.
+3. En **Enviados** ves si salieron.
+
+- En **Cuándo y qué se envía** cambias los días y los textos, y activas el envío automático.
+- Una factura no se avisa dos veces en el mismo nivel. Tampoco se avisa lo que cubre el saldo a favor del cliente.
+- Entre dos avisos al mismo cliente pasan al menos {{cobranzaDiasEntreAvisos}} días, salvo que confirmes que quieres enviar otro. Se cambia en **Configuración › Parámetros**.
+- En la ficha del cliente puedes escribir otro correo para la cobranza o marcar **No enviar avisos**.
 
 ### Recibir un anticipo
 
@@ -339,7 +370,7 @@ Los estados financieros, los activos fijos, los presupuestos y la consolidación
 
 - **Reportes › Margen por producto:** qué productos dejan más y cuáles menos.
 - **Reportes › Reportes a medida:** elige qué ver, cómo agruparlo y el período. Puedes guardarlo y exportarlo a Excel.
-- **Reportes › Mis alertas:** la app revisa un reporte por ti y te avisa en la campana cuando se cumple lo que pediste.
+- **Reportes › Mis alertas:** la app revisa un reporte por ti y te avisa en la campana cuando se cumple lo que pediste. Marca **Avisarme también por correo** si no entras todos los días.
 - **Asistente:** pregunta con tus palabras, por ejemplo «¿qué vendí más esta semana?». Solo lee lo que tú puedes ver y no cambia nada. Aparece si tu instalación lo tiene habilitado y la empresa lo activó.
 
 ## Configurar la empresa
@@ -370,6 +401,20 @@ En **Configuración › Empresa**, sección **Reglas de autorización**, fijas e
 
 Para autorizar en la caja, cada encargado crea su PIN en **Mi cuenta**. Lo que autorice queda a su nombre, así que no debe compartirlo.
 
+### Poner tu logo en los documentos
+
+En **Configuración › Empresa**, sección **Marca y documentos**, sube tu logo y escribe el pie: por ejemplo, los datos para transferir. Salen en cotizaciones, órdenes de compra, órdenes de servicio y estados de cuenta.
+
+Ahí también va el **Correo de respuesta**: donde llega lo que contesten tus clientes.
+
+### Preparar los correos
+
+En **Configuración › Correos** ves si tu instalación puede enviarlos, y puedes:
+
+- Activar el envío automático de cada factura al cliente cuando se emite.
+- Cambiar el texto de cada correo. Lo que va entre llaves, como el nombre del cliente, se completa solo. A la derecha ves cómo queda.
+- Volver al texto inicial cuando quieras.
+
 ### Conectar la facturación electrónica
 
 En **Configuración › Facturación electrónica**, sigue los cuatro pasos en orden:
@@ -397,6 +442,7 @@ En **Configuración › Facturación electrónica**, sigue los cuatro pasos en o
 | Un encargado olvidó su PIN | Lo cambia en **Mi cuenta** con su contraseña |
 | Una boleta aparece sin folio | Revisa en **Facturación electrónica** si quedan folios y si el certificado está vigente |
 | No puedo registrar algo con fecha de un mes anterior | Ese mes está cerrado. Quien tenga permiso puede reabrirlo en **Cierre de mes** |
+| No veo **Enviar por correo** | Tu instalación no envía correos. Quien administra la app ve cómo activarlo en **Configuración › Correos** |
 | Aparece **Sin conexión** en la caja | Sigue vendiendo si la caja está preparada, y no borres los datos del navegador |
 
 ## Palabras que conviene conocer

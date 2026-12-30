@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { formatearPesos } from '@erpia/dominio';
-import { api, mensajeError } from '../../api';
+import { abrirPdfDe, api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
+import { BotonCorreo, NotaCorreo } from '../../componentes/Correos';
+import { ContactoHoja, LogoHoja, PieHoja, useMarca } from '../../componentes/Marca';
 import Relacionados from '../../componentes/Relacionados';
 import { useConfirmar } from '../../componentes/Confirmar';
 import { fechaDia, fechaHora, rutVisible } from '../../formato';
@@ -29,10 +31,12 @@ export default function Cotizacion() {
   const [error, setError] = useState('');
   const consulta = useQuery({ queryKey: ['cotizacion', id], queryFn: async () => (await api.get<TCotizacion>(`/cotizaciones/${id}`)).data });
   const c = consulta.data;
+  const { lista: marcaLista } = useMarca();
 
   useEffect(() => {
-    if (c && parametros.get('imprimir')) setTimeout(() => window.print(), 300);
-  }, [c, parametros]);
+    // Con el logo ya puesto: si no, la hoja sale sin él.
+    if (c && marcaLista && parametros.get('imprimir')) setTimeout(() => window.print(), 300);
+  }, [c, marcaLista, parametros]);
 
   if (consulta.error) return <div className="pagina"><Aviso tipo="error">{mensajeError(consulta.error)}</Aviso></div>;
   if (!c || !yo) return <div className="pagina tenue">Cargando…</div>;
@@ -48,6 +52,14 @@ export default function Cotizacion() {
       await qc.invalidateQueries({ queryKey: ['cotizaciones'] });
     } catch (err) {
       setError(mensajeError(err));
+    }
+  };
+  const abrirPdf = async () => {
+    setError('');
+    try {
+      await abrirPdfDe(`/cotizaciones/${c.id}/pdf`);
+    } catch (err) {
+      setError(mensajeError(err, 'No pudimos abrir el PDF'));
     }
   };
   const crearPedido = async (clienteId?: string) => {
@@ -72,13 +84,16 @@ export default function Cotizacion() {
           <h1>Cotización N° {c.numero} <span className={`insignia ${estado.tono}`}>{estado.texto}</span></h1>
           {c.venta && <p className="tenue">Vendida en la venta N° {c.venta.numero}.</p>}
           {c.pedido && <p className="tenue">En el {puede('pedidos.ver') ? <Link to={`/pedidos/${c.pedido.id}`}>pedido N° {c.pedido.numero}</Link> : `pedido N° ${c.pedido.numero}`}.</p>}
+          <NotaCorreo que="las cotizaciones" />
         </div>
         <div className="acciones-linea">
           {c.estado === 'vigente' && <button className="boton secundario" onClick={anular}>Anular</button>}
           {c.estado === 'vigente' && !c.vencida && puede('pedidos.crear') && (
             <button className="boton secundario" disabled={ocupado} onClick={() => (c.cliente ? crearPedido() : setEligiendo(true))}>{ocupado ? 'Creando…' : 'Crear pedido'}</button>
           )}
-          <button className="boton primario" onClick={() => window.print()}>Imprimir o guardar PDF</button>
+          <button className="boton secundario" onClick={() => void abrirPdf()}>PDF</button>
+          {c.estado !== 'anulada' && <BotonCorreo tipo="cotizacion" id={c.id} nombre={`Cotización N° ${c.numero}`} />}
+          <button className="boton primario" onClick={() => window.print()}>Imprimir</button>
         </div>
       </header>
       {error && <Aviso tipo="error">{error}</Aviso>}
@@ -94,10 +109,12 @@ export default function Cotizacion() {
       <article className="hoja-carta tarjeta">
         <div className="hoja-encabezado">
           <div>
+            <LogoHoja />
             <strong className="hoja-empresa">{empresa.razonSocial}</strong>
             <div>RUT {rutVisible(empresa.rut)}</div>
             {empresa.giro && <div>{empresa.giro}</div>}
             <div>{c.sucursal.nombre}{c.sucursal.direccion ? ` · ${c.sucursal.direccion}` : ''}</div>
+            <ContactoHoja />
           </div>
           <div className="hoja-recuadro">
             <strong>COTIZACIÓN</strong>
@@ -159,6 +176,7 @@ export default function Cotizacion() {
         <p className="tenue chico">
           Precios en pesos chilenos, IVA incluido en el total. Sujeto a stock disponible al momento de la compra. Atendió: {c.vendedor}.
         </p>
+        <PieHoja />
       </article>
       <Relacionados tipo="cotizacion" documento={c} />
     </div>

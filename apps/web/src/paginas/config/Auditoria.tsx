@@ -21,11 +21,19 @@ const ACCIONES: Record<string, string> = {
   rechazar_invitacion: 'Rechazó la invitación',
   tasa_guardada: 'Guardó una tasa de',
   tasa_quitada: 'Quitó una tasa de',
+  enviar: 'Envió',
+  reintentar: 'Volvió a enviar',
+  configurar: 'Configuró',
+  editar_avisos: 'Cambió los avisos de cobranza de',
+  editar_marca: 'Cambió los datos de los documentos de',
+  cambiar_logo: 'Cambió el logo de',
+  quitar_logo: 'Quitó el logo de',
 };
 const ENTIDADES: Record<string, string> = {
   empresa: 'la empresa', usuario: 'un usuario', rol: 'un rol', sucursal: 'una sucursal', caja: 'una caja',
   uso_anticipo_cliente: 'un uso de saldo a favor', uso_anticipo_proveedor: 'un uso de anticipo a proveedor', devolucion_proveedor: 'una devolución a proveedor',
   compra: 'una compra', orden_compra: 'una orden de compra', proveedor: 'un proveedor', cliente: 'un cliente', pedido: 'un pedido', asiento: 'un asiento', activo: 'un activo fijo', campo_propio: 'un campo propio', impuesto: 'un impuesto', parametros: 'los parámetros',
+  correo: 'un correo', correos: 'los correos', avisos_cobranza: 'avisos de cobranza',
 };
 
 /** Lo que la persona hace con su propia cuenta: la frase ya está completa. */

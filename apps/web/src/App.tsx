@@ -107,6 +107,8 @@ const Tesoreria = lazy(() => import('./paginas/tesoreria/Tesoreria'));
 const Cobros = lazy(() => import('./paginas/cobranza/Cobros'));
 const CuentasPorCobrar = lazy(() => import('./paginas/cobranza/CuentasPorCobrar'));
 const FichaCliente = lazy(() => import('./paginas/cobranza/FichaCliente'));
+const EstadoCuenta = lazy(() => import('./paginas/cobranza/EstadoCuenta'));
+const AvisosCobranza = lazy(() => import('./paginas/cobranza/Avisos'));
 const ConfigTributaria = lazy(() => import('./paginas/impuestos/Configuracion'));
 const Dj1879 = lazy(() => import('./paginas/impuestos/Dj1879'));
 const F22 = lazy(() => import('./paginas/impuestos/F22'));
@@ -121,6 +123,7 @@ const Indicadores = lazy(() => import('./paginas/reportes/Indicadores'));
 const Margen = lazy(() => import('./paginas/reportes/Margen'));
 const ConfigRoles = lazy(() => import('./paginas/config/Roles'));
 const ConfigParametros = lazy(() => import('./paginas/config/Parametros'));
+const ConfigCorreos = lazy(() => import('./paginas/config/Correos'));
 const ConfigCampos = lazy(() => import('./paginas/config/CamposPropios'));
 const ConfigSucursales = lazy(() => import('./paginas/config/Sucursales'));
 const ConfigUsuarios = lazy(() => import('./paginas/config/Usuarios'));
@@ -285,6 +288,8 @@ const PAGINAS: Pagina[] = [
   ['tesoreria/nominas/:id', Nomina, 'pagos.crear', 'nominas.aprobar'],
   ['cobranza', CuentasPorCobrar, 'cobranza.ver'],
   ['cobranza/clientes/:id', FichaCliente, 'cobranza.ver'],
+  ['cobranza/clientes/:id/estado-cuenta', EstadoCuenta, 'cobranza.ver'],
+  ['cobranza/avisos', AvisosCobranza, 'cobranza.ver'],
   ['cobranza/cobros', Cobros, 'cobranza.ver'],
   ['impuestos', F29Lista, 'impuestos.ver'],
   ['impuestos/f29/:periodo', F29, 'impuestos.ver'],
@@ -304,6 +309,7 @@ const PAGINAS: Pagina[] = [
   ['configuracion/monedas', ConfigMonedas],
   ['configuracion/usuarios', ConfigUsuarios, 'usuarios.gestionar'],
   ['configuracion/roles', ConfigRoles, 'usuarios.gestionar'],
+  ['configuracion/correos', ConfigCorreos, 'configuracion.editar'],
   ['configuracion/parametros', ConfigParametros, 'configuracion.editar'],
   ['configuracion/campos', ConfigCampos, 'configuracion.editar'],
   ['configuracion/auditoria', ConfigAuditoria, 'auditoria.ver'],

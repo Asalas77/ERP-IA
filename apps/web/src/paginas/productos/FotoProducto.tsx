@@ -3,25 +3,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { aBase64, api, mensajeError } from '../../api';
 import { Aviso } from '../../componentes/Campos';
 import Foto from '../../componentes/Foto';
-
-const LADO = 800;
-
-/** La achica y la pasa a JPG en este equipo: pesa poco y pierde los datos ocultos del teléfono, como el lugar donde se tomó. */
-async function achicar(archivo: File): Promise<File> {
-  const imagen = await createImageBitmap(archivo);
-  const escala = Math.min(1, LADO / Math.max(imagen.width, imagen.height));
-  const lienzo = document.createElement('canvas');
-  lienzo.width = Math.max(1, Math.round(imagen.width * escala));
-  lienzo.height = Math.max(1, Math.round(imagen.height * escala));
-  const ctx = lienzo.getContext('2d')!;
-  // Un PNG transparente quedaría con fondo negro.
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, lienzo.width, lienzo.height);
-  ctx.drawImage(imagen, 0, 0, lienzo.width, lienzo.height);
-  const blob = await new Promise<Blob | null>((ok) => lienzo.toBlob(ok, 'image/jpeg', 0.82));
-  if (!blob) throw new Error('sin imagen');
-  return new File([blob], 'foto.jpg', { type: 'image/jpeg' });
-}
+import { achicarImagen } from '../../imagenes';
 
 /** La foto del producto en su ficha: se guarda al elegirla. */
 export default function FotoProducto({ id, foto, editable }: { id: string; foto: string | null | undefined; editable: boolean }) {
@@ -49,7 +31,7 @@ export default function FotoProducto({ id, foto, editable }: { id: string; foto:
     if (!archivo) return;
     let chica: File;
     try {
-      chica = await achicar(archivo);
+      chica = await achicarImagen(archivo);
     } catch {
       return setError('Este equipo no pudo abrir esa imagen. Prueba con una JPG, PNG o WEBP.');
     }

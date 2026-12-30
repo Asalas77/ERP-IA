@@ -36,6 +36,8 @@ export interface Yo {
   impuestos: ParametrosTributarios;
   /** Topes, plazos y tolerancias de la empresa. */
   parametros: Parametros;
+  /** La instalación puede enviar correos. Si no, la app no ofrece nada que dependa de ellos. */
+  correoDisponible: boolean;
 }
 
 export interface Caja {

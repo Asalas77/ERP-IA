@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api, erroresDeCampos, mensajeError } from '../../api';
+import { useAuth } from '../../auth';
 import { Aviso, Campo } from '../../componentes/Campos';
 import Modal from '../../componentes/Modal';
 import { textoOperador, type Alerta, type ConjuntoCatalogo, type ReporteGuardado } from './tipos';
@@ -10,11 +11,13 @@ const OPERADORES = ['mayor', 'mayor_igual', 'menor', 'menor_igual'] as const;
 /** «Avísame cuando…»: crea una alerta sobre un reporte guardado, o cambia una que ya existe. */
 export default function FormAlerta({ reporteId, alerta, alCerrar }: { reporteId: string; alerta?: Alerta; alCerrar(guardada?: boolean): void }) {
   const qc = useQueryClient();
+  const { yo } = useAuth();
   const reporte = useQuery({ queryKey: ['medida', 'reporte', reporteId], queryFn: async () => (await api.get<ReporteGuardado>(`/reportes/medida/${reporteId}`)).data });
   const catalogo = useQuery({ queryKey: ['medida', 'catalogo'], queryFn: async () => (await api.get<ConjuntoCatalogo[]>('/reportes/medida/catalogo')).data });
   const [id] = useState(() => alerta?.id ?? crypto.randomUUID());
   const [f, setF] = useState({
     nombre: alerta?.nombre ?? '', medida: alerta?.medida ?? '', operador: alerta?.operador ?? 'mayor', umbral: alerta ? String(alerta.umbral) : '', frecuencia: alerta?.frecuencia ?? 'dia', hora: alerta?.hora ?? 8,
+    porCorreo: alerta?.porCorreo ?? false,
   });
   const [error, setError] = useState<unknown>(null);
   const [enviando, setEnviando] = useState(false);
@@ -78,6 +81,13 @@ export default function FormAlerta({ reporteId, alerta, alCerrar }: { reporteId:
             )}
           </div>
           <Campo etiqueta="Nombre (opcional)" valor={f.nombre} alCambiar={(nombre) => setF({ ...f, nombre })} maxLength={80} error={campos.nombre} placeholder="Ej.: Margen muy bajo" />
+          {yo?.correoDisponible && (
+            <label className="casilla">
+              <input type="checkbox" checked={f.porCorreo} onChange={(e) => setF({ ...f, porCorreo: e.target.checked })} />
+              {/* Una alerta le llega a quien la creó, y solo esa persona la ve y la cambia. */}
+              <span>Avisarme también por correo<small className="tenue"> (a {yo.usuario.email})</small></span>
+            </label>
+          )}
           {!!error && <Aviso tipo="error">{mensajeError(error)}</Aviso>}
           <div className="acciones">
             <button type="button" className="boton secundario" onClick={() => alCerrar()}>Cancelar</button>

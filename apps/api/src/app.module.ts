@@ -125,12 +125,13 @@ import * as buscador from './buscador';
 import * as inventario from './inventario';
 import * as servicio from './servicio';
 import * as mesas from './mesas';
+import * as correos from './correo';
 import * as propinas from './propinas';
 import * as pedidos from './pedidos';
 import * as precios from './precios';
 import * as reportesMedida from './reportes-medida';
 
-const areas = [mesas, propinas, precios, inventario, servicio, pedidos, devolucionesProveedor, reportesMedida, asistente, buscador, autorizaciones, adjuntos, relacionados, camposPropios];
+const areas = [mesas, propinas, precios, inventario, servicio, pedidos, devolucionesProveedor, reportesMedida, asistente, buscador, autorizaciones, adjuntos, relacionados, camposPropios, correos];
 
 @Module({
   imports: [JwtModule.register({})],

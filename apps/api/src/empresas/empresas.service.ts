@@ -117,6 +117,8 @@ export class EmpresasService {
     // Tasas de impuestos con que parte la empresa; después se cambian en Impuestos › Configuración.
     await t.q(`SELECT sembrar_parametros_tributarios($1)`, [empresa.id]);
     await t.q(`SELECT sembrar_codigos_ila($1)`, [empresa.id]);
+    // Niveles de los avisos de cobranza, con sus textos.
+    await t.q(`SELECT sembrar_cobranza_niveles($1)`, [empresa.id]);
     // Tipos de cambio y UTM del año, desde el portal de indicadores.
     await this.trabajos.encolar(t.q, empresa.id, { tipo: 'monedas.indicadores', claveUnica: 'monedas-indicadores', maxIntentos: 20 });
     // Plan de cuentas del rubro, determinación de cuentas y centro de costo de la casa matriz.

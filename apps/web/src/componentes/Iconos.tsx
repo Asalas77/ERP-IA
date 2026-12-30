@@ -187,6 +187,13 @@ export const IconoGrafico = (p: Props) => (
   </Base>
 );
 
+export const IconoCorreo = (p: Props) => (
+  <Base {...p}>
+    <rect x="3" y="5" width="18" height="14" rx="2" />
+    <path d="M3.5 7l8.5 6 8.5-6" />
+  </Base>
+);
+
 export const IconoAsistente = (p: Props) => (
   <Base {...p}>
     <path d="M4 5h16v11H11l-5 4v-4H4z" />

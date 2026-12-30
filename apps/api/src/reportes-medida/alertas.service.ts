@@ -6,6 +6,8 @@ import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { proximaHoraEnChile } from '../comun/fechas';
 import { cargarSesion } from '../comun/sesion';
+import { encolarAutomatico } from '../correo/cola';
+import { correoDisponible, urlWeb } from '../correo/correo.service';
 import { tienePermiso } from '../permisos/catalogo';
 import { TrabajosService } from '../trabajos/trabajos.service';
 import { TrabajosWorker } from '../trabajos/trabajos.worker';
@@ -26,6 +28,8 @@ const campos = {
   frecuencia: z.enum(['hora', 'dia', 'semana']).default('dia'),
   /** Hora de Chile, para las diarias y las semanales (los lunes). */
   hora: z.number().int().min(0).max(23).default(8),
+  /** Además del aviso en la app, un correo a la cuenta de quien la creó. */
+  porCorreo: z.boolean().default(false),
 };
 export const EditarAlertaSchema = z.object(campos);
 export const CrearAlertaSchema = z.object({ id: z.string().uuid(), reporteId: z.string().uuid(), ...campos });
@@ -50,6 +54,7 @@ interface FilaAlerta {
   ultima_revision: Date | null;
   ultimo_error: string | null;
   creada_por: string;
+  por_correo: boolean;
 }
 
 const ALERTAS_SQL = `SELECT a.*, r.nombre AS reporte, r.definicion FROM alertas_propias a JOIN reportes_medida r ON r.id = a.reporte_id`;
@@ -126,9 +131,9 @@ export class AlertasService {
       await this.exigirCupo(q, s, d.id);
       const proxima = proximaRevision(d);
       const filas = await q(
-        `INSERT INTO alertas_propias (id, tenant_id, nombre, reporte_id, medida, operador, umbral, frecuencia, hora, proxima_revision, creada_por)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) ON CONFLICT (id) DO NOTHING RETURNING id`,
-        [d.id, s.tenantId, d.nombre, d.reporteId, d.medida, d.operador, d.umbral, d.frecuencia, d.hora, proxima, s.usuarioId],
+        `INSERT INTO alertas_propias (id, tenant_id, nombre, reporte_id, medida, operador, umbral, frecuencia, hora, proxima_revision, creada_por, por_correo)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) ON CONFLICT (id) DO NOTHING RETURNING id`,
+        [d.id, s.tenantId, d.nombre, d.reporteId, d.medida, d.operador, d.umbral, d.frecuencia, d.hora, proxima, s.usuarioId, d.porCorreo],
       );
       if (filas.length) {
         await this.programar(q, s.tenantId, d.id, proxima);
@@ -146,8 +151,8 @@ export class AlertasService {
       const antes = await this.propia(q, s, id);
       const proxima = proximaRevision(d);
       await q(
-        `UPDATE alertas_propias SET nombre = $2, medida = $3, operador = $4, umbral = $5, frecuencia = $6, hora = $7, proxima_revision = $8, en_alerta = false, ultimo_error = NULL WHERE id = $1`,
-        [id, d.nombre, d.medida, d.operador, d.umbral, d.frecuencia, d.hora, proxima],
+        `UPDATE alertas_propias SET nombre = $2, medida = $3, operador = $4, umbral = $5, frecuencia = $6, hora = $7, proxima_revision = $8, por_correo = $9, en_alerta = false, ultimo_error = NULL WHERE id = $1`,
+        [id, d.nombre, d.medida, d.operador, d.umbral, d.frecuencia, d.hora, proxima, d.porCorreo],
       );
       if (antes.activa) await this.programar(q, s.tenantId, id, proxima);
       await this.anotar(q, s, id, 'editar', this.auditoria.diferencias({ ...aAlerta(antes) }, d));
@@ -238,12 +243,26 @@ export class AlertasService {
       const proxima = proximaRevision(ahora);
       if (resultado?.cumple && !ahora.en_alerta) {
         await notificar(q, tenantId, [ahora.creada_por], { titulo: ahora.nombre, cuerpo: resultado.texto, enlace: `/reportes/medida/${ahora.reporte_id}`, origen: { tipo: 'alerta_propia', id } });
+        if (ahora.por_correo) await this.avisarPorCorreo(q, tenantId, ahora, resultado.texto);
       }
       await q(
         `UPDATE alertas_propias SET en_alerta = COALESCE($2, en_alerta), ultima_revision = now(), proxima_revision = $3, ultimo_error = left($4, 300), activa = $5 WHERE id = $1`,
         [id, desactivar ? false : (resultado?.cumple ?? null), proxima, error, !desactivar],
       );
       return desactivar ? null : proxima;
+    });
+  }
+
+  /** A la cuenta de quien la creó, si sigue activa en la empresa. Si el correo no está configurado, queda solo el aviso en la app. */
+  private async avisarPorCorreo(q: Q, tenantId: string, a: FilaAlerta, texto: string) {
+    if (!correoDisponible()) return;
+    const [u] = await q<{ email: string; nombre: string }>(
+      `SELECT u.email, u.nombre FROM usuarios u JOIN membresias m ON m.usuario_id = u.id WHERE u.id = $1 AND m.tenant_id = $2 AND m.activa AND u.activo`, [a.creada_por, tenantId],
+    );
+    if (!u) return;
+    await encolarAutomatico(q, this.trabajos, tenantId, {
+      tipo: 'alerta', documentoId: a.id, para: [u.email], asunto: `Alerta: ${a.nombre}`, adjuntos: [],
+      mensaje: [`Hola, ${u.nombre}:`, `Se cumplió tu alerta «${a.nombre}», del reporte «${a.reporte}».`, texto, `Ver el reporte: ${urlWeb()}/reportes/medida/${a.reporte_id}`].join('\n\n'),
     });
   }
 }
@@ -253,6 +272,6 @@ function aAlerta(a: FilaAlerta) {
   return {
     id: a.id, nombre: a.nombre, reporteId: a.reporte_id, reporte: a.reporte, medida: a.medida, medidaNombre: medida?.nombre ?? a.medida, medidaTipo: medida?.tipo ?? 'numero',
     operador: a.operador, umbral: Number(a.umbral), frecuencia: a.frecuencia, hora: Number(a.hora), activa: a.activa, enAlerta: a.en_alerta, proximaRevision: a.proxima_revision,
-    ultimaRevision: a.ultima_revision, ultimoError: a.ultimo_error,
+    ultimaRevision: a.ultima_revision, ultimoError: a.ultimo_error, porCorreo: a.por_correo,
   };
 }

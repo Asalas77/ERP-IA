@@ -7,6 +7,7 @@ import { useAuth } from '../../auth';
 import { Aviso, Campo, SelectorRubro } from '../../componentes/Campos';
 import { fecha, rutVisible } from '../../formato';
 import type { Empresa, Rubro } from '../../tipos';
+import MarcaEmpresa from './MarcaEmpresa';
 
 export default function ConfigEmpresa() {
   const { yo, puede } = useAuth();
@@ -95,6 +96,7 @@ function FormularioEmpresa({ empresa, editable }: { empresa: Empresa; editable: 
         )}
       </form>
 
+      <MarcaEmpresa editable={editable} />
       <ReglasAutorizacion empresa={empresa} editable={editable} />
       <EnvasesRetornables empresa={empresa} editable={editable} />
     </div>

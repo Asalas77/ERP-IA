@@ -118,7 +118,7 @@ export class CobranzaService {
         [clienteId],
       );
       return {
-        cliente: aCliente(c, deuda, saldoAFavor),
+        cliente: { ...aCliente(c, deuda, saldoAFavor), correoCobranza: (c.correo_cobranza ?? null) as string | null, sinAvisos: c.sin_avisos as boolean },
         deuda,
         saldoAFavor,
         disponible: Math.max(0, Number(c.limite_credito) - deuda + saldoAFavor),

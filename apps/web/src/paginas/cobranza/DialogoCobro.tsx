@@ -137,7 +137,8 @@ function CobroPesos({
 
   const elegirDestino = (d: Destino) => {
     // Al elegir a mano se parte de lo que se estaba viendo.
-    if (d === 'elegir') setEscritos(montos);
+    if (d === 'elegir' && destino === 'antiguas') setEscritos(montos);
+    else if (d === 'elegir' && !Object.keys(escritos).length) setEscritos(repartir(partidas, valor));
     setDestino(d);
     setError('');
   };
@@ -258,7 +259,7 @@ function CobroPesos({
               <span><strong>{formatearPesos(sobra)} quedan como saldo a favor.</strong>{partidas.length > 0 && ` No pagan nada todavía: el cliente sigue debiendo ${formatearPesos(deudaTotal)}.`}</span>
             ) : (
               <>
-                <span>{valor > deudaTotal ? `El cobro supera la deuda: sobran ${formatearPesos(sobra)}.` : `Quedan ${formatearPesos(sobra)} sin aplicar.`}</span>
+                <span>{aplicado >= deudaTotal ? `El cobro supera la deuda: sobran ${formatearPesos(sobra)}.` : `Quedan ${formatearPesos(sobra)} sin aplicar.`}</span>
                 <label className="casilla">
                   <input type="checkbox" checked={dejar} onChange={(e) => setDejar(e.target.checked)} />
                   Dejar {formatearPesos(sobra)} como saldo a favor

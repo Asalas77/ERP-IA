@@ -18,6 +18,7 @@ const RUTAS_IMPORTACION: { metodo: string; ruta: RegExp }[] = [
   { metodo: 'POST', ruta: /^\/api\/presupuestos\/[^/]+\/importar$/ }, // texto de hasta 2 MB
   { metodo: 'POST', ruta: /^\/api\/adjuntos$/ }, // un archivo de hasta 10 MB
   { metodo: 'PUT', ruta: /^\/api\/presupuestos\/[^/]+\/lineas$/ }, // hasta 5.000 líneas
+  { metodo: 'PUT', ruta: /^\/api\/empresa\/marca\/logo$/ }, // una imagen de hasta 1 MB, que en base64 crece un tercio
 ];
 
 export function esRutaImportacion(metodo: string, url: string): boolean {

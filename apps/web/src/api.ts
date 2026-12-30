@@ -173,18 +173,31 @@ export function erroresDeCampos(e: unknown): Record<string, string> {
   return Object.fromEntries(Object.entries(errores).map(([campo, mensajes]) => [campo, mensajes.join(', ')]));
 }
 
-/** Abre el PDF de un documento (boleta, factura, nota de crédito) pasando por la API: la key de API_SII nunca llega al navegador. */
-export async function abrirPdf(documentoId: string) {
+/** Un error al pedir un archivo también llega como archivo: se lee para mostrar lo que dijo la API. */
+async function errorLegible(e: AxiosError) {
+  if (e.response?.data instanceof Blob) {
+    try {
+      e.response.data = JSON.parse(await e.response.data.text());
+    } catch {}
+  }
+  return e;
+}
+
+/** Abre un PDF de la API en otra pestaña. La ventana se abre antes de pedirlo: después, el navegador la bloquea. */
+export async function abrirPdfDe(ruta: string, params?: Record<string, string>) {
   const ventana = window.open('', '_blank');
-  const res = await api.get(`/documentos/${documentoId}/pdf`, { responseType: 'blob' }).catch((e) => {
+  const res = await api.get<Blob>(ruta, { responseType: 'blob', params }).catch(async (e) => {
     ventana?.close();
-    throw e;
+    throw await errorLegible(e);
   });
   const url = URL.createObjectURL(res.data);
   if (ventana) ventana.location.href = url;
   else window.location.assign(url);
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
+
+/** Abre el PDF de un documento (boleta, factura, nota de crédito) pasando por la API: la key de API_SII nunca llega al navegador. */
+export const abrirPdf = (documentoId: string) => abrirPdfDe(`/documentos/${documentoId}/pdf`);
 
 /** Contenido de un archivo en base64, para enviarlo en JSON. */
 export function aBase64(archivo: File): Promise<string> {

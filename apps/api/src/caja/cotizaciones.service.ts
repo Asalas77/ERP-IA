@@ -154,7 +154,7 @@ export class CotizacionesService {
     });
   }
 
-  private async obtenerEn(q: Q, id: string) {
+  async obtenerEn(q: Q, id: string) {
     const [c] = await q<Record<string, any>>(
       `SELECT co.*, co.valida_hasta::text AS valida_hasta, co.valida_hasta < (now() AT TIME ZONE 'America/Santiago')::date AS vencida, u.nombre AS vendedor, su.nombre AS sucursal,
               su.direccion AS sucursal_direccion, v.numero AS venta_numero, p.id AS pedido_id, p.numero AS pedido_numero

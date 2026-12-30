@@ -68,7 +68,7 @@ export default function Alertas() {
                     <td>
                       <strong>{a.nombre}</strong>
                       <div className="tenue chico">{a.medidaNombre}: {textoOperador(a.operador)} {darFormato(a.umbral, a.medidaTipo)} · <Link to={`/reportes/medida/${a.reporteId}`}>{a.reporte}</Link></div>
-                      <div className="tenue chico">{cuando(a)}</div>
+                      <div className="tenue chico">{cuando(a)}{a.porCorreo && ' · también por correo'}</div>
                       {a.ultimoError && <div className="texto-peligro chico">{a.ultimoError}</div>}
                     </td>
                     <td>{!a.activa ? <span className="insignia neutra">Pausada</span> : a.enAlerta ? <span className="insignia practica">Se cumple</span> : <span className="insignia exito">Vigilando</span>}</td>

@@ -11,6 +11,7 @@ import { hoy } from '../compras/tipos';
 import Modal from '../../componentes/Modal';
 import { aEntero } from '../tesoreria/comun';
 import { ESTADOS_CHEQUE, nombreBanco } from '../tesoreria/tipos';
+import AvisosCliente from './AvisosCliente';
 import CamposCredito, { cuerpoCredito, datosCreditoIniciales } from './CamposCredito';
 import DialogoCobro from './DialogoCobro';
 import SaldoAFavor from './SaldoAFavor';
@@ -90,6 +91,7 @@ export default function FichaCliente() {
           {c.bloqueado && c.motivoBloqueo && <p className="texto-peligro chico">Motivo del bloqueo: {c.motivoBloqueo}</p>}
         </div>
         <div className="acciones-linea">
+          <Link to={`/cobranza/clientes/${c.id}/estado-cuenta`} className="boton secundario">Estado de cuenta</Link>
           {puede('credito.autorizar') && <button className="boton secundario" onClick={() => setDialogo('credito')}>Condiciones de crédito</button>}
           {cobrar && hayVencidas && <button className="boton secundario" onClick={() => setDialogo('intereses')}>Intereses por mora</button>}
           {cobrar && <button className="boton primario" onClick={() => setDialogo('cobro')}>Registrar cobro</button>}
@@ -221,6 +223,8 @@ export default function FichaCliente() {
           </table>
         )}
       </section>
+
+      <AvisosCliente key={c.id} cliente={c} alCambiar={refrescar} />
 
       {dialogo === 'cobro' && <DialogoCobro cliente={c} ventas={f.ventas} chequesProtestados={protestados} alCerrar={() => setDialogo(null)} alCobrar={listo} />}
       {dialogo === 'credito' && <DialogoCredito ficha={f} alCerrar={() => setDialogo(null)} alGuardar={listo} />}

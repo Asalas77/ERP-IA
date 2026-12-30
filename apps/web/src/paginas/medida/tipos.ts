@@ -89,6 +89,8 @@ export interface Alerta {
   umbral: number;
   frecuencia: 'hora' | 'dia' | 'semana';
   hora: number;
+  /** Además de la campana, llega un correo a quien la creó. */
+  porCorreo: boolean;
   activa: boolean;
   enAlerta: boolean;
   proximaRevision: string;

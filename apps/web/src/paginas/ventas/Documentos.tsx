@@ -5,6 +5,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { abrirPdf, api, mensajeError } from '../../api';
 import { useAuth } from '../../auth';
 import { Aviso } from '../../componentes/Campos';
+import { BotonCorreo, NotaCorreo } from '../../componentes/Correos';
 import { BotonRelacionados } from '../../componentes/Relacionados';
 import { ESTADOS_DOCUMENTO, fechaHora, NOMBRES_DTE, nombreDocumento } from '../../formato';
 import type { Documento } from '../../tipos';
@@ -43,6 +44,7 @@ export default function Documentos() {
       <header className="pagina-encabezado">
         <h1>Documentos tributarios</h1>
         <p className="tenue">Se envían al SII en lotes y su estado se actualiza solo cada pocos minutos.</p>
+        <NotaCorreo que="las facturas" />
       </header>
       <section className="tarjeta filtros">
         <select aria-label="Estado" value={estado} onChange={(e) => { setEstado(e.target.value); setDesde(0); }}>
@@ -82,12 +84,15 @@ export default function Documentos() {
                       {(d.ultimoError && d.estado === 'por_emitir') || d.glosaSii ? <div className="tenue chico">{d.estado === 'por_emitir' ? d.ultimoError : d.glosaSii}</div> : null}
                     </td>
                     <td className="numero">
-                      <BotonRelacionados tipo="documento" id={d.id} />
-                      {d.folio ? (
-                        <button className="boton fantasma chico" onClick={() => accion(() => abrirPdf(d.id))}>PDF</button>
-                      ) : d.estado !== 'anulado' && (
-                        <button className="boton secundario chico" onClick={() => accion(() => api.post(`/documentos/${d.id}/reintentar`))}>Reintentar</button>
-                      )}
+                      <div className="acciones-fila">
+                        <BotonRelacionados tipo="documento" id={d.id} />
+                        {d.folio ? (
+                          <button className="boton fantasma chico" onClick={() => accion(() => abrirPdf(d.id))}>PDF</button>
+                        ) : d.estado !== 'anulado' && (
+                          <button className="boton secundario chico" onClick={() => accion(() => api.post(`/documentos/${d.id}/reintentar`))}>Reintentar</button>
+                        )}
+                        {!!d.folio && !['anulado', 'rechazado'].includes(d.estado) && <BotonCorreo tipo="documento" id={d.id} nombre={nombreDocumento(d.tipoDte, d.folio)} clase="fantasma chico" texto="Correo" />}
+                      </div>
                     </td>
                   </tr>
                 );

@@ -1,0 +1,238 @@
+/* Correos: el diálogo para enviar, las plantillas, los avisos de cobranza y la marca en las hojas para imprimir. */
+.correo-adjuntos,
+.correo-largo {
+  overflow-wrap: anywhere;
+}
+
+.correo-historial {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 14px;
+  border-top: 1px solid var(--borde);
+}
+
+.correo-historial h3 {
+  margin: 0;
+  font-size: 15px;
+}
+
+.correos-filtro {
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.correos-filtro select {
+  width: auto;
+}
+
+/* ---------- Plantillas ---------- */
+
+.plantilla-correo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 16px;
+}
+
+.plantilla-variables {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.plantilla-vista {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio);
+  background: var(--fondo);
+  overflow-wrap: anywhere;
+}
+
+.plantilla-vista .tabla {
+  margin: 4px 0;
+  background: var(--superficie);
+  font-size: 13px;
+  white-space: normal;
+}
+
+.seccion-plegable > .aviso {
+  margin-top: 12px;
+}
+
+.seccion-plegable + .seccion-plegable {
+  margin-top: 12px;
+}
+
+/* ---------- Avisos de cobranza ---------- */
+
+.celda-marca {
+  width: 44px;
+}
+
+/* La primera columna de una tabla suele llevar un nombre y tiene ancho mínimo: la de las casillas, no. */
+.tabla-desplazable .tabla td.celda-marca:first-child {
+  min-width: 0;
+}
+
+.avisos-omitidos {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.aviso-facturas {
+  min-width: 0;
+}
+
+.aviso-facturas > summary {
+  cursor: pointer;
+}
+
+.aviso-facturas ul {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.avisos-paginacion {
+  padding: 10px 16px;
+  border-top: 1px solid var(--borde);
+}
+
+.avisos-cliente {
+  max-width: 560px;
+  padding: 0 16px 8px;
+}
+
+.nivel-datos {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(90px, 1fr) minmax(0, 1.4fr);
+  gap: 14px 16px;
+}
+
+.nivel-pie {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.campo-hora {
+  max-width: 160px;
+}
+
+/* ---------- Marca de la empresa ---------- */
+
+.marca-logotipo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 18px;
+}
+
+.marca-logotipo > div:last-child {
+  display: flex;
+  flex: 1 1 240px;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.marca-logotipo p {
+  margin: 0;
+}
+
+.marca-vista {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 220px;
+  height: 110px;
+  padding: 10px;
+  border: 1px dashed var(--borde-fuerte);
+  border-radius: var(--radio);
+  background: #fff;
+}
+
+.marca-vista img {
+  max-width: 100%;
+  max-height: 88px;
+}
+
+.hoja-logo {
+  display: block;
+  max-width: 240px;
+  max-height: 80px;
+  margin-bottom: 8px;
+}
+
+.hoja-pie {
+  margin: 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--borde-fuerte);
+  font-size: 13px;
+}
+
+/* ---------- Estado de cuenta ---------- */
+
+.resumen-cuenta {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 10px 24px;
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--borde);
+  border-radius: var(--radio-chico);
+}
+
+.resumen-cuenta dt {
+  color: var(--tenue);
+  font-size: 13px;
+}
+
+.resumen-cuenta dd {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.hoja-aclaracion {
+  margin: 0;
+}
+
+@media (max-width: 760px) {
+  .plantilla-correo,
+  .nivel-datos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media screen and (max-width: 760px) {
+  .hoja-carta {
+    padding: 18px;
+  }
+
+  .hoja-encabezado,
+  .hoja-datos {
+    flex-wrap: wrap;
+  }
+}
+
+@media print {
+  .hoja-carta .tabla-ancha {
+    overflow: visible;
+  }
+
+  .hoja-carta tr {
+    break-inside: avoid;
+  }
+}

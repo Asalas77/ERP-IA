@@ -6,6 +6,7 @@ import { DbService } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { costoBcrypt } from '../comun/entorno';
 import { cargarSesion } from '../comun/sesion';
+import { correoDisponible } from '../correo/correo.service';
 import { EmpresasService } from '../empresas/empresas.service';
 import { permisosEfectivos } from '../permisos/catalogo';
 import { NuevaEmpresa } from '../empresas/empresas.esquemas';
@@ -162,6 +163,8 @@ export class AuthService {
         nombreFantasia: e.nombre_fantasia,
       })),
       rol: { id: s.rolId, nombre: s.rolNombre, esDueno: s.esDueno, permisos: permisosEfectivos(s) },
+      /** La instalación puede enviar correos. Si no, la web no ofrece nada que dependa de ellos. */
+      correoDisponible: correoDisponible(),
       // Con la sesión: la caja los necesita al instante, también sin conexión.
       ...(await this.db.tx(s.tenantId, async (q) => ({ impuestos: await parametrosTributarios(q), parametros: await parametros(q) }))),
     };
