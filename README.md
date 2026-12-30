@@ -27,7 +27,14 @@ El diseño completo del MVP está en [docs/diseno-mvp.md](docs/diseno-mvp.md).
 - **Hito C4 (impuestos mensuales) listo:** libros de compras y ventas desde lo registrado (exportables a CSV y con el libro electrónico vía API_SII); propuesta de F29 calculada sola el día 1 de cada mes, con cada línea abierta hasta sus documentos (débitos y créditos de IVA, remanente reajustado por UTM, PPM, retenciones de honorarios y de facturas de compra); presentación con folio y pago con su asiento, y rectificatorias que contabilizan solo la diferencia; cuadratura documento por documento con el RCV del SII (CSV del sitio) y carga del informe de boletas de honorarios electrónicas recibidas. ERP-IA no guarda la clave tributaria: el F29 se presenta en sii.cl.
 - **Hito I1 (contrato común de integración) listo en ERP-IA:** llaves de integración por empresa (solo se guarda su hash, con permisos, lista de IP, límite por minuto y revocación) para las rutas `/api/integracion/v1`, que pasan por la misma RLS; eventos en un outbox entregados como webhooks firmados con HMAC, con reintentos y alerta tras 24 horas; webhooks entrantes con firma, ventana de 5 minutos y protección contra repetición; idempotencia, ids externos, cuadratura nocturna y la pantalla **Configuración › Integraciones**. Falta el lado de CRMV, RRHH e INVENTARIO.
 - **Documentación de integración:** guía para desarrolladores de otros sistemas en `docs/integraciones/guia-api.md`, con ejemplos probados en `docs/integraciones/ejemplos/`. La especificación OpenAPI propia de la API de integración está en `docs/integraciones/openapi-integracion.json` y en http://localhost:3110/api/integracion/docs; se regenera con `npm run docs:integracion`.
-- Siguiente: I1 (contrato de integración) y C3 (tesorería y cobranza); después, hito 5 (reportes e IA). Antes de producción falta la certificación real ante el SII, con el certificado y los CAF de la empresa.
+- **Etapas S1 a S6 (lo que faltaba frente a SAP Business One) listas:** el detalle está en [docs/comparacion-sap-b1.md](docs/comparacion-sap-b1.md).
+  - **S1:** anticipos de clientes y a proveedores, y devolución a proveedor con guía y nota de crédito.
+  - **S2:** documentos por correo con el logo de la empresa, estado de cuenta y avisos de cobranza por nivel.
+  - **S3:** API abierta con escritura, webhooks a cualquier dirección y aviso cuando dos personas editan lo mismo.
+  - **S4:** segundo factor, acceso por sucursal y aprobaciones por etapas.
+  - **S5:** contactos y direcciones, contratos marco, ventas y compras recurrentes, solicitudes y cotizaciones de compra.
+  - **S6:** ubicaciones en bodega, preparación de pedidos, plazos y múltiplos de compra, pronósticos y productos alternativos.
+- Antes de producción falta la certificación real ante el SII, con el certificado y los CAF de la empresa.
 
 ## Estructura
 
@@ -124,6 +131,8 @@ Levanta un contenedor desechable `postgres:17-alpine` en el puerto 5444, corre l
 - **Cerrado por defecto:** toda ruta declara `@Publico()`, `@SoloSesion()` o `@Requiere(...)`. Si no declara nada, se rechaza siempre.
 - **Permisos atómicos:** el código revisa permisos, nunca nombres de roles. El catálogo está en `apps/api/src/permisos/catalogo.ts`.
 - **Sin escalada de privilegios:** quien no es dueño solo administra roles y personas con permisos que él mismo tiene.
+- **Segundo factor:** códigos de 6 dígitos, opcionales o exigidos por rol, con el secreto cifrado y códigos de respaldo de un solo uso. Recuperar la contraseña no lo salta.
+- **Acceso por sucursal:** a quien está limitado a algunas sucursales, una política RLS le oculta lo de las demás y pierde los permisos que valen para toda la empresa. Una prueba falla si una ruta o una tabla nueva queda sin esa revisión.
 - **Auditoría que solo crece:** `erpia_app` no puede editar ni borrar `audit_logs`.
 - **Keys de API_SII cifradas:** la key de cada empresa se guarda con AES-256-GCM y la clave maestra `FACTURACION_MASTER_KEY`; la key de plataforma solo crea empresas y sus keys.
 - **Sesiones revocables:** "cerrar sesión en todos los dispositivos" invalida todos los tokens del usuario, y un cambio de rol o una desactivación aplica en la siguiente petición.

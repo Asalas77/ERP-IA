@@ -36,7 +36,8 @@ curl -fsS http://localhost:8080/api/salud/lista
 | `POSTGRES_PASSWORD` | db, migrate | Clave del dueño del esquema (`erpia_owner`). |
 | `ERPIA_APP_PASSWORD` | db, api | Clave del rol de la API (`erpia_app`). |
 | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | api | 32 bytes al azar, distintos. La API no arranca con valores de ejemplo. |
-| `FACTURACION_MASTER_KEY` | api | 32 bytes en base64. Cifra las keys de API_SII y los secretos de integraciones. |
+| `FACTURACION_MASTER_KEY` | api | 32 bytes en base64. Cifra las keys de API_SII, los secretos de integraciones y los del segundo factor. |
+| `SEGUNDO_FACTOR_DIAS` | api | Días que dura «Confiar en este equipo» (30). En `0`, siempre se pide el código. |
 | `ANTHROPIC_API_KEY`, `ASISTENTE_MODELO` | api | Asistente con IA. Opcionales: ver [Asistente con IA](#asistente-con-ia). |
 | `CORS_ORIGIN` | api | URL pública de la web. |
 | `SMTP_URL`, `CORREO_REMITENTE`, `WEB_URL`, `RECUPERACION_MINUTOS` | api | Correo: contraseña, documentos y avisos de cobranza. Opcionales: ver [Correo](#correo). |
@@ -75,6 +76,10 @@ Quien llega a la dirección de la web sin haber entrado ve la presentación, con
 - `WEB_WHATSAPP` (por ejemplo `56912345678`) agrega el botón para escribir por WhatsApp. Sin él, el botón no aparece.
 - `WEB_PRESENTACION=no` la quita y la web parte en el ingreso: sirve si la instalación es para una sola empresa.
 - Ambas se fijan al construir la imagen de la web: si cambian, repite `up -d --build`.
+
+### Botón «Cuenta demo»
+
+La web compilada con `VITE_DEMO=si` muestra «Cuenta demo» en el ingreso, para revisar la app con los datos de `npm run seed:demo`. Sus claves son públicas: no lo uses en una instalación con datos reales. Sin esa variable, la web no trae ni el botón ni las claves.
 
 ### QR de las mesas
 
@@ -152,6 +157,16 @@ Al desconectar una empresa, ERP-IA borra su copia de la llave, pero la llave sig
 queda cubierto: si alguien crea la empresa en API_SII desde ERP-IA y después su dueño sube ahí su certificado con otro sistema, el
 primero podría emitir con él. Si un cliente dice que su empresa «ya existe» en API_SII y no la creó, revísalo antes de subir nada.
 
+## Quitar el segundo factor
+
+Si alguien pierde el celular y sus códigos de respaldo, se lo quita quien administra los usuarios de su empresa, en Configuración › Usuarios. Solo cuando nadie puede hacerlo desde la app (por ejemplo, el único dueño), y después de confirmar quién lo pide:
+
+```
+npm run quitar-segundo-factor -- correo@ejemplo.cl
+```
+
+En el contenedor, con `MIGRATION_DATABASE_URL`: `node apps/api/scripts/quitar-segundo-factor.js correo@ejemplo.cl`. Cierra las sesiones de la persona y queda en la auditoría de sus empresas.
+
 ## Monitoreo
 
 - `GET /api/salud`: vida. Liviano (un `SELECT 1`). Lo usa el `HEALTHCHECK` del contenedor.
@@ -217,7 +232,7 @@ Anota la fecha, el tamaño del respaldo y el tiempo que tomó. Un respaldo que n
 | `JWT_REFRESH_SECRET` | Cambiar y reiniciar. | Todas las sesiones se cierran: hay que volver a iniciar sesión. |
 | `ERPIA_APP_PASSWORD` | `ALTER ROLE erpia_app PASSWORD '...'` como `erpia_owner`, actualizar `prod.env` y `up -d api`. | Breve corte de la API mientras reinicia. |
 | `POSTGRES_PASSWORD` | `ALTER ROLE erpia_owner PASSWORD '...'` y actualizar `prod.env`. | Solo afecta al job de migración y a los respaldos. |
-| `FACTURACION_MASTER_KEY` | No se rota en caliente: hay que reconectar cada empresa con API_SII y reconfigurar sus integraciones. | Planificar una ventana. |
+| `FACTURACION_MASTER_KEY` | No se rota en caliente: hay que reconectar cada empresa con API_SII y reconfigurar sus integraciones. Además, los códigos del segundo factor dejan de servir: cada persona entra con uno de respaldo y lo activa de nuevo, o se le [quita](#quitar-el-segundo-factor). | Planificar una ventana y avisar antes a quienes usan segundo factor. |
 
 Cambiar `POSTGRES_PASSWORD` o `ERPIA_APP_PASSWORD` en `prod.env` no cambia la clave de una base ya inicializada: hay
 que hacer el `ALTER ROLE`. Rota los secretos si una persona con acceso deja el equipo o si se filtran.

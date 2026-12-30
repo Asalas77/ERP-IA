@@ -2,6 +2,21 @@
 
 > 26-dic-2026. Qué ofrece SAP Business One (B1) según su documentación, qué tiene ERP-IA según su código y qué falta. Complementa [plan-mejor-que-sap-b1.md](plan-mejor-que-sap-b1.md), que se hizo sin leer estas guías.
 
+## Estado al 30-dic-2026
+
+Las seis etapas de la sección 6 están construidas en la rama `etapas-sap-b1`. Las secciones 1 a 5 describen cómo estaba ERP-IA **antes** de ellas y se conservan como punto de partida.
+
+| Etapa | Migraciones | Qué quedó fuera |
+|---|---|---|
+| S1 | 060 y 061 | El IVA de anticipos por servicios se avisa, no se controla: por validar con el contador |
+| S2 | 062 y 063 | — |
+| S3 | 064 | Simular un documento sin guardarlo |
+| S4 | 066 a 068 | Inicio de sesión único: sigue en diseño |
+| S5 | 069 a 072 | Contratos de servicio y mantención: se cubren en parte con las recurrencias |
+| S6 | 073 a 075 | Elegir la serie según su ubicación al vender |
+
+**Siguen faltando, sin etapa asignada:** pedido que el proveedor despacha directo al cliente, proyectos con etapas y avance, reparto de un gasto por porcentaje entre centros de costo, y herramientas de datos personales (Ley 21.719).
+
 ## 1. Resumen
 
 - **En lo chileno y en el local, ERP-IA cubre más:** F29, RCV, renta, IFRS, boletas, caja sin conexión, restaurante. No encontré esas funciones en los documentos de SAP revisados.

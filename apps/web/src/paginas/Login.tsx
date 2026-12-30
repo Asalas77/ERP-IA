@@ -96,11 +96,11 @@ export default function Login() {
           {DEMO_HABILITADA && (
             <>
               <button type="button" className="boton secundario ancho" disabled={ocupado} onClick={() => demo(DEMO_DUENA)}>
-                Entrar a la demo
+                Cuenta demo
               </button>
               <p className="tenue centrado">
                 <button type="button" className="enlace-boton" disabled={ocupado} onClick={() => demo(DEMO_CAJERO)}>
-                  Entrar como cajero de la demo
+                  Cuenta demo de cajero
                 </button>
               </p>
             </>
