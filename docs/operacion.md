@@ -39,6 +39,8 @@ bash infra/publicar-vps.sh               # construye aquí, sube, respalda la ba
 ```
 
 - **HTTPS:** lo pone el Caddy de GUARDIAS, con un bloque para su dominio en `/opt/guardias/deploy/Caddyfile`. Ese bloque también debe quedar en el repositorio de GUARDIAS: si no, su próximo despliegue puede quitarlo.
+- **Netlify:** la dirección pública es https://erp-ia.netlify.app, que solo reenvía al VPS; la app no se copia ahí. Su configuración está en `infra/netlify/`, sin versionar, porque lleva la dirección del servidor y la clave con que Caddy reconoce a Netlify.
+- **Demo pública:** con `DEMO=si` en `infra/vps.env`, el ingreso trae «Cuenta demo». Es una cuenta compartida, así que Caddy rechaza cambiar claves, segundo factor, usuarios, roles, integraciones y crear empresas. La base recién cargada está en `/opt/erpia/respaldos/demo-inicial.dump`.
 - **Claves:** están solo en el servidor, en `/opt/erpia/.env` y `/opt/erpia/api.env`. La de las cuentas de demo, en `/opt/erpia/demo.clave`.
 - **Correo, API_SII o asistente:** agrega sus variables a `api.env` y corre `docker compose up -d` en `/opt/erpia`.
 - **Respaldos:** solo se hace uno antes de cada publicación, en `/opt/erpia/respaldos`. Antes de usarlo con datos reales, programa uno diario y cópialo fuera del servidor.

@@ -17,6 +17,9 @@ COPY apps/web apps/web
 # Página de presentación: WhatsApp de contacto (56912345678) y VITE_PRESENTACION=no para partir en el ingreso.
 ARG VITE_WHATSAPP=
 ARG VITE_PRESENTACION=
+# Solo para una demo pública: el botón «Cuenta demo» y su clave, que quedan a la vista en la página.
+ARG VITE_DEMO=
+ARG VITE_DEMO_CLAVE=
 RUN npm run build -w @erpia/dominio && npm run build -w @erpia/web
 
 FROM nginx:1.27-alpine

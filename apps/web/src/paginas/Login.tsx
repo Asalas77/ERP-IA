@@ -103,6 +103,7 @@ export default function Login() {
                   Cuenta demo de cajero
                 </button>
               </p>
+              <p className="tenue chico centrado">La demo es compartida: no escribas datos reales.</p>
             </>
           )}
           <p className="tenue centrado">

@@ -5,5 +5,7 @@
  * públicas, así que nunca se activa en una instalación con datos reales.
  */
 export const DEMO_HABILITADA = import.meta.env.DEV || import.meta.env.VITE_DEMO === 'si';
-export const DEMO_DUENA = { email: 'duena@demo.erpia.test', password: 'demo-erpia-2026' };
-export const DEMO_CAJERO = { email: 'cajero@demo.erpia.test', password: 'demo-erpia-2026' };
+/** La de seed-demo.mjs, o la que se dio al cargar la demo en ese servidor (DEMO_CLAVE). */
+const CLAVE: string = import.meta.env.VITE_DEMO_CLAVE || 'demo-erpia-2026';
+export const DEMO_DUENA = { email: 'duena@demo.erpia.test', password: CLAVE };
+export const DEMO_CAJERO = { email: 'cajero@demo.erpia.test', password: CLAVE };

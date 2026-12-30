@@ -16,13 +16,17 @@ cd "$(dirname "$0")/.."
 . infra/vps.env
 : "${VPS:?Falta VPS en infra/vps.env}" "${PUERTO_SSH:?Falta PUERTO_SSH en infra/vps.env}" "${LLAVE:?Falta LLAVE en infra/vps.env}" "${DOMINIO:?Falta DOMINIO en infra/vps.env}"
 DIR=/opt/erpia
+WEB="${WEB:-https://$DOMINIO}"
 OPTS=(-i "$LLAVE" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=10)
 remoto() { ssh "${OPTS[@]}" -p "$PUERTO_SSH" "$VPS" "$@"; }
 suma() { sha256sum "$1" | cut -d' ' -f1; }
 
 echo "Construyendo la versión $VERSION..."
 docker build -q -f apps/api/Dockerfile -t "erpia-api:$VERSION" . >/dev/null
-docker build -q -f apps/web/Dockerfile -t "erpia-web:$VERSION" . >/dev/null
+# Con DEMO=si en infra/vps.env, la web trae el botón «Cuenta demo», con la clave que está en el servidor.
+demo=()
+if [ "${DEMO:-}" = si ]; then demo=(--build-arg VITE_DEMO=si --build-arg "VITE_DEMO_CLAVE=$(remoto "cat $DIR/demo.clave" | tr -d '\r\n')"); fi
+docker build -q -f apps/web/Dockerfile "${demo[@]}" -t "erpia-web:$VERSION" . >/dev/null
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
@@ -48,7 +52,7 @@ set -e
 cd $DIR
 umask 077
 [ -f .env ] || printf 'POSTGRES_PASSWORD=%s\nERPIA_APP_PASSWORD=%s\nERPIA_VERSION=$VERSION\n' "\$(openssl rand -hex 24)" "\$(openssl rand -hex 24)" > .env
-[ -f api.env ] || printf 'JWT_ACCESS_SECRET=%s\nJWT_REFRESH_SECRET=%s\nFACTURACION_MASTER_KEY=%s\nCORS_ORIGIN=https://$DOMINIO\nWEB_URL=https://$DOMINIO\n' "\$(openssl rand -base64 32)" "\$(openssl rand -base64 32)" "\$(openssl rand -base64 32)" > api.env
+[ -f api.env ] || printf 'JWT_ACCESS_SECRET=%s\nJWT_REFRESH_SECRET=%s\nFACTURACION_MASTER_KEY=%s\nCORS_ORIGIN=$WEB\nWEB_URL=$WEB\n' "\$(openssl rand -base64 32)" "\$(openssl rand -base64 32)" "\$(openssl rand -base64 32)" > api.env
 if docker ps --format '{{.Names}}' | grep -qx erpia-db; then
   docker exec erpia-db pg_dump -U erpia_owner -Fc erpia > "respaldos/antes-de-$VERSION.dump"
   echo "Respaldo: respaldos/antes-de-$VERSION.dump"

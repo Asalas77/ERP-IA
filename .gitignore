@@ -8,3 +8,4 @@ coverage
 infra/prod.env
 infra/vps.env
 infra/respaldos
+infra/netlify/
