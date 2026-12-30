@@ -4,7 +4,7 @@ ERP-IA se usa desde el navegador, en computador, tablet o teléfono. Lo que ves 
 
 ### Crear tu empresa
 
-1. En la pantalla de ingreso, elige **Crea tu empresa**.
+1. En la pantalla de ingreso, elige **Crea tu empresa**. Si no aparece, tu instalación no recibe empresas nuevas: pide acceso a quien la administra.
 2. Escribe el RUT, la razón social y el rubro: minimarket, botillería, ferretería o restaurante.
 3. Escribe tu nombre, tu correo y una contraseña de al menos {{claveMinima}} caracteres.
 4. Presiona **Crear empresa**. Quedas como dueño, con todos los permisos.
@@ -58,6 +58,8 @@ El menú está a la izquierda, agrupado por área. Cada área tiene su color y s
 | Aprobar algo que me pidieron | **Aprobaciones**, arriba en el menú. Aparece si tu empresa las usa |
 
 ![Buscador del menú: al escribir «cuentas» quedan solo las páginas que calzan](menu)
+
+El menú parte con lo que más usa tu rubro. Lo demás está al final, en **Mostrar páginas más**, y siempre aparece al buscarlo.
 
 En el teléfono, el menú se abre con el botón de las tres líneas.
 
@@ -420,6 +422,14 @@ En **Tesorería › Bancos y cuentas**, abre el banco y presiona **Importar cart
 3. Preséntala en sii.cl: ERP-IA no la presenta por ti.
 4. Vuelve y usa **Marcar como presentada** y **Registrar pago**.
 
+### Sueldos
+
+En **Tesorería › Sueldos**, presiona **Anotar sueldos** y escribe los totales de las liquidaciones del mes: haberes, líquido y aportes de la empresa. Con eso el gasto entra al resultado y ves cuánto debes de sueldos y de imposiciones.
+
+Cuando pagues, anótalo con **Pagar sueldos** o **Pagar imposiciones**. Si transfieres persona por persona, anota un pago por cada una: al importar la cartola, la app los reconoce. El impuesto único pasa solo al F29.
+
+La app no calcula liquidaciones ni declara en Previred.
+
 ### Cerrar el mes
 
 En **Contabilidad › Cierre de mes** hay una lista de verificación. Lo rojo impide cerrar; lo amarillo es solo un aviso. Con el mes cerrado no se puede registrar nada con fecha en él.
@@ -430,6 +440,7 @@ Los estados financieros, los activos fijos, los presupuestos y la consolidación
 
 **Inicio** resume el negocio: caja disponible, ventas, margen, IVA estimado y resultado del mes. Debajo están las alertas, con lo urgente primero.
 
+- **Reportes › Mes a mes:** ventas, costos, gastos y resultado de cada mes del año, si está cerrado y en qué va su F29. Al elegir un mes ves sus productos.
 - **Reportes › Margen por producto:** qué productos dejan más y cuáles menos.
 - **Reportes › Reportes a medida:** elige qué ver, cómo agruparlo y el período. Puedes guardarlo y exportarlo a Excel. Al guardarlo, marca **Disponible por la API** si otro sistema lo va a leer.
 - **Reportes › Mis alertas:** la app revisa un reporte por ti y te avisa en la campana cuando se cumple lo que pediste. Marca **Avisarme también por correo** si no entras todos los días.

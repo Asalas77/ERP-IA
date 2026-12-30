@@ -17,6 +17,7 @@ export interface MovimientoCalce {
 
 export const TIPOS_DOCUMENTO_CALCE = [
   'pago_proveedor', 'cobro', 'deposito_cheque', 'cheque_girado', 'movimiento_caja', 'reembolso_anticipo', 'propina',
+  'pago_f29', 'pago_sueldos',
   // Dinero de un anticipo que se devuelve: un cargo si es a un cliente, un abono si lo devuelve un proveedor.
   'anticipo_cliente_devuelto', 'anticipo_proveedor_devuelto',
 ] as const;

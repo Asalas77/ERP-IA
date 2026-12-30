@@ -6,6 +6,7 @@ import botilleriaLocal from '../../ilustraciones/local-botilleria.svg';
 import ferreteriaLocal from '../../ilustraciones/local-ferreteria.svg';
 import minimarketLocal from '../../ilustraciones/local-minimarket.svg';
 import restauranteLocal from '../../ilustraciones/local-restaurante.svg';
+import { useRegistroAbierto } from '../../opciones';
 import type { Rubro } from '../../tipos';
 import botilleria from './botilleria.webp';
 import ferreteria from './ferreteria.webp';
@@ -89,9 +90,10 @@ const PREGUNTAS = [
 ];
 
 function Botones({ rubro }: { rubro?: Rubro }) {
+  const registroAbierto = useRegistroAbierto();
   return (
     <div className="pres-botones">
-      <Link className="pres-boton principal" to={rubro ? `/registro?rubro=${rubro}` : '/registro'}>Crear mi empresa</Link>
+      {registroAbierto === false ? <Link className="pres-boton principal" to="/login">Entrar</Link> : <Link className="pres-boton principal" to={rubro ? `/registro?rubro=${rubro}` : '/registro'}>Crear mi empresa</Link>}
       {WHATSAPP && <a className="pres-boton" href={ENLACE_WHATSAPP} target="_blank" rel="noreferrer">Conversemos por WhatsApp</a>}
     </div>
   );

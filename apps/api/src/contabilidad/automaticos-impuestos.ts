@@ -9,7 +9,8 @@ interface LineaGuardada {
 /**
  * Pago del F29: Debe IVA débito por el total de débitos (538) / Haber IVA crédito por los créditos usados (538 − 89) y
  * el IVA anticipado que se imputó (598);
- * Debe retención de honorarios (151), IVA retenido (39), PPM por recuperar (62) e ILA por pagar (506); Haber el banco de la cuenta de
+ * Debe retención de honorarios (151), IVA retenido (39), PPM por recuperar (62), ILA por pagar (506) e impuesto único de los
+ * trabajadores (48); Haber el banco de la cuenta de
  * tesorería por lo pagado. Si lo pagado difiere del total del formulario (91), la diferencia (multas, intereses o
  * reajustes) va a multas e intereses fiscales.
  */
@@ -35,6 +36,7 @@ export async function dePagoF29(ctx: Contexto, id: string): Promise<Borrador | n
   await p.debe('iva.retenido', m(39));
   await p.debe('ppm', m(62));
   await p.debe('ila', m(506));
+  await p.debe('impuesto_unico', m(48));
   await p.haber(d.cuenta_id ? { cuentaId: d.cuenta_id } : 'banco', Number(d.monto_pagado));
   // Lo que falta para cuadrar es la diferencia entre lo pagado y el código 91: multas, intereses o reajustes.
   await p.debe('multas_intereses_fiscales', -p.diferencia());

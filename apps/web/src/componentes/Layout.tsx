@@ -41,6 +41,7 @@ function MenuLateral({ usuarioId }: { usuarioId: string }) {
   const porDecidir = usePorDecidir();
   const [abiertos, setAbiertos] = useListaPersistente<string>(`erpia.menu.abiertos.${usuarioId}`, ABIERTOS);
   const [fijados, setFijados] = useListaPersistente<string>(`erpia.menu.fijados.${usuarioId}`, []);
+  const [todo, setTodo] = useListaPersistente<string>(`erpia.menu.todo.${usuarioId}`, []);
   const alternar = (lista: string[], valor: string) => (lista.includes(valor) ? lista.filter((x) => x !== valor) : [...lista, valor]);
 
   const navegar = useNavigate();
@@ -112,6 +113,9 @@ function MenuLateral({ usuarioId }: { usuarioId: string }) {
       </li>
     );
   };
+  // Lo poco común en el rubro queda aparte: se ve al pedirlo, al estar en esa página y siempre en la búsqueda.
+  const apartadas = grupos.flatMap((g) => g.items).filter((it) => it.aparte).length;
+  const aLaVista = grupos.map((g) => ({ ...g, items: g.items.filter((it) => !it.aparte || todo.length > 0 || esActual(it, pathname)) })).filter((g) => g.items.length > 0);
   // En el orden en que se fijaron; una página sin permiso en esta empresa no se muestra, pero se recuerda.
   const favoritos = fijados.flatMap((a) => grupos.flatMap((g) => g.items.map((it) => ({ it, area: g.area }))).find(({ it }) => it.a === a) ?? []);
 
@@ -133,8 +137,8 @@ function MenuLateral({ usuarioId }: { usuarioId: string }) {
             <p className="menu-nada">Ninguna página calza con «{texto.trim()}». Para productos, clientes o documentos usa Buscar, arriba.</p>
           )
         )}
-        {!buscando && grupos.map((g, i) => {
-          const id = `menu-grupo-${i}`;
+        {!buscando && aLaVista.map((g) => {
+          const id = `menu-grupo-${grupos.findIndex((x) => x.grupo === g.grupo)}`;
           const abierto = !g.grupo || abiertos.includes(g.grupo);
           return (
             <Fragment key={g.grupo ?? 'principal'}>
@@ -157,6 +161,11 @@ function MenuLateral({ usuarioId }: { usuarioId: string }) {
             </Fragment>
           );
         })}
+        {!buscando && apartadas > 0 && (
+          <button type="button" className="menu-apartadas" onClick={() => setTodo(todo.length ? [] : ['si'])}>
+            {todo.length ? 'Ocultar lo poco usado en tu rubro' : `Mostrar ${plural(apartadas, 'página más', 'páginas más')}`}
+          </button>
+        )}
       </nav>
     </>
   );

@@ -95,6 +95,8 @@ Quien llega a la dirección de la web sin haber entrado ve la presentación, con
 
 ### Botón «Cuenta demo»
 
+Con `REGISTRO=cerrado` en la API, nadie crea su empresa desde el ingreso: la web quita el enlace «Crea tu empresa» y la API lo rechaza. Quien ya tiene cuenta sigue pudiendo agregar otra empresa. En el VPS va cerrado (`infra/docker-compose.vps.yml`).
+
 La web compilada con `VITE_DEMO=si` muestra «Cuenta demo» en el ingreso, para revisar la app con los datos de `npm run seed:demo`. Sus claves son públicas: no lo uses en una instalación con datos reales. Sin esa variable, la web no trae ni el botón ni las claves.
 
 ### QR de las mesas

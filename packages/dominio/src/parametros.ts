@@ -65,6 +65,7 @@ const CATALOGO = {
   avisoCobranzaDias: { grupo: 'Avisos del panel', nombre: 'Facturas de clientes vencidas', ayuda: 'Avisa las que llevan más días vencidas que estos', unidad: 'días', inicial: 30, minimo: 0, maximo: 365 },
   avisoCaidaVentas: { grupo: 'Avisos del panel', nombre: 'Caída de las ventas', ayuda: 'Avisa si el mes va más abajo que esto contra el mes anterior', unidad: '%', inicial: 20, minimo: 1, maximo: 100 },
   avisoGastoVeces: { grupo: 'Avisos del panel', nombre: 'Gasto inusual', ayuda: 'Avisa si las compras del mes a un proveedor superan estas veces su promedio', unidad: 'veces', inicial: 3, minimo: 1.5, maximo: 20, decimales: 1 },
+  avisoGastoMinimo: { grupo: 'Avisos del panel', nombre: 'Gasto inusual desde', ayuda: 'No avisa por un proveedor si sus compras del mes suman menos que esto. Con 0 avisa por cualquier monto', unidad: 'pesos', inicial: 200_000, minimo: 0, maximo: 100_000_000 },
   avisoF29Dia: { grupo: 'Avisos del panel', nombre: 'F29 sin presentar', ayuda: 'Avisa pasado este día del mes', unidad: 'día del mes', inicial: 12, minimo: 1, maximo: 28 },
   avisoGuiasDia: { grupo: 'Avisos del panel', nombre: 'Guías por facturar', ayuda: 'Desde este día del mes el aviso pasa a urgente', unidad: 'día del mes', inicial: 6, minimo: 1, maximo: 28 },
   avisoReclamoDias: { grupo: 'Avisos del panel', nombre: 'Plazo de reclamo de facturas', ayuda: 'Con cuántos días de anticipación se avisa que vence el plazo para reclamar una factura de proveedor', unidad: 'días', inicial: 2, minimo: 0, maximo: 7 },

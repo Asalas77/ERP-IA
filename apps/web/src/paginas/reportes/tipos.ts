@@ -161,6 +161,25 @@ export interface PanelVentas {
   anteriorHasta: string;
   /** Venta neta por día de los últimos 30 días (incluye hoy), en orden. */
   serie: { fecha: string; venta: number }[];
+  /** Venta neta de los últimos 12 meses (AAAA-MM), con el mes en curso al final. */
+  meses: { periodo: string; venta: number }[];
+}
+
+/** Respuesta de GET /reportes/meses. */
+export interface MesAMes {
+  anio: number;
+  /** Primer año con contabilidad. */
+  desdeAnio: number;
+  meses: (CifrasMes & { periodo: string; conDatos: boolean; cerrado: boolean; f29: 'borrador' | 'presentada' | 'pagada' | null })[];
+  total: CifrasMes;
+}
+export interface CifrasMes {
+  ventas: number;
+  costo: number;
+  margen: number;
+  gastos: number;
+  otros: number;
+  resultado: number;
 }
 
 export interface PanelMargen {

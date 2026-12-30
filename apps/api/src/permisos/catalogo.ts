@@ -53,6 +53,7 @@ export const CATALOGO_PERMISOS = [
   { clave: 'cobranza.ver', alcance: 'sucursal', grupo: 'Tesorería', descripcion: 'Ver cuentas por cobrar y su antigüedad' },
   { clave: 'cobros.crear', alcance: 'sucursal', grupo: 'Tesorería', descripcion: 'Registrar y anular cobros, castigar, ceder facturas y cobrar intereses por mora' },
   { clave: 'credito.autorizar', alcance: 'sucursal', grupo: 'Tesorería', descripcion: 'Vender a crédito sobre el límite o a un cliente bloqueado, y editar las condiciones de crédito' },
+  { clave: 'sueldos.gestionar', alcance: 'empresa', grupo: 'Tesorería', descripcion: 'Ver y anotar los sueldos del mes y sus pagos' },
   { clave: 'nominas.aprobar', alcance: 'empresa', grupo: 'Tesorería', descripcion: 'Aprobar nóminas de pago a proveedores' },
   { clave: 'impuestos.ver', alcance: 'empresa', grupo: 'Impuestos', descripcion: 'Ver libros de compras y ventas, cuadraturas del RCV y propuestas de F29' },
   {
@@ -147,7 +148,7 @@ export const ROLES_PREDETERMINADOS: {
       'contabilidad.ver', 'contabilidad.asientos', 'contabilidad.configurar', 'contabilidad.cerrar', 'contabilidad.politicas', 'contabilidad.ajustes',
       'activos.gestionar', 'tesoreria.ver', 'tesoreria.conciliar', 'cobranza.ver', 'impuestos.ver', 'impuestos.gestionar',
       'presupuestos.ver', 'presupuestos.editar', 'recetas.ver', 'produccion.ver', 'consolidacion.ver', 'consolidacion.gestionar',
-      'pedidos.ver', 'reportes.disenar', 'asistente.usar',
+      'pedidos.ver', 'reportes.disenar', 'asistente.usar', 'sueldos.gestionar',
     ],
   },
 ];

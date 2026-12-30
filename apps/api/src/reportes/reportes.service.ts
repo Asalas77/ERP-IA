@@ -4,7 +4,7 @@ import { DbService, Q } from '../comun/db.service';
 import { Sesion } from '../comun/decoradores';
 import { diasEntre, hoyEnChile } from '../comun/fechas';
 import { veCostos } from '../catalogo/productos.service';
-import { EstadosService, haceUnAnio } from '../contabilidad/estados.service';
+import { EstadosService, haceUnAnio, SIN_CIERRES } from '../contabilidad/estados.service';
 import { asegurarPlan } from '../contabilidad/plan';
 import { baseDesdeEstados, calcularIndicadores, diasPeriodo } from './indicadores';
 import { FiltroMargen, lineasVendidas, margenPct, porcentaje, totalesPorProducto } from './margen';
@@ -19,6 +19,7 @@ export const IndicadoresSchema = z.object({
   libro: z.enum(['ifrs', 'tributario']).default('ifrs'),
 });
 
+export const MesesSchema = z.object({ anio: z.coerce.number().int().min(2000).max(2100).optional() });
 export const MargenSchema = z.object({
   desde: Fecha.optional(),
   hasta: Fecha.optional(),
@@ -163,6 +164,49 @@ export class ReportesService {
       grupos: calcularIndicadores(baseDesdeEstados(e), anterior),
       advertencias: e.advertencias,
     };
+  }
+
+  /* ------------------------------------------------------------------ mes a mes */
+
+  /**
+   * Los doce meses de un año, uno al lado del otro: ventas, costos, gastos y resultado del libro IFRS (los mismos saldos de los
+   * estados financieros, sin el cierre anual), si el mes está cerrado y en qué va su F29.
+   */
+  meses(s: Sesion, f: z.infer<typeof MesesSchema>) {
+    if (s.sucursales) throw new ForbiddenException('El resultado mes a mes es de toda la empresa, y tienes acceso solo a algunas sucursales');
+    const hoy = hoyEnChile();
+    const anio = f.anio ?? Number(hoy.slice(0, 4));
+    return this.db.tx(s.tenantId, async (q) => {
+      const filas = await q<{ mes: number; ventas: string; otros: string; costo: string; gasto: string }>(
+        `SELECT extract(month FROM a.fecha)::int AS mes,
+                COALESCE(sum(l.haber - l.debe) FILTER (WHERE c.tipo = 'ingreso' AND c.codigo LIKE '4.1.%'), 0) AS ventas,
+                COALESCE(sum(l.haber - l.debe) FILTER (WHERE c.tipo = 'ingreso' AND c.codigo NOT LIKE '4.1.%'), 0) AS otros,
+                COALESCE(sum(l.debe - l.haber) FILTER (WHERE c.tipo = 'costo'), 0) AS costo,
+                COALESCE(sum(l.debe - l.haber) FILTER (WHERE c.tipo = 'gasto'), 0) AS gasto
+           FROM asientos a JOIN asiento_lineas l ON l.asiento_id = a.id JOIN cuentas c ON c.id = l.cuenta_id
+          WHERE l.libro IN ('ambos', 'ifrs') AND a.fecha BETWEEN $1::date AND $2::date AND c.tipo IN ('ingreso', 'costo', 'gasto') AND ${SIN_CIERRES}
+          GROUP BY 1`,
+        [`${anio}-01-01`, `${anio}-12-31`],
+      );
+      const cerrados = new Set((await q<{ mes: number }>(`SELECT mes FROM periodos WHERE anio = $1 AND estado = 'cerrado'`, [anio])).map((p) => Number(p.mes)));
+      const f29 = new Map(
+        (await q<{ periodo: string; estado: string }>(`SELECT periodo, estado FROM declaraciones WHERE formulario = 'F29' AND periodo LIKE $1 AND estado <> 'rectificada' ORDER BY CASE estado WHEN 'borrador' THEN 0 ELSE 1 END`, [`${anio}-%`]))
+          .map((d) => [d.periodo, d.estado]),
+      );
+      const [{ primero }] = await q<{ primero: number | null }>(`SELECT extract(year FROM min(fecha))::int AS primero FROM asientos`);
+      const porMes = new Map(filas.map((x) => [Number(x.mes), x]));
+      const meses = Array.from({ length: 12 }, (_, i) => {
+        const x = porMes.get(i + 1);
+        const periodo = `${anio}-${String(i + 1).padStart(2, '0')}`;
+        const [ventas, otros, costo, gastos] = [x?.ventas, x?.otros, x?.costo, x?.gasto].map((n) => Number(n ?? 0));
+        return { periodo, ventas, costo, margen: ventas - costo, gastos, otros, resultado: ventas - costo - gastos + otros, conDatos: !!x, cerrado: cerrados.has(i + 1), f29: f29.get(periodo) ?? null };
+      }).filter((m) => m.periodo <= hoy.slice(0, 7) || m.conDatos);
+      const suma = (k: 'ventas' | 'costo' | 'margen' | 'gastos' | 'otros' | 'resultado') => meses.reduce((t, m) => t + m[k], 0);
+      return {
+        anio, desdeAnio: Math.min(primero ?? anio, anio), meses,
+        total: { ventas: suma('ventas'), costo: suma('costo'), margen: suma('margen'), gastos: suma('gastos'), otros: suma('otros'), resultado: suma('resultado') },
+      };
+    });
   }
 
   /* ------------------------------------------------------------------ margen por producto */

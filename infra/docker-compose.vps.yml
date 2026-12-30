@@ -51,6 +51,8 @@ services:
     env_file: api.env
     environment:
       NODE_ENV: production
+      # Caddy también cierra el registro; con esto la pantalla de ingreso no lo ofrece.
+      REGISTRO: cerrado
       NODE_OPTIONS: --max-old-space-size=256
       DATABASE_URL: postgres://erpia_app:${ERPIA_APP_PASSWORD}@erpia-db:5432/erpia
       DB_POOL_MAX: 8

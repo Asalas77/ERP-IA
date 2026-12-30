@@ -97,7 +97,8 @@ describe('reglas de alertas del panel', () => {
       { proveedorId: 'p1', nombre: 'Ferretería Sur', mes: 700, anteriores: [600, 0, 0, 0, 0, 0] },
       { proveedorId: 'p2', nombre: 'Distribuidora', mes: 1800, anteriores: [600, 600, 600, 600, 600, 600] },
       { proveedorId: 'p3', nombre: 'Nuevo', mes: 999_999, anteriores: [0, 0, 0, 0, 0, 0] },
-    ], 3);
+      { proveedorId: 'p4', nombre: 'Chico', mes: 699, anteriores: [6, 0, 0, 0, 0, 0] },
+    ], 3, 700);
     expect(r).toHaveLength(1);
     expect(r[0]).toMatchObject({ gravedad: 'baja', enlace: '/compras?proveedorId=p1' });
     expect(r[0].texto).toMatch(/^Señal para revisar/);

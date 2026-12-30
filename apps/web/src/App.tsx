@@ -129,6 +129,8 @@ const LibrosImpuestos = lazy(() => import('./paginas/impuestos/Libros'));
 const Rcv = lazy(() => import('./paginas/impuestos/Rcv'));
 const Renta = lazy(() => import('./paginas/impuestos/Renta'));
 const Bandeja = lazy(() => import('./paginas/reportes/Bandeja'));
+const Meses = lazy(() => import('./paginas/reportes/Meses'));
+const Sueldos = lazy(() => import('./paginas/tesoreria/Sueldos'));
 const Indicadores = lazy(() => import('./paginas/reportes/Indicadores'));
 const Margen = lazy(() => import('./paginas/reportes/Margen'));
 const ConfigRoles = lazy(() => import('./paginas/config/Roles'));
@@ -197,6 +199,8 @@ const PAGINAS: Pagina[] = [
   // Quién ve cada solicitud lo decide la API: quien la pidió, quien la aprueba o quien configura la empresa.
   ['aprobaciones', Aprobaciones],
   ['aprobaciones/:id', Aprobacion],
+  ['reportes/meses', Meses, 'reportes.ver'],
+  ['sueldos', Sueldos, 'sueldos.gestionar'],
   ['reportes/indicadores', Indicadores, 'reportes.ver'],
   ['reportes/margen', Margen, 'reportes.ver'],
   // La bandeja solo exige sesión: la API filtra las empresas donde el rol tiene contabilidad.ver.

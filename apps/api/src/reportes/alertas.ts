@@ -147,12 +147,12 @@ export interface GastoProveedor {
 
 /**
  * Gasto de un proveedor en el mes que supera `veces` veces el promedio de sus 6 meses anteriores. Es una señal para revisar,
- * no un error: exige que el proveedor tenga compras en alguno de esos meses (sin historia no hay promedio con qué comparar).
+ * no un error: no avisa por un gasto menor que `minimo`, aunque sea muchas veces lo habitual, y exige que el proveedor tenga compras en alguno de esos meses (sin historia no hay promedio con qué comparar).
  */
-export function alertasGastoInusual(gastos: GastoProveedor[], veces: number): Alerta[] {
+export function alertasGastoInusual(gastos: GastoProveedor[], veces: number, minimo: number): Alerta[] {
   return gastos
     .map((g) => ({ g, promedio: g.anteriores.reduce((t, x) => t + x, 0) / 6 }))
-    .filter(({ g, promedio }) => promedio > 0 && g.mes > veces * promedio)
+    .filter(({ g, promedio }) => promedio > 0 && g.mes >= minimo && g.mes > veces * promedio)
     .sort((a, b) => b.g.mes / b.promedio - a.g.mes / a.promedio)
     .map(({ g, promedio }) => ({
       clave: 'gasto_inusual', gravedad: 'baja' as const,

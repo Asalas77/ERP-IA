@@ -103,6 +103,8 @@ export interface EntradaF29 {
   rubro: string;
   ventas: VentaF29[];
   compras: CompraF29[];
+  /** Impuesto único retenido en los sueldos del mes (Tesorería › Sueldos). */
+  impuestoUnico?: number;
   /** Hito C7.2: importaciones con la DIN pagada en el período (IVA de importación). */
   importaciones?: ImportacionF29[];
   ila?: IlaF29;
@@ -400,7 +402,7 @@ export function calcularF29(e: EntradaF29): ResultadoF29 {
   const l151 = deDocumentos(C.retencionHonorarios, e.compras.filter((c) => c.tipo === 'boleta_honorarios').map((c) => docCompra(c, c.retencion)), 'Retención de las boletas de honorarios aceptadas');
   const l39 = deDocumentos(C.retencionIvaCompras, e.compras.filter((c) => c.tipo === 'factura_compra').map((c) => docCompra(c, c.retencion)), 'Debe validarlo tu contador');
   if (l39.monto > 0) advertencias.push('La retención de IVA de las facturas de compra (código 39) debe validarla tu contador antes de presentar');
-  const l48 = linea(C.impuestoUnico, 0, { origen: { tipo: 'calculo', detalle: 'Llega desde RRHH (hito C6)' } });
+  const l48 = linea(C.impuestoUnico, e.impuestoUnico ?? 0, { origen: { tipo: 'calculo', detalle: 'Retenido en los sueldos del mes (Tesorería › Sueldos)' } });
 
   /* ---------------------------------------------------------------- total */
   const l91 = linea(C.totalAPagar, l89.monto - imputado + ila.determinado + l62.monto + l151.monto + l39.monto + l48.monto, { origen: { tipo: 'calculo', detalle: `89${anticipos.length ? ' − 598' : ''}${ila.lineas.length ? ' + 506' : ''} + 62 + 151 + 39 + 48` } });

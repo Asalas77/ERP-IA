@@ -137,6 +137,7 @@ import * as servicio from './servicio';
 import * as mesas from './mesas';
 import * as correos from './correo';
 import * as propinas from './propinas';
+import * as sueldos from './sueldos';
 import * as pedidos from './pedidos';
 import * as precios from './precios';
 import * as reportesMedida from './reportes-medida';
@@ -144,7 +145,7 @@ import * as recurrentes from './recurrentes';
 import * as solicitudesCompra from './solicitudes-compra';
 import * as ubicaciones from './ubicaciones';
 
-const areas = [reposicion, contactos, contratos, aprobaciones, mesas, propinas, precios, inventario, servicio, pedidos, devolucionesProveedor, reportesMedida, asistente, buscador, autorizaciones, adjuntos, relacionados, camposPropios, correos, recurrentes, solicitudesCompra, ubicaciones];
+const areas = [reposicion, contactos, contratos, aprobaciones, mesas, propinas, sueldos, precios, inventario, servicio, pedidos, devolucionesProveedor, reportesMedida, asistente, buscador, autorizaciones, adjuntos, relacionados, camposPropios, correos, recurrentes, solicitudesCompra, ubicaciones];
 
 @Module({
   imports: [JwtModule.register({})],

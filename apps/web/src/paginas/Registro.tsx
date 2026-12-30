@@ -1,15 +1,17 @@
 import { FormEvent, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { esRutValido, LARGO_MINIMO_CLAVE } from '@erpia/dominio';
 import { erroresDeCampos, esRutRepetido, mensajeError } from '../api';
 import { useAuth } from '../auth';
 import { Aviso, Campo } from '../componentes/Campos';
 import { aDatosEmpresa, BorradorEmpresa, CamposEmpresa, EMPRESA_VACIA, RutRepetido } from '../componentes/FormEmpresa';
 import { RUBROS } from '../formato';
+import { useRegistroAbierto } from '../opciones';
 import PanelMarca from './PanelMarca';
 
 export default function Registro() {
   const { registrar } = useAuth();
+  const registroAbierto = useRegistroAbierto();
   const navegar = useNavigate();
   // Desde la presentación llega el rubro que la persona miraba.
   const elegido = useSearchParams()[0].get('rubro');
@@ -41,6 +43,8 @@ export default function Registro() {
       setOcupado(false);
     }
   };
+
+  if (registroAbierto === false) return <Navigate to="/login" replace />;
 
   return (
     <div className="pagina-acceso">

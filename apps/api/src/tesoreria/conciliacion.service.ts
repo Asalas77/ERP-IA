@@ -167,6 +167,10 @@ async function documentosDe(q: Q, cuentaId: string, desde: string, hasta: string
     [cuentaId, desde, hasta],
   );
   docs.push(...propinas.map(aPropina));
+  const f29 = await q<Record<string, any>>(`${SELECT_F29} AND d.cuenta_tesoreria_id = $1 AND d.pagada_en BETWEEN $2 AND $3 AND ${SIN_CONCILIACION('pago_f29', 'd.id')}`, [cuentaId, desde, hasta]);
+  docs.push(...f29.map(aPagoF29));
+  const sueldos = await q<Record<string, any>>(`${SELECT_SUELDOS} AND p.cuenta_tesoreria_id = $1 AND p.fecha BETWEEN $2 AND $3 AND ${SIN_CONCILIACION('pago_sueldos', 'p.id')}`, [cuentaId, desde, hasta]);
+  docs.push(...sueldos.map(aPagoSueldos));
   for (const tipo of ['anticipo_cliente_devuelto', 'anticipo_proveedor_devuelto'] as const) {
     const devueltos = await q<Record<string, any>>(`${SELECT_DEVUELTO[tipo]} AND u.cuenta_tesoreria_id = $1 AND u.fecha BETWEEN $2 AND $3 AND ${SIN_CONCILIACION(tipo, 'u.id')}`, [cuentaId, desde, hasta]);
     docs.push(...devueltos.map((u) => aDevuelto(tipo, u)));
@@ -194,6 +198,22 @@ const aReembolso = (r: Record<string, any>): DocumentoCalce => ({
 const SELECT_PROPINAS = `SELECT l.id, (e.creada_en AT TIME ZONE 'America/Santiago')::date::text AS fecha, l.monto, l.nombre
   FROM propinas_entrega_lineas l JOIN propinas_entregas e ON e.id = l.entrega_id WHERE e.estado = 'vigente' AND e.medio = 'transferencia'`;
 const aPropina = (p: Record<string, any>): DocumentoCalce => ({ tipo: 'propina', id: p.id, fecha: p.fecha, monto: -Number(p.monto), texto: `Propinas de ${p.nombre}`, claves: [] });
+
+const mesTexto = (periodo: string) => `${periodo.slice(5, 7)}-${periodo.slice(0, 4)}`;
+
+/** Un F29 rectificado conserva su pago: el cargo sigue en la cartola. */
+const SELECT_F29 = `SELECT d.id, d.periodo, d.pagada_en::text AS fecha, d.monto_pagado AS monto, d.folio, d.rectifica_id
+  FROM declaraciones d WHERE d.formulario = 'F29' AND d.pagada_en IS NOT NULL AND d.monto_pagado > 0`;
+const aPagoF29 = (d: Record<string, any>): DocumentoCalce => ({
+  tipo: 'pago_f29', id: d.id, fecha: d.fecha, monto: -Number(d.monto), texto: `Pago del F29${d.rectifica_id ? ' rectificatorio' : ''} de ${mesTexto(d.periodo)}`, claves: [d.folio].filter(Boolean).map(String),
+});
+
+const SELECT_SUELDOS = `SELECT p.id, p.tipo, p.a_quien, p.fecha::text AS fecha, p.monto, s.periodo
+  FROM sueldos_pagos p JOIN sueldos s ON s.id = p.sueldo_id WHERE p.estado = 'vigente'`;
+const aPagoSueldos = (p: Record<string, any>): DocumentoCalce => ({
+  tipo: 'pago_sueldos', id: p.id, fecha: p.fecha, monto: -Number(p.monto), claves: [],
+  texto: p.tipo === 'imposiciones' ? `Imposiciones de ${mesTexto(p.periodo)}` : `Sueldo${p.a_quien ? ` de ${p.a_quien},` : 's de'} ${mesTexto(p.periodo)}`,
+});
 
 /** Anticipos devueltos por transferencia: la empresa a un cliente, o un proveedor a la empresa. */
 type TipoDevuelto = 'anticipo_cliente_devuelto' | 'anticipo_proveedor_devuelto';
@@ -242,6 +262,14 @@ async function documentoPorId(q: Q, tipo: TipoDocumentoCalce, id: string): Promi
   if (tipo === 'propina') {
     const [p] = await q<Record<string, any>>(`${SELECT_PROPINAS} AND l.id = $1`, [id]);
     return p ? aPropina(p) : null;
+  }
+  if (tipo === 'pago_f29') {
+    const [d] = await q<Record<string, any>>(`${SELECT_F29} AND d.id = $1`, [id]);
+    return d ? aPagoF29(d) : null;
+  }
+  if (tipo === 'pago_sueldos') {
+    const [p] = await q<Record<string, any>>(`${SELECT_SUELDOS} AND p.id = $1`, [id]);
+    return p ? aPagoSueldos(p) : null;
   }
   if (tipo === 'anticipo_cliente_devuelto' || tipo === 'anticipo_proveedor_devuelto') {
     const [u] = await q<Record<string, any>>(`${SELECT_DEVUELTO[tipo]} AND u.id = $1`, [id]);

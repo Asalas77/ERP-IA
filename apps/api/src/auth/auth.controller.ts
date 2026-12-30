@@ -1,7 +1,8 @@
 import { Cuerpo } from '../comun/documentacion';
 import { ApiTags } from '@nestjs/swagger';
-import { Body, Controller, Get, Header, HttpCode, Ip, Param, Post, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Header, HttpCode, Ip, Param, Post, UnauthorizedException } from '@nestjs/common';
 import { PermiteClavePendiente, PermiteSegundoFactorPendiente, Publico, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
+import { registroAbierto } from '../comun/entorno';
 import { parsearId } from '../comun/id';
 import {
   CambiarClaveSchema, CambiarEmpresaSchema, EmpresaConPaseSchema, LoginSchema, PaseSchema, RecuperarSchema, RefrescarSchema, RegistroSchema, RestablecerSchema,
@@ -24,10 +25,18 @@ export class AuthController {
     private readonly segundo: SegundoFactorService,
   ) {}
 
+  /** Lo que ofrece la pantalla de ingreso: si cualquiera puede crear su empresa. */
+  @Publico()
+  @Get('opciones')
+  opciones() {
+    return { registro: registroAbierto() };
+  }
+
   @Publico()
   @Post('registro')
   @Cuerpo(RegistroSchema)
   registrar(@Body() cuerpo: unknown, @Ip() ip: string) {
+    if (!registroAbierto()) throw new ForbiddenException('Esta instalación no recibe empresas nuevas');
     const datos = RegistroSchema.parse(cuerpo);
     this.limites.antesDeRegistro(ip);
     return this.auth.registrar(datos, ip);

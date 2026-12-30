@@ -113,7 +113,7 @@ describe('impuestos: funciones puras', () => {
     expect(r.lineas.find((l) => l.codigo === 525)).toMatchObject({ cantidad: 1, codigoCantidad: 524 });
     expect(r.advertencias).not.toContain('Las compras de activo fijo aún no se separan');
     expect(r.lineas.find((l) => l.codigo === null)).toMatchObject({ glosa: 'IVA no recuperable (no da crédito)', monto: 1900 });
-    expect(r.lineas.find((l) => l.codigo === 48)!.origen).toEqual({ tipo: 'calculo', detalle: 'Llega desde RRHH (hito C6)' });
+    expect(r.lineas.find((l) => l.codigo === 48)!.origen).toEqual({ tipo: 'calculo', detalle: 'Retenido en los sueldos del mes (Tesorería › Sueldos)' });
     expect(r.advertencias).toEqual(
       expect.arrayContaining([
         expect.stringMatching(/^Hay 1 venta sin documento electrónico por \$23\.800/),
@@ -413,6 +413,21 @@ describe('impuestos mensuales (hito C4)', () => {
       const a = await ok('GET', `/contabilidad/asientos/${pagada.asientoId}`);
       const lineas = a.lineas.map((x: any) => [x.cuenta.codigo, x.debe, x.haber]).sort();
       expect(lineas).toEqual([['1.1.01.003', 0, 2500], ['6.1.03.004', 2500, 0]]);
+    });
+
+    it('el banco reconoce el pago del F29, también el de uno rectificado', async () => {
+      const [banco] = (await ok('GET', '/tesoreria/cuentas')).datos.filter((c: any) => c.tipo === 'banco');
+      const { rows } = await ctx.db.pg.query<{ monto_pagado: string; pagada_en: string }>(`SELECT monto_pagado, pagada_en::text AS pagada_en FROM declaraciones WHERE periodo = $1 AND pagada_en IS NOT NULL AND monto_pagado > 0`, [P]);
+      expect(rows).toHaveLength(2);
+      for (const p of rows) await ok('POST', `/tesoreria/cuentas/${banco.id}/movimientos`, { fecha: p.pagada_en, glosa: 'PAGO TGR', monto: -Number(p.monto_pagado) });
+      await ok('POST', `/tesoreria/cuentas/${banco.id}/calzar`);
+      const movs = (await ok('GET', `/tesoreria/cuentas/${banco.id}/movimientos`)).datos.filter((m: any) => m.glosa === 'PAGO TGR');
+      for (const m of movs) expect(m.conciliacion).toMatchObject({ regla: 'exacta', referencia: { tipo: 'pago_f29' } });
+      expect(new Set(movs.map((m: any) => m.conciliacion.referencia.id)).size).toBe(2);
+      expect(movs.map((m: any) => m.conciliacion.referencia.texto).join()).toMatch(/Pago del F29 de .*rectificatorio|rectificatorio.*Pago del F29 de/);
+      await ok('POST', '/tesoreria/conciliaciones/confirmar', { ids: movs.map((m: any) => m.conciliacion.id) });
+      const informe = await ok('GET', `/tesoreria/cuentas/${banco.id}/conciliacion`);
+      expect(informe.libroNoConciliado.filter((x: any) => x.tipo === 'pago_f29')).toEqual([]);
     });
 
     it('cerrar un período con el F29 sin presentar avisa sin bloquear', async () => {

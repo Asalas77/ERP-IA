@@ -21,6 +21,13 @@ export class EmpresasController {
     return this.empresas.obtener(s.tenantId);
   }
 
+  /** Las secciones poco comunes que esta empresa ya usa: el menú no las aparta aunque no sean propias de su rubro. */
+  @SoloSesion()
+  @Get('empresa/secciones-usadas')
+  seccionesUsadas(@SesionActual() s: Sesion) {
+    return this.empresas.seccionesUsadas(s);
+  }
+
   @Requiere('configuracion.editar')
   @Patch('empresa')
   @Cuerpo(ActualizarEmpresaSchema)

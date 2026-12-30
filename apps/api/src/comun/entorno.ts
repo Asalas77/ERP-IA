@@ -57,6 +57,7 @@ export function validarEntorno(entorno: NodeJS.ProcessEnv = process.env): void {
       errores.push('FACTURACION_MASTER_KEY es un valor de ejemplo o de pruebas: genera una al azar para producción');
     }
   }
+  if (entorno.REGISTRO && !['abierto', 'cerrado'].includes(entorno.REGISTRO)) errores.push('REGISTRO debe ser abierto o cerrado');
   if (entorno.SMTP_URL) {
     if (!/^smtps?:\/\/[^/]/i.test(entorno.SMTP_URL)) errores.push('SMTP_URL debe ser smtp://usuario:clave@servidor:puerto (o smtps://)');
     if (!entorno.CORREO_REMITENTE) errores.push('Con SMTP_URL también hace falta CORREO_REMITENTE');
@@ -76,6 +77,9 @@ export function minutosRecuperacion(): number {
   const n = Number(process.env.RECUPERACION_MINUTOS || 60);
   return Number.isInteger(n) && n >= 5 && n <= 1440 ? n : 60;
 }
+
+/** ¿Cualquiera puede crear su empresa desde la pantalla de ingreso? Con REGISTRO=cerrado, no. */
+export const registroAbierto = () => process.env.REGISTRO !== 'cerrado';
 
 /** Costo de bcrypt. Las pruebas usan uno bajo para ser rápidas. */
 export function costoBcrypt(): number {

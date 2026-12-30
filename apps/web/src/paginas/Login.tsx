@@ -4,12 +4,14 @@ import { mensajeError } from '../api';
 import { type AccesoSinEmpresa, type PasoSegundoFactor, useAuth } from '../auth';
 import { Aviso, Campo } from '../componentes/Campos';
 import { DEMO_CAJERO, DEMO_DUENA, DEMO_HABILITADA } from '../demo';
+import { useRegistroAbierto } from '../opciones';
 import CodigoIngreso from './CodigoIngreso';
 import PanelMarca from './PanelMarca';
 import SinEmpresa from './SinEmpresa';
 
 export default function Login() {
   const { iniciarSesion } = useAuth();
+  const registroAbierto = useRegistroAbierto();
   const navegar = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -106,9 +108,11 @@ export default function Login() {
               <p className="tenue chico centrado">La demo es compartida: no escribas datos reales.</p>
             </>
           )}
-          <p className="tenue centrado">
-            ¿Primera vez? <Link to="/registro">Crea tu empresa</Link>
-          </p>
+          {registroAbierto && (
+            <p className="tenue centrado">
+              ¿Primera vez? <Link to="/registro">Crea tu empresa</Link>
+            </p>
+          )}
         </form>
       </div>
     </div>

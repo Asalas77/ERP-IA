@@ -148,7 +148,7 @@ export function mapeoPorDefecto(c: CuentaMapeable): Mapeo {
     } else if (c.tipo === 'pasivo') {
       // Hito C5.2: la provisión de vacaciones es un beneficio a los empleados. Los ingresos diferidos y los anticipos de
       // clientes son otro pasivo: se pagan con mercadería, no con dinero.
-      if (bajo(k, '2.1.03.004')) situacion = 'sf_beneficios_empleados';
+      if (bajo(k, '2.1.03.004') || bajo(k, '2.1.03.007')) situacion = 'sf_beneficios_empleados';
       else if (bajo(k, '2.1.03.005') || bajo(k, '2.1.03.006')) situacion = 'sf_otros_pasivos_corrientes';
       else if (bajo(k, '2.1.01') || bajo(k, '2.1.03')) situacion = /remuneraci/i.test(c.nombre) ? 'sf_beneficios_empleados' : 'sf_acreedores';
       else if (bajo(k, '2.1.02')) situacion = 'sf_impuestos_corrientes_pasivo';

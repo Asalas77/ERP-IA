@@ -244,6 +244,70 @@
   margin-bottom: 4px;
 }
 
+/* ---------- Barras por mes ---------- */
+
+.barras-mes {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.barras-mes li {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  color: var(--tenue);
+  font-size: 12px;
+  text-align: center;
+}
+
+.barras-mes-monto {
+  color: var(--texto);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.barras-mes-pista {
+  display: flex;
+  align-items: flex-end;
+  height: 140px;
+  border-bottom: 1px solid var(--borde-fuerte);
+}
+
+.barras-mes-pista span {
+  width: 100%;
+  border-radius: 3px 3px 0 0;
+  background: var(--acento);
+}
+
+.barras-mes .en-curso .barras-mes-pista span {
+  opacity: 0.55;
+}
+
+.barras-mes li:hover .barras-mes-pista span {
+  background: var(--acento-hover);
+}
+
+/* En el teléfono no caben los montos de doce meses: quedan en «Ver los datos». */
+@media (max-width: 760px) {
+  .barras-mes {
+    gap: 3px;
+  }
+
+  .barras-mes-monto {
+    display: none;
+  }
+
+  .barras-mes li {
+    font-size: 11px;
+  }
+}
+
 /* ---------- Gráficos en SVG ---------- */
 
 .grafico {

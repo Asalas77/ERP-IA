@@ -88,6 +88,30 @@ export function BarrasDiarias({ titulo, datos }: { titulo: string; datos: { fech
   );
 }
 
+/** "2026-03" -> "mar". */
+const mesCorto = (periodo: string) => new Date(Number(periodo.slice(0, 4)), Number(periodo.slice(5, 7)) - 1, 1).toLocaleDateString('es-CL', { month: 'short' }).replace('.', '');
+const mesLargo = (periodo: string) => new Date(Number(periodo.slice(0, 4)), Number(periodo.slice(5, 7)) - 1, 1).toLocaleDateString('es-CL', { month: 'long', year: 'numeric' });
+
+/** Barras por mes, con el monto sobre cada una. El último es el mes en curso, aún incompleto: va más claro. */
+export function BarrasMensuales({ titulo, datos }: { titulo: string; datos: { periodo: string; venta: number }[] }) {
+  const maximo = Math.max(1, ...datos.map((d) => d.venta));
+  return (
+    <figure className="grafico">
+      <ol className="barras-mes" aria-label={titulo}>
+        {datos.map((d, i) => (
+          <li key={d.periodo} title={`${mesLargo(d.periodo)}: ${formatearPesos(d.venta)}`} className={i === datos.length - 1 ? 'en-curso' : undefined}>
+            <span className="visualmente-oculto">{mesLargo(d.periodo)}{i === datos.length - 1 ? ', en curso' : ''}: {formatearPesos(d.venta)}</span>
+            <span className="barras-mes-monto" aria-hidden="true">{d.venta ? pesosCortos(d.venta) : ''}</span>
+            <span className="barras-mes-pista" aria-hidden="true"><span style={{ height: `${Math.max(0, (d.venta / maximo) * 100)}%` }} /></span>
+            <span className="barras-mes-nombre" aria-hidden="true">{mesCorto(d.periodo)}</span>
+          </li>
+        ))}
+      </ol>
+      <TablaDatos titulo={titulo} columnas={['Mes', 'Venta neta']} filas={datos.map((d) => [mesLargo(d.periodo), formatearPesos(d.venta)])} />
+    </figure>
+  );
+}
+
 /** Línea del saldo proyectado, con la línea del cero si hay negativos y el saldo mínimo marcado. */
 export function LineaSaldo({ titulo, puntos, minimo }: { titulo: string; puntos: { fecha: string; saldo: number }[]; minimo?: { fecha: string; saldo: number } | null }) {
   const id = useId();

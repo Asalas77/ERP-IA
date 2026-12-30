@@ -54,6 +54,7 @@ services:
       JWT_REFRESH_SECRET: ${JWT_REFRESH_SECRET:?Define JWT_REFRESH_SECRET}
       FACTURACION_MASTER_KEY: ${FACTURACION_MASTER_KEY:?Define FACTURACION_MASTER_KEY}
       API_SII_URL: ${API_SII_URL:-}
+      REGISTRO: ${REGISTRO:-abierto}
       API_SII_PLATAFORMA_KEY: ${API_SII_PLATAFORMA_KEY:-}
       CORS_ORIGIN: ${CORS_ORIGIN:?Define CORS_ORIGIN (URL pública de la web)}
       # La API solo recibe tráfico del nginx de la web (un salto).

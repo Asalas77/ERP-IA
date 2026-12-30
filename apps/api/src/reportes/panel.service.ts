@@ -182,10 +182,13 @@ export class PanelService {
       );
       const mes = entre(desde, hoy);
       const mesAnterior = entre(anterior.desde, anterior.hasta);
+      const meses = await ventasPorMes(q, hoy);
+      // El mes en curso sale de la misma suma que la cifra de arriba: las dos dicen lo mismo, peso a peso.
+      meses[meses.length - 1].venta = mes;
       return {
         hoy: entre(hoy, hoy), mes, mesAnterior, variacionPct: variacion(mes, mesAnterior),
         numeroVentas: n.cantidad, ticketPromedio: n.cantidad ? Math.round(Number(n.venta) / n.cantidad) : null,
-        desde, hasta: hoy, anteriorDesde: anterior.desde, anteriorHasta: anterior.hasta, serie,
+        desde, hasta: hoy, anteriorDesde: anterior.desde, anteriorHasta: anterior.hasta, serie, meses,
       };
     });
   }
@@ -295,13 +298,35 @@ export class PanelService {
     await revisar('stock', async () => alertaStockBajo((await this.stock.alertas(s)).length));
     if (previos.minimoCaja) alertas.push(...alertaCajaNegativa(previos.minimoCaja));
     if (previos.ventas) alertas.push(...alertaCaidaVentas(previos.ventas.mes, previos.ventas.mesAnterior, p.avisoCaidaVentas));
-    await revisar('gastos', () => this.db.tx(s.tenantId, async (q) => alertasGastoInusual(await gastosPorProveedor(q, hoy), p.avisoGastoVeces)));
+    await revisar('gastos', () => this.db.tx(s.tenantId, async (q) => alertasGastoInusual(await gastosPorProveedor(q, hoy), p.avisoGastoVeces, p.avisoGastoMinimo)));
     if (!s.sucursales) await revisar('presupuesto', () => this.db.tx(s.tenantId, async (q) => alertaPresupuesto(await cuentasSobrePresupuesto(q, hoy))));
     await revisar('inventario', () => this.db.tx(s.tenantId, (q) => alertasInventario(q, hoy)));
     await revisar('pedidos', () => this.db.tx(s.tenantId, (q) => alertasPedidos(q, hoy)));
     await revisar('contratos', () => this.db.tx(s.tenantId, (q) => alertasContratos(q, hoy)));
     return ordenarAlertas(alertas);
   }
+}
+
+/** Venta neta (sin IVA, menos devoluciones) de los últimos 12 meses, con el mes en curso al final. */
+async function ventasPorMes(q: Q, hoy: string): Promise<{ periodo: string; venta: number }[]> {
+  const periodos = [hoy.slice(0, 7)];
+  while (periodos.length < 12) periodos.unshift(periodoAnterior(periodos[0]));
+  // De una devolución se guarda el total: su parte neta es la proporción que tuvo la venta.
+  const filas = await q<{ periodo: string; venta: string }>(
+    `SELECT periodo, sum(monto) AS venta FROM (
+       SELECT to_char(v.creada_en AT TIME ZONE 'America/Santiago', 'YYYY-MM') AS periodo, v.neto + v.exento AS monto
+         FROM ventas v WHERE v.estado = 'pagada' AND v.tipo_documento IN ('boleta', 'factura', 'factura_exportacion')
+          AND v.creada_en >= ($1::date::timestamp AT TIME ZONE 'America/Santiago')
+       UNION ALL
+       SELECT to_char(d.creada_en AT TIME ZONE 'America/Santiago', 'YYYY-MM'),
+              -round(d.total * (v.neto + v.exento)::numeric / NULLIF(v.neto + v.exento + v.iva + v.impuesto_adicional, 0))
+         FROM devoluciones d JOIN ventas v ON v.id = d.venta_id
+        WHERE v.tipo_documento IN ('boleta', 'factura') AND d.creada_en >= ($1::date::timestamp AT TIME ZONE 'America/Santiago')) x
+      GROUP BY periodo`,
+    [`${periodos[0]}-01`],
+  );
+  const venta = new Map(filas.map((f) => [f.periodo, Number(f.venta)]));
+  return periodos.map((periodo) => ({ periodo, venta: venta.get(periodo) ?? 0 }));
 }
 
 /**

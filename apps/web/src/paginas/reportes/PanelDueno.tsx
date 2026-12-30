@@ -7,7 +7,7 @@ import { formatearPesos } from '@erpia/dominio';
 import { api, mensajeError } from '../../api';
 import { Aviso } from '../../componentes/Campos';
 import { fechaDia, plural } from '../../formato';
-import { BarrasDiarias, LineaSaldo } from './Graficos';
+import { BarrasDiarias, BarrasMensuales, LineaSaldo } from './Graficos';
 import {
   esError,
   ORDEN_GRAVEDAD,
@@ -289,6 +289,17 @@ export default function PanelDueno() {
           ) : null}
         </section>
       </div>
+
+      {/* Con un solo mes de ventas no hay nada que comparar. */}
+      {v && v.meses.filter((x) => x.venta !== 0).length > 1 && (
+        <section className="tarjeta">
+          <div className="tarjeta-encabezado">
+            <h2>Ventas por mes</h2>
+            {resultado ? <Link to="/reportes/meses" className="chico">Mes a mes</Link> : <span className="tenue chico">Venta neta, sin IVA</span>}
+          </div>
+          <BarrasMensuales titulo="Venta neta por mes, últimos 12 meses" datos={v.meses} />
+        </section>
+      )}
 
       {conMargen && margen && <Productos bloque={margen} />}
     </div>

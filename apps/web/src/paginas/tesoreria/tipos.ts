@@ -77,6 +77,8 @@ export const TIPOS_REFERENCIA: Record<string, string> = {
   anticipo_cliente_devuelto: 'Anticipo devuelto a un cliente',
   anticipo_proveedor_devuelto: 'Anticipo devuelto por un proveedor',
   propina: 'Propinas',
+  pago_f29: 'Pago del F29',
+  pago_sueldos: 'Pago de sueldos',
   asiento: 'Asiento',
   regla: 'Regla',
 };

@@ -57,6 +57,31 @@ describe('reportes: indicadores, margen por producto, panel del dueño y bandeja
     await ctx?.cerrar();
   });
 
+  it('ventas por mes: la de un mes anterior queda en su mes, con su devolución descontada', async () => {
+    const mesPasado = new Date(Date.UTC(Number(hoy.slice(0, 4)), Number(hoy.slice(5, 7)) - 2, 15, 15)).toISOString();
+    const mover = async (a: string | null) => {
+      if (a) await ctx.db.pg.query(`UPDATE ventas SET creada_en = $2 WHERE tenant_id = $1`, [tenantId, a]).then(() => ctx.db.pg.query(`UPDATE devoluciones SET creada_en = $2 WHERE tenant_id = $1`, [tenantId, a]));
+    };
+    const antes = new Date().toISOString();
+    await mover(mesPasado);
+    const { ventas } = await get('/reportes/panel');
+    expect(ventas.meses[10]).toEqual({ periodo: mesPasado.slice(0, 7), venta: 3000 });
+    expect(ventas.meses[11].venta).toBe(0);
+    await mover(antes);
+  });
+
+  it('mes a mes: ventas, costo y resultado de cada mes, iguales a los estados financieros', async () => {
+    const r = await get('/reportes/meses');
+    expect(r.anio).toBe(Number(hoy.slice(0, 4)));
+    expect(r.meses).toHaveLength(Number(hoy.slice(5, 7)));
+    // Se vendieron 3 tijeras y 2 pegamentos, y volvió una tijera.
+    expect(r.meses.at(-1)).toMatchObject({ periodo: hoy.slice(0, 7), ventas: 3000, costo: 2600, margen: 400, conDatos: true, cerrado: false });
+    const p = await get('/reportes/panel');
+    expect(r.meses.at(-1).resultado).toBe(p.resultado.mes);
+    expect(r.total.resultado).toBe(p.resultado.anio);
+    expect((await get('/reportes/meses?anio=2020')).total.resultado).toBe(0);
+  });
+
   /* ------------------------------------------------------------------ margen por producto */
 
   it('margen por producto: la suma del costo es igual al costo de ventas del período en el libro', async () => {
@@ -123,6 +148,8 @@ describe('reportes: indicadores, margen por producto, panel del dueño y bandeja
     expect(p.ventas).toMatchObject({ hoy: 3000, mes: 3000, numeroVentas: 2, ticketPromedio: 2000 });
     expect(p.ventas.serie).toHaveLength(30);
     expect(p.ventas.serie[29]).toEqual({ fecha: hoy, venta: 3000 });
+    expect(p.ventas.meses).toHaveLength(12);
+    expect(p.ventas.meses[11]).toEqual({ periodo: hoy.slice(0, 7), venta: 3000 });
     expect(p.margen).toMatchObject({ venta: 3000, costo: 2600, margen: 400 });
     expect(p.margen.peores[0]).toMatchObject({ productoId: pegamento, alerta: 'margen_negativo' });
     expect(p.semana.proyeccion.serie).toHaveLength(30);

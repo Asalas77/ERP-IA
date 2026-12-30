@@ -4,7 +4,7 @@ import { Consulta } from '../comun/documentacion';
 import { Requiere, Sesion, SesionActual, SoloSesion } from '../comun/decoradores';
 import { BandejaService } from './bandeja.service';
 import { PanelService } from './panel.service';
-import { IndicadoresSchema, MargenSchema, ReportesService } from './reportes.service';
+import { IndicadoresSchema, MargenSchema, MesesSchema, ReportesService } from './reportes.service';
 
 /** Indicadores financieros, margen por producto, panel del dueño y bandeja del contador (hito C5.3). */
 @ApiTags('Reportes')
@@ -21,6 +21,14 @@ export class ReportesController {
   @Consulta(IndicadoresSchema)
   indicadores(@SesionActual() s: Sesion, @Query() consulta: unknown) {
     return this.reportes.indicadores(s, IndicadoresSchema.parse(consulta));
+  }
+
+  /** Ventas, costos, gastos y resultado de cada mes de un año, con el estado de su cierre y de su F29. */
+  @Requiere('reportes.ver')
+  @Get('meses')
+  @Consulta(MesesSchema)
+  meses(@SesionActual() s: Sesion, @Query() consulta: unknown) {
+    return this.reportes.meses(s, MesesSchema.parse(consulta));
   }
 
   @Requiere('reportes.ver')

@@ -244,8 +244,10 @@ export async function entradaF29(q: Q, tenantId: string, periodo: string, manual
   const delPeriodo = await ventasDelPeriodo(q, periodo);
   const ventas = ventasF29(delPeriodo);
   const compras = await comprasDelPeriodo(q, periodo, ['aceptada']);
+  const [sueldos] = await q<{ impuesto: string }>(`SELECT COALESCE(sum(impuesto_unico), 0) AS impuesto FROM sueldos WHERE periodo = $1 AND estado = 'vigente'`, [periodo]);
   return {
     periodo,
+    impuestoUnico: Number(sueldos.impuesto),
     tasaPpm: Number(t.tasa_ppm),
     rubro: t.rubro,
     ventas,

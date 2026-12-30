@@ -1,0 +1,7 @@
+FROM postgres:16-bookworm AS c
+RUN apt-get update -qq && apt-get install -y -qq gcc libc6-dev >/dev/null
+COPY reloj.c /
+RUN gcc -O2 -shared -fPIC -o /reloj.so /reloj.c -ldl
+FROM postgres:16-bookworm
+COPY --from=c /reloj.so /usr/lib/reloj.so
+ENV LD_PRELOAD=/usr/lib/reloj.so

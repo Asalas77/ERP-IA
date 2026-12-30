@@ -17,6 +17,7 @@ import { deCosteoImportacion, dePagoDin } from '../importaciones/automaticos-imp
 import { deOrdenProduccion } from '../produccion/automaticos-produccion';
 import { deTraslado } from '../inventario/automaticos-traslado';
 import { agregarCostoGuias, deDespacho } from '../pedidos/automaticos-despacho';
+import { dePagoSueldos, deSueldos } from '../sueldos/automaticos-sueldos';
 import { ACREDITADO_SQL, deCierreDevolucionProveedor, deDevolucionProveedor } from '../devoluciones-proveedor/automaticos-devolucion';
 import { tasaIva } from '../impuestos/parametros';
 import { pesos } from '../comun/pesos';
@@ -47,6 +48,8 @@ export const ORIGENES = [
   'garantia_devuelta',
   // Propinas entregadas al personal.
   'propina_entregada',
+  // Sueldos del mes, y lo que se paga de ellos: líquidos o imposiciones.
+  'sueldos', 'pago_sueldos',
   // Saldo a favor de un cliente o con un proveedor: aplicado a sus documentos o devuelto en dinero.
   'uso_anticipo_cliente', 'uso_anticipo_proveedor',
   // Mercadería devuelta a un proveedor, y su cierre sin nota de crédito (los dos con el id de la devolución).
@@ -724,6 +727,8 @@ const CONSTRUCTORES: Record<Origen, (ctx: Contexto, id: string) => Promise<Borra
   venta_tardia: deVentaTardia,
   garantia_devuelta: deGarantiaDevuelta,
   propina_entregada: dePropinaEntregada,
+  sueldos: deSueldos,
+  pago_sueldos: dePagoSueldos,
   uso_anticipo_cliente: deUsoAnticipoCliente,
   uso_anticipo_proveedor: deUsoAnticipoProveedor,
   devolucion_proveedor: deDevolucionProveedor,
@@ -754,6 +759,10 @@ export const HECHOS_SQL = `
   SELECT 'movimiento_caja', m.id::text, ${FECHA_CL('m.creado_en')}::date FROM movimientos_caja m WHERE m.devolucion_id IS NULL AND m.garantia_id IS NULL AND m.propina_id IS NULL
   UNION ALL
   SELECT 'propina_entregada', e.id::text, ${FECHA_CL('e.creada_en')}::date FROM propinas_entregas e WHERE e.estado = 'vigente'
+  UNION ALL
+  SELECT 'sueldos', x.id::text, x.fecha FROM sueldos x WHERE x.estado = 'vigente'
+  UNION ALL
+  SELECT 'pago_sueldos', x.id::text, x.fecha FROM sueldos_pagos x WHERE x.estado = 'vigente'
   UNION ALL
   SELECT 'garantia_devuelta', g.id::text, ${FECHA_CL('g.creada_en')}::date FROM garantias_envases g WHERE g.tipo = 'devolucion'
   UNION ALL

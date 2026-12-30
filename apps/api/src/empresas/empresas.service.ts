@@ -55,6 +55,23 @@ function aRespuesta(f: FilaEmpresa) {
   };
 }
 
+/** Dónde se nota que una sección se usa. Son las que el menú aparta en algunos rubros (`pocoComun` en componentes/menu.tsx). */
+const USO_DE_SECCIONES: Record<string, string> = {
+  '/exportaciones': `ventas WHERE tipo_documento = 'factura_exportacion'`,
+  '/importaciones': 'importaciones',
+  '/contratos/lista/venta': `contratos WHERE tipo = 'venta'`,
+  '/contratos/lista/compra': `contratos WHERE tipo = 'compra'`,
+  '/pedidos': 'pedidos',
+  '/pedidos/preparacion': 'preparaciones',
+  '/despachos': 'despachos',
+  '/despachos/por-facturar': 'despachos',
+  '/precios/listas': 'listas_precios',
+  '/recetas': 'recetas',
+  '/produccion': 'ordenes_produccion',
+  '/produccion/variaciones': 'ordenes_produccion',
+  '/inventario/ubicaciones': 'ubicaciones',
+};
+
 @Injectable()
 export class EmpresasService {
   constructor(
@@ -157,6 +174,14 @@ export class EmpresasService {
     const [fila] = await this.db.query<FilaEmpresa>(`SELECT * FROM tenants WHERE id = $1`, [tenantId]);
     if (!fila) throw new NotFoundException('La empresa no existe');
     return aRespuesta(fila);
+  }
+
+  /** Rutas del menú con al menos un registro en la empresa. */
+  seccionesUsadas(s: Sesion): Promise<string[]> {
+    return this.db.tx(s.tenantId, async (q) => {
+      const [f] = await q<Record<string, boolean>>(`SELECT ${Object.entries(USO_DE_SECCIONES).map(([ruta, de]) => `EXISTS (SELECT 1 FROM ${de}) AS "${ruta}"`).join(', ')}`);
+      return Object.keys(f).filter((ruta) => f[ruta]);
+    });
   }
 
   async actualizar(s: Sesion, datos: ActualizarEmpresa) {
