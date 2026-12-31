@@ -132,6 +132,27 @@
   transition: background 0.15s, border-color 0.15s;
 }
 
+.pres-boton:is(button) {
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.pres-boton:disabled {
+  cursor: progress;
+  opacity: 0.75;
+}
+
+.pres-acciones {
+  width: 100%;
+}
+
+.pres-acciones .pres-nota {
+  max-width: none;
+  margin: 14px 0 0;
+  font-size: 15px;
+  text-align: center;
+}
+
 .pres-boton:hover {
   border-color: #fff;
   background: var(--marca-alta);

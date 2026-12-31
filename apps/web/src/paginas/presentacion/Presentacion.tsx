@@ -1,11 +1,14 @@
 import '@fontsource-variable/bricolage-grotesque/wght.css';
 import './presentacion.css';
 import { type KeyboardEvent, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import botilleriaLocal from '../../ilustraciones/local-botilleria.svg';
 import ferreteriaLocal from '../../ilustraciones/local-ferreteria.svg';
 import minimarketLocal from '../../ilustraciones/local-minimarket.svg';
 import restauranteLocal from '../../ilustraciones/local-restaurante.svg';
+import { mensajeError } from '../../api';
+import { useAuth } from '../../auth';
+import { DEMO_DUENA, DEMO_HABILITADA } from '../../demo';
 import { useRegistroAbierto } from '../../opciones';
 import type { Rubro } from '../../tipos';
 import botilleria from './botilleria.webp';
@@ -90,11 +93,32 @@ const PREGUNTAS = [
 ];
 
 function Botones({ rubro }: { rubro?: Rubro }) {
+  const { iniciarSesion } = useAuth();
+  const navegar = useNavigate();
   const registroAbierto = useRegistroAbierto();
+  const [entrando, setEntrando] = useState(false);
+  const [error, setError] = useState('');
+  const probar = async () => {
+    setEntrando(true);
+    setError('');
+    try {
+      await iniciarSesion(DEMO_DUENA.email, DEMO_DUENA.password);
+      navegar('/');
+    } catch (e) {
+      setError(mensajeError(e, 'No pudimos abrir la demo. Inténtalo de nuevo.'));
+      setEntrando(false);
+    }
+  };
+  const crear = rubro ? `/registro?rubro=${rubro}` : '/registro';
   return (
-    <div className="pres-botones">
-      {registroAbierto === false ? <Link className="pres-boton principal" to="/login">Entrar</Link> : <Link className="pres-boton principal" to={rubro ? `/registro?rubro=${rubro}` : '/registro'}>Crear mi empresa</Link>}
-      {WHATSAPP && <a className="pres-boton" href={ENLACE_WHATSAPP} target="_blank" rel="noreferrer">Conversemos por WhatsApp</a>}
+    <div className="pres-acciones">
+      <div className="pres-botones">
+        {DEMO_HABILITADA && <button type="button" className="pres-boton principal" disabled={entrando} onClick={() => void probar()}>{entrando ? 'Abriendo la demo…' : 'Probar la demo'}</button>}
+        {registroAbierto !== false && <Link className={`pres-boton${DEMO_HABILITADA ? '' : ' principal'}`} to={crear}>Crear mi empresa</Link>}
+        {registroAbierto === false && !DEMO_HABILITADA && <Link className="pres-boton principal" to="/login">Entrar</Link>}
+        {WHATSAPP && <a className="pres-boton" href={ENLACE_WHATSAPP} target="_blank" rel="noreferrer">Conversemos por WhatsApp</a>}
+      </div>
+      {DEMO_HABILITADA && <p className="pres-nota" role={error ? 'alert' : undefined}>{error || 'La demo trae un año de datos ficticios. Es compartida: no escribas datos reales.'}</p>}
     </div>
   );
 }

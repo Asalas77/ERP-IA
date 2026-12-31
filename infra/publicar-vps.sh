@@ -26,7 +26,7 @@ docker build -q -f apps/api/Dockerfile -t "erpia-api:$VERSION" . >/dev/null
 # Con DEMO=si en infra/vps.env, la web trae el botón «Cuenta demo», con la clave que está en el servidor.
 demo=()
 if [ "${DEMO:-}" = si ]; then demo=(--build-arg VITE_DEMO=si --build-arg "VITE_DEMO_CLAVE=$(remoto "cat $DIR/demo.clave" | tr -d '\r\n')"); fi
-docker build -q -f apps/web/Dockerfile "${demo[@]}" -t "erpia-web:$VERSION" . >/dev/null
+docker build -q -f apps/web/Dockerfile "${demo[@]}" --build-arg "VITE_WHATSAPP=${WHATSAPP:-}" -t "erpia-web:$VERSION" . >/dev/null
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
